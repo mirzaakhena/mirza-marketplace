@@ -31,17 +31,17 @@ Nama halaman ditulis seperti di bilah atas viewer.
 | **Plan** | Apa yang dikerjakan berikutnya, dan sudah sejauh mana? | Angka ringkasan, tabel per tahap (Core dulu; yang hanya membaca sebelum yang mengubah data), lalu daftar berurutan dengan area, aktor, dan status Planned, Built, Failing, atau Proven (terbukti oleh tes). |
 | **State** | Bagaimana status sebuah benda berpindah, dan siapa yang memindahkannya? | Gambar perpindahan untuk 4 status (ketersediaan buku, status denda, tahap peminjaman, tahap reservasi), saringan per aktor, dan tabel perpindahan. |
 | **Sequence** | Apa yang terjadi, langkah demi langkah, di satu use case? | Gambar urutan: panggilan keluar, percabangan, penolakan, dan perpindahan status. Satu use case pada satu waktu. |
-| **Entity** | Benda apa saja yang ada, isinya apa, dan saling merujuk bagaimana? | Satu gambar semua entity dan sambungannya, lalu kartu per entity: isian, aturan yang dijaga, status yang dimiliki, dan siapa merujuknya. |
+| **Entity** | Benda apa saja yang ada, isinya apa, dan saling merujuk bagaimana? | Satu gambar semua entity dan sambungannya, lalu kartu per entity: isian, daftar nilai yang mungkin untuk isian tertentu, aturan yang dijaga, status yang dimiliki, dan siapa merujuknya. |
 | **Impact** | Kalau entity ini diubah, use case mana yang terkena? | Pilih entity, lihat use case yang menyentuhnya dan caranya: membuat, memindahkan status, memanggil fungsi bisnisnya, atau hanya membaca. |
-| **Complexity** | Use case mana yang paling rumit, jadi perlu direview lebih teliti? | Satu tabel 16 baris dengan skor dan rinciannya (percabangan, perulangan, panggilan keluar, penolakan, catatan terbuka), bisa diurutkan dan disaring. |
-| **Rejections** (judulnya "Rules that refuse") | Aturan bisnis apa saja yang membuat permintaan ditolak? | 17 penolakan dari semua use case beserta syaratnya; 11 di antaranya ditandai belum punya kalimat bisnis. |
+| **Complexity** | Use case mana yang paling rumit, jadi perlu direview lebih teliti? | Satu tabel 16 baris dengan skor dan enam rinciannya (percabangan, perulangan, panggilan keluar, panggilan fungsi bisnis, penolakan, catatan terbuka), bisa diurutkan dan disaring. |
+| **Rejections** (judulnya "Rules that refuse") | Aturan bisnis apa saja yang membuat permintaan ditolak? | 17 penolakan dari semua use case beserta syarat, use case, dan letaknya di kode, bisa dicari dan disaring; 11 di antaranya ditandai belum punya kalimat bisnis. |
 | **Components** | Use case di area ini memakai sambungan keluar apa, dan sistem luar apa? | Per area: gambar aktor, use case, gateway (sambungan ke luar, misalnya "Simpan peminjaman"), dan sistem luar (database, email), ditambah peringkat gateway dan use case. |
 
 ## Tumpang tindih
 
-**A. Actors, Plan, dan Areas mendaftar use case yang sama.** "Anggota memperpanjang peminjaman" muncul di Actors (tab Anggota, "Not built yet"), di Plan (tahap Core query nomor 1, "Planned"), dan di Areas (area Peminjaman, "not built yet"). Tiga tempat memberi nama status yang berbeda: "Anggota mengembalikan buku" tertulis "Built" di Actors tetapi "Proven" di Plan.
+**A. Actors, Plan, dan Areas mendaftar use case yang sama.** "Anggota memperpanjang peminjaman" muncul di Actors (tab Anggota, "Not built yet"), di Plan (tahap Core query nomor 1, "Planned"), dan di Areas (area Peminjaman, "not built yet"). Actors dan Areas sama-sama menulis "not built yet", sedangkan Plan memakai istilah lain: "Planned" di sini, dan "Anggota mengembalikan buku" yang tertulis "Built" di Actors tertulis "Proven" di Plan.
 
-**B. Impact dan Entity berpusat pada entity yang sama.** Keduanya punya daftar 7 entity di kiri dan saling bertautan. Kartu Peminjaman di Entity memberi tahu isi dan aturannya; Impact untuk Peminjaman memberi tahu 10 use case yang menyentuhnya. Untuk memahami Peminjaman, kita bolak-balik dua halaman.
+**B. Impact dan Entity berpusat pada entity yang sama.** Keduanya punya daftar 7 entity di kiri. Tautannya hanya satu arah: Impact menautkan ke kartu di Entity, tetapi Entity tidak menautkan balik ke Impact. Kartu Peminjaman di Entity memberi tahu isi dan aturannya; Impact untuk Peminjaman memberi tahu 10 use case yang menyentuhnya. Untuk memahami Peminjaman, kita bolak-balik dua halaman.
 
 **C. State dan Impact sama-sama menyebut siapa yang memindahkan status.** Tabel "Tahap peminjaman" di State menyebut mengajukan, menyetujui, mengembalikan, dan memperpanjang. Empat use case yang sama muncul di Impact Peminjaman sebagai "Creates it" atau "Moves its state", di samping 6 lainnya yang hanya membaca atau memanggil fungsi bisnis.
 
@@ -49,7 +49,7 @@ Nama halaman ditulis seperti di bilah atas viewer.
 
 **E. Components, Complexity, dan Sequence menghitung atau menggambar isi use case.** Untuk "Anggota mengajukan peminjaman": Components menggambar 3 gateway yang dipakainya, Complexity menulis angka 3 panggilan keluar dan 2 penolakan, Sequence menggambar panggilan dan penolakan itu berurutan.
 
-**F. Rejections dan Sequence.** Penolakan "Peminjaman harus sudah dikembalikan" ada di Rejections dan juga digambar di Sequence "Sistem menagih denda keterlambatan". Mengeklik baris di Rejections membuka tempat itu.
+**F. Rejections dan Sequence.** Penolakan "Peminjaman harus sudah dikembalikan" ada di Rejections dan juga digambar di Sequence "Sistem menagih denda keterlambatan". Mengeklik nama aturannya di Rejections membuka tempat itu.
 
 **G. Queue dan Plan.** "Pustakawan membebaskan denda" ada di Queue (berisiko, belum terbukti) dan di Plan ("Built, no transition test has run"). Kerangka "memperpanjang peminjaman" ada di Queue dan di Plan ("Planned").
 
@@ -80,7 +80,7 @@ Kartu tiap entity mendapat bagian "Dipakai use case": daftar yang sekarang ada d
 
 - **Didapat:** gambar status tampil di kartu pemiliknya; satu halaman berkurang.
 - **Hilang:** melihat semua perjalanan status berurutan dari satu menu. Halaman Entity akan memuat dua jenis gambar, saringan aktor, dua tabel, dan (bila usul 3 diikuti) daftar use case, sehingga terlalu panjang.
-- **Alasan:** State menjawab "bagaimana prosesnya berjalan", Entity menjawab "datanya apa". Tautan di kartu sudah cukup menghubungkan keduanya.
+- **Alasan:** State menjawab "bagaimana prosesnya berjalan", Entity menjawab "datanya apa". Kartu di Entity sudah menautkan ke gambar statusnya di State, dan itu arah yang paling dibutuhkan. Sebaliknya tidak: State hanya menyebut nama entity pemiliknya, tanpa tautan.
 
 ### 5. Masukkan Complexity ke daftar use case? Saran: tidak
 
