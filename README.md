@@ -281,8 +281,6 @@ export function implStockTransfer(lockWarehouses: LockWarehouses, saveWarehouses
 
 Wrappers. **Every** wrapper is offered **every** action, together with the action's metadata. A wrapper that returns the handler it was given leaves that action alone. The order in which wrappers are written is the layering, like the skin of an onion: the wrapper written **first** is the **innermost** layer, so the file reads from the core outward, and the wrapper written last is the outermost and runs first on a call. Wrappers in several files follow the order of the scan (files in sorted path order, functions as written). Keeping all wrappers in one `src/wrappers.ts` is an optional default that makes the order easy to read; Skeleto does not require it.
 
-The gateway observer wrapper is **Optional**. When the context carries an observer at `ctx.data.gatewayObserver`, it hands each gateway call to it, with the gateway's name, its input and a way to call through; when there is none, it returns the handler's own result and changes nothing.
-
 The transaction wrapper keeps the open transaction at `ctx.data.transaction`, and an action called inside it joins that transaction instead of opening a second one. Effects queued at `ctx.data.afterCommit` run only after a successful commit; when the transaction fails they are dropped.
 
 ```ts
@@ -292,31 +290,9 @@ import type { Connection, Logger } from "./config.js";
 
 export type AuditWrapper = WrapperHandler;
 export type TransactionWrapper = WrapperHandler;
-export type GatewayWrapper = WrapperHandler;
-
-/** What a tool outside the application puts at `ctx.data.gatewayObserver` to see each gateway call. It must call `proceed()` once and return its result. */
-export type GatewayObserver = (call: { gateway: string; input: unknown; proceed: () => Promise<unknown> }) => Promise<unknown>;
 
 function marked(metadata: FuncMetadata, marker: string): boolean {
   return metadata.additionalDecorators.some((decorator) => decorator.name === marker);
-}
-
-/**
- * Optional: only an application that lets a tool outside it observe a run needs this wrapper.
- * It is written first, which makes it the innermost wrapper, so what it reports is the gateway call itself, without the transaction or the audit around it.
- *
- * @Wrapper
- */
-export function implGatewayWrapper(): GatewayWrapper {
-  return (handler, metadata) => {
-    if (metadata.mainDecorator.name !== "Gateway") return handler;
-    return (ctx, input) => {
-      const observer: GatewayObserver | undefined = ctx.data.gatewayObserver;
-      // Nobody observes: the call goes through untouched.
-      if (!observer) return handler(ctx, input);
-      return observer({ gateway: metadata.name, input, proceed: () => handler(ctx, input) }) as ReturnType<typeof handler>;
-    };
-  };
 }
 
 /** @Wrapper */
@@ -417,7 +393,6 @@ refused: warehouse south holds 3 units, not 50
 Connection: @Config {"dependencies":[],"additionalDecorators":[]}
 Database: @Config {"dependencies":["Connection"],"additionalDecorators":[]}
 Logger: @Config {"dependencies":[],"additionalDecorators":[]}
-GatewayWrapper: @Wrapper {"dependencies":[],"additionalDecorators":[]}
 TransactionWrapper: @Wrapper {"dependencies":["Connection","Logger"],"additionalDecorators":[]}
 AuditWrapper: @Wrapper {"dependencies":["Logger"],"additionalDecorators":[]}
 NotifyWarehouses: @Gateway {"dependencies":["Logger"],"additionalDecorators":[]}
@@ -426,7 +401,7 @@ SaveWarehouses: @Gateway {"dependencies":["Database"],"additionalDecorators":[]}
 StockTransfer: @UseCase {"dependencies":["LockWarehouses","SaveWarehouses","NotifyWarehouses"],"additionalDecorators":[{"name":"Transaction"},{"name":"Audit","data":{"level":"info"}}]}
 ```
 
-The output shows the layering: `GatewayWrapper` is written first and is innermost, `TransactionWrapper` is around it, and `AuditWrapper`, written last, is outside both. `AuditWrapper` wraps only the use case marked `@Audit`, so the gateways do not appear in its log, and `GatewayWrapper` does nothing here because no observer is in the context. The report of the changed stock comes after the commit, and the failed transfer rolls back without one. The entity's functions are not in the container.
+The output shows the layering: `TransactionWrapper` is written first and is innermost, and `AuditWrapper`, written last, is outside it. `AuditWrapper` wraps only the use case marked `@Audit`, so the gateways do not appear in its log. The report of the changed stock comes after the commit, and the failed transfer rolls back without one. The entity's functions are not in the container.
 
 ## Rules worth knowing
 

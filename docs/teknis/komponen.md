@@ -185,7 +185,7 @@ Judul tidak butuh label di JSON atau kamus tersendiri: kode yang sama dibaca man
 
 Kunci yang salah eja dalam objek JSON valid tidak terlihat oleh Skeleto, dan tanpa pemeriksaan kunci aktor atau transisi yang salah tulis diam-diam hilang dari gambaran aplikasi.
 
-### KOM-15. Setiap tes menyiapkan keadaannya sendiri dan lulus saat dijalankan sendirian; tes tidak berbagi penyimpanan atau backend
+### KOM-15. Setiap tes menyiapkan keadaannya sendiri dan lulus saat dijalankan sendirian, dan setiap use case bisa dijalankan dan dites sendirian; tes tidak berbagi penyimpanan atau backend
 
 Aturan KOM-15 sampai KOM-18 berlaku untuk setiap tes aplikasi, tes komponen mana pun maupun tes yang menyalakan aplikasi. Setiap tes membuat sendiri penyimpanan, gateway memori, atau backend yang dipakainya, dan mengisinya dengan data rekayasanya sendiri (prinsip data ketiga di [docs/README.md](../README.md)). Tidak ada penyimpanan di tingkat modul yang dipakai beberapa tes, dan tidak ada tes yang memakai keadaan yang ditinggalkan tes sebelumnya. Tes yang melewati beberapa use case sekaligus dipecah per area, satu berkas per area, dan setiap tes di dalamnya menyalakan backend atau penyimpanannya sendiri. Ukurannya: setiap tes lulus ketika dijalankan sendirian (satu berkas, atau satu tes dengan `--test-name-pattern`), dan lulus dalam urutan apa pun.
 
@@ -195,7 +195,9 @@ Tes yang menyalakan aplikasi juga terkena aturan ini, lewat container-nya. `Skel
 
 Contoh: dua tes di satu berkas, "anggota meminjam buku" dan "anggota baru belum punya pinjaman", sama-sama memanggil `Skeleto.start("src", { decorators: MARKERS })`. Keduanya mendapat container yang sama, sehingga tes kedua melihat pinjaman dari tes pertama dan hanya lulus kalau ia berjalan lebih dulu. Gantinya, keduanya memanggil fungsi bantu `startFresh()` yang berisi `const folder = await mkdtemp(join(tmpdir(), "app-"));`, `await symlink(resolve("src"), join(folder, "src"), "dir");`, dan `return Skeleto.start(join(folder, "src"), { decorators: MARKERS });`, sehingga masing-masing mendapat penyimpanan kosong.
 
-Tes yang bergantung pada urutan gagal begitu satu tes ditambah, dihapus, atau dijalankan sendirian, dan kegagalannya menunjuk ke tes yang tidak salah. UC-15 menjaga hal yang sama untuk use case; aturan ini menjaganya untuk tes.
+Tes yang bergantung pada urutan gagal begitu satu tes ditambah, dihapus, atau dijalankan sendirian, dan kegagalannya menunjuk ke tes yang tidak salah.
+
+Hal yang sama berlaku untuk use case: setiap use case bisa dijalankan dan dites sendirian, tanpa use case lain dijalankan lebih dulu. Use case mendapat data yang dibutuhkannya dari tesnya (lewat fake) atau dari gateway dummy (GW-14). Use case yang baru jalan setelah use case lain menyembunyikan ketergantungan yang tidak dinyatakan kontrak mana pun, dan tidak bisa dicoba, dites, atau diubah sendirian. Use case yang berjalan sendiri bisa dipahami dari gateway-nya saja, dan tes yang gagal menunjuk ke use case itu, bukan ke use case yang seharusnya berjalan sebelumnya.
 
 ### KOM-16. Tes penjaga memanggil sendiri yang dijaganya, dan tidak membaca hasil tes lain
 
@@ -238,6 +240,5 @@ Alat yang membaca atau memeriksa aplikasi dari luar (explorer) boleh mengandalka
 - `mainDecorator.data` sebuah use case atau gateway memberi objek JSON penandanya (KOM-14), kalau ada.
 - Nama komponen adalah nama tipenya, sehingga alat menemukan tipe sebuah komponen dari namanya.
 - Use case dibedakan dari gateway lewat nama penanda utamanya (`mainDecorator.name`), dan wrapper dinamai menurut penanda yang dibacanya.
-- Alat yang mengamati sebuah jalan menemukan pengamatnya di `ctx.data.gatewayObserver`, kalau aplikasi punya wrapper pengamat gateway ([wrapper.md](wrapper.md), WRP-6).
 
 Alat tidak mengambil apa pun selain itu dari aplikasi, dan container dibaca sekali, saat alat itu mulai (CTL-5).

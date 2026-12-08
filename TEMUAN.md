@@ -554,9 +554,9 @@ Dipindahkan dari `docs/README.md` (keputusan pemilik, 2026-12-06, tiket 26120622
 | B21 | GW-2 | | T21 | KOM-11 | | | |
 | B22 | UC-10, GW-2 | | T22 | KOM-12 | | | |
 | B23 | UC-11, ACT-3, tabel context di action.md | | T23 | GW-14 | | | |
-| B24 | CTL-2 | | T24 | UC-15 | | | |
+| B24 | CTL-2 | | T24 | KOM-15 | | | |
 | B25 | ENT-5, CTL-3, UTG-2 | | T25 | UTG-1 | | | |
-| B26 | CTL-3 | | T26 | WRP-6 | | | |
+| B26 | CTL-3 | | T26 | dihapus | | | |
 | B27 | CTL-1 | | T27 | UTG-3 | | | |
 | B28 | UC-12, GW-6 | | | | | | |
 | B29 | GW-6 | | | | | | |
@@ -623,3 +623,11 @@ Dokumen di `docs/` dibaca di repo aplikasi, tempat TEMUAN.md dan tiket tidak ada
 ## 38. Tes kombinasi dan halamannya dihapus, 2026-12-08
 
 Keputusan pemilik 2026-12-08 membalik keputusan 2026-12-02 yang menambahkan tes kombinasi (arah awalnya di bagian 21 butir 10): pembantu `assertCombination`, halaman Combinations di viewer, dan semua penyebutannya di aturan dan alat dihapus (tiket 261208233601). Alasannya: audit pemakaian menemukan tidak satu pun tes kombinasi ditulis di aplikasi mana pun (`AUDIT_PEMAKAIAN.md`). Tes perpindahan (`assertTransition`, UC-22) tetap dan perilakunya tidak berubah.
+
+## 38. Pemangkasan pertama aturan bernomor, 2026-12-08
+
+- **Keputusan pemilik (2026-12-08, tiket 261208220201):** aturan dipangkas bertahap, mulai dari yang tidak punya jejak pemakaian (`AUDIT_PEMAKAIAN.md`).
+- **Dihapus:** WRP-6 (opsional), beserta contoh wrapper pengamat gateway di README. Fitur `@Wrapper`, wrapper transaksi, dan wrapper audit tetap. Catatan lama yang menyebut wrapper itu (temuan 12) adalah riwayat.
+- **Digabung:** UC-15 ke dalam KOM-15; DEV-15 ke dalam DEV-20.
+- **Tetap:** DEV-20, ENT-9, GW-14, DEV-19.
+- Nomor WRP-6, UC-15, dan DEV-15 tidak dipakai ulang. Penyebutannya di catatan yang lebih lama adalah riwayat.

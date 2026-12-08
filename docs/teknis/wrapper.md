@@ -13,7 +13,7 @@ Wrapper ditandai `@Wrapper`, tanpa data, seperti `@Config`, `@UseCase`, dan `@Ga
 
 ## Kenapa ada
 
-Ada urusan yang berlaku untuk banyak action sekaligus: transaksi, audit, logging, pengukuran waktu, pengamatan oleh alat luar. Kalau ditulis di setiap action, urusan itu bisa lupa dipasang di salah satunya. Skeleto menawarkan **setiap** action ke **setiap** wrapper, sehingga urusan lintas-action ditulis sekali, di satu tempat.
+Ada urusan yang berlaku untuk banyak action sekaligus: transaksi, audit, logging, pengukuran waktu. Kalau ditulis di setiap action, urusan itu bisa lupa dipasang di salah satunya. Skeleto menawarkan **setiap** action ke **setiap** wrapper, sehingga urusan lintas-action ditulis sekali, di satu tempat.
 
 ## Tempatnya dalam pemisahan logika dan infrastruktur
 
@@ -106,47 +106,13 @@ Gateway mengantrekan efeknya di `ctx.data.afterCommit` (GW-10 di [gateway.md](..
 
 ### WRP-5. Urutan lapisan wrapper adalah urutan penulisannya
 
-Wrapper yang ditulis **pertama** adalah lapisan **terdalam**, dipasang paling dulu, sehingga berkas dibaca dari inti ke luar. Pada saat dipanggil, urutannya terbalik: lapisan terluar, yang ditulis terakhir, berjalan paling dulu. Dalam contoh README, wrapper pengamat gateway ditulis pertama, lalu `TransactionWrapper`, lalu `AuditWrapper`; maka audit membungkus transaksi, dan transaksi membungkus pengamat.
+Wrapper yang ditulis **pertama** adalah lapisan **terdalam**, dipasang paling dulu, sehingga berkas dibaca dari inti ke luar. Pada saat dipanggil, urutannya terbalik: lapisan terluar, yang ditulis terakhir, berjalan paling dulu. Dalam contoh README, `TransactionWrapper` ditulis pertama, lalu `AuditWrapper`; maka audit membungkus transaksi.
 
 Skeleto sendiri yang menerapkannya saat startup, dan tidak punya aturan tentang berkas tempat wrapper ditulis (keputusan pemilik, 2026-11-22). Urutannya mengikuti pemindaian: berkas menurut urutan path, fungsi menurut urutan tulisnya. Karena itu memindah atau mengganti nama berkas wrapper bisa mengubah lapisan tanpa ada yang menyatakannya (lihat WRP-7). `@Wrapper` tidak membawa data: data apa pun menghentikan startup, dengan pesan yang sama seperti pada `@Config`, `@UseCase`, dan `@Gateway`.
 
 ### WRP-7. Wrapper yang urutannya penting ditulis di satu berkas
 
 Wrapper yang saling membungkus dengan cara yang mengubah arti (misalnya audit di luar transaksi, atau sebaliknya) ditulis berdampingan di satu berkas, supaya urutan lapisannya terbaca di satu tempat. Skeleto tidak memaksanya: antarberkas, urutan lapisan mengikuti urutan path, sehingga memindah atau mengganti nama sebuah berkas wrapper dapat diam-diam menukar lapisannya, misalnya transaksi dan audit, dan tidak ada pesan error yang muncul. Satu berkas `src/wrappers.ts` untuk semua wrapper adalah bawaan opsional (KOM-8); aturan ini hanya meminta wrapper yang urutannya penting tidak dipisah.
-
-## Aturan opsional
-
-### WRP-6. Wrapper pengamat gateway menyerahkan setiap panggilan gateway ke pengamat di context, dan meneruskan panggilannya kalau tidak ada pengamat
-
-```ts
-// src/wrappers.ts (excerpt)
-export type GatewayObserver = (call: { gateway: string; input: unknown; proceed: () => Promise<unknown> }) => Promise<unknown>;
-```
-
-```ts
-// src/wrappers.ts (excerpt)
-/**
- * Optional: only an application that lets a tool outside it observe a run needs this wrapper.
- * It is written first, which makes it the innermost wrapper, so what it reports is the gateway call itself, without the transaction or the audit around it.
- *
- * @Wrapper
- */
-export function implGatewayWrapper(): GatewayWrapper {
-  return (handler, metadata) => {
-    if (metadata.mainDecorator.name !== "Gateway") return handler;
-    return (ctx, input) => {
-      const observer: GatewayObserver | undefined = ctx.data.gatewayObserver;
-      // Nobody observes: the call goes through untouched.
-      if (!observer) return handler(ctx, input);
-      return observer({ gateway: metadata.name, input, proceed: () => handler(ctx, input) }) as ReturnType<typeof handler>;
-    };
-  };
-}
-```
-
-Wrapper ini hanya dibutuhkan aplikasi yang membiarkan alat luar (misalnya penjejak scenario-explorer) mengamati sebuah jalan. Pengamat dibaca di `ctx.data.gatewayObserver`, satu-satunya kunci yang dilihat alat seperti itu. Pengamat menerima nama gateway, input-nya, dan `proceed`, lalu mengembalikan apa yang diterima pemanggil gateway. Ia memanggil `proceed()` paling banyak sekali dan mengembalikan hasilnya, atau menjawab panggilan itu sendiri tanpa memanggil `proceed()`. Yang kedua hanya boleh dilakukan alat yang menjalankan aplikasi untuk dilihat, tidak pernah di produksi. Pengamat boleh mengukur waktu panggilan atau melihat apa yang kembali. Wrapper ini ditulis pertama, sehingga menjadi lapisan terdalam dan melaporkan panggilan gateway itu sendiri, tanpa transaksi atau audit di sekitarnya.
-
-Alat yang menggambar atau mengukur sebuah jalan perlu melihat setiap panggilan yang keluar dari use case, dan gateway-lah panggilan-panggilan itu. Satu wrapper pada nama penanda utamanya (`Gateway`) menemukan semuanya tanpa mengubah gateway atau use case mana pun. Kesepakatan tentang kunci, signature, dan letaknya di antara wrapper membuat satu alat bisa membaca aplikasi mana pun.
 
 ## Yang bukan tugas wrapper
 
@@ -166,4 +132,4 @@ Wrapper bukan alat validasi struktur. Aturan antara use case dan gateway dijaga 
 | Bagian | Status |
 | --- | --- |
 | `@Wrapper`, urutan penulisan sebagai urutan lapisan (WRP-5), dan pembungkusan | terealisasi |
-| Wrapper transaksi, audit, pengamat gateway | kode contoh di `README.md`, disalin setiap aplikasi |
+| Wrapper transaksi, audit | kode contoh di `README.md`, disalin setiap aplikasi |

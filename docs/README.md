@@ -73,10 +73,10 @@ Aturan dibaca **per lingkup**: reviewer yang sedang membaca use case cukup mener
 | [konsep/controller.md](konsep/controller.md) | jalan masuk; penerjemahan error; container; pembagian kerja frontend dan backend |
 | [teknis/komponen.md](teknis/komponen.md) | aturan yang berlaku untuk semua komponen: dua tahap, nama, berkas, penanda, judul, data penanda, tes integrasi; aturan untuk setiap tes aplikasi dan hasil `check` |
 | [teknis/action.md](teknis/action.md) | `@UseCase`, `@Gateway` dan context |
-| [teknis/wrapper.md](teknis/wrapper.md) | `@Wrapper`; transaksi; pengamat gateway |
+| [teknis/wrapper.md](teknis/wrapper.md) | `@Wrapper`; transaksi |
 | [teknis/config.md](teknis/config.md) | `@Config`; config asinkron |
 | [teknis/use-case-gateway-bawaan.md](teknis/use-case-gateway-bawaan.md) | `@UseCase` dan `@Gateway` sebagai jenis bawaan Skeleto |
-| [proses/tahap-depan.md](proses/tahap-depan.md) | tahap di luar Skeleto: wawancara, klasifikasi area, draft, prototipe, kerangka controller, titik jenuh, usulan yang diserahkan ke tahap berikutnya, dan bentuk prototipe yang kodenya diteruskan menjadi aplikasi (DEV-1 sampai DEV-6, DEV-15 sampai DEV-18, DEV-25 sampai DEV-31) |
+| [proses/tahap-depan.md](proses/tahap-depan.md) | tahap di luar Skeleto: wawancara, klasifikasi area, draft, prototipe, kerangka controller, titik jenuh, usulan yang diserahkan ke tahap berikutnya, dan bentuk prototipe yang kodenya diteruskan menjadi aplikasi (DEV-1 sampai DEV-6, DEV-16 sampai DEV-18, DEV-25 sampai DEV-31) |
 | [proses/pengembangan.md](proses/pengembangan.md) | batas dan urutan membangun dari entity dan use case: kerangka, arsip draft, Core lebih dulu, urutan use case, bentuk implementasi gateway, tempat aturan khusus satu aplikasi (DEV-7 sampai DEV-14, DEV-19, DEV-20, DEV-22 sampai DEV-24) |
 | [proses/utang-teknis.md](proses/utang-teknis.md) | celah, keputusan, asumsi, rekomendasi, id, stub, jalan pintas, dan kode usang |
 
