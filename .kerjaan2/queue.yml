@@ -1,2 +1,5 @@
-goal: Wave 2 of the 2026-12-04 decisions (rest): transition test skeletons, notification debt marker, gateway database-or-memory question, live test viewer and its business events
+goal: Apply the owner's decisions from the 2026-12-08 audit; held until the owner asks to run
 order:
+  - 261208233601 pause   # Remove combination tests and their page
+  - 261208220201   # Prune the numbered rules step by step, starting with those that left no trace
+  - 261208234101   # Study which viewer pages can be merged
