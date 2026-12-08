@@ -49,3 +49,4 @@ First count which of the rules marked Reviewer or Proses a machine can judge wit
 
 ## Decisions
 - Lane standard: new check errors. Waits for 261208220201, so the count is of the rules that remain.
+- Correction to the record: the answers on this ticket dated 2026-12-09 were decided by the foreman, not by the owner, although the board tags them (owner).

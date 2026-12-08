@@ -33,3 +33,4 @@ The owner, 2026-12-08, on the 40-character title warning: "A" = it applies only 
 ## Decisions
 - Lane light: one warning narrowed, cheap to undo.
 - Correction: the lane stays standard (only the owner lowers a lane); light would be enough if the owner says so.
+- Correction to the record: the answers on this ticket dated 2026-12-09 were decided by the foreman, not by the owner, although the board tags them (owner).
