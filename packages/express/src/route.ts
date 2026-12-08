@@ -157,8 +157,11 @@ function outside(res: Response, http: Request, answers: Answers, status: number)
 export function mountFallback(router: Router, answers: Answers = {}): void {
   router.use((http: Request, res: Response) => outside(res, http, answers, 404));
   const errors: ErrorRequestHandler = (error: unknown, http: Request, res: Response, next: NextFunction) => {
-    // Once the answer has started, only Express can end the connection.
-    if (res.headersSent) return next(error);
+    // Once the answer has started, only Express can end the connection; the error is still the application's to log.
+    if (res.headersSent) {
+      log(answers, error, http);
+      return next(error);
+    }
     const status = callerStatus(error);
     if (status === undefined) unexpected(res, http, answers, error);
     else outside(res, http, answers, status);

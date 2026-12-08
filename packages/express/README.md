@@ -4,7 +4,7 @@ The HTTP edge of an application built on Skeleto, kept outside the core (the cor
 
 `mount(router, route, answers?)` mounts one route that calls one use case and answers its Response as JSON with 200. A thrown value is a **business refusal** only when its `kind` is in the status map: `validation` 400, `not_found` 404, `conflict` 409, `tech_debt` 501, plus what the route adds or overrides with `status`. A refusal answers `{ message }` with the status of its kind, unless the application shapes it. Anything else thrown by the use case or by the route's `request` and `context` functions, including an `Error` whose `kind` is not in the map and a thrown string, is **hidden and logged**: the caller gets 500 with `{ "message": "internal error" }`, holding no message, name or stack of the error, and the original value goes to the log.
 
-`mountFallback(router, answers?)` is mounted after every route. An unknown path answers 404, a broken JSON body 400 and a body too large 413, each with a fixed body and no error text; any other error that reaches it answers 500 like an unexpected error in a route, and is logged.
+`mountFallback(router, answers?)` is mounted after every route. An unknown path answers 404, a broken JSON body 400 and a body too large 413, each with a fixed body and no error text; any other error that reaches it answers 500 like an unexpected error in a route, and is logged. An error raised after the answer has started is logged and passed on to Express, which closes the connection.
 
 The application writes its `answers` once and passes the same object to every `mount` and to `mountFallback`:
 

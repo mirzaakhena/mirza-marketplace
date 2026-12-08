@@ -10,13 +10,16 @@ import type { Context } from "skeleto";
 const SECRET = "password for db is hunter2";
 const servers: Server[] = [];
 
-/** Starts an app with the given routes behind a JSON body parser, mounts the fallback last, and returns its base URL. */
-async function serve(routes: Route<unknown, unknown>[], answers?: Answers, before?: (app: express.Express) => void): Promise<string> {
+/**
+ * Starts an app with the given routes behind a JSON body parser, mounts the fallback last unless told not to, and returns its base URL.
+ * Without the fallback, an error a route lets escape reaches Express's own handler, which answers with the error's text.
+ */
+async function serve(routes: Route<unknown, unknown>[], answers?: Answers, before?: (app: express.Express) => void, fallback = true): Promise<string> {
   const app = express();
   app.use(express.json({ limit: "1kb" }));
   before?.(app);
   for (const route of routes) mount(app, route, answers);
-  mountFallback(app, answers);
+  if (fallback) mountFallback(app, answers);
   const server = app.listen(0);
   servers.push(server);
   await new Promise<void>((resolve) => server.once("listening", resolve));
@@ -120,12 +123,14 @@ describe("an unexpected error", () => {
     assert.deepEqual(await call(`${base}/x`), { status: 500, text: JSON.stringify({ kind: "internal", code: "internal_error" }) });
   });
 
-  it("is hidden when the Response cannot become JSON", async () => {
-    const { logged, log } = recorder();
-    const base = await serve([route({ useCase: async () => ({ big: 1n }) })], { log });
-    assert.deepEqual(await call(`${base}/x`), { status: 500, text: JSON.stringify({ message: "internal error" }) });
-    assert.equal(logged.length, 1);
-  });
+  for (const fallback of [true, false]) {
+    it(`is hidden when the Response cannot become JSON (${fallback ? "with" : "without"} the fallback)`, async () => {
+      const { logged, log } = recorder();
+      const base = await serve([route({ useCase: async () => ({ big: 1n }) })], { log }, undefined, fallback);
+      assert.deepEqual(await call(`${base}/x`), { status: 500, text: JSON.stringify({ message: "internal error" }) });
+      assert.equal(logged.length, 1);
+    });
+  }
 
   it("is logged with console.error when the application gives no log function", async (t) => {
     const seen: unknown[][] = [];
@@ -150,10 +155,10 @@ describe("when the application's own functions fail", () => {
     "the internal body is not JSON": { answers: { internal: { big: 1n }, log: () => {} }, value: new Error(SECRET) },
     "the refusal and log functions both throw": { answers: { refusal: () => { throw new Error(SECRET); }, log: () => { throw new Error(SECRET); } }, value: new Refused("conflict", "x") },
   };
-  for (const [what, { answers, value }] of Object.entries(cases)) {
-    it(`answers 500 holding no part of any error when ${what}`, async (t) => {
+  for (const [what, { answers, value }] of Object.entries(cases)) for (const fallback of [true, false]) {
+    it(`answers 500 holding no part of any error when ${what} (${fallback ? "with" : "without"} the fallback)`, async (t) => {
       t.mock.method(console, "error", () => {});
-      const base = await serve([route({ useCase: async () => Promise.reject(value) })], answers);
+      const base = await serve([route({ useCase: async () => Promise.reject(value) })], answers, undefined, fallback);
       const answer = await call(`${base}/x`);
       assert.deepEqual(answer, { status: 500, text: JSON.stringify({ message: "internal error" }) });
       holdsNothingOf(answer.text);
@@ -196,10 +201,31 @@ describe("errors outside a route", () => {
     assert.deepEqual(logged, [error]);
   });
 
-  it("answers 500 when the application's outside function throws", async (t) => {
+  it("logs an error raised after the answer started and ends the request instead of hanging", async (t) => {
     t.mock.method(console, "error", () => {});
-    const base = await serve([route({})], { outside: () => { throw new Error(SECRET); } });
-    const answer = await call(`${base}/none`);
-    assert.deepEqual(answer, { status: 500, text: JSON.stringify({ message: "internal error" }) });
+    const { logged, log } = recorder();
+    const error = new Error(SECRET);
+    const base = await serve([route({})], { log }, (app) =>
+      app.use((_http, res, next) => {
+        res.status(200).write("partial");
+        next(error);
+      }),
+    );
+    const ended = await call(`${base}/x`).then(
+      () => true,
+      (failure: Error) => failure.name !== "TimeoutError",
+    );
+    assert.ok(ended, "the request hung");
+    assert.deepEqual(logged, [error]);
+  });
+
+  it("answers 500 when the application's outside function throws, for an unknown path and for a broken body", async (t) => {
+    t.mock.method(console, "error", () => {});
+    const { logged, log } = recorder();
+    const base = await serve([route({ method: "post" })], { log, outside: () => { throw new Error(SECRET); } });
+    for (const answer of [await call(`${base}/none`), await call(`${base}/x`, post("{"))]) {
+      assert.deepEqual(answer, { status: 500, text: JSON.stringify({ message: "internal error" }) });
+    }
+    assert.equal(logged.length, 2);
   });
 });
