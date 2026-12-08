@@ -1,0 +1,353 @@
+
+=== Biaya per kemampuan (repo skeleto di commit 6de5a57): kata dokumen, baris kode, baris tes, commit (tanpa merge, sejak 2026-11-16) ===
+ 1+2 | Merangkai + pagar startup | kata=5181 | kode=553 baris | tes=2245 baris | commit yang menyentuhnya=41
+   3 | Pembungkus | kata=1427 | kode=0 baris | tes=0 baris | commit yang menyentuhnya=8
+   4 | Dokumen aturan + daftar review | kata=24118 | kode=0 baris | tes=850 baris | commit yang menyentuhnya=96
+   5 | Celah, asumsi, keputusan di kode | kata=1834 | kode=251 baris | tes=248 baris | commit yang menyentuhnya=19
+   6 | Tahap depan | kata=7735 | kode=0 baris | tes=370 baris | commit yang menyentuhnya=21
+   7 | Pemeriksa kode (check) | kata=3220 | kode=1394 baris | tes=912 baris | commit yang menyentuhnya=18
+   8 | Halaman viewer | kata=0 | kode=2578 baris | tes=1900 baris | commit yang menyentuhnya=29
+   9 | Alat bantu tes | kata=0 | kode=332 baris | tes=593 baris | commit yang menyentuhnya=9
+  10 | Tampilan tes langsung | kata=0 | kode=178 baris | tes=143 baris | commit yang menyentuhnya=5
+  11 | Sambungan HTTP | kata=112 | kode=46 baris | tes=61 baris | commit yang menyentuhnya=1
+  12 | Pemasang dan skill | kata=2288 | kode=50 baris | tes=215 baris | commit yang menyentuhnya=40
+  13 | Bentuk baku ActionHandler/Context | kata=1760 | kode=0 baris | tes=0 baris | commit yang menyentuhnya=15
+jumlah | kata=47675 | kode=5382 | tes=7537
+berkas yang tidak masuk 13 kemampuan: .claude/settings.json (5 baris), .gitignore (6 baris), CLAUDE.md (200 baris), LICENSE (21 baris), TEMUAN.md (621 baris), skills/discovery/docs (0 baris), skills/skeleto/README.md (0 baris), skills/skeleto/REVIEW_CHECKLIST.md (0 baris), skills/skeleto/docs (0 baris)
+
+=== Kata yang dibaca agent per dokumen (commit 6de5a57) ===
+  5181 README.md
+  4937 REVIEW_CHECKLIST.md
+  2282 agents/modeler.md
+  1107 docs/README.md
+  1481 docs/konsep/controller.md
+  2456 docs/konsep/entity.md
+  3434 docs/konsep/gateway.md
+  3908 docs/konsep/use-case.md
+  3183 docs/proses/pengembangan.md
+  4482 docs/proses/tahap-depan.md
+  1834 docs/proses/utang-teknis.md
+  1317 docs/teknis/action.md
+   582 docs/teknis/config.md
+  3030 docs/teknis/komponen.md
+   443 docs/teknis/use-case-gateway-bawaan.md
+  1427 docs/teknis/wrapper.md
+   971 skills/discovery/SKILL.md
+  2288 skills/skeleto/SKILL.md
+
+=== Isi aplikasi (kode .ts di commit yang dipatok, tanpa vendor); kolom: A1=nukitu-old3@92f3fb5 2026-11-16..11-18, A2=nukitu-old4@f4d2bce 2026-11-19..11-22, A3=nukitu-2612031930@f559fd3 2026-11-23..12-01, A4=nukitu@5d2c50d 2026-12-03..12-08 ===
+hitungan                                              A1      A2      A3      A4
+berkas .ts/.tsx                                      656     100     450    1051
+@Config                                                9       4       3       7
+@Wrapper                                               2       2       1       1
+@Gateway                                               0      18      58     162
+@UseCase                                               0      19      56     185
+@Transaction                                          93      16      43     104
+@Logging                                             151       0       0       0
+alias ActionHandler<                                 351      37     114     348
+config asinkron (: Promise<X> bertanda @Config)        1       0       0       0
+Skeleto.start(                                         1       7       1       2
+opsi decorators                                        0       7       1       2
+opsi exclude                                           0       0       0       1
+getContainer(                                          1       7       8       2
+getMetadata(                                           9       7       7       0
+mainDecorator / additionalDecorators                  17      30      32       5
+@Entity                                                0       0       0      43
+@State                                                 0       0       0       9
+@Ref                                                   0       0       0      58
+@Area                                                  0       0       0      21
+"actor"                                                0       0       0     186
+"transitions"                                          0       0       0      46
+"risk": true                                           0       0       0      33
+// TechDebt <id>:                                      0       0       0      16
+// TechDebt Planned                                    0       0      31      13
+// TechDebt Shortcut                                   0       0      10       3
+// TechDebt bentuk lain                                0      60      10       0
+// Decision                                            0       0       0      46
+// Assumption                                          0       0       0      12
+// Recommendation                                      0       0       0      27
+rujukan (:id)                                          0       0       0     377
+// Step:                                               0       0       0     892
+assertTransition(                                      0       0       0      72
+assertCombination(                                     0       0       0       0
+test.todo(                                             0       0       0       0
+baris import dari skeleto-express                      0       0       0       2
+A1: wrapper=['implLogging', 'implTransaction'] paket=['skeleto'] 'check' di npm test=False reporter langsung di npm test=False glosarium=[] berkas docs/=3
+A2: wrapper=['implGatewayWrapper', 'implTransactionWrapper'] paket=['skeleto'] 'check' di npm test=False reporter langsung di npm test=False glosarium=['docs/GLOSSARY.md (955 kata)'] berkas docs/=8
+A3: wrapper=['implTransactionWrapper'] paket=['skeleto'] 'check' di npm test=False reporter langsung di npm test=False glosarium=['docs/GLOSSARY.md (2579 kata)'] berkas docs/=21
+A4: wrapper=['implTransactionWrapper'] paket=['skeleto', 'skeleto-explorer', 'skeleto-express'] 'check' di npm test=True reporter langsung di npm test=False glosarium=[] berkas docs/=1
+nukitu-usulan-modeler-v1 (folder tanpa git, dibaca apa adanya): 163 berkas .ts, @UseCase=135
+
+=== Aturan yang jejaknya bisa dilihat langsung di kode (A4 = nukitu@5d2c50d): memenuhi / dari ===
+KOM-5 fungsi komponen bernama impl...: 355 / 355
+ACT-4 alias ActionHandler yang ditulis / jumlah use case dan gateway: 348 / 347
+GW-16 gateway menyebut system: 162 / 162
+GW-17 gateway menyebut kind: 162 / 162
+UC-17 use case menyebut actor: 185 / 185
+UC-18 use case menulis transitions: 46 / 185
+UC-20 berkas use case yang punya // Step:: 185 / 185
+UC-2 berkas use case berisi tepat satu use case: 185 / 185
+UC-9 use case tidak mengimpor implementasi gateway: 235 / 235
+ENT-4 entity tidak mengimpor luar entity: 58 / 59
+CTL-1 controller tidak mengimpor gateway: 28 / 28
+UC-14 berkas tes tanpa new Date() / Date.now(): 280 / 285
+UTG-1 baris penanda tanpa nomor tiket: 111 / 116
+ENT-12 keadaan berfase: 9; ENT-13 derivedFrom: 0
+
+=== `skeleto-explorer check` (commit repo ini) atas salinan nukitu@5d2c50d ===
+kode keluar=0; 0 error(s), 0 warning(s) | waiting for the owner: 12 assumption(s), 27 recommendation(s), 16 gap(s); 13 planned skeleton(s)
+
+=== Tahap depan: use case di commit usulan modeler (nukitu@2a43409, 2026-12-04) yang masih ada dengan nama berkas sama di A4 ===
+diusulkan=137 masih bernama sama=88 use case di A4=185
+
+=== Sambungan HTTP: yang diimpor A4 dari skeleto-express ===
+2x import type { Route } from "skeleto-express";
+definisi `mount` buatan aplikasi sendiri: 1; pemakaian mountActor di controller: 165
+
+=== Putusan review di papan tiket aplikasi (bagian '## Review' tiket, commit yang dipatok) ===
+A1: tiket=76 putaran review=74 dikembalikan=7 (di antaranya menyebut nomor aturan di mana pun: 0)
+A2: tiket=40 putaran review=27 dikembalikan=1 (di antaranya menyebut nomor aturan di mana pun: 0)
+A3: tiket=293 putaran review=171 dikembalikan=21 (di antaranya menyebut nomor aturan di mana pun: 1)
+A4: tiket=169 putaran review=164 dikembalikan=46 (di antaranya menyebut nomor aturan di mana pun: 8)
+baris kandidat (aturan disebut di putaran yang dikembalikan): 11 pasangan tiket-aturan; sudah dinilai tangan: 11; belum dinilai: []
+
+=== Aturan yang menangkap kesalahan di review (dinilai tangan di audit/review_findings.tsv) ===
+GW-7: 1 tiket (A4:261205051102)
+KOM-13: 1 tiket (A4:261205055302)
+KOM-17: 1 tiket (A4:261206174403)
+UC-12: 2 tiket (A4:261204211310, A4:261205051102)
+UC-3: 1 tiket (A3:261130080003)
+UTG-1: 1 tiket (A4:261205050001)
+
+=== Transkrip yang dibaca (~/.claude/projects, sampai 2026-12-08T14:00:00Z); berkas = sesi utama atau subagent ===
+aplikasi nukitu: berkas=241 2026-12-03..2026-12-08 pesan pemilik=242
+aplikasi nukitu-2612031930: berkas=594 2026-11-16..2026-12-01 pesan pemilik=276
+aplikasi nukitu-mockup: berkas=148 2026-10-28..2026-12-08 pesan pemilik=146
+aplikasi nukitu-mockup-old: berkas=1 2026-11-29..2026-11-29 pesan pemilik=1
+framework skeleto: berkas=297 2026-11-16..2026-12-08 pesan pemilik=451
+framework review-skeleto: berkas=1 2026-11-22..2026-11-22 pesan pemilik=2
+
+=== Dokumen aturan yang dibuka agent di sesi aplikasi (Read atau cat/sed/grep atas berkas di repo/skill Skeleto; SKILL.md juga lewat tool Skill) ===
+sejak 2026-11-23. penyebut = berkas transkrip yang menyentuh src/usecase|entity|gateway: nukitu-2612031930=228, nukitu=219
+kolom: berapa dari penyebut itu yang membuka dokumennya, per proyek (nukitu-2612031930 / nukitu), lalu berkas lain yang membukanya
+    0 /    5 (+0) docs/README.md
+   18 /    7 (+1) konsep/entity.md
+   23 /    9 (+2) konsep/use-case.md
+   20 /   14 (+2) konsep/gateway.md
+    8 /    6 (+2) konsep/controller.md
+    4 /    3 (+0) teknis/action.md
+    2 /    3 (+0) teknis/wrapper.md
+    3 /   10 (+0) teknis/config.md
+   18 /    9 (+2) teknis/komponen.md
+    0 /    0 (+0) teknis/use-case-gateway-bawaan.md
+    0 /    7 (+0) proses/tahap-depan.md
+   16 /    8 (+3) proses/pengembangan.md
+   25 /   13 (+1) proses/utang-teknis.md
+   36 /   14 (+3) REVIEW_CHECKLIST.md
+   69 /   42 (+5) SKILL.md
+
+=== Perintah yang dijalankan (pemanggilan tool Bash); jumlah (berkas transkrip berbeda) ===
+nukitu | affected: 4 (2)
+nukitu | build: 28 (4)
+nukitu | check: 497 (142)
+nukitu | id: 41 (22)
+nukitu | install.sh: 1 (1)
+nukitu | read: 22 (9)
+nukitu-2612031930 | install.sh: 2 (2)
+skeleto | affected: 12 (5)
+skeleto | build: 73 (35)
+skeleto | check: 60 (24)
+skeleto | id: 30 (13)
+skeleto | install.sh: 11 (7)
+skeleto | read: 7 (3)
+skeleto | tes dengan reporter langsung: 6 (3)
+
+=== Skill dan agent Skeleto yang dipanggil ===
+nukitu | agent modeler: 2
+nukitu | skill discovery: 1
+nukitu | skill skeleto: 41
+nukitu-2612031930 | skill skeleto: 50
+
+=== Pesan pemilik tentang viewer ===
+nukitu: minta explorer dibuat/diperbarui: 9 pesan
+nukitu-2612031930: minta explorer dibuat/diperbarui: 1 pesan
+skeleto: minta explorer dibuat/diperbarui: 2 pesan
+nukitu: menyebut plan.html: 1 pesan
+skeleto: menyebut areas.html: 3 pesan
+skeleto: menyebut index.html: 1 pesan
+skeleto: menyebut queue.html: 1 pesan
+
+=== Tampilan tes langsung ===
+keluaran perintah yang mencetak alamat tes langsung (aplikasi): 0
+pesan pemilik yang menyebut tes langsung (aplikasi): 0
+
+=== Temuan `check` yang muncul di sesi aplikasi (baris berbeda: berkas + pesan; bisa berulang antar-keadaan kode) ===
+error UTG-3: 27
+error UC-21: 22
+error UC-18: 18
+error KOM-8: 17
+error UC-16: 3
+error UTG-1: 3
+error UTG-8: 3
+error UC-20: 2
+error UC-17: 1
+warning KOM-13: 399
+warning UC-17: 3
+warning lain-lain: 2
+
+=== Masalah startup Skeleto yang muncul di sesi aplikasi (baris berbeda) ===
+2026-11-16 [perintahnya menyunting/menyalin berkas uji] FindManyUser: returned by both implFindManyUser (gateway/account/gateway_stub.ts) and implFindManyUser (gateway/user/gateway_stub.ts); a type name can have one component only
+2026-11-16 [perintahnya menyunting/menyalin berkas uji] implUserCreate (usecase/user/user_create.ts): @Transction is not an allowed marker (allowed: @Logging, @Transaction)
+2026-11-16 [perintahnya menyunting/menyalin berkas uji] implTypoThing (gateway/shared/zz_typo.ts): @Transction is not an allowed marker (allowed: @Logging, @Transaction)
+2026-11-23 [dari kerja biasa] nukitu/.worktrees/261123171301-pasang-skeleto-dan-kerangka/src: no .ts file with a @Config, @Wrapper, @UseCase or @Gateway function was found
+2026-11-23 [perintahnya menyunting/menyalin berkas uji] implFoo (config/x.ts): has @Konfig but no main marker; exactly one of @Config, @Wrapper, @UseCase, @Gateway is needed
+2026-11-23 [perintahnya menyunting/menyalin berkas uji] Probe: dependency Missing is not a known component
+2026-11-23 [perintahnya menyunting/menyalin berkas uji] implProbe (probe.ts): @Transaction is not an allowed marker (allowed: none)
+
+blok tulisan yang menyebut lebih dari 15 aturan sekaligus (tidak dihitung sebagai kutipan): 3
+
+=== Aturan bernomor, satu per satu (aplikasi A3 dan A4 saja, sejak 2026-11-23 atau sejak aturannya ada) ===
+kode | tingkat | pemeriksa | sejak | kata | kode-app | tiket | agent | pemilik | review-tangkap | check-muncul | bentuk-di-kode | mentah | status | judul
+ACT-2 | Wajib | Reviewer | 2026-11-22 | 44 | 0 | 0 | 0 | 0 | 0 | 0 | - | 21 | tanpa jejak | Handler hanya menerima context dan input; semua yang lain datang sebagai dependency
+ACT-3 | Wajib | Reviewer | 2026-11-22 | 106 | 0 | 0 | 0 | 0 | 0 | 0 | - | 38 | tanpa jejak | Context adalah metadata untuk infrastruktur; data bisnis tidak pernah dititipkan di context
+ACT-4 | Wajib | Mesin | 2026-12-02 | 177 | 0 | 0 | 0 | 0 | 0 | 0 | dipatuhi | 62 | hanya terlihat di kode | Setiap use case dan gateway mengembalikan alias dari `ActionHandler<Request, Response>`; bentuk lain dilarang
+CFG-1 | Wajib | Reviewer | 2026-11-22 | 46 | 0 | 1 | 0 | 0 | 0 | 0 | - | 36 | dikutip | Config asinkron memasang batas waktunya sendiri
+CFG-2 | Wajib | Reviewer | 2026-11-22 | 103 | 4 | 1 | 3 | 0 | 0 | 0 | - | 140 | dikutip | Sumber daya yang harus dipakai di dalam transaksi diserahkan sebagai fungsi dari context, bukan sebagai koneksi
+CFG-3 | Wajib | Reviewer | 2026-11-22 | 51 | 0 | 0 | 0 | 0 | 0 | 0 | - | 32 | tanpa jejak | Membangun nilai adalah pekerjaan config; config tidak menjalankan pekerjaan per permintaan
+CTL-1 | Wajib | Reviewer | 2026-11-22 | 41 | 25 | 13 | 9 | 0 | 0 | 0 | dipatuhi | 319 | dikutip | Controller membuat context dan hanya memanggil use case, tidak pernah gateway
+CTL-2 | Wajib | Reviewer | 2026-11-22 | 163 | 6 | 12 | 7 | 0 | 0 | 0 | - | 116 | dikutip | Controller memeriksa bentuk input, juga yang sudah diperiksa frontend; aturan bisnis diperiksa entity
+CTL-3 | Wajib | Reviewer | 2026-11-22 | 94 | 4 | 0 | 3 | 0 | 0 | 0 | - | 106 | dikutip | Controller menerjemahkan error bisnis; entity dan use case tidak pernah menyebut transport
+CTL-4 | Wajib | Reviewer | 2026-11-22 | 69 | 2 | 1 | 2 | 0 | 0 | 0 | - | 55 | dikutip | Satu screen boleh memanggil banyak use case, dan satu use case boleh melayani banyak controller
+CTL-5 | Wajib | Reviewer | 2026-11-22 | 89 | 27 | 2 | 6 | 0 | 0 | 0 | - | 241 | dikutip | Instance diambil dari container satu kali, saat aplikasi dimulai, dan hanya oleh awal aplikasi
+CTL-6 | Opsional | Reviewer | 2026-11-22 | 86 | 10 | 2 | 6 | 0 | 0 | 0 | - | 167 | dikutip | Tampilan yang butuh data yang dikumpulkan untuk satu screen dilayani di sisi controller, atau oleh use case query tersendiri, bukan dengan mengubah use case yang sudah ada
+CTL-7 | Wajib | Reviewer | 2026-12-07 | 137 | 0 | 1 | 2 | 0 | 0 | 0 | - | 16 | dikutip | Frontend memegang logika untuk menjalankan dirinya sendiri dan semua validasi sederhana
+CTL-8 | Wajib | Reviewer | 2026-12-07 | 117 | 0 | 1 | 2 | 0 | 0 | 0 | - | 14 | dikutip | Proses bisnis hanya ada di backend
+DEV-1 | Wajib | Proses | 2026-11-22 | 163 | 1 | 2 | 1 | 0 | 0 | 0 | - | 354 | dikutip | Mulai dari cerita pengguna, lalu wawancarai sampai area bisnisnya terlihat
+DEV-2 | Wajib | Proses | 2026-11-22 | 207 | 3 | 1 | 2 | 0 | 0 | 0 | - | 273 | dikutip | Screen adalah petunjuk: terima sebagai bahan, lalu gali use case-nya
+DEV-3 | Wajib | Proses | 2026-11-22 | 262 | 4 | 2 | 5 | 0 | 0 | 0 | - | 225 | dikutip | Klasifikasikan setiap area bisnis sebagai Core, Supporting, atau Generic
+DEV-4 | Wajib | Proses | 2026-11-22 | 61 | 6 | 1 | 5 | 0 | 0 | 0 | - | 220 | dikutip | Pemilik yang memutuskan klasifikasi; agent hanya mengusulkan beserta alasannya
+DEV-5 | Wajib | Reviewer | 2026-11-22 | 392 | 4 | 3 | 7 | 0 | 0 | 0 | dipakai | 382 | dikutip | Tulis klasifikasi area di berkas area, di kode
+DEV-6 | Wajib | Reviewer | 2026-11-22 | 193 | 4 | 3 | 5 | 0 | 0 | 0 | - | 155 | dikutip | Catat di `docs/GLOSSARY.md` hanya arti bisnis istilah yang tidak jelas dari kode
+DEV-7 | Wajib | Proses | 2026-11-22 | 135 | 0 | 1 | 4 | 0 | 0 | 0 | - | 353 | dikutip | Rancang hanya area Core lebih dulu: use case-nya, entity dasarnya, dan alurnya
+DEV-8 | Wajib | Proses | 2026-11-22 | 178 | 2 | 1 | 1 | 0 | 0 | 0 | - | 86 | dikutip | Kebutuhan Core dari area lain ditangani dengan salah satu dari tiga cara, dan setiap cara dicatat
+DEV-9 | Wajib | Reviewer | 2026-11-22 | 107 | 3 | 2 | 7 | 0 | 0 | 0 | - | 323 | dikutip | Rancangan Core hidup di kode, bukan di dokumen
+DEV-10 | Wajib | Reviewer | 2026-11-22 | 153 | 14 | 16 | 11 | 0 | 0 | 0 | - | 768 | dikutip | Kondisi yang belum dijawab pemilik ditulis sebagai celah di kode, bukan dikarang sebagai cabang
+DEV-11 | Wajib | Proses | 2026-11-22 | 136 | 4 | 8 | 8 | 0 | 0 | 0 | - | 611 | dikutip | Tulis kode hanya setelah titik jenuh, dan tulis Core lebih dulu, sampai tuntas, sebelum lapis lain
+DEV-13 | Wajib | Proses | 2026-11-22 | 327 | 1 | 56 | 10 | 0 | 0 | 0 | - | 563 | dikutip | Di dalam satu area, kerja berputar satu use case setiap kali, dan satu area dikerjakan satu sesi AI pada satu waktu
+DEV-14 | Wajib | Reviewer | 2026-11-22 | 205 | 2 | 6 | 10 | 0 | 0 | 0 | - | 313 | dikutip | Kerangka Core dan Core selesai
+DEV-15 | Wajib | Proses | 2026-12-01 | 109 | 0 | 0 | 0 | 0 | 0 | 0 | - | 77 | tanpa jejak | Hasil wawancara dan klasifikasi ditulis sebagai draft plaintext
+DEV-16 | Wajib | Reviewer | 2026-12-01 | 410 | 0 | 0 | 4 | 0 | 0 | 0 | - | 153 | dikutip | Prototipe di luar Skeleto, dengan batasan minimal agar entity dan use case bisa disimpulkan
+DEV-17 | Wajib | Reviewer | 2026-12-01 | 220 | 0 | 0 | 1 | 0 | 0 | 0 | - | 159 | dikutip | Batas HTTP ditulis sebagai kerangka controller, bukan dokumen kontrak API
+DEV-18 | Wajib | Proses | 2026-12-01 | 80 | 0 | 0 | 2 | 0 | 0 | 0 | - | 81 | dikutip | Titik jenuh: setiap layar dan setiap aksinya disepakati
+DEV-19 | Wajib | Reviewer | 2026-12-01 | 215 | 0 | 0 | 0 | 0 | 0 | 0 | - | 87 | tanpa jejak | Kerangka kode ditulis dengan dokumentasi inline, walaupun isinya masih kosong
+DEV-20 | Wajib | Reviewer | 2026-12-01 | 129 | 0 | 0 | 0 | 0 | 0 | 0 | - | 76 | tanpa jejak | Draft diarsipkan ke `docs/arsip/` setelah isinya yang tidak punya rumah dipindahkan
+DEV-22 | Wajib | Proses | 2026-12-04 | 409 | 0 | 34 | 4 | 0 | 0 | 0 | - | 339 | dikutip | Use case dikerjakan menurut fase: Core query, Core command, Supporting query, Supporting command, lalu Generic query dan Generic command
+DEV-23 | Wajib | Reviewer | 2026-12-04 | 156 | 0 | 35 | 4 | 0 | 0 | 0 | - | 286 | dikutip | Bentuk implementasi gateway ditanyakan sekali kepada pemilik
+DEV-24 | Wajib | Reviewer | 2026-12-06 | 214 | 2 | 0 | 2 | 0 | 0 | 0 | - | 119 | dikutip | Aturan yang hanya berlaku untuk satu aplikasi ditulis di `CLAUDE.md` aplikasi itu, bukan di rangkaian aturan Skeleto
+DEV-25 | Wajib | Reviewer | 2026-12-07 | 225 | 0 | 0 | 2 | 0 | 0 | 0 | - | 30 | dikutip | Di awal prototipe, pemilik memutuskan apakah kodenya diteruskan menjadi aplikasi, dan jawabannya ditulis di `CLAUDE.md` aplikasi
+DEV-26 | Wajib | Reviewer | 2026-12-07 | 301 | 0 | 0 | 0 | 0 | 0 | 0 | - | 6 | tanpa jejak | Prototipe yang diteruskan terbagi empat tempat: layar, kontrak, dummy, dan API
+DEV-27 | Wajib | Reviewer | 2026-12-07 | 159 | 0 | 0 | 0 | 0 | 0 | 0 | - | 5 | tanpa jejak | Layar hanya mengenal kontrak; dummy dipilih di satu titik perakitan
+DEV-28 | Wajib | Reviewer | 2026-12-07 | 143 | 0 | 0 | 0 | 0 | 0 | 0 | - | 4 | tanpa jejak | Tes penjaga sejak hari pertama menolak impor dari folder dummy
+DEV-29 | Wajib | Reviewer | 2026-12-07 | 271 | 0 | 0 | 0 | 0 | 0 | 0 | - | 7 | tanpa jejak | Aturan yang dijalankan dummy ditulis sebagai keputusan pada titik jenuh, dan backend dites dari tulisan itu, tidak pernah dibandingkan dengan dummy
+DEV-30 | Wajib | Reviewer | 2026-12-07 | 109 | 0 | 0 | 0 | 0 | 0 | 0 | - | 4 | tanpa jejak | Aplikasi sungguhan tidak membawa mode demo; versi demo ditandai di git
+DEV-31 | Wajib | Reviewer | 2026-12-07 | 210 | 0 | 0 | 1 | 0 | 0 | 0 | - | 17 | dikutip | Integrasi selesai ketika menghapus folder dummy dan mengubah titik perakitan sudah cukup, dan semua tes tetap hijau
+ENT-1 | Wajib | Reviewer | 2026-11-22 | 81 | 1 | 1 | 1 | 0 | 0 | 0 | - | 49 | dikutip | Entity adalah tipe biasa dengan fungsi murni yang mengembalikan salinan baru
+ENT-2 | Wajib | Reviewer | 2026-11-22 | 80 | 3 | 1 | 1 | 0 | 0 | 0 | - | 83 | dikutip | Entity baru hanya dibuat lewat `new<Entity>`, yang memegang aturan pembuatan dan nilai awalnya
+ENT-3 | Wajib | Reviewer | 2026-11-22 | 56 | 3 | 2 | 2 | 0 | 0 | 0 | - | 108 | dikutip | Entity yang sudah ada hanya diubah lewat fungsi entity, yang memeriksa invariant-nya
+ENT-4 | Wajib | Reviewer | 2026-11-22 | 44 | 1 | 0 | 0 | 0 | 0 | 0 | sebagian | 38 | dilanggar | Entity tidak mengimpor apa pun di luar entity
+ENT-5 | Wajib | Reviewer | 2026-11-22 | 284 | 7 | 5 | 9 | 0 | 0 | 0 | - | 209 | dikutip | Error bisnis dibedakan menurut jenisnya: `validation`, `not_found`, `conflict`, `tech_debt`
+ENT-6 | Wajib | Reviewer | 2026-11-22 | 153 | 6 | 4 | 9 | 0 | 0 | 0 | - | 356 | dikutip | Keadaan yang bergantung pada waktu diturunkan dari keadaan tersimpan, waktunya, dan waktu sekarang; tidak ada penjadwal yang mengubah keadaan tersimpan
+ENT-7 | Wajib | Reviewer | 2026-11-22 | 132 | 7 | 4 | 9 | 0 | 0 | 0 | - | 240 | dikutip | Status turunan tidak pernah disimpan: simpan hasil aksi terakhir dan waktunya, lalu hitung status efektifnya dengan fungsi entity
+ENT-8 | Wajib | Reviewer | 2026-11-22 | 52 | 1 | 5 | 8 | 0 | 0 | 0 | - | 96 | dikutip | Tes entity membandingkan objek utuh, bukan field yang dipilih
+ENT-9 | Opsional | Reviewer | 2026-11-22 | 68 | 0 | 0 | 0 | 0 | 0 | 0 | - | 40 | tanpa jejak | Biarkan penyimpanan ikut menjaga invariant terpenting
+ENT-10 | Wajib | Reviewer | 2026-12-02 | 136 | 0 | 0 | 0 | 0 | 0 | 0 | dipakai | 58 | hanya terlihat di kode | Entity ditandai `@Entity`, dan invariant-nya ditulis di entity yang menjaganya
+ENT-11 | Wajib | Mesin | 2026-12-02 | 236 | 0 | 0 | 0 | 0 | 0 | 0 | dipakai | 59 | hanya terlihat di kode | Keadaan sebuah entity ditulis sebagai union bernama yang ditandai `@State`
+ENT-12 | Wajib | Mesin | 2026-12-02 | 87 | 0 | 0 | 0 | 0 | 0 | 0 | dipakai | 51 | hanya terlihat di kode | Keadaan dikelompokkan dengan `phases`, yang berjudul, dan setiap anggotanya masuk tepat satu fase
+ENT-13 | Wajib | Mesin | 2026-12-02 | 186 | 0 | 0 | 0 | 0 | 0 | 0 | - | 63 | tanpa jejak | Keadaan yang bisa dihitung dari keadaan lain ditulis dengan `derivedFrom`, dan tidak ditulis ulang oleh use case
+ENT-14 | Wajib | Reviewer | 2026-12-02 | 95 | 0 | 0 | 0 | 0 | 0 | 0 | dipakai | 52 | hanya terlihat di kode | Relasi antar entity ditulis `@Ref {"entity": "<Entity>"}` di field id
+ENT-15 | Wajib | Mesin | 2026-12-02 | 175 | 0 | 0 | 0 | 0 | 0 | 0 | - | 54 | tanpa jejak | Gabungan nilai literal tidak ditulis langsung sebagai tipe field: beri nama sebagai tipe nilai
+GW-1 | Wajib | Mesin | 2026-11-22 | 25 | 1 | 0 | 0 | 0 | 0 | 0 | - | 44 | dikutip | Setiap gateway ditandai sebagai gateway
+GW-2 | Wajib | Reviewer | 2026-11-22 | 92 | 1 | 0 | 0 | 0 | 0 | 0 | - | 73 | dikutip | Semua yang di luar proses dijangkau lewat gateway, termasuk nilai tak terduga
+GW-3 | Wajib | Reviewer | 2026-11-22 | 60 | 1 | 1 | 1 | 0 | 0 | 0 | - | 80 | dikutip | Kontrak gateway dipisahkan dari implementasinya
+GW-4 | Wajib | Reviewer | 2026-11-22 | 119 | 1 | 2 | 2 | 0 | 0 | 0 | - | 73 | dikutip | Gateway pembaca memetakan data tersimpan ke tipe tanpa menerapkan aturan bisnis: validasi saat menulis, bukan saat membaca
+GW-5 | Wajib | Reviewer | 2026-11-22 | 120 | 2 | 1 | 2 | 0 | 0 | 0 | - | 123 | dikutip | Gateway menjangkau sumber dayanya hanya lewat fungsi dari context
+GW-6 | Wajib | Reviewer | 2026-11-22 | 498 | 15 | 1 | 2 | 0 | 0 | 0 | - | 396 | dikutip | Perlindungan dari perubahan bersamaan milik gateway dan teknologinya, dan terlihat di kontraknya
+GW-7 | Wajib | Reviewer | 2026-11-22 | 107 | 8 | 6 | 5 | 0 | 1 | 0 | - | 231 | menangkap | Entity yang diubah sebuah use case dikunci sekali, oleh satu gateway, dengan urutan kunci yang tetap
+GW-8 | Wajib | Reviewer | 2026-11-22 | 64 | 36 | 0 | 1 | 0 | 0 | 0 | - | 439 | dikutip | Keunikan dijaga penyimpanan, bukan dengan memeriksa lebih dulu
+GW-9 | Wajib | Reviewer | 2026-11-22 | 65 | 12 | 3 | 3 | 0 | 0 | 0 | - | 168 | dikutip | Tidak ada efek di luar penyimpanan transaksi yang terjadi sebelum commit
+GW-10 | Wajib | Reviewer | 2026-11-22 | 237 | 4 | 3 | 4 | 0 | 0 | 0 | - | 159 | dikutip | Bentuk setiap efek dipilih menurut boleh tidaknya ia hilang: setelah commit kalau boleh, outbox kalau tidak boleh
+GW-11 | Wajib | Reviewer | 2026-11-22 | 51 | 3 | 0 | 1 | 0 | 0 | 0 | - | 87 | dikutip | Penerima pesan yang dikirim lewat outbox tahan terhadap duplikat
+GW-12 | Wajib | Mesin | 2026-11-22 | 120 | 2 | 1 | 1 | 0 | 0 | 0 | - | 160 | dikutip | Gateway hanya bergantung pada config
+GW-13 | Opsional | Reviewer | 2026-11-22 | 158 | 5 | 1 | 1 | 0 | 0 | 0 | - | 146 | dikutip | Pembaruan atomik atau optimisasi yang memindahkan aturan bisnis ke penyimpanan hanya boleh dengan alasan tertulis
+GW-14 | Opsional | Reviewer | 2026-11-22 | 175 | 1 | 0 | 0 | 0 | 0 | 0 | - | 84 | dikutip | Selama pengembangan, gateway boleh berupa dummy, di memori atau hardcode, di balik kontrak yang sama dengan yang asli
+GW-15 | Opsional | Reviewer | 2026-11-22 | 214 | 9 | 6 | 13 | 0 | 0 | 0 | - | 241 | dikutip | Gateway untuk menyisipkan, menyimpan, mencari satu, dan mencari banyak memakai bentuk standar
+GW-16 | Wajib | Reviewer | 2026-12-02 | 89 | 0 | 0 | 0 | 0 | 0 | 0 | dipatuhi | 86 | hanya terlihat di kode | Gateway menyatakan sistem luar yang dijangkaunya, dengan `@Gateway {"system": "..."}`
+GW-17 | Wajib | Mesin | 2026-12-02 | 164 | 0 | 0 | 0 | 0 | 0 | 0 | dipatuhi | 108 | hanya terlihat di kode | Gateway menyatakan jenisnya, dengan `@Gateway {"kind": "..."}`
+GW-18 | Wajib | Reviewer | 2026-12-04 | 422 | 18 | 6 | 9 | 0 | 0 | 0 | - | 254 | dikutip | Use case yang kelak memicu notifikasi memanggil gateway `effect` sejak awal, dengan implementasi pertama kosong yang ditandai utang
+KOM-1 | Wajib | Reviewer | 2026-11-22 | 157 | 1 | 0 | 0 | 0 | 0 | 0 | - | 34 | dikutip | Komponen adalah fungsi yang menerima dependency-nya dan mengembalikan apa yang disediakannya
+KOM-2 | Wajib | Reviewer | 2026-11-22 | 81 | 0 | 0 | 0 | 0 | 0 | 0 | - | 32 | tanpa jejak | Tahap luar hanya menyimpan dependency; pekerjaan sebuah panggilan terjadi di handler
+KOM-3 | Wajib | Reviewer | 2026-11-22 | 63 | 0 | 0 | 0 | 0 | 0 | 0 | - | 27 | tanpa jejak | Setiap komponen punya alias tipe bernama, dan alias itulah nama komponennya
+KOM-4 | Wajib | Reviewer | 2026-11-22 | 75 | 0 | 1 | 1 | 0 | 0 | 0 | - | 69 | dikutip | Setiap tipe yang dipakai sebagai dependency adalah alias bernama, tidak pernah tipe inline atau generik
+KOM-5 | Wajib | Reviewer | 2026-11-22 | 60 | 0 | 0 | 0 | 0 | 0 | 0 | dipatuhi | 27 | hanya terlihat di kode | Fungsi di balik komponen dinamai `impl` diikuti nama komponennya
+KOM-6 | Wajib | Reviewer | 2026-11-22 | 55 | 1 | 1 | 1 | 0 | 0 | 0 | - | 35 | dikutip | Parameter dependency dinamai menurut tipenya, dengan huruf pertama kecil
+KOM-7 | Wajib | Reviewer | 2026-11-22 | 136 | 2 | 31 | 3 | 0 | 0 | 0 | - | 161 | dikutip | Nama komponen disusun dari kata-kata di tabel berikut, dan tidak dari yang lain
+KOM-8 | Wajib | Reviewer | 2026-11-22 | 276 | 4 | 3 | 9 | 0 | 0 | 17 | - | 220 | menangkap | Path berkas mengikuti nama isinya
+KOM-9 | Wajib | Reviewer | 2026-11-22 | 74 | 1 | 0 | 0 | 0 | 0 | 0 | - | 84 | dikutip | Blok JSDoc berisi deskripsi lebih dulu, lalu penanda, satu per baris, tanpa apa pun setelah penanda selain datanya
+KOM-10 | Wajib | Reviewer | 2026-11-22 | 121 | 1 | 1 | 1 | 0 | 0 | 0 | - | 67 | dikutip | Penanda yang sah disimpan di satu konstanta yang diekspor, dan selalu diberikan ke `Skeleto.start`
+KOM-11 | Wajib | Reviewer | 2026-11-22 | 119 | 5 | 3 | 7 | 0 | 0 | 0 | - | 333 | dikutip | Satu tes integrasi menyalakan Skeleto dan membuktikan aplikasinya bisa menyala
+KOM-12 | Wajib | Reviewer | 2026-11-22 | 72 | 1 | 2 | 2 | 0 | 0 | 0 | - | 50 | dikutip | Berkas tes dan berkas hasil generator dikecualikan dari pemindaian
+KOM-13 | Wajib | Mesin | 2026-12-02 | 119 | 0 | 2 | 4 | 0 | 1 | 399 | - | 159 | menangkap | Judul tampilan adalah baris pertama JSDoc, dan penjelasan menyusul sesudah satu baris kosong
+KOM-14 | Wajib | Mesin | 2026-12-02 | 118 | 0 | 0 | 0 | 0 | 0 | 0 | - | 61 | tanpa jejak | Data penanda utama kosong atau satu objek JSON, dan setiap kuncinya dikenal
+KOM-15 | Wajib | Reviewer | 2026-12-06 | 501 | 1 | 2 | 3 | 0 | 0 | 0 | - | 121 | dikutip | Setiap tes menyiapkan keadaannya sendiri dan lulus saat dijalankan sendirian; tes tidak berbagi penyimpanan atau backend
+KOM-16 | Wajib | Reviewer | 2026-12-06 | 126 | 0 | 1 | 3 | 0 | 0 | 0 | - | 29 | dikutip | Tes penjaga memanggil sendiri yang dijaganya, dan tidak membaca hasil tes lain
+KOM-17 | Wajib | Reviewer | 2026-12-06 | 209 | 0 | 1 | 3 | 0 | 1 | 0 | - | 31 | menangkap | Setiap cabang baru punya tes yang terbukti bisa gagal, termasuk cabang di sisi pemanggil
+KOM-18 | Wajib | Reviewer | 2026-12-06 | 163 | 0 | 1 | 3 | 0 | 0 | 0 | - | 43 | dikutip | Tes pembanding membandingkan kedua sisi apa adanya, dan tidak menyamakannya sampai perbedaannya hilang
+KOM-19 | Wajib | Reviewer | 2026-12-06 | 120 | 0 | 1 | 2 | 0 | 0 | 0 | - | 36 | dikutip | Perubahan tidak menambah peringatan `check`: `check` bersih berarti tanpa error dan tanpa peringatan baru
+UC-1 | Wajib | Mesin | 2026-11-22 | 82 | 1 | 0 | 0 | 0 | 0 | 0 | - | 44 | dikutip | Setiap use case ditandai sebagai use case
+UC-2 | Wajib | Reviewer | 2026-11-22 | 80 | 2 | 0 | 0 | 0 | 0 | 0 | dipatuhi | 50 | dikutip | Setiap use case berada di berkasnya sendiri, dinamai menurut use case itu
+UC-3 | Wajib | Reviewer | 2026-11-22 | 42 | 4 | 2 | 6 | 0 | 1 | 0 | - | 144 | menangkap | Use case hanya mengatur alur: mengambil lewat gateway, memanggil fungsi entity, dan menyimpan lewat gateway
+UC-4 | Wajib | Mesin | 2026-11-22 | 163 | 19 | 0 | 1 | 0 | 0 | 0 | - | 295 | dikutip | Use case tidak pernah bergantung pada use case lain, dan hanya bergantung pada gateway
+UC-5 | Wajib | Reviewer | 2026-11-22 | 48 | 8 | 3 | 7 | 0 | 0 | 0 | - | 99 | dikutip | Use case punya tipe Request dan Response sendiri dan tidak mengembalikan entity
+UC-6 | Wajib | Reviewer | 2026-11-22 | 70 | 7 | 0 | 5 | 0 | 0 | 0 | - | 120 | dikutip | Request dan Response dinamai dan dibentuk menurut operasi bisnis, bukan menurut screen
+UC-7 | Wajib | Reviewer | 2026-11-22 | 113 | 3 | 15 | 4 | 0 | 0 | 0 | - | 191 | dikutip | Query tidak pernah menulis: ia hanya bergantung pada gateway yang kontraknya membaca
+UC-8 | Wajib | Reviewer | 2026-11-22 | 47 | 3 | 2 | 2 | 0 | 0 | 0 | - | 83 | dikutip | Use case tidak pernah menulis literal entity
+UC-9 | Wajib | Reviewer | 2026-11-22 | 50 | 1 | 0 | 0 | 0 | 0 | 0 | dipatuhi | 218 | dikutip | Use case mengenal gateway hanya lewat tipe kontraknya
+UC-10 | Wajib | Reviewer | 2026-11-22 | 95 | 4 | 4 | 6 | 0 | 0 | 0 | - | 154 | dikutip | Setiap nilai tak terduga diminta dari gateway sekali, di awal use case
+UC-11 | Wajib | Reviewer | 2026-11-22 | 74 | 3 | 0 | 1 | 0 | 0 | 0 | - | 57 | dikutip | Use case meneruskan context tanpa pernah membacanya
+UC-12 | Wajib | Reviewer | 2026-11-22 | 59 | 4 | 3 | 6 | 0 | 2 | 0 | - | 252 | menangkap | Use case yang membaca, memutuskan, lalu menulis dilindungi gateway-nya dari perubahan yang terjadi bersamaan
+UC-13 | Wajib | Reviewer | 2026-11-22 | 346 | 5 | 4 | 10 | 0 | 0 | 0 | - | 192 | dikutip | Use case dites dengan memanggil fungsi `impl`-nya bersama fake buatan tangan yang bertipe kontrak gateway, tanpa menyalakan Skeleto dan tanpa pustaka mock
+UC-14 | Wajib | Reviewer | 2026-11-22 | 195 | 1 | 1 | 4 | 0 | 0 | 0 | sebagian | 71 | dilanggar | Tes menetapkan setiap nilai tak terduga, termasuk waktu sekarang; tidak ada tes yang bergantung pada jam dinding
+UC-15 | Wajib | Reviewer | 2026-11-22 | 88 | 1 | 0 | 0 | 0 | 0 | 0 | - | 43 | dikutip | Setiap use case bisa dijalankan sendirian
+UC-16 | Wajib | Mesin | 2026-11-22 | 189 | 8 | 18 | 7 | 0 | 0 | 3 | dipakai | 295 | menangkap | Use case yang menulis ditandai `@Transaction`; query tidak
+UC-17 | Wajib | Mesin | 2026-12-02 | 165 | 2 | 0 | 0 | 0 | 0 | 4 | dipatuhi | 79 | menangkap | Setiap use case menyatakan satu aktor, dengan `@UseCase {"actor": "..."}`
+UC-18 | Wajib | Mesin | 2026-12-02 | 124 | 0 | 0 | 0 | 0 | 0 | 18 | dipakai | 74 | menangkap | Use case yang mengubah keadaan menulis transisinya di `transitions`, dan tidak menulis keadaan turunan
+UC-19 | Wajib | Reviewer | 2026-12-02 | 108 | 0 | 0 | 0 | 0 | 0 | 0 | dipakai | 32 | hanya terlihat di kode | Use case berisiko punya tes perpindahan; yang lain cukup dibaca reviewer
+UC-20 | Wajib | Mesin | 2026-12-02 | 221 | 0 | 0 | 0 | 0 | 0 | 2 | dipatuhi | 55 | menangkap | Langkah bisnis di dalam use case dijelaskan dengan `// Step: <kata-kata>`, tepat di atas pernyataannya
+UC-21 | Wajib | Mesin | 2026-12-02 | 259 | 2 | 0 | 6 | 0 | 0 | 22 | - | 185 | menangkap | Request dan Response hanya memuat data murni: teks, angka, boolean, daftar, objek sederhana, dan nilai bernama; tanggal ditulis teks berformat ISO
+UC-22 | Wajib | Mesin | 2026-12-02 | 223 | 7 | 0 | 3 | 0 | 0 | 0 | dipakai | 117 | dikutip | Use case berisiko ditandai `"risk": true`, dan tes perpindahannya memakai pembantu tes explorer
+UC-23 | Wajib | Reviewer | 2026-12-04 | 259 | 7 | 11 | 11 | 0 | 0 | 0 | - | 188 | dikutip | Sebelum kode use case ditulis, tiap transisinya punya satu `test.todo` di berkas tes yang mencerminkannya; saat use case dibangun, `test.todo` diganti tes `assertTransition`
+UTG-1 | Wajib | Reviewer | 2026-11-22 | 261 | 4 | 5 | 7 | 0 | 1 | 3 | sebagian | 338 | menangkap | Utang ditandai di kode, di baris tepat di atas yang bersangkutan, dengan salah satu dari tiga bentuk tetap, dan tidak ada penanda yang merujuk nomor tiket
+UTG-2 | Wajib | Reviewer | 2026-11-22 | 74 | 0 | 3 | 5 | 0 | 0 | 0 | - | 134 | dikutip | Cabang tempat celah tercapai menolak dengan `tech_debt` yang membawa id celahnya
+UTG-3 | Wajib | Mesin | 2026-11-22 | 154 | 5 | 4 | 16 | 0 | 0 | 27 | - | 452 | menangkap | Setiap id celah, keputusan, asumsi, dan rekomendasi unik, dan setiap rujukan `(:<id>)` menunjuk id yang ada
+UTG-4 | Wajib | Reviewer | 2026-11-22 | 47 | 3 | 3 | 4 | 0 | 0 | 0 | - | 110 | dikutip | Kode usang dihapus dalam perubahan yang menggantikannya, bersama penandanya
+UTG-5 | Wajib | Mesin | 2026-11-22 | 196 | 1 | 1 | 1 | 0 | 0 | 0 | - | 151 | dikutip | Kerangka use case boleh ada di area mana pun, asal bertanda `Planned` dan terhitung
+UTG-6 | Wajib | Reviewer | 2026-12-02 | 365 | 0 | 1 | 3 | 0 | 0 | 0 | dipakai | 203 | dikutip | Celah yang dijawab menjadi `// Decision <id> (<asal>): <pertanyaan> => <keputusan>` di tempat yang sama, dan tidak dihapus; `Decision` hanya memuat jawaban pemilik
+UTG-7 | Wajib | Reviewer | 2026-12-02 | 207 | 0 | 0 | 3 | 0 | 0 | 0 | dipakai | 101 | dikutip | Asumsi dan rekomendasi ditulis di kode sebagai `// Assumption <id>: ...` dan `// Recommendation <id>: ...`
+UTG-8 | Wajib | Mesin | 2026-12-02 | 131 | 0 | 0 | 1 | 0 | 0 | 3 | - | 72 | menangkap | Id adalah 6 karakter acak dari alfabet 32 karakter, dibuat oleh alat, bukan ditulis tangan, dan unik di kode aplikasi
+UTG-9 | Wajib | Mesin | 2026-12-02 | 114 | 0 | 0 | 1 | 0 | 0 | 0 | dipakai | 111 | dikutip | Rujukan antarbagian ditulis `(:<id>)` di JSDoc, dalam teks biasa
+WRP-1 | Wajib | Reviewer | 2026-11-22 | 101 | 1 | 0 | 1 | 0 | 0 | 0 | - | 41 | dikutip | Satu wrapper per penanda yang dibacanya, dinamai menurut penanda itu, dan langkah pertamanya mengembalikan handler apa adanya kalau penandanya tidak ada
+WRP-2 | Wajib | Reviewer | 2026-11-22 | 84 | 1 | 1 | 1 | 0 | 0 | 0 | - | 49 | dikutip | Wrapper transaksi membuka transaksi dan menyimpannya di context
+WRP-3 | Wajib | Reviewer | 2026-11-22 | 71 | 1 | 0 | 1 | 0 | 0 | 0 | - | 45 | dikutip | Transaksi yang sudah ada di context diikuti, tidak pernah digandakan
+WRP-4 | Wajib | Reviewer | 2026-11-22 | 130 | 1 | 0 | 1 | 0 | 0 | 0 | - | 55 | dikutip | Wrapper transaksi menjalankan efek yang diantrekan hanya setelah commit berhasil
+WRP-5 | Wajib | Mesin | 2026-11-22 | 123 | 1 | 0 | 0 | 0 | 0 | 0 | - | 63 | dikutip | Urutan lapisan wrapper adalah urutan penulisannya
+WRP-6 | Opsional | Reviewer | 2026-11-22 | 311 | 0 | 0 | 0 | 0 | 0 | 0 | - | 27 | tanpa jejak | Wrapper pengamat gateway menyerahkan setiap panggilan gateway ke pengamat di context, dan meneruskan panggilannya kalau tidak ada pengamat
+WRP-7 | Wajib | Reviewer | 2026-11-22 | 90 | 1 | 0 | 1 | 0 | 0 | 0 | - | 67 | dikutip | Wrapper yang urutannya penting ditulis di satu berkas
+
+=== Ringkasan aturan ===
+jumlah aturan: 134
+menangkap: 14 aturan, 2316 kata: GW-7, KOM-8, KOM-13, KOM-17, UC-3, UC-12, UC-16, UC-17, UC-18, UC-20, UC-21, UTG-1, UTG-3, UTG-8
+dilanggar: 2 aturan, 239 kata: ENT-4, UC-14
+dikutip: 91 aturan, 13705 kata: CFG-1, CFG-2, CTL-1, CTL-2, CTL-3, CTL-4, CTL-5, CTL-6, CTL-7, CTL-8, DEV-1, DEV-2, DEV-3, DEV-4, DEV-5, DEV-6, DEV-7, DEV-8, DEV-9, DEV-10, DEV-11, DEV-13, DEV-14, DEV-16, DEV-17, DEV-18, DEV-22, DEV-23, DEV-24, DEV-25, DEV-31, ENT-1, ENT-2, ENT-3, ENT-5, ENT-6, ENT-7, ENT-8, GW-1, GW-2, GW-3, GW-4, GW-5, GW-6, GW-8, GW-9, GW-10, GW-11, GW-12, GW-13, GW-14, GW-15, GW-18, KOM-1, KOM-4, KOM-6, KOM-7, KOM-9, KOM-10, KOM-11, KOM-12, KOM-15, KOM-16, KOM-18, KOM-19, UC-1, UC-2, UC-4, UC-5, UC-6, UC-7, UC-8, UC-9, UC-10, UC-11, UC-13, UC-15, UC-22, UC-23, UTG-2, UTG-4, UTG-5, UTG-6, UTG-7, UTG-9, WRP-1, WRP-2, WRP-3, WRP-4, WRP-5, WRP-7
+hanya terlihat di kode: 9 aturan, 1152 kata: ACT-4, ENT-10, ENT-11, ENT-12, ENT-14, GW-16, GW-17, KOM-5, UC-19
+tanpa jejak: 18 aturan, 2639 kata: ACT-2, ACT-3, CFG-3, DEV-15, DEV-19, DEV-20, DEV-26, DEV-27, DEV-28, DEV-29, DEV-30, ENT-9, ENT-13, ENT-15, KOM-2, KOM-3, KOM-14, WRP-6
+pemeriksa: {'Mesin': 23, 'Proses': 11, 'Reviewer': 100}

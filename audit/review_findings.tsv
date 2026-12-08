@@ -1,0 +1,12 @@
+# label	ticket	rule	kind (langgar = the review named it as broken; saran = only mentioned as how to fix or as unaffected)	note
+A3	261130080003	UC-3	langgar	a business rule about who may see what sat in a use case
+A3	261130080003	ENT-8	saran	named as how the fix should be tested
+A4	261204211310	UC-12	langgar	data read before the lock was written back after it
+A4	261205050001	UTG-1	langgar	a marker named a ticket number
+A4	261205050001	UTG-3	saran	warned that a partial fix would duplicate an id
+A4	261205051102	GW-7	langgar	the lock was taken again inside a loop
+A4	261205051102	UC-12	langgar	same finding: concurrent callers could all fail
+A4	261205054901	ENT-6	saran	named as still holding
+A4	261205054901	GW-18	saran	named as how the fix should look
+A4	261205055302	KOM-13	langgar	new values without a title
+A4	261206174403	KOM-17	langgar	a test that could not fail
