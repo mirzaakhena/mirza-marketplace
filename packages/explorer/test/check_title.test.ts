@@ -64,10 +64,31 @@ test("a field, a value type and a value without a title are warnings, not errors
   assert.deepEqual(messages(result, "error"), []);
 });
 
-test("a title of 40 characters is fine, 41 is a warning, for any kind", () => {
-  const forty = "x".repeat(40);
-  const ok = warningsOf({ "a.ts": useCase("implGo", ` * ${forty}`) + entity("Loan", ` * ${forty}`) });
-  assert.deepEqual(ok, []);
-  const over = warningsOf({ "a.ts": useCase("implGo", ` * ${forty}y`) + entity("Loan", ` * ${forty}y`) + state([["A", `${forty}y`]]) + `/** ${forty}y */\nexport type Kind = "a" | "b";\n/** ${forty}y */\nexport function plain(): void {}\n` });
-  for (const start of ["implGo:", "Loan:", "Stage:", "Kind:", "plain:"]) assert.ok(over.some((message) => message.startsWith(start) && message.includes("41")), start);
+// One fixture per kind the viewer shows as a name; each puts `title` on that thing only.
+const NAMED: [string, string, (title: string) => string][] = [
+  ["an entity", "Loan: the title of the entity ", (title) => entity("Loan", ` * ${title}`)],
+  ["a use case", "implGo: the title of the use case ", (title) => useCase("implGo", ` * ${title}`)],
+  ["a gateway", "implGw: the title of the gateway ", (title) => gateway("implGw", ` * ${title}`)],
+  ["a state", "Stage: the title of the state ", (title) => state([["A", "First"]]).replace(" * Stage\n", ` * ${title}\n`)],
+  ["a state member", `Stage: the title of member "A" `, (title) => state([["A", title]])],
+  ["a field", "Loan.id: the title of the field ", (title) => entity("Loan", " * A loan").replace("/** Id */", `/** ${title} */`)],
+  ["a value type", "Kind: the title of the value type ", (title) => `/** ${title} */\nexport type Kind = "a" | "b";\n`],
+  ["a value", `Kind: the title of value "a" `, (title) => `/** Kind */\nexport type Kind =\n  /** ${title} */\n  | "a"\n  /** Second */\n  | "b";\n`],
+];
+const tooLong = (files: Record<string, string>): string[] => warningsOf(files).filter((message) => message.includes("characters"));
+
+for (const [kind, start, source] of NAMED) {
+  test(`a title of 40 characters on ${kind} is fine, 41 is a warning`, () => {
+    assert.deepEqual(tooLong({ "a.ts": source("x".repeat(40)) }), []);
+    assert.deepEqual(tooLong({ "a.ts": source("x".repeat(41)) }), [`${start}has 41 characters; 40 is the most`]);
+  });
+}
+
+test("the title of a function without a marker is not measured, in an entity file or anywhere else", () => {
+  const long = "x".repeat(41);
+  const files = {
+    "loan.ts": `${entity("Loan", " * A loan")}/** ${long} */\nexport function newLoan(): Loan {\n  return { id: "1" };\n}\n/** ${long} */\nfunction helper(): void {}\n`,
+    "util.ts": `/** ${long} */\nexport function plain(): void {}\n`,
+  };
+  assert.deepEqual(warningsOf(files), []);
 });
