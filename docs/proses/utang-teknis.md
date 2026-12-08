@@ -42,7 +42,7 @@ Contoh, rekomendasi yang merujuk celah dengan `(:<id>)`, dan celahnya:
 - `<question>` adalah pertanyaan terbukanya dalam satu baris, dengan kata-kata bisnis.
 - `<layer>` adalah lapis yang melunasi utangnya, misalnya `Notifications`. `Planned` dan `Shortcut` adalah kata khusus, supaya id celah tidak pernah tertukar dengan jenis.
 - `<reason>` menyatakan dalam satu baris apa yang hilang atau disederhanakan.
-- Tidak ada penanda yang menyebut tiket, issue, atau rujukan lain di luar repo. Rujukan ke tiket bertahan lebih lama dari tiketnya dan tidak berarti apa-apa bagi pembaca kode, sedangkan id dan lapis ada di dalam repo dan bisa diperiksa di sana.
+- Tidak ada penanda yang menyebut tiket, issue, atau rujukan lain di luar repo, karena pembaca kode tidak bisa memeriksanya di repo; explorer `check` menolak nomor tiket.
 
 Bentuk yang tetap bisa ditemukan dan dihitung oleh pencarian atau alat.
 
@@ -113,9 +113,9 @@ Teks bebas dengan id tetap cukup untuk ditelusuri alat, dan tidak menambah kosak
 
 | Alat | Yang dibacanya |
 | --- | --- |
-| Explorer, perintah `check` | penanda UTG-1, UTG-6, dan UTG-7 serta rujukan UTG-9 di kode: id ganda, rujukan menggantung, bentuk salah, antrean menunggu pemilik, dan jumlah kerangka `Planned` |
+| Explorer, perintah `check` | penanda UTG-1, UTG-6, dan UTG-7 serta rujukan UTG-9 di kode: id ganda, rujukan menggantung, bentuk salah, nomor tiket di penanda, antrean menunggu pemilik, dan jumlah kerangka `Planned` |
 | Penjejak runtime | `kind` dan `gap` dari error `tech_debt` yang dilempar |
 
 ## Status implementasi
 
-Tidak ada yang diperiksa Skeleto. Pemeriksaan id, rujukan, dan bentuk penanda (UTG-1, UTG-3, UTG-8, UTG-9) dikerjakan explorer `check`, dan reviewer memeriksa yang tidak dijangkaunya. Aturan lain dijaga reviewer. Kerangka tanpa `Planned` (UTG-5) adalah error `check`, dan jumlah kerangka `Planned` dilaporkan `check`.
+Tidak ada yang diperiksa Skeleto. Pemeriksaan id, rujukan, bentuk penanda, dan nomor tiket di penanda (UTG-1, UTG-3, UTG-8, UTG-9) dikerjakan explorer `check`, dan reviewer memeriksa yang tidak dijangkaunya. Aturan lain dijaga reviewer. Kerangka tanpa `Planned` (UTG-5) adalah error `check`, dan jumlah kerangka `Planned` dilaporkan `check`.

@@ -3743,5 +3743,13 @@
         ]
       }
     }
+  ],
+  "entityImports": [
+    {
+      "file": "entity/book.ts",
+      "line": 1,
+      "specifier": "./loan.js",
+      "target": "entity/loan.js"
+    }
   ]
 }

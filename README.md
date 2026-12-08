@@ -194,9 +194,9 @@ import { BusinessError } from "../../entity/error.js";
 import type { LockWarehouses, SaveWarehouses } from "../warehouse.js";
 
 /**
- * Locks and reads warehouses in the store.
+ * Locks and reads warehouses in the store
  *
- * @Gateway
+ * @Gateway {"kind": "read"}
  */
 export function implLockWarehouses(database: Database): LockWarehouses {
   return async (ctx, ids) => {
@@ -213,9 +213,9 @@ export function implLockWarehouses(database: Database): LockWarehouses {
 }
 
 /**
- * Writes warehouses to the store.
+ * Writes warehouses to the store
  *
- * @Gateway
+ * @Gateway {"kind": "write"}
  */
 export function implSaveWarehouses(database: Database): SaveWarehouses {
   return async (ctx, warehouses) => {
@@ -234,9 +234,9 @@ import type { Logger } from "../../config.js";
 import type { NotifyWarehouses } from "../warehouse.js";
 
 /**
- * Reports changed warehouses on the log.
+ * Reports changed warehouses on the log
  *
- * @Gateway
+ * @Gateway {"kind": "effect"}
  */
 export function implNotifyWarehouses(logger: Logger): NotifyWarehouses {
   return async (ctx, warehouses) => {
@@ -252,6 +252,17 @@ The use case. It has its own file, in the folder of its business area, its own i
 It carries the main marker `@UseCase` and two **additional markers**, `@Transaction` and `@Audit`. Skeleto gives the additional markers no meaning, it only records them, with their data, for wrappers and for your own code to read. The main marker tells a use case from a gateway: a wrapper reads it from `metadata.mainDecorator.name`.
 
 ```ts
+// src/usecase/stock/stock.ts
+/**
+ * Stock
+ *
+ * Moving stock between warehouses is what this application is for.
+ *
+ * @Area {"class": "Core"}
+ */
+```
+
+```ts
 // src/usecase/stock/stock_transfer.ts
 import type { ActionHandler } from "skeleto";
 import * as Warehouse from "../../entity/warehouse.js";
@@ -262,9 +273,9 @@ export type StockTransferResponse = { fromUnits: number; toUnits: number };
 export type StockTransfer = ActionHandler<StockTransferRequest, StockTransferResponse>;
 
 /**
- * Moves units of stock from one warehouse to another.
+ * Moves units of stock from one warehouse to another
  *
- * @UseCase
+ * @UseCase {"actor": "Warehouse clerk"}
  * @Transaction
  * @Audit {"level": "info"}
  */

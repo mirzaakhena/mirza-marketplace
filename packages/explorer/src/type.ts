@@ -136,6 +136,9 @@ export type Area = Titled & {
   problems: string[];
 };
 
+/** An import written in a file of the `entity/` folder, in any form (ENT-4). `target` is where a relative `specifier` points, relative to the directory read; absent for a package, a built-in or a path that is not written as text. */
+export type EntityImport = { file: string; line: number; specifier: string; target?: string };
+
 export type App = {
   areas: Area[];
   useCases: UseCase[];
@@ -148,4 +151,5 @@ export type App = {
   references: Reference[];
   /** Request and Response types of the use cases, in the order of the use cases. */
   contracts: Contract[];
+  entityImports: EntityImport[];
 };

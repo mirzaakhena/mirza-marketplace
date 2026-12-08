@@ -667,10 +667,10 @@ test("REVIEW_CHECKLIST.md lists every rule of docs/ exactly once, with its headi
   for (const { number, text, level } of rows) assert.deepEqual({ text, level }, { text: allRules.find((rule) => rule.number === number)?.text, level: allRules.find((rule) => rule.number === number)?.level }, `REVIEW_CHECKLIST.md states ${number} differently from docs/`);
   // One table for each rule document of docs/.
   for (const [path] of RULE_FILES) assert.ok(checklist.includes(`](${path})`), `REVIEW_CHECKLIST.md has no table for ${path}`);
-  // A machine checks what Skeleto at startup checks and what the explorer `check` reports (markers, states, titles, values, ids, steps); everything else is left to the reviewer, or, for the process, to the owner.
+  // A machine checks what Skeleto at startup checks and what the explorer `check` reports (entity imports, markers, states, titles, values, ids, steps); everything else is left to the reviewer, or, for the process, to the owner.
   assert.deepEqual(
     rows.filter(({ checker }) => checker === "Mesin").map(({ number }) => number),
-    ["ENT-11", "ENT-12", "ENT-13", "ENT-15", "UC-1", "UC-4", "UC-16", "UC-17", "UC-18", "UC-20", "UC-21", "UC-22", "GW-1", "GW-12", "GW-17", "KOM-13", "KOM-14", "ACT-4", "WRP-5", "UTG-3", "UTG-5", "UTG-8", "UTG-9"],
+    ["ENT-4", "ENT-11", "ENT-12", "ENT-13", "ENT-15", "UC-1", "UC-4", "UC-16", "UC-17", "UC-18", "UC-20", "UC-21", "UC-22", "GW-1", "GW-12", "GW-17", "KOM-13", "KOM-14", "ACT-4", "WRP-5", "UTG-3", "UTG-5", "UTG-8", "UTG-9"],
   );
   // A Mesin row that the explorer guards says which check does it; a row of Skeleto itself says so.
   for (const { number } of rows.filter(({ checker }) => checker === "Mesin")) {
