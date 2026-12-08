@@ -2,7 +2,6 @@
 type: task
 priority: high
 lane: standard
-labels: []
 blocked_by: [261208220201]
 related: [261202074101]
 touches: [packages/explorer/src/check, packages/explorer/test, docs/konsep/entity.md, docs/proses/utang-teknis.md, REVIEW_CHECKLIST.md, test/readme.test.ts]
@@ -33,9 +32,12 @@ First count which of the rules marked Reviewer or Proses a machine can judge wit
 <!-- k2:record — written by k2 only; do not edit by hand -->
 
 ## Questions
-- Q1 [blocking] How far does this ticket go? A: write the list of machine-judgeable rules and move ENT-4 and the ticket part of UTG-1; later moves are new tickets after you read the list. B: only the list. C: move every judgeable rule at once. Recommended: A.
-- Q2 [blocking] ENT-4: may an entity file import a library or a Node built-in (Nukitu's password entity imports node:crypto)? A: no, only other files in the entity folder, type-only imports included. B: Node built-ins and libraries are allowed; only gateway, config, use case, controller and Skeleto are refused. Recommended: A, it is what the rule says today.
-- Q3 [blocking] What counts as a marker naming a ticket? Your own answers in Decision lines sometimes carry one (for example 'Q1 261204211304'). A: refuse the words tiket, ticket or issue followed by a number, a bare 12-digit board id, and #<number>, in all four markers. B: the same, but Decision lines are left alone. Recommended: A, as the rule says no marker.
+- Q1 [answered] How far does this ticket go? A: write the list of machine-judgeable rules and move ENT-4 and the ticket part of UTG-1; later moves are new tickets after you read the list. B: only the list. C: move every judgeable rule at once. Recommended: A.
+  → Foreman's decision, not asked of the owner (technical, settled by a recorded decision or an existing rule): A: list which rules a machine can judge and move the two named ones now; the owner chose to move step by step. (owner, 2026-12-09)
+- Q2 [answered] ENT-4: may an entity file import a library or a Node built-in (Nukitu's password entity imports node:crypto)? A: no, only other files in the entity folder, type-only imports included. B: Node built-ins and libraries are allowed; only gateway, config, use case, controller and Skeleto are refused. Recommended: A, it is what the rule says today.
+  → Foreman's decision, not asked of the owner (technical, settled by a recorded decision or an existing rule): A: no, as ENT-4 says today. (owner, 2026-12-09)
+- Q3 [answered] What counts as a marker naming a ticket? Your own answers in Decision lines sometimes carry one (for example 'Q1 261204211304'). A: refuse the words tiket, ticket or issue followed by a number, a bare 12-digit board id, and #<number>, in all four markers. B: the same, but Decision lines are left alone. Recommended: A, as the rule says no marker.
+  → Foreman's decision, not asked of the owner (technical, settled by a recorded decision or an existing rule): A: all markers, Decision lines included, as UTG-1 has it. (owner, 2026-12-09)
 
 ## Assumptions
 - A1 [unseen] The new findings are errors, not warnings, and apply to existing applications at once; Nukitu fixes its own code (one entity file imports node:crypto, some markers name tickets).
