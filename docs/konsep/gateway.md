@@ -41,9 +41,9 @@ Implementasi, satu berkas per teknologi:
 ```ts
 // src/gateway/memory/warehouse.ts (excerpt)
 /**
- * Locks and reads warehouses in the store.
+ * Locks and reads warehouses in the store
  *
- * @Gateway
+ * @Gateway {"kind": "read"}
  */
 export function implLockWarehouses(database: Database): LockWarehouses {
 ```

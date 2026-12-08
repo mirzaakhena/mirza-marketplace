@@ -52,3 +52,4 @@ What earlier tickets learned about this project. Newest last; a lesson leaves on
 - Usage counts: apply the same exclusions (bulk rule lists, copied headings, date window) to every source, including application files, and print every number the report states from the script
 - skeleto-express routes must stay safe without mountFallback: an error escaping a route reaches Express's default handler, which prints the error text; test route failures with and without the fallback
 - Try an HTTP fallback with errors Express itself raises (bad %-escape in a path param: status 400, no expose); app callbacks typed unknown or void must survive an async rejection, not only log
+- The repository's examples (explorer example, README blocks, packages/express/example/src) pass skeleto-explorer check; the docs excerpt README lines verbatim, so a marker change there changes docs/ too

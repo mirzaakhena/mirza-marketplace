@@ -75,12 +75,7 @@ Invariant (stok tidak pernah di bawah nol, gudang tidak pernah mengirim ke dirin
 
 ### ENT-4. Entity tidak mengimpor apa pun di luar entity
 
-```ts
-// src/entity/warehouse.ts (excerpt)
-import { BusinessError } from "./error.js";
-```
-
-Entity yang mengimpor gateway, config, atau Skeleto mengikat aturan bisnis ke sebuah teknologi, dan tidak bisa lagi dites hanya dengan input dan output.
+Impor ke luar mengikat aturan bisnis ke teknologi dan menghalangi tes murni; explorer `check` menolaknya.
 
 ### ENT-5. Error bisnis dibedakan menurut jenisnya: `validation`, `not_found`, `conflict`, `tech_debt`
 
@@ -309,4 +304,4 @@ Constraint di penyimpanan (nilai tidak boleh negatif, id harus unik) menangkap y
 
 ## Status implementasi
 
-Tidak ada yang bergantung pada jenis bawaan `@UseCase` dan `@Gateway` (lihat [use-case-gateway-bawaan.md](../teknis/use-case-gateway-bawaan.md)). Skeleto tidak memeriksa aturan di sini. Penanda tipe (ENT-10 sampai ENT-15) dibaca dan diperiksa explorer lewat `check`; selebihnya dijaga reviewer.
+Tidak ada yang bergantung pada jenis bawaan `@UseCase` dan `@Gateway` (lihat [use-case-gateway-bawaan.md](../teknis/use-case-gateway-bawaan.md)). Skeleto tidak memeriksa aturan di sini. Impor entity (ENT-4) dan penanda tipe (ENT-10 sampai ENT-15) diperiksa explorer lewat `check`; selebihnya dijaga reviewer.

@@ -1,4 +1,4 @@
-import { resolve } from "node:path";
+import { dirname, relative, resolve } from "node:path";
 import { Node, Project, SyntaxKind, ts } from "ts-morph";
 import type { FunctionDeclaration, JSDoc, SourceFile, TypeAliasDeclaration, TypeNode } from "ts-morph";
 import { readDecorators } from "../../../src/decorator.js";
@@ -7,7 +7,7 @@ import { ID_ALPHABET, ID_LENGTH } from "./id.js";
 import { readContracts } from "./contract.js";
 import { flowOfUseCase } from "./flow.js";
 import { listSourceFiles } from "./source.js";
-import type { App, CommentMarker, DomainFunction, Entity, Field, Gateway, Member, Reference, State, Titled, UseCase, ValueType } from "./type.js";
+import type { App, CommentMarker, DomainFunction, Entity, EntityImport, Field, Gateway, Member, Reference, State, Titled, UseCase, ValueType } from "./type.js";
 
 const MAIN_MARKERS = ["UseCase", "Gateway", "Config", "Wrapper"];
 
@@ -91,7 +91,7 @@ export function readApp(directory: string): App {
   }
   const domainNames = domainFunctions.map((fn) => fn.name);
 
-  const app: App = { areas: readAreas(files.map(({ path }) => path), (path) => files.find((f) => f.path === path)?.file.getFullText() ?? ""), useCases: [], gateways: [], entities: [], states: [], valueTypes: [], domainFunctions, markers: [], references: [], contracts: [] };
+  const app: App = { areas: readAreas(files.map(({ path }) => path), (path) => files.find((f) => f.path === path)?.file.getFullText() ?? ""), useCases: [], gateways: [], entities: [], states: [], valueTypes: [], domainFunctions, markers: [], references: [], contracts: [], entityImports: [] };
   const aliases = new Map(files.flatMap(({ file }) => file.getTypeAliases().map((alias) => [alias.getName(), alias] as const)));
   for (const { path, file } of files) {
     for (const alias of file.getTypeAliases()) readAlias(alias, path, app);
@@ -103,6 +103,7 @@ export function readApp(directory: string): App {
     }
     app.markers.push(...readMarkers(file, path));
     app.references.push(...readReferences(file, path));
+    if (path.startsWith("entity/")) app.entityImports.push(...readImports(file, path, root));
   }
   for (const gateway of app.gateways) {
     const alias = aliases.get(gateway.returns);
@@ -283,6 +284,32 @@ const REFERENCE = new RegExp(`(?<![\\w$])\\((:?)([${ID_ALPHABET}]{${ID_LENGTH}})
 
 function readReferences(file: SourceFile, path: string): Reference[] {
   return file.getFullText().split("\n").flatMap((line, index) => [...line.matchAll(REFERENCE)].map((match) => ({ id: match[2] ?? "", file: path, line: index + 1, colon: match[1] === ":" })));
+}
+
+/** The module a node imports, when it is one of the ways to write an import: `import`, `export from`, `import x = require()`, `import()` as a call or inside a type, and `require()`. */
+function importedBy(node: Node): Node | undefined {
+  if (Node.isImportDeclaration(node) || Node.isExportDeclaration(node)) return node.getModuleSpecifier();
+  if (Node.isImportEqualsDeclaration(node)) {
+    const reference = node.getModuleReference();
+    return Node.isExternalModuleReference(reference) ? reference.getExpression() : undefined;
+  }
+  if (Node.isImportTypeNode(node)) {
+    const argument = node.getArgument();
+    return Node.isLiteralTypeNode(argument) ? argument.getLiteral() : argument;
+  }
+  if (!Node.isCallExpression(node)) return undefined;
+  const called = node.getExpression();
+  return called.getKind() === SyntaxKind.ImportKeyword || called.getText() === "require" ? node.getArguments()[0] : undefined;
+}
+
+function readImports(file: SourceFile, path: string, root: string): EntityImport[] {
+  return file.getDescendants().flatMap((node) => {
+    const module = importedBy(node);
+    if (module === undefined) return [];
+    const text = Node.isStringLiteral(module) || Node.isNoSubstitutionTemplateLiteral(module) ? module.getLiteralValue() : undefined;
+    const target = text !== undefined && /^\.\.?(\/|$)/.test(text) ? relative(root, resolve(root, dirname(path), text)).replaceAll("\\", "/") : undefined;
+    return [{ file: path, line: node.getStartLineNumber(), specifier: text ?? module.getText(), ...(target === undefined ? {} : { target }) }];
+  });
 }
 
 /** TypeScript text as JavaScript, by the compiler `ts-morph` carries: the one place the viewer needs it, to put a module of its own inside a page. Kept here because only the reader modules import `ts-morph`. */

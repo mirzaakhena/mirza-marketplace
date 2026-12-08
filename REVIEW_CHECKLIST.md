@@ -32,7 +32,7 @@ Aturan di [docs/konsep/entity.md](docs/konsep/entity.md).
 | ENT-1 | Entity adalah tipe biasa dengan fungsi murni yang mengembalikan salinan baru | Wajib | Reviewer |
 | ENT-2 | Entity baru hanya dibuat lewat `new<Entity>`, yang memegang aturan pembuatan dan nilai awalnya | Wajib | Reviewer |
 | ENT-3 | Entity yang sudah ada hanya diubah lewat fungsi entity, yang memeriksa invariant-nya | Wajib | Reviewer |
-| ENT-4 | Entity tidak mengimpor apa pun di luar entity | Wajib | Reviewer |
+| ENT-4 | Entity tidak mengimpor apa pun di luar entity | Wajib | Mesin: explorer `check`, error kalau berkas di `entity/` mengimpor apa pun selain berkas `entity/` lewat path relatif, juga impor tipe, library, dan modul bawaan Node (tiket 261208233201) |
 | ENT-5 | Error bisnis dibedakan menurut jenisnya: `validation`, `not_found`, `conflict`, `tech_debt` | Wajib | Reviewer |
 | ENT-6 | Keadaan yang bergantung pada waktu diturunkan dari keadaan tersimpan, waktunya, dan waktu sekarang; tidak ada penjadwal yang mengubah keadaan tersimpan | Wajib | Reviewer |
 | ENT-7 | Status turunan tidak pernah disimpan: simpan hasil aksi terakhir dan waktunya, lalu hitung status efektifnya dengan fungsi entity | Wajib | Reviewer |
@@ -221,7 +221,7 @@ Aturan di [docs/proses/utang-teknis.md](docs/proses/utang-teknis.md).
 
 | Aturan | Isinya | Tingkat | Diperiksa oleh |
 | --- | --- | --- | --- |
-| UTG-1 | Utang ditandai di kode, di baris tepat di atas yang bersangkutan, dengan salah satu dari tiga bentuk tetap, dan tidak ada penanda yang merujuk nomor tiket | Wajib | Reviewer: explorer `check` menolak komentar penanda yang bentuknya salah dan id yang bukan 6 karakter alfabetnya; reviewer memeriksa bahwa penanda ada di baris tepat di atas yang bersangkutan dan tidak ada yang menyebut nomor tiket, yang tidak diperiksa mesin |
+| UTG-1 | Utang ditandai di kode, di baris tepat di atas yang bersangkutan, dengan salah satu dari tiga bentuk tetap, dan tidak ada penanda yang merujuk nomor tiket | Wajib | Reviewer: explorer `check` menolak komentar penanda yang bentuknya salah, id yang bukan 6 karakter alfabetnya, dan penanda yang menyebut nomor tiket (`tiket`, `ticket`, atau `issue` diikuti angka, id papan tiket 12 angka, atau `#<angka>`; tiket 261208233201); reviewer memeriksa bahwa penanda ada di baris tepat di atas yang bersangkutan dan tidak merujuk hal lain di luar repo |
 | UTG-2 | Cabang tempat celah tercapai menolak dengan `tech_debt` yang membawa id celahnya | Wajib | Reviewer: `gap` berisi id celahnya yang 6 karakter |
 | UTG-3 | Setiap id celah, keputusan, asumsi, dan rekomendasi unik, dan setiap rujukan `(:<id>)` menunjuk id yang ada | Wajib | Mesin: explorer `check`, yang juga dijalankan tes celah (di bawah tabel ini); id ganda dan rujukan `(:<id>)` yang menggantung adalah error (tiket 261201211202) |
 | UTG-4 | Kode usang dihapus dalam perubahan yang menggantikannya, bersama penandanya | Wajib | Reviewer: tidak ada kode usang yang tersisa, dan tidak ada penanda yang utangnya sudah lunas |

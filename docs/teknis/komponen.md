@@ -123,9 +123,9 @@ Skeleto mengabaikan path, jadi hanya aturan ini yang membuatnya bisa ditebak. De
 ```ts
 // src/usecase/stock/stock_transfer.ts (excerpt)
 /**
- * Moves units of stock from one warehouse to another.
+ * Moves units of stock from one warehouse to another
  *
- * @UseCase
+ * @UseCase {"actor": "Warehouse clerk"}
  * @Transaction
  * @Audit {"level": "info"}
  */

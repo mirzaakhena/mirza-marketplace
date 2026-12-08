@@ -9,7 +9,7 @@ export type GetShelfCount = ActionHandler<ShelfCountRequest, ShelfCountResponse>
 /**
  * A reader sees how many books a shelf holds
  *
- * @UseCase
+ * @UseCase {"actor": "Reader"}
  */
 export function implGetShelfCount(shelfCount: ShelfCount): GetShelfCount {
   return async (ctx, { shelf }) => {

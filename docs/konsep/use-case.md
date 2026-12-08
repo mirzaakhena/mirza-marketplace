@@ -44,9 +44,9 @@ import type { LockWarehouses, NotifyWarehouses, SaveWarehouses } from "../../gat
 ```ts
 // src/usecase/stock/stock_transfer.ts (excerpt)
 /**
- * Moves units of stock from one warehouse to another.
+ * Moves units of stock from one warehouse to another
  *
- * @UseCase
+ * @UseCase {"actor": "Warehouse clerk"}
  * @Transaction
  * @Audit {"level": "info"}
  */
