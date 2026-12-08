@@ -45,8 +45,8 @@ export const checkTitles: Check = (app) => {
     optional(keep(valueType.name, valueType.file, "the value type", valueType));
     for (const member of valueType.members) optional(keep(valueType.name, valueType.file, `value "${member.name}"`, member));
   }
-  for (const fn of app.domainFunctions) keep(fn.name, fn.file, "the function", fn);
 
+  // Only what the viewer shows as a name is kept in `items`; the title of an ordinary function is only a hover note, so it is not measured (owner, 2026-12-08).
   for (const item of items) {
     const length = Array.from(item.title).length;
     if (length > TITLE_LIMIT) add("warning", item.file, `${item.who}: the title of ${item.what} has ${length} characters; ${TITLE_LIMIT} is the most`);

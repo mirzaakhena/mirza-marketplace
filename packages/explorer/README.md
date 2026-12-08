@@ -34,7 +34,7 @@ Implemented in `src/check.ts` and one file per group under `src/check/` (`keys.t
 
 1. a field without a title;
 2. a value type, or a value, without a title;
-3. a title longer than 40 characters after trimming (exactly 40 is fine);
+3. a title longer than 40 characters after trimming (exactly 40 is fine) on what the viewer shows as a name: an entity, a field, a use case, a gateway, a state, a state member, a value type or a value;
 4. an actor used by one use case only;
 5. a use case that writes a transition on a derived state;
 6. a state member that is in no phase.
@@ -51,7 +51,7 @@ Known keys; any other key is an error:
 | `@State` | `entity`, `timed` (each: `from`, `to`, `when`), `phases` (each: `title`, `members`), `derivedFrom` (`state`, `map`) |
 | `@Ref` | `entity` |
 
-Titles (`title.ts`): the title is the first line of the JSDoc. For a state member, an entity, a use case and a gateway a missing or empty title, a title ending with a full stop, a title that runs over more than one line (the line after it must be blank), and two members of one state with the same title are errors. A field, a value type or a value without a title, and a title over 40 characters (any kind, domain functions included), are warnings.
+Titles (`title.ts`): the title is the first line of the JSDoc. For a state member, an entity, a use case and a gateway a missing or empty title, a title ending with a full stop, a title that runs over more than one line (the line after it must be blank), and two members of one state with the same title are errors. A field, a value type or a value without a title is a warning. So is a title over 40 characters on what the viewer shows as a name (an entity, a field, a use case, a gateway, a state, a state member, a value type, a value); the title of an ordinary function (without a marker, such as `new<Entity>`) is not measured.
 Skeletons (`skeleton.ts`, UTG-5): a `@UseCase` whose returned function holds exactly one statement, `throw new BusinessError("tech_debt", ...)` without a `gap` argument, must carry `// TechDebt Planned <layer>: <reason>`, otherwise it is an error; `tech_debt` with a `gap` is a refusal in a branch and not a skeleton. It is found by class name and kind, not by the message.
 Values (`value.ts`): literal values written on a field (`kind: "a" | "b"`) and two value types with one name are errors.
 Ids and comments (`id.ts`, `step.ts`): an id of a `Decision`, `Assumption`, `Recommendation` or `TechDebt` comment must have the shape of `src/id.ts` and be used once in the code; a `Decision` must have an origin of `TechDebt`, `Assumption` or `Recommendation`, a `=>`, and a non-empty question and decision; a `(:<id>)` anywhere in the code must meet such a comment (a `(<id>)` without the colon is not a reference, but is a warning when its id belongs to a marker); a comment that is not of the shape of a marker is an error; a `// Step:` must be directly above a statement of a use case (other comments may stand between, a blank line may not).
