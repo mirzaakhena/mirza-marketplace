@@ -13,11 +13,11 @@ const pay = (transition: string): string =>
 const OPEN_PAID = `{"state": "OrderStage", "from": "Open", "to": "Paid", "main": true}`;
 
 /** One test file's process: writes one case and exits, like node's one process per test file. */
-function child(root: string, kind: string, name: string): Promise<void> {
+function child(root: string, name: string): Promise<void> {
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT; // a tsx --test child of a test run would print nothing
   return new Promise((resolve, reject) => {
-    const proc = spawn(process.execPath, ["--import", "tsx", join(here, "merge_child.ts"), root, kind, name], { cwd: join(here, ".."), env, stdio: "pipe" });
+    const proc = spawn(process.execPath, ["--import", "tsx", join(here, "merge_child.ts"), root, name], { cwd: join(here, ".."), env, stdio: "pipe" });
     let err = "";
     proc.stderr.on("data", (chunk) => (err += chunk));
     proc.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`child ${name} exited ${code}: ${err}`))));
@@ -39,32 +39,29 @@ async function withApp(body: (root: string, file: string) => Promise<void>): Pro
 
 test("two test files of one use case, run one after the other, leave the cases of both", async () => {
   await withApp(async (root, file) => {
-    await child(root, "transition", "open to paid");
-    await child(root, "combination", "an open order is paid");
+    await child(root, "open to paid");
+    await child(root, "an open order is paid");
     const result = JSON.parse(readFileSync(file, "utf8"));
-    assert.deepEqual(result.cases.map((c: { name: string }) => c.name), ["open to paid"]);
-    assert.deepEqual(result.combinations.map((c: { name: string }) => c.name), ["an open order is paid"]);
+    assert.deepEqual(result.cases.map((c: { name: string }) => c.name), ["open to paid", "an open order is paid"]);
   });
 });
 
 test("test files run at the same time lose no case and leave no lock or temporary file", async () => {
   await withApp(async (root, file) => {
     const names = ["a", "b", "c", "d", "e", "f"];
-    await Promise.all(names.map((name, index) => child(root, index % 2 === 0 ? "transition" : "combination", name)));
+    await Promise.all(names.map((name) => child(root, name)));
     const result = JSON.parse(readFileSync(file, "utf8"));
-    assert.deepEqual(result.cases.map((c: { name: string }) => c.name).sort(), ["a", "c", "e"]);
-    assert.deepEqual(result.combinations.map((c: { name: string }) => c.name).sort(), ["b", "d", "f"]);
+    assert.deepEqual(result.cases.map((c: { name: string }) => c.name).sort(), names);
     assert.deepEqual(readdirSync(join(file, "..")), ["implPay.json"]);
   });
 });
 
 test("a result written for an older marker is dropped, not merged", async () => {
   await withApp(async (root, file) => {
-    await child(root, "transition", "old case");
+    await child(root, "old case");
     writeFileSync(join(root, "pay.ts"), pay(`${OPEN_PAID}, {"state": "OrderStage", "from": "Paid", "to": "Paid"}`));
-    await child(root, "combination", "new case");
+    await child(root, "new case");
     const result = JSON.parse(readFileSync(file, "utf8"));
-    assert.deepEqual(result.cases, []);
-    assert.deepEqual(result.combinations.map((c: { name: string }) => c.name), ["new case"]);
+    assert.deepEqual(result.cases.map((c: { name: string }) => c.name), ["new case"]);
   });
 });

@@ -22,7 +22,7 @@ function shortFile(file: string | undefined): string {
 /**
  * A node:test reporter that serves a live page while the run goes: `--test-reporter=skeleto-explorer/reporter`, next to the usual terminal reporter.
  * It yields only one line (the address); the terminal output stays the other reporter's. `SKELETO_LIVE=0` turns it off; `SKELETO_LIVE_PORT` chooses the port (default: a free one).
- * Business events: the transition and combination cases that `assertTransition` and `assertCombination` write while the tests run are read from `.skeleto/transitions` in the working directory
+ * Business events: the transition cases that `assertTransition` writes while the tests run are read from `.skeleto/transitions` in the working directory
  * (`SKELETO_LIVE_RESULTS` names another folder) and shown as sentences; test files are not changed.
  * The server listens on 127.0.0.1 only and stops when the run ends; the page then keeps showing the last state.
  */
