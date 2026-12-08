@@ -83,3 +83,5 @@ check now errors on any import in entity/ that is not a relative path into entit
 
 ## Follow-ups
 - F1 [open] The ticket-number check of skeleto-explorer (packages/explorer/src/check/ticket.ts, UTG-1) reads the words tiket, ticket and issue followed by a number as a ticket, so an ordinary business sentence in a marker such as '// Assumption K7M2QF: the desk may issue 2 cards' is an error. The other way round, '// Assumption K7M2QG: see ticket: 12' passes because a colon between the word and the number is not accepted. Narrow the verb case and accept the colon.
+- F2 [ticketed] The ticket-number check refuses ordinary wording and misses some ticket references
+  → 261209051901
