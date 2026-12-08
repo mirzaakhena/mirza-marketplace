@@ -1,6 +1,6 @@
 # Proses pengembangan: dari entity dan use case
 
-Urutan membangun aplikasi di atas Skeleto sesudah usulan disetujui pemilik, dan apa yang disepakati dengan pemilik sebelum dan sesudah kode ditulis. Dokumen ini memuat DEV-7 sampai DEV-14, DEV-19, DEV-20, DEV-22, DEV-23, dan DEV-24. Tahap sebelumnya (cerita pengguna, klasifikasi, prototipe, kerangka controller, titik jenuh) di luar Skeleto dan ada di [tahap-depan.md](tahap-depan.md) (DEV-1 sampai DEV-6, DEV-15 sampai DEV-18, dan DEV-25 sampai DEV-31).
+Urutan membangun aplikasi di atas Skeleto sesudah usulan disetujui pemilik, dan apa yang disepakati dengan pemilik sebelum dan sesudah kode ditulis. Dokumen ini memuat DEV-7 sampai DEV-14, DEV-19, DEV-20, DEV-22, DEV-23, dan DEV-24. Tahap sebelumnya (cerita pengguna, klasifikasi, prototipe, kerangka controller, titik jenuh) di luar Skeleto dan ada di [tahap-depan.md](tahap-depan.md) (DEV-1 sampai DEV-6, DEV-16 sampai DEV-18, dan DEV-25 sampai DEV-31).
 
 ## Titik mulai
 
@@ -128,7 +128,9 @@ Sesudah titik jenuh, agent mengidentifikasi **entity dan kandidat use case**, la
 
 Dokumentasi inline adalah rumah yang tidak basi: ia berubah bersama kodenya. Kerangka yang kosong tetap bisa dibaca, dan dihitung sebagai pekerjaan yang belum selesai.
 
-### DEV-20. Draft diarsipkan ke `docs/arsip/` setelah isinya yang tidak punya rumah dipindahkan
+### DEV-20. Hasil wawancara dan klasifikasi ditulis dulu sebagai draft plaintext, yang diarsipkan ke `docs/arsip/` setelah isinya yang tidak punya rumah dipindahkan
+
+Wawancara dan klasifikasi area (DEV-1, DEV-3 sampai DEV-5) tetap titik awal, dan hasilnya ditulis dulu sebagai **draft** plaintext (markdown boleh): area, kandidat istilah, kandidat entity dan use case, layar yang disebut pemilik, aksi yang tidak punya layar (dipicu cronjob atau scheduler), dan pertanyaan yang belum dijawab. Bentuknya bebas dan tidak diperiksa mesin. Draft adalah bahan kerja, bukan sumber kebenaran: ia diperbarui oleh hasil prototipe (DEV-16), dan tidak dipertahankan berdampingan dengan kode. Draft yang tidak terikat bentuk tetap membuat agent bebas menangkap apa saja yang muncul di wawancara, tanpa memikirkan rumah akhirnya lebih dulu.
 
 Setelah kerangka ada, sebelum draft diarsipkan, isinya diperiksa: yang tidak punya rumah di kode (visi, klasifikasi area, keputusan lintas berkas, alternatif yang ditolak) dipindahkan lebih dulu ke berkas area di kode (DEV-5): visi ke berkas area Core yang utama, alternatif yang ditolak ke dalam `// Decision` yang bersangkutan, dan arti istilah yang tidak jelas dari kode ke `docs/GLOSSARY.md` (DEV-6). Lalu **semua dokumen draft dipindahkan ke `docs/arsip/`**, dengan satu dokumen hidup yang kecil saja yang tersisa. Prototipe tidak diarsipkan: ia di luar Skeleto dan bukan dokumen (DEV-16).
 

@@ -121,7 +121,7 @@ Lihat KOM-1 dan KOM-2 di [komponen.md](komponen.md). Handler yang membaca sesuat
 
 ### ACT-3. Context adalah metadata untuk infrastruktur; data bisnis tidak pernah dititipkan di context
 
-Context membawa apa yang dibutuhkan lapis teknis: transaksi yang terbuka, efek yang menunggu commit, trace id, pengamat. Ia bukan bagian dari proses bisnis. Data bisnis (id pengguna yang dipakai aturan, isi pesanan, hasil perhitungan) selalu lewat Request, Response, atau gateway, tidak pernah lewat `ctx.data`.
+Context membawa apa yang dibutuhkan lapis teknis: transaksi yang terbuka, efek yang menunggu commit, trace id. Ia bukan bagian dari proses bisnis. Data bisnis (id pengguna yang dipakai aturan, isi pesanan, hasil perhitungan) selalu lewat Request, Response, atau gateway, tidak pernah lewat `ctx.data`.
 
 Data bisnis di context adalah input yang tidak dinyatakan tipe mana pun. Ia membuat use case bergantung pada wrapper mana yang berjalan, tidak bisa dites hanya dengan Request dan fake, dan tidak terlihat di kontrak oleh reviewer. Yang membaca context hanya wrapper dan gateway, untuk keperluan teknis (UC-11).
 

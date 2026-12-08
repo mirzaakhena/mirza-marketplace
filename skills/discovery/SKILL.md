@@ -5,7 +5,7 @@ description: Tahap depan sebelum Skeleto. Pakai saat pengguna memulai aplikasi b
 
 # Discovery (tahap depan)
 
-Skill ini membimbing percakapan dengan pemilik dari cerita pengguna sampai **usulan yang disetujui pemilik**. Aturannya tidak ditulis di sini: semuanya ada di [docs/proses/tahap-depan.md](docs/proses/tahap-depan.md), bernomor `DEV-1` sampai `DEV-6`, `DEV-15` sampai `DEV-18`, dan `DEV-25` sampai `DEV-31`. Baca berkas itu lebih dulu; kalau isi skill ini berbeda dengannya, yang berlaku dokumen itu.
+Skill ini membimbing percakapan dengan pemilik dari cerita pengguna sampai **usulan yang disetujui pemilik**. Aturannya tidak ditulis di sini: semuanya ada di [docs/proses/tahap-depan.md](docs/proses/tahap-depan.md), bernomor `DEV-1` sampai `DEV-6`, `DEV-16` sampai `DEV-18`, dan `DEV-25` sampai `DEV-31`; satu-satunya yang di luar berkas itu adalah aturan draf, `DEV-20`, di [docs/proses/pengembangan.md](docs/proses/pengembangan.md). Baca keduanya lebih dulu; kalau isi skill ini berbeda dengannya, yang berlaku dokumen itu.
 
 Skill ini berbicara dengan pemilik, jadi ia dijalankan di sesi percakapan, bukan di latar belakang. Pemilik yang memutuskan; kamu hanya mengusulkan (DEV-4).
 
@@ -14,7 +14,7 @@ Skill ini berbicara dengan pemilik, jadi ia dijalankan di sesi percakapan, bukan
 1. **Cerita.** Minta pemilik menceritakan apa yang dibangun, siapa pemakainya, dan cara kerjanya (DEV-1).
 2. **Wawancara.** Bertanya dalam bahasa bisnis sampai area bisnis bisa disebut; jangan merancang sebelum itu. Catat kata benda dan kata kerja sebagai kandidat, belum resmi. Gambar layar diterima sebagai petunjuk, lalu gali use case di baliknya (DEV-1, DEV-2). Istilah yang artinya hanya di kepala pemilik ditanyakan dan dicatat menurut DEV-6.
 3. **Klasifikasi.** Usulkan Core, Supporting, atau Generic untuk setiap area **dengan alasannya**, lalu tunggu jawaban pemilik; jawabannya adalah klasifikasinya (DEV-3, DEV-4).
-4. **Draf teks.** Tulis hasilnya sebagai draf plaintext yang sementara, bukan dokumen hidup (DEV-15).
+4. **Draf teks.** Tulis hasilnya sebagai draf plaintext yang sementara, bukan dokumen hidup (DEV-20).
 5. **Nasib kode prototipe.** Sebelum menulis prototipe, tanyakan kepada pemilik, dengan kata-kata awam: nanti kode prototipe ini dipakai terus sebagai aplikasi yang sesungguhnya, atau hanya contoh yang dibuang setelah dipelajari? Jelaskan akibat tiap jawaban: kalau dipakai terus, prototipe dibangun dalam bentuk yang lebih ketat supaya data contohnya kelak bisa dicabut sekaligus. Catat jawaban pemilik, dengan nama dan tanggalnya, di `CLAUDE.md` di akar repo aplikasi (DEV-25). Kalau `CLAUDE.md` itu sudah memuat jawabannya, jangan bertanya lagi.
 6. **Prototipe.** Buat prototipe dalam bahasa dan kerangka kerja yang cocok untuk pemilik, di repo aplikasi, dengan batasan minimal DEV-16: data lewat repository tiruan dan satu metode untuk satu use case; tiruan itu boleh menjalankan logika bisnis, dan logika yang ada saat titik jenuh adalah aturan yang disepakati. Layar prototipe boleh punya logikanya sendiri dan memeriksa isian yang sederhana (CTL-7); proses bisnis yang ditiru tinggal di repository tiruan, karena di aplikasi jadi ia milik backend (CTL-8). Jelajahi bersama pemilik, perbarui draf, ulangi (DEV-2, DEV-16). Kalau jawaban langkah 5 adalah dipakai terus, bangun dalam bentuk di bagian "Prototipe yang dipakai terus" di bawah sejak berkas pertama.
 7. **Titik jenuh.** Pastikan setiap layar dan setiap aksinya, termasuk yang tanpa layar, sudah disepakati; pemilik yang menyatakannya (DEV-18).

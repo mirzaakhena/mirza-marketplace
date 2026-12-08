@@ -1,6 +1,5 @@
 goal: Apply the owner's decisions from the 2026-12-08 audit; held until the owner asks to run
 order:
-  - 261208220201   # Prune the numbered rules step by step, starting with those that left no trace
   - 261208234401   # Title length warning only for what the viewer shows as a name
   - 261208233201   # Move rules into the checker where a machine can judge them, and shorten the documents
   - 261208234101   # Study which viewer pages can be merged

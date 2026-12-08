@@ -382,45 +382,6 @@ test("the README example's transaction wrapper joins an open transaction, runs q
   });
 });
 
-// Runs the use case of the example with an observer in the context, as a tool outside the application would.
-const observed = `import { Skeleto, newContext } from "skeleto";
-import { MARKERS } from "./src/markers.js";
-
-const container = (await Skeleto.start("src", { decorators: MARKERS })).getContainer();
-const stockTransfer = container.get("StockTransfer")!.getInstance();
-const calls: { gateway: string; input: unknown; proceeded: boolean }[] = [];
-const ctx = newContext();
-ctx.data.gatewayObserver = async (call: { gateway: string; input: unknown; proceed: () => Promise<unknown> }) => {
-  const call2 = { gateway: call.gateway, input: call.input, proceeded: false };
-  calls.push(call2);
-  const result = await call.proceed();
-  call2.proceeded = true;
-  return result;
-};
-const result = await stockTransfer(ctx, { from: "north", to: "south", units: 3 });
-console.log(JSON.stringify({ result, calls }));
-`;
-
-test("with an observer in the context, every gateway call of a use case run reaches it, and the result of the use case is unchanged", async () => {
-  await withFixture({ ...installation(), ...example.files, "observed.ts": observed }, async (directory) => {
-    const result = await run("tsx", ["observed.ts"], directory);
-    assert.equal(result.code, 0, result.stderr);
-    const lines = result.stdout.trim().split("\n");
-    const moved = [{ id: "north", units: 7 }, { id: "south", units: 3 }];
-    // The same answer as the README shows for this call, and every gateway call, in order, with its name and input, which the observer let through.
-    assert.deepEqual(JSON.parse(lines[lines.length - 1] ?? ""), {
-      result: { fromUnits: 7, toUnits: 3 },
-      calls: [
-        { gateway: "LockWarehouses", input: ["north", "south"], proceeded: true },
-        { gateway: "SaveWarehouses", input: moved, proceeded: true },
-        { gateway: "NotifyWarehouses", input: moved, proceeded: true },
-      ],
-    });
-    // The transaction and the audit around the use case are unchanged by it.
-    assert.deepEqual(lines.slice(0, 5), ["enter StockTransfer", "begin", "commit", "stock changed: north 7, south 3", "leave StockTransfer"]);
-  });
-});
-
 /** The prefix of the rule numbers of each document of docs/ that holds rules, in the order the checklist lists them. */
 const RULE_FILES: [string, string][] = [
   ["docs/konsep/entity.md", "ENT"],
@@ -482,6 +443,15 @@ test("every rule number cited in docs/, the README, CLAUDE.md and the checklist 
   }
 });
 
+test("the numbers retired on 2026-12-08 are not reused, and no skill or agent cites them", () => {
+  const retired = ["WRP-6", "UC-15", "DEV-15"];
+  for (const number of retired) assert.equal(allRules.some((rule) => rule.number === number), false, `${number} is used again`);
+  for (const path of ["skills/discovery/SKILL.md", "skills/skeleto/SKILL.md", "agents/modeler.md"]) {
+    const text = readFileSync(`${repo}${path}`, "utf8");
+    for (const number of retired) assert.doesNotMatch(text, new RegExp(`\\b${number}\\b`), `${path} cites ${number}`);
+  }
+});
+
 test("every old rule number in the table of TEMUAN.md maps to rules that exist", () => {
   const known = new Set(allRules.map(({ number }) => number));
   const rows = [...readFileSync(`${repo}TEMUAN.md`, "utf8").matchAll(/\| ([BTP]\d+) \| ([^|]+) \|/g)];
@@ -536,7 +506,7 @@ test("docs/ states the development decisions of 2026-12-01: code is the one sour
   assert.doesNotMatch(front + process, /CORE\.md/);
   assert.doesNotMatch(checklist, /CORE\.md|memuat setiap nama entity/);
   // The flow and its rules.
-  for (const number of ["DEV-15", "DEV-16", "DEV-17", "DEV-18", "DEV-19", "DEV-20"]) assert.equal(rule(number).level, "Wajib");
+  for (const number of ["DEV-16", "DEV-17", "DEV-18", "DEV-19", "DEV-20"]) assert.equal(rule(number).level, "Wajib");
   assert.match(front, /dua implementasi dari satu antarmuka/);
   assert.match(front, /Satu metode repository sama dengan satu use case/);
   assert.match(front, /Prototipe \*\*tidak diarsipkan\*\*/);
@@ -622,7 +592,7 @@ test("docs/ states the decision of 2026-12-07 on frontend and backend for every 
 
 test("the process rules are split in two files: the front stage outside Skeleto, and the stage from entity and use case, with no number moved or reused", () => {
   const numbersOf = (path: string): number[] => allRules.filter(({ number }) => docsRules(path, "DEV").some((rule) => rule.number === number)).map(({ number }) => Number(number.split("-")[1]));
-  assert.deepEqual(numbersOf("docs/proses/tahap-depan.md"), [1, 2, 3, 4, 5, 6, 15, 16, 17, 18, 25, 26, 27, 28, 29, 30, 31]);
+  assert.deepEqual(numbersOf("docs/proses/tahap-depan.md"), [1, 2, 3, 4, 5, 6, 16, 17, 18, 25, 26, 27, 28, 29, 30, 31]);
   assert.deepEqual(numbersOf("docs/proses/pengembangan.md"), [7, 8, 9, 10, 11, 13, 14, 19, 20, 22, 23, 24]);
   assert.match(docs["docs/proses/tahap-depan.md"] ?? "", /\]\(pengembangan\.md\)/);
   assert.match(docs["docs/proses/pengembangan.md"] ?? "", /\]\(tahap-depan\.md\)/);

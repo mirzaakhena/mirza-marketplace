@@ -201,10 +201,6 @@ Contoh: tes "pengajuan kedaluwarsa setelah 24 jam" yang membuat pengajuan pada w
 
 Tes yang inputnya berubah dari jalan ke jalan tidak bisa menyatakan output yang diharapkan secara persis. Tes yang lulus pada siang hari dan gagal pada malam hari adalah cacat, bukan nasib buruk: kegagalannya muncul tanpa perubahan kode yang bisa disalahkan.
 
-### UC-15. Setiap use case bisa dijalankan sendirian
-
-Use case mendapat data yang dibutuhkannya dari tesnya (lewat fake) atau dari gateway dummy (GW-14). Ia tidak pernah butuh use case lain dijalankan lebih dulu untuk menyiapkan data. Use case yang baru jalan setelah use case lain menyembunyikan ketergantungan yang tidak dinyatakan kontrak mana pun, dan tidak bisa dicoba, dites, atau diubah sendirian. Use case yang berjalan sendiri bisa dipahami dari gateway-nya saja, dan tes yang gagal menunjuk ke use case itu, bukan ke use case yang seharusnya berjalan sebelumnya.
-
 ### UC-17. Setiap use case menyatakan satu aktor, dengan `@UseCase {"actor": "..."}`
 
 Data `@UseCase` adalah satu objek JSON, dan `actor` adalah satu teks: nama aktor yang dibaca manusia, seperti "Anggota" atau "Pustakawan", tanpa kamus label, berkas konfigurasi, atau penanda baru (keputusan pemilik, 2026-12-01). Use case yang tidak membedakan peran memakai `"anyone"`, satu-satunya nilai khusus (ditampilkan "Siapa saja"). Aktor bukan daftar. Use case yang melayani beberapa aktor dipecah per aktor (`ContractGet` menjadi satu use case untuk setiap aktor), dan logika bersamanya pindah ke fungsi biasa tanpa penanda atau ke gateway (UC-4). Nama aktor ditulis sama di semua use case: dua ejaan (huruf besar-kecil atau spasi berbeda) untuk satu nama adalah salah, dan aktor yang hanya dipakai satu use case, kalau ada lebih dari satu aktor, kemungkinan salah ketik. Mengganti nama aktor berarti cari-ganti di semua use case yang memakainya.

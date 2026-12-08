@@ -1,6 +1,6 @@
 # Tahap depan: cerita, klasifikasi, dan prototipe
 
-Tahap yang berada di **luar Skeleto**: dari cerita pengguna sampai usulan yang disetujui pemilik. Dokumen ini memuat DEV-1 sampai DEV-6, DEV-15 sampai DEV-18, dan DEV-25 sampai DEV-31. Tahap sesudahnya, dari entity dan use case, ada di [pengembangan.md](pengembangan.md) (DEV-7 sampai DEV-14, DEV-19, DEV-20). Nomor aturan tidak berubah karena pemecahan ini.
+Tahap yang berada di **luar Skeleto**: dari cerita pengguna sampai usulan yang disetujui pemilik. Dokumen ini memuat DEV-1 sampai DEV-6, DEV-16 sampai DEV-18, dan DEV-25 sampai DEV-31. Tahap sesudahnya, dari entity dan use case, ada di [pengembangan.md](pengembangan.md) (DEV-7 sampai DEV-14, DEV-19, DEV-20). Nomor aturan tidak berubah karena pemecahan ini.
 
 ## Batas lingkup
 
@@ -26,13 +26,13 @@ Hasil tahap ini adalah **usulan yang disetujui pemilik**: kerangka kode untuk en
 
 Kode adalah satu-satunya sumber kebenaran (keputusan pemilik, 2026-12-01): dokumen yang mengulang isi kode dibuang, karena ia pasti basi. Proses sebelum kode karena itu berbentuk **draft yang sementara**, bukan dokumen yang dipertahankan berdampingan dengan kode (keputusan pemilik, 2026-12-01).
 
-1. **Wawancara dan klasifikasi area** (Core, Supporting, Generic) menghasilkan draft pertama dalam plaintext (DEV-1, DEV-3 sampai DEV-5, DEV-15).
+1. **Wawancara dan klasifikasi area** (Core, Supporting, Generic) menghasilkan draft pertama dalam plaintext (DEV-1, DEV-3 sampai DEV-5, DEV-20).
 2. **Prototipe** (di luar Skeleto, dalam bahasa dan kerangka kerja apa pun, dengan data contoh) dijelajahi bersama pemilik; hasilnya memperbarui draft, dan keduanya diulang bolak-balik. Dari kode prototipe agent menyimpulkan entity dan use case, dan pemilik memutuskannya (DEV-2, DEV-16, DEV-17).
 3. **Titik jenuh**: tidak ada perubahan lagi, setiap layar dan setiap aksinya sudah disepakati (DEV-18).
 
 | Bagian | Hasil | Aturan |
 | --- | --- | --- |
-| Wawancara dan klasifikasi | draft plaintext; klasifikasi area | DEV-1, DEV-3 sampai DEV-5, DEV-15 |
+| Wawancara dan klasifikasi | draft plaintext; klasifikasi area | DEV-1, DEV-3 sampai DEV-5, DEV-20 |
 | Prototipe, bolak-balik dengan draft | jawaban apakah kode prototipe diteruskan; prototipe yang memenuhi batasan minimal, atau bentuk empat tempat kalau diteruskan; draft yang diperbarui; kerangka controller | DEV-2, DEV-16, DEV-17, DEV-25 sampai DEV-28 |
 | Titik jenuh | kesepakatan bahwa draft tidak berubah lagi; aturan dummy ditulis sebagai keputusan kalau prototipe diteruskan | DEV-18, DEV-29 |
 | Integrasi, kalau prototipe diteruskan | folder dummy dihapus utuh, tanpa mode demo | DEV-30, DEV-31 |
@@ -53,7 +53,7 @@ Pengguna menceritakan apa yang mau dibangun, siapa pemakainya, dan bagaimana car
 
 Cerita pengguna biasanya berbentuk aktivitas yang melibatkan sesuatu: "pelanggan memesan teknisi; kalau teknisi menerima, jadwalnya terkunci". Karena itu **calon entity dan calon use case ditemukan bersamaan**: kata bendanya (*pelanggan, teknisi, pesanan, jadwal*) menjadi calon entity, dan kata kerjanya (*memesan, menerima*) menjadi calon use case. Keduanya dicatat sebagai kandidat istilah, belum resmi. Celah yang muncul ("bagaimana kalau teknisi tidak menjawab?") menjadi pertanyaan wawancara berikutnya.
 
-Klasifikasi (DEV-3) hanya sebaik daftar area yang menjadi dasarnya. Hasil wawancara ditulis sebagai draft (DEV-15), dan kandidat istilahnya belum resmi. Agent yang merancang dari deskripsi pertama mengisi kekosongan dengan tebakan, dan tebakan yang salah tentang bisnis baru terlihat setelah banyak hal dibangun di atasnya.
+Klasifikasi (DEV-3) hanya sebaik daftar area yang menjadi dasarnya. Hasil wawancara ditulis sebagai draft (DEV-20), dan kandidat istilahnya belum resmi. Agent yang merancang dari deskripsi pertama mengisi kekosongan dengan tebakan, dan tebakan yang salah tentang bisnis baru terlihat setelah banyak hal dibangun di atasnya.
 
 ### DEV-2. Screen adalah petunjuk: terima sebagai bahan, lalu gali use case-nya
 
@@ -63,7 +63,7 @@ Manusia hampir selalu menjelaskan kebutuhannya lewat screen: "saya ingin yang se
 - **siapa lagi** yang memanggil operasi yang sama (job, sistem lain);
 - apa yang terjadi kalau dua orang melakukannya **bersamaan**.
 
-**Prototipe** adalah cara utama mempelajari alur bersama pemilik (DEV-16). Prototipe cenderung menarik use case ke arah layar, jadi setiap layar dan setiap aksinya tetap digali menjadi use case seperti di atas, dan UC-6 tetap menjadi penjaganya: Request dan Response dibentuk menurut operasi bisnis, bukan menurut layar. Prototipe menunjukkan bentuk interaksi; state, waktu, dan celah yang tidak tampak di layar ditulis di draft (DEV-15).
+**Prototipe** adalah cara utama mempelajari alur bersama pemilik (DEV-16). Prototipe cenderung menarik use case ke arah layar, jadi setiap layar dan setiap aksinya tetap digali menjadi use case seperti di atas, dan UC-6 tetap menjadi penjaganya: Request dan Response dibentuk menurut operasi bisnis, bukan menurut layar. Prototipe menunjukkan bentuk interaksi; state, waktu, dan celah yang tidak tampak di layar ditulis di draft (DEV-20).
 
 Agent juga menjelaskan kepada pemilik, dalam bahasa awam, bahwa screen yang selesai belum berarti aplikasinya selesai. Screen yang use case-nya belum dibangun sengaja belum lengkap, bukan rusak.
 
@@ -134,17 +134,9 @@ Glosarium adalah bentuk tertulis dari **ubiquitous language** dalam Domain-Drive
 
 Istilah yang artinya hanya ada di kepala pemilik dan ditebak agent menyebar ke setiap berkas yang memakainya. Mengganti nama belakangan lebih mahal daripada sepakat lebih dulu, dan dua nama untuk satu hal menjadi dua entity. Daftar nama yang hanya mengulang kode tidak menambah apa pun, dan pasti basi.
 
-### DEV-15. Hasil wawancara dan klasifikasi ditulis sebagai draft plaintext
-
-Wawancara dan klasifikasi area (DEV-1, DEV-3 sampai DEV-5) tetap titik awal, dan menghasilkan **draft** pertama dalam plaintext (markdown boleh): area, kandidat istilah, kandidat entity dan use case, layar yang disebut pemilik, aksi yang tidak punya layar (dipicu cronjob atau scheduler), dan pertanyaan yang belum dijawab. Bentuknya bebas dan tidak diperiksa mesin.
-
-Draft adalah bahan kerja, bukan sumber kebenaran: ia diperbarui oleh hasil prototipe (DEV-16), dan diarsipkan sesudah kerangka (DEV-20). Draft tidak dipertahankan berdampingan dengan kode.
-
-Draft yang tidak boleh ditulis dalam bentuk tetap membuat agent bebas menangkap apa saja yang muncul di wawancara, tanpa memikirkan rumah akhirnya lebih dulu.
-
 ### DEV-16. Prototipe di luar Skeleto, dengan batasan minimal agar entity dan use case bisa disimpulkan
 
-Sesudah draft pertama, agent membuat **prototipe** yang dijelajahi pemilik. Prototipe berada di luar Skeleto, dan bentuk, bahasa, serta kerangka kerjanya bebas. Hasil penjelajahan memperbarui draft (DEV-15), dan prototipe serta draft diulang bolak-balik sampai titik jenuh (DEV-18). Agent lalu menyimpulkan entity dan use case dengan membaca dan menganalisis kode prototipe apa adanya, dalam bahasa apa pun, mengusulkannya, dan pemilik yang memutuskan.
+Sesudah draft pertama, agent membuat **prototipe** yang dijelajahi pemilik. Prototipe berada di luar Skeleto, dan bentuk, bahasa, serta kerangka kerjanya bebas. Hasil penjelajahan memperbarui draft (DEV-20), dan prototipe serta draft diulang bolak-balik sampai titik jenuh (DEV-18). Agent lalu menyimpulkan entity dan use case dengan membaca dan menganalisis kode prototipe apa adanya, dalam bahasa apa pun, mengusulkannya, dan pemilik yang memutuskan.
 
 Agar penyimpulan itu bisa dilakukan, prototipe hanya dikenai batasan minimal ini:
 - Prototipe **hidup di repo aplikasi sejak hari pertama**, dan tetap di sana **selama ia menjadi sumber** penyimpulan entity dan use case, supaya agent bisa membaca kodenya kapan saja. Prototipe yang menurut jawaban pemilik dibuang (DEV-25) boleh dihapus setelah pemilik memutuskan kerangka entity dan use case yang disimpulkan darinya (DEV-19); yang diteruskan menjadi frontend aplikasi.
