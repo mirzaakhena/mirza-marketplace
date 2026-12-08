@@ -1,2 +1,2 @@
-export type { Method, Route, StatusMap } from "./route.js";
-export { DEFAULT_STATUS, mount, statusOf } from "./route.js";
+export type { Answer, Answers, Method, Refusal, Route, StatusMap } from "./route.js";
+export { DEFAULT_STATUS, mount, mountFallback, statusOf } from "./route.js";

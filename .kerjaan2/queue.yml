@@ -1,6 +1,5 @@
 goal: Apply the owner's decisions from the 2026-12-08 audit; held until the owner asks to run
 order:
-  - 261208233801 pause   # HTTP connection the application shapes refusals, and unexpected errors are hidden and logged
   - 261208233601   # Remove combination tests and their page
   - 261208220201   # Prune the numbered rules step by step, starting with those that left no trace
   - 261208234401   # Title length warning only for what the viewer shows as a name

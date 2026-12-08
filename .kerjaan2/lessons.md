@@ -1,6 +1,6 @@
 # Lessons
 
-What earlier tickets learned about this project. Newest last; k2 keeps the last 60.
+What earlier tickets learned about this project. Newest last; a lesson leaves only through the lessons audit.
 
 - TypeScript here is 7.x and ts-morph bundles its own older compiler; npm audit reports 3 moderate findings (minimatch via ts-morph) that have no non-breaking fix
 - k2 test <id> -- <command> splits arguments, so a multi-step shell line must go in a script file, not sh -c '...'
@@ -50,3 +50,5 @@ What earlier tickets learned about this project. Newest last; k2 keeps the last 
 - Explorer layout searches must count candidate orders (factorial) before listing them; listing n! permutations to count them ran out of memory at 13 entities in one layer
 - Usage of rules is measured by audit/count.py: count only text agents wrote, since loaded rule docs appear in transcripts hundreds of times more often
 - Usage counts: apply the same exclusions (bulk rule lists, copied headings, date window) to every source, including application files, and print every number the report states from the script
+- skeleto-express routes must stay safe without mountFallback: an error escaping a route reaches Express's default handler, which prints the error text; test route failures with and without the fallback
+- Try an HTTP fallback with errors Express itself raises (bad %-escape in a path param: status 400, no expose); app callbacks typed unknown or void must survive an async rejection, not only log

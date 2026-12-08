@@ -36,6 +36,12 @@ describe("skeleton controller under Skeleto", () => {
     assert.equal(res.status, 404);
     assert.deepEqual(await res.json(), { message: "no shelf moon" });
   });
+
+  it("answers an unknown path with 404 and no error text", async () => {
+    const res = await fetch(`${base}/shelf/nowhere`);
+    assert.equal(res.status, 404);
+    assert.deepEqual(await res.json(), { message: "Not Found" });
+  });
 });
 
 describe("status of a thrown value", () => {
