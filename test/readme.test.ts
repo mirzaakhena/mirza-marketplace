@@ -592,7 +592,7 @@ test("docs/ states the decision of 2026-12-07 on frontend and backend for every 
 
 test("the process rules are split in two files: the front stage outside Skeleto, and the stage from entity and use case, with no number moved or reused", () => {
   const numbersOf = (path: string): number[] => allRules.filter(({ number }) => docsRules(path, "DEV").some((rule) => rule.number === number)).map(({ number }) => Number(number.split("-")[1]));
-  assert.deepEqual(numbersOf("docs/proses/tahap-depan.md"), [1, 2, 3, 4, 5, 6, 15, 16, 17, 18, 25, 26, 27, 28, 29, 30, 31]);
+  assert.deepEqual(numbersOf("docs/proses/tahap-depan.md"), [1, 2, 3, 4, 5, 6, 16, 17, 18, 25, 26, 27, 28, 29, 30, 31]);
   assert.deepEqual(numbersOf("docs/proses/pengembangan.md"), [7, 8, 9, 10, 11, 13, 14, 19, 20, 22, 23, 24]);
   assert.match(docs["docs/proses/tahap-depan.md"] ?? "", /\]\(pengembangan\.md\)/);
   assert.match(docs["docs/proses/pengembangan.md"] ?? "", /\]\(tahap-depan\.md\)/);

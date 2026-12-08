@@ -63,7 +63,7 @@ Manusia hampir selalu menjelaskan kebutuhannya lewat screen: "saya ingin yang se
 - **siapa lagi** yang memanggil operasi yang sama (job, sistem lain);
 - apa yang terjadi kalau dua orang melakukannya **bersamaan**.
 
-**Prototipe** adalah cara utama mempelajari alur bersama pemilik (DEV-16). Prototipe cenderung menarik use case ke arah layar, jadi setiap layar dan setiap aksinya tetap digali menjadi use case seperti di atas, dan UC-6 tetap menjadi penjaganya: Request dan Response dibentuk menurut operasi bisnis, bukan menurut layar. Prototipe menunjukkan bentuk interaksi; state, waktu, dan celah yang tidak tampak di layar ditulis di draft (DEV-15).
+**Prototipe** adalah cara utama mempelajari alur bersama pemilik (DEV-16). Prototipe cenderung menarik use case ke arah layar, jadi setiap layar dan setiap aksinya tetap digali menjadi use case seperti di atas, dan UC-6 tetap menjadi penjaganya: Request dan Response dibentuk menurut operasi bisnis, bukan menurut layar. Prototipe menunjukkan bentuk interaksi; state, waktu, dan celah yang tidak tampak di layar ditulis di draft (DEV-20).
 
 Agent juga menjelaskan kepada pemilik, dalam bahasa awam, bahwa screen yang selesai belum berarti aplikasinya selesai. Screen yang use case-nya belum dibangun sengaja belum lengkap, bukan rusak.
 
