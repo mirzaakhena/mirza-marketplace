@@ -1,12 +1,154 @@
-# label	ticket	rule	kind (langgar = the review named it as broken; saran = only mentioned as how to fix or as unaffected)	note
+# label	source (ticket id or review document)	rule	kind	note
+# langgar = the record says the work did not meet the rule, whether or not it was sent back
+# bukan = confirmed as met, named only as advice or as how to fix, called unclear by the reviewer, or a deliberate sabotage test
+A3	261123164301	DEV-14	bukan	-
+A3	261123171301	UTG-3	bukan	-
+A3	261123171302	UTG-1	bukan	-
+A3	261123171305	UTG-1	bukan	-
+A3	261123194208	UTG-3	bukan	-
+A3	261125052201	UTG-3	bukan	-
+A3	261125103801	CFG-2	bukan	-
+A3	261128173105	UC-16	bukan	-
+A3	261128173106	DEV-14	langgar	answered gaps not recorded as decided
+A3	261128173106	GW-15	bukan	-
+A3	261128173106	UTG-4	langgar	markers left stale after the owner answered
+A3	261128203901	DEV-14	bukan	-
+A3	261128203901	DEV-6	bukan	-
+A3	261128203901	ENT-2	bukan	-
+A3	261128203901	ENT-3	bukan	-
+A3	261128203901	KOM-12	bukan	-
+A3	261128203901	KOM-8	langgar	part of the file layout left as a follow-up
+A3	261128203901	UC-10	bukan	-
+A3	261128203901	UC-13	langgar	part of the test problem left as a follow-up
+A3	261128203901	UC-3	bukan	-
+A3	261128203901	UC-5	bukan	-
+A3	261128203901	UC-8	bukan	-
+A3	261128203901	UTG-4	bukan	-
+A3	261129050101	ENT-8	bukan	-
+A3	261129050101	GW-15	bukan	-
+A3	261129050101	UC-13	bukan	-
+A3	261129050101	UC-5	bukan	-
+A3	261129060903	ENT-5	bukan	-
+A3	261129060905	GW-15	bukan	-
+A3	261129060906	ENT-8	langgar	noted: a test compared fields, not the whole object
+A3	261129060906	GW-15	langgar	noted: single insert without a written reason
+A3	261129060906	UTG-2	bukan	-
+A3	261129060907	ENT-8	bukan	-
+A3	261129060907	GW-15	bukan	-
+A3	261129060907	UC-16	bukan	-
+A3	261129060907	UC-7	bukan	-
+A3	261129060907	UTG-2	bukan	-
+A3	261129060909	UC-10	bukan	-
+A3	261129060912	CTL-1	bukan	-
+A3	261129060912	CTL-5	bukan	-
+A3	261129152101	DEV-10	bukan	-
+A3	261129152102	ENT-1	bukan	-
+A3	261129152102	ENT-5	bukan	-
+A3	261129152102	ENT-7	bukan	-
+A3	261129152102	UC-5	bukan	-
+A3	261130003102	KOM-8	bukan	-
+A3	261130003102	UC-13	bukan	-
+A3	261130003102	UC-14	bukan	-
+A3	261130003201	ENT-8	langgar	noted: new assertions check one field
+A3	261130080001	GW-7	bukan	-
+A3	261130080001	KOM-6	bukan	-
+A3	261130080001	UC-12	bukan	-
+A3	261130080002	DEV-14	bukan	-
+A3	261130080002	UTG-1	bukan	-
+A3	261130080003	ENT-8	bukan	-
 A3	261130080003	UC-3	langgar	a business rule about who may see what sat in a use case
-A3	261130080003	ENT-8	saran	named as how the fix should be tested
+A3	261130080004	ENT-3	bukan	-
+A3	261130080004	GW-7	bukan	-
+A3	261130080004	UC-10	bukan	-
+A3	261130175504	DEV-5	bukan	-
+A3	261130175504	DEV-6	bukan	-
+A3	261130175504	DEV-9	bukan	-
+A3	261130201901	KOM-11	bukan	-
+A3	261130201901	KOM-8	bukan	-
+A3	SINKRON-PETA-SKENARIO-2026-11-29	DEV-10	bukan	-
+A3	SINKRON-PETA-SKENARIO-2026-11-29	DEV-11	bukan	-
+A3	TINJAUAN-API-MOBILE-2026-11-29	CTL-2	bukan	-
+A3	TINJAUAN-BACKLOG-INTEGRASI-2026-11-30	DEV-4	langgar	areas and terms not yet accepted by the owner before code
+A3	TINJAUAN-BACKLOG-INTEGRASI-2026-11-30	DEV-5	langgar	same finding
+A3	TINJAUAN-SKELETO-2026-11-28	DEV-10	langgar	unanswered conditions written as branches, no gap recorded
+A3	TINJAUAN-SKELETO-2026-11-28	DEV-4	langgar	a guess of the agent became a business rule
+A3	TINJAUAN-SKELETO-2026-11-28	DEV-5	bukan	-
+A3	TINJAUAN-SKELETO-2026-11-28	DEV-6	langgar	new terms missing from the glossary
+A3	TINJAUAN-SKELETO-2026-11-28	DEV-9	bukan	-
+A3	TINJAUAN-SKELETO-2026-11-28	ENT-1	bukan	-
+A3	TINJAUAN-SKELETO-2026-11-28	ENT-2	langgar	no constructor for three entities
+A3	TINJAUAN-SKELETO-2026-11-28	ENT-3	langgar	entities changed outside entity functions
+A3	TINJAUAN-SKELETO-2026-11-28	ENT-4	bukan	-
+A3	TINJAUAN-SKELETO-2026-11-28	ENT-5	bukan	-
+A3	TINJAUAN-SKELETO-2026-11-28	ENT-6	bukan	-
+A3	TINJAUAN-SKELETO-2026-11-28	ENT-7	bukan	-
+A3	TINJAUAN-SKELETO-2026-11-28	ENT-8	bukan	-
+A3	TINJAUAN-SKELETO-2026-11-28	GW-1	bukan	-
+A3	TINJAUAN-SKELETO-2026-11-28	GW-11	bukan	-
+A3	TINJAUAN-SKELETO-2026-11-28	GW-12	bukan	-
+A3	TINJAUAN-SKELETO-2026-11-28	GW-13	bukan	-
+A3	TINJAUAN-SKELETO-2026-11-28	GW-14	bukan	-
+A3	TINJAUAN-SKELETO-2026-11-28	GW-15	langgar	standard gateway shape left without a written reason
+A3	TINJAUAN-SKELETO-2026-11-28	GW-2	bukan	-
+A3	TINJAUAN-SKELETO-2026-11-28	GW-3	bukan	-
+A3	TINJAUAN-SKELETO-2026-11-28	GW-4	bukan	-
+A3	TINJAUAN-SKELETO-2026-11-28	GW-5	bukan	-
+A3	TINJAUAN-SKELETO-2026-11-28	GW-6	bukan	-
+A3	TINJAUAN-SKELETO-2026-11-28	GW-7	bukan	-
+A3	TINJAUAN-SKELETO-2026-11-28	GW-8	bukan	-
+A3	TINJAUAN-SKELETO-2026-11-28	GW-9	bukan	-
+A3	TINJAUAN-SKELETO-2026-11-28	KOM-1	bukan	-
+A3	TINJAUAN-SKELETO-2026-11-28	KOM-10	bukan	-
+A3	TINJAUAN-SKELETO-2026-11-28	KOM-11	langgar	the wiring test missed four use cases
+A3	TINJAUAN-SKELETO-2026-11-28	KOM-12	langgar	test sample data sat among scanned files
+A3	TINJAUAN-SKELETO-2026-11-28	KOM-6	bukan	-
+A3	TINJAUAN-SKELETO-2026-11-28	KOM-7	bukan	-
+A3	TINJAUAN-SKELETO-2026-11-28	KOM-8	langgar	file names and places did not follow their content
+A3	TINJAUAN-SKELETO-2026-11-28	KOM-9	bukan	-
+A3	TINJAUAN-SKELETO-2026-11-28	UC-1	bukan	-
+A3	TINJAUAN-SKELETO-2026-11-28	UC-10	langgar	new ids asked in the middle of a use case
+A3	TINJAUAN-SKELETO-2026-11-28	UC-11	bukan	-
+A3	TINJAUAN-SKELETO-2026-11-28	UC-12	bukan	-
+A3	TINJAUAN-SKELETO-2026-11-28	UC-13	langgar	use case tests used real memory gateways instead of fakes
+A3	TINJAUAN-SKELETO-2026-11-28	UC-14	bukan	-
+A3	TINJAUAN-SKELETO-2026-11-28	UC-15	bukan	-
+A3	TINJAUAN-SKELETO-2026-11-28	UC-16	bukan	-
+A3	TINJAUAN-SKELETO-2026-11-28	UC-2	langgar	tests not split per use case (the code itself complied)
+A3	TINJAUAN-SKELETO-2026-11-28	UC-3	langgar	business rules written in use cases
+A3	TINJAUAN-SKELETO-2026-11-28	UC-4	bukan	-
+A3	TINJAUAN-SKELETO-2026-11-28	UC-5	langgar	responses returned entities as they were
+A3	TINJAUAN-SKELETO-2026-11-28	UC-6	bukan	-
+A3	TINJAUAN-SKELETO-2026-11-28	UC-7	bukan	-
+A3	TINJAUAN-SKELETO-2026-11-28	UC-8	langgar	use cases wrote entity literals
+A3	TINJAUAN-SKELETO-2026-11-28	UC-9	bukan	-
+A3	TINJAUAN-SKELETO-2026-11-28	UTG-1	bukan	-
+A3	TINJAUAN-SKELETO-2026-11-28	UTG-3	bukan	-
+A3	TINJAUAN-SKELETO-2026-11-28	UTG-4	bukan	-
+A3	TINJAUAN-SKELETO-2026-11-28	UTG-5	bukan	-
+A3	TINJAUAN-SKELETO-2026-11-28	WRP-5	bukan	-
+A4	261204210802	GW-9	bukan	-
+A4	261204211303	GW-10	bukan	-
+A4	261204211303	GW-18	langgar	the wrapper broke the promise of the effect gateway
+A4	261204211303	GW-9	bukan	-
+A4	261204211303	UC-23	bukan	-
+A4	261204211306	UC-23	bukan	-
 A4	261204211310	UC-12	langgar	data read before the lock was written back after it
+A4	261204211310	UC-23	bukan	-
+A4	261204211311	ENT-7	bukan	-
+A4	261204211311	GW-18	bukan	-
 A4	261205050001	UTG-1	langgar	a marker named a ticket number
-A4	261205050001	UTG-3	saran	warned that a partial fix would duplicate an id
+A4	261205050001	UTG-3	bukan	-
+A4	261205051101	CTL-1	bukan	-
+A4	261205051101	CTL-5	bukan	-
+A4	261205051101	GW-12	bukan	-
 A4	261205051102	GW-7	langgar	the lock was taken again inside a loop
 A4	261205051102	UC-12	langgar	same finding: concurrent callers could all fail
-A4	261205054901	ENT-6	saran	named as still holding
-A4	261205054901	GW-18	saran	named as how the fix should look
+A4	261205054901	ENT-6	bukan	-
+A4	261205054901	GW-18	bukan	-
+A4	261205054901	UC-10	langgar	noted: time and ids read twice
 A4	261205055302	KOM-13	langgar	new values without a title
+A4	261205060301	CTL-1	langgar	a middleware called a gateway directly
 A4	261206174403	KOM-17	langgar	a test that could not fail
+A4	261206174403	KOM-18	bukan	-
+A4	261207212306	UC-16	bukan	-
+A4	261208045002	GW-15	bukan	-

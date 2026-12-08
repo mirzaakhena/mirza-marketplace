@@ -50,6 +50,16 @@ def tree(repo, commit):
     return files
 
 
+def listing(text):
+    """A whole document or block that walks through the rule list."""
+    return len({f"{a}-{b}" for a, b in RULE.findall(text)}) > BULK
+
+
+def uses(code, title, text):
+    """Does this document use the rule: not a bulk list, and at least one line naming it that is not a copy of its heading."""
+    return not listing(text) and any(re.search(rf"\b{code}\b", line) and title not in line for line in text.split("\n"))
+
+
 def head(title):
     print(f"\n=== {title} ===")
 
@@ -236,6 +246,11 @@ def check_now():
         subprocess.run(["tar", "-x", "-C", copy], input=archive, check=True)
         run = subprocess.run([os.path.join(root, "node_modules", ".bin", "tsx"), os.path.join(root, "packages", "explorer", "src", "cli.ts"), "check", os.path.join(copy, "src")],
                              capture_output=True, text=True)
+        pages = os.path.join(copy, "pages")
+        built = subprocess.run([os.path.join(root, "node_modules", ".bin", "tsx"), os.path.join(root, "packages", "explorer", "src", "cli.ts"), "build", os.path.join(copy, "src"), pages],
+                               capture_output=True, text=True)
+        kinds = sorted({re.sub(r"state-\w+", "state-*", name) for name in os.listdir(pages)}) if built.returncode == 0 else []
+    print(f"halaman viewer yang dibuat dari salinan itu: {len(kinds)} jenis: {', '.join(kinds)}")
     lines = run.stdout.strip().split("\n")
     print(f"kode keluar={run.returncode}; " + " | ".join(line for line in lines if not re.match(r"(error|warning) ", line)) + run.stderr.strip()[:300])
 
@@ -250,6 +265,25 @@ def front_and_http(trees):
         print(f"{count}x {line}")
     print(f"definisi `mount` buatan aplikasi sendiri: {sum(len(re.findall(r'export function mount<', t)) for p, t in trees['A4'].items() if p.startswith('src/controller/'))};"
           f" pemakaian mountActor di controller: {sum(len(re.findall(r'(?<!function )mountActor\(', t)) for p, t in trees['A4'].items() if p.startswith('src/controller/'))}")
+
+
+def facts(trees):
+    head("Fakta lain yang dikutip laporan")
+    for label, files in trees.items():
+        code = [t for p, t in files.items() if re.search(r"\.tsx?$", p) and not p.startswith(".kerjaan2/")]
+        print(f"{label}: komponen (@Config+@Wrapper+@Gateway+@UseCase)={sum(len(marker(k).findall(t)) for t in code for k in ('Config', 'Wrapper', 'Gateway', 'UseCase'))}")
+    print("pertama ada di repo Skeleto: " + ", ".join(f"{name}={git(SKELETO[0], 'log', '--reverse', '--format=%as', '--diff-filter=A', SKELETO[1], '--', f'*{path}').split()[0]}"
+          for name, path in [("check", "explorer/src/check.ts"), ("viewer", "explorer/src/build.ts"), ("affected", "explorer/src/affected.ts"), ("tes langsung", "explorer/src/reporter.ts")]))
+    board = git(SKELETO[0], "ls-tree", "-r", "--name-only", SKELETO[1], ".kerjaan2").split("\n")
+    slow = [p for p in board for ticket in ("261205044201", "261208050301", "261208053701") if ticket in p and p.endswith(".md")]
+    print(f"tiket viewer lambat atau kehabisan memori (dipilih tangan): {len(slow)}: " + "; ".join(os.path.basename(p)[:-3] for p in slow))
+    print("tiket ditunda soal container baru: " + "; ".join(os.path.basename(p)[:-3] for p in board if "261206201002" in p and p.endswith(".md")))
+    app = os.path.join(WORK, "nukitu")
+    package = json.loads(trees["A4"]["package.json"])
+    print(f"versi inti: dipasang di A4={package['dependencies']['skeleto']} repo Skeleto={json.loads(SKEL['package.json'])['version']}")
+    print(f"commit di riwayat A4 yang pernah menambah atau membuang 'skeleto-explorer/reporter' di package.json: {len(git(app, 'log', '--format=%h', '-Sskeleto-explorer/reporter', '5d2c50d', '--', 'package.json').split())}")
+    for path, needle in [("CLAUDE.md", "freshApp"), (".kerjaan2/lessons.md", "createApp()"), (".kerjaan2/lessons.md", "rollback"), (".kerjaan2/lessons.md", "check bersih"), ("src/controller/http.ts", "skeleto-express untuk")]:
+        print(f"A4 {path}: baris yang memuat '{needle}': {sum(needle in line for line in trees['A4'][path].split(chr(10)))}")
 
 
 # ---------------------------------------------------------------- tickets and reviews
@@ -274,44 +308,57 @@ def sent_back(header):
     return bool(re.search(r"sent back|dikembalikan|ditolak|reject", header, re.I))
 
 
-def candidates(trees):
-    """Lines of a sent-back round that name a rule and are not a passed check or a side note."""
-    found = []
+def section(text, name):
+    m = re.search(rf"(?ms)^## {name}\n(.*?)(?=^## |\Z)", text)
+    return m[1] if m else ""
+
+
+def review_records(trees):
+    """Every written review: the Review (all rounds, passed or not) and Follow-ups sections of each ticket, and the review
+    reports kept as documents. (label, source, text)."""
     for label, files in trees.items():
         for path, text in sorted(tickets(files).items()):
-            for header, lines in review_rounds(text):
-                if not sent_back(header):
-                    continue
-                for line in lines:
-                    if re.match(r"\s*(\d+\s*[:.(]?\s*\)?\s*(ok|lolos|dibawa|diperbaiki|passed|carried|terpenuhi)\b|note:|catatan:)", line, re.I):
-                        continue
-                    for code in sorted({f"{a}-{b}" for a, b in RULE.findall(line)}):
-                        found.append((label, os.path.basename(path)[:12], code, line.strip()))
-    return found
+            yield label, os.path.basename(path)[:12], section(text, "Review") + "\n" + section(text, "Follow-ups")
+        for path, text in sorted(files.items()):
+            if path.endswith(".md") and path.startswith(("arsip/", "docs/")) and re.match(r"(TINJAUAN|AUDIT|LAPORAN|SINKRON)", os.path.basename(path)):
+                yield label, os.path.basename(path)[:-3], text
+
+
+def candidates(trees):
+    """Every line of a review record that names a rule. Nothing is filtered: each (source, rule) pair is judged by hand."""
+    return [(label, source, code, line.strip()) for label, source, text in review_records(trees) for line in text.split("\n")
+            for code in sorted({f"{a}-{b}" for a, b in RULE.findall(line)})]
 
 
 def reviews(trees):
     head("Putusan review di papan tiket aplikasi (bagian '## Review' tiket, commit yang dipatok)")
+    every_round, every_back, every_naming = 0, 0, 0
     for label, files in trees.items():
         rounds = [h for t in tickets(files).values() for h, _ in review_rounds(t)]
         back = sum(sent_back(h) for h in rounds)
         naming = sum(sent_back(h) and bool(RULE.search("\n".join(lines))) for t in tickets(files).values() for h, lines in review_rounds(t))
+        every_round, every_back, every_naming = every_round + len(rounds), every_back + back, every_naming + naming
         print(f"{label}: tiket={len(tickets(files))} putaran review={len(rounds)} dikembalikan={back} (di antaranya menyebut nomor aturan di mana pun: {naming})")
+    print(f"jumlah: putaran review={every_round} dikembalikan={every_back} menyebut nomor aturan={every_naming}")
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "review_findings.tsv")
     verdicts = {}
     for line in open(path, encoding="utf-8"):
         if line.strip() and not line.startswith("#"):
-            label, ticket, code, kind, note = line.rstrip("\n").split("\t")
-            verdicts[(label, ticket, code)] = (kind, note)
-    every = {(label, ticket, code) for label, ticket, code, _ in candidates(trees)}
-    print(f"baris kandidat (aturan disebut di putaran yang dikembalikan): {len(every)} pasangan tiket-aturan; sudah dinilai tangan: {len(every & set(verdicts))}; belum dinilai: {sorted(every - set(verdicts))}")
+            label, source, code, kind, note = line.rstrip("\n").split("\t")
+            verdicts[(label, source, code)] = (kind, note)
+    every = {(label, source, code) for label, source, code, _ in candidates(trees)}
+    head("Catatan review yang dinilai tangan (audit/review_findings.tsv): tiket (Review semua putaran, Follow-ups) dan laporan tinjauan di arsip/ dan docs/")
+    documents = sorted({(label, source) for label, source, _ in every if not source.isdigit()})
+    print(f"pasangan sumber-aturan={len(every)} sudah dinilai={len(every & set(verdicts))} belum dinilai={sorted(every - set(verdicts))} dinilai tetapi tidak ada={sorted(set(verdicts) - every)}")
+    print("laporan tinjauan yang menyebut aturan (aturan yang dinyatakan tidak dipenuhi): " + ", ".join(
+        f"{label}:{source} ({sum(key[:2] == (label, source) and kind == 'langgar' for key, (kind, _) in verdicts.items())})" for label, source in documents))
     caught = collections.defaultdict(list)
-    for (label, ticket, code), (kind, note) in sorted(verdicts.items()):
-        if (label, ticket, code) in every and kind == "langgar":
-            caught[code].append(f"{label}:{ticket}")
-    head("Aturan yang menangkap kesalahan di review (dinilai tangan di audit/review_findings.tsv)")
+    for key, (kind, _) in sorted(verdicts.items()):
+        if key in every and kind == "langgar":
+            caught[key[2]].append(f"{key[0]}:{key[1]}")
+    head("Aturan yang menangkap kesalahan di review")
     for code in sorted(caught):
-        print(f"{code}: {len(caught[code])} tiket ({', '.join(caught[code])})")
+        print(f"{code}: {len(caught[code])} sumber ({', '.join(caught[code])})")
     return caught
 
 
@@ -395,6 +442,7 @@ def mine(all_rules):
     skills = collections.Counter()
     findings, startup = {}, {}
     bulk = 0
+    skill_total = [0]
     asked = {}  # tool_use id -> command, to tell where an error came from
     live = collections.Counter()
     pages_owner = collections.Counter()
@@ -407,6 +455,7 @@ def mine(all_rules):
         span[project] = (min(low, stamp), max(high, stamp))
         day = stamp[:10]
         current = app and day >= SINCE
+        counted = current or not app  # application sessions count from SINCE, Skeleto sessions in full
         for block in blocks(entry):
             if current:
                 for a, b in RULE.findall(json.dumps(block, ensure_ascii=False)):
@@ -414,23 +463,23 @@ def mine(all_rules):
             own = authored(entry, block)
             if own:
                 who, text = own
-                listing = len(set(RULE.findall(text))) > BULK
-                bulk += current and listing
-                if current and not listing:
+                owner_total[project] += who == "owner"
+                walk = listing(text)
+                bulk += current and walk
+                if current and not walk:
                     for line in text.split("\n"):
                         for a, b in RULE.findall(line):
                             code = f"{a}-{b}"
                             # a line that carries the heading of the rule is a copy of the rule text, not a use of it
                             if code in cite and day >= all_rules[code]["since"] and all_rules[code]["title"] not in line:
                                 cite[code][who].add(path)
-                if who == "owner":
-                    owner_total[project] += 1
+                if who == "owner" and counted:
                     if re.search(r"(?i)(generate|build|buat).{0,30}explorer|explorer.{0,30}(generate|terbaru|terakhir|terupdate)", text):
                         owner_build[project] += 1
                     for page in PAGES:
                         if re.search(rf"\b{page}\.html", text):
                             pages_owner[(project, page)] += 1
-                    if app and re.search(r"(?i)live test|tes langsung|127\.0\.0\.1:\d+.{0,30}tes", text):
+                    if current and re.search(r"(?i)live test|tes langsung|127\.0\.0\.1:\d+.{0,30}tes", text):
                         live["pesan pemilik yang menyebut tes langsung (aplikasi)"] += 1
             if block.get("type") == "tool_use":
                 given, name = block.get("input") or {}, block.get("name")
@@ -438,19 +487,21 @@ def mine(all_rules):
                 target = given.get("file_path", "") if name == "Read" else command
                 if name == "Bash":
                     asked[block.get("id")] = command
-                if current and re.search(r"src/(usecase|entity|gateway|app)", json.dumps(given)):
+                if current and re.search(r"src/(usecase|entity|gateway)", json.dumps(given)):
                     touched.add((project, path))
-                if name == "Skill" and "skeleto" in str(given.get("skill")):
+                if counted and name == "Skill" and "skeleto" in str(given.get("skill")):
                     skills[(project, "skill " + given["skill"].split(":")[-1])] += 1
                     if current:
                         reads["SKILL.md"].add((project, path))
-                if name == "Agent" and "modeler" in str(given.get("subagent_type")):
+                    if project in APP_PROJECTS and "discovery" not in str(given["skill"]):
+                        skill_total[0] += 1
+                if counted and name == "Agent" and "modeler" in str(given.get("subagent_type")):
                     skills[(project, "agent modeler")] += 1
                 if current and re.search(r"skills/skeleto|Workspace/skeleto|cache/skeleto", target) and (name == "Read" or re.search(r"\b(cat|sed|head|tail|grep|rg|awk)\b", command)):
                     for doc in DOCS:
                         if doc in target:
                             reads[doc].add((project, path))
-                if command and not re.match(r"\s*(grep|rg)\b", command):
+                if counted and command and not re.match(r"\s*(grep|rg)\b", command):
                     for sub in EXPLORER.findall(command):
                         commands[(project, sub)][0] += 1
                         commands[(project, sub)][1].add(path)
@@ -462,22 +513,27 @@ def mine(all_rules):
                         commands[(project, "tes dengan reporter langsung")][1].add(path)
             if block.get("type") == "tool_result" and app:
                 text = result_text(block)
-                if re.search(r"(?m)^\d+ error\(s\), \d+ warning\(s\)", text):
+                if current and re.search(r"(?m)^\d+ error\(s\), \d+ warning\(s\)", text):
+                    # editing files in a throw-away copy and then running `check` is an agent proving the check bites, not a mistake caught
+                    ran = asked.get(block.get("tool_use_id"), "")
+                    broke = bool(re.search(r"/tmp/|scratchpad|mktemp", ran) and re.search(r"sed -i|perl -\S*i|cat > |>> |writeFileSync|write_text", ran))
                     for severity, where, message in FINDING.findall(text):
-                        findings.setdefault((severity, where, re.sub(r":\d+", "", message)), stamp[:10])
+                        key = (severity, where, re.sub(r":\d+", "", message))
+                        findings[key] = findings.get(key, True) and broke
                 for match in re.finditer(r"Skeleto cannot start [^\n]*?, \d+ problem\(s\):((?:\n\s*- [^\n]+)+)", text):
                     for problem in re.findall(r"\n\s*- ([^\n]+)", match[1]):
                         probe = bool(re.search(r"sed -i|perl -\S*i|cat > |/tmp/|scratchpad|probe", asked.get(block.get("tool_use_id"), "")))
                         line = re.sub(r"\S*/Workspace/", "", problem)
                         known = startup.get(line, (day, True))
                         startup[line] = (min(known[0], day), known[1] and probe)
-                if re.search(r"(?m)^Live tests: http://127\.0\.0\.1:\d+/", text):
+                if current and re.search(r"(?m)^Live tests: http://127\.0\.0\.1:\d+/", text):
                     live["keluaran perintah yang mencetak alamat tes langsung (aplikasi)"] += 1
 
-    head("Transkrip yang dibaca (~/.claude/projects, sampai %sZ); berkas = sesi utama atau subagent" % CUTOFF)
+    head("Transkrip yang dibaca (~/.claude/projects, sampai %sZ, semua tanggal); berkas = sesi utama atau subagent" % CUTOFF)
     for project in APP_PROJECTS + FRAMEWORK_PROJECTS:
         low, high = span.get(project, ("-", "-"))
         print(f"{'aplikasi' if project in APP_PROJECTS else 'framework'} {project}: berkas={len(files[project])} {low[:10]}..{high[:10]} pesan pemilik={owner_total[project]}")
+    print(f"jumlah berkas: aplikasi={sum(len(files[p]) for p in APP_PROJECTS)} repo Skeleto={sum(len(files[p]) for p in FRAMEWORK_PROJECTS)}")
     head("Dokumen aturan yang dibuka agent di sesi aplikasi (Read atau cat/sed/grep atas berkas di repo/skill Skeleto; SKILL.md juga lewat tool Skill)")
     apps = ["nukitu-2612031930", "nukitu"]
     base = {a: {t for t in touched if t[0] == a} for a in apps}
@@ -486,33 +542,39 @@ def mine(all_rules):
     for doc in DOCS:
         inside = [len(reads[doc] & base[a]) for a in apps]
         print(f"{inside[0]:>5} / {inside[1]:>4} (+{len(reads[doc] - touched)}) {doc}")
-    head("Perintah yang dijalankan (pemanggilan tool Bash); jumlah (berkas transkrip berbeda)")
+    head(f"Perintah yang dijalankan (pemanggilan tool Bash); jumlah (berkas transkrip berbeda); sesi aplikasi sejak {SINCE}, sesi repo Skeleto semua")
     for (project, sub), (count, who) in sorted(commands.items()):
         print(f"{project} | {sub}: {count} ({len(who)})")
-    head("Skill dan agent Skeleto yang dipanggil")
+    head(f"Skill dan agent Skeleto yang dipanggil (sesi aplikasi sejak {SINCE})")
     for key, count in sorted(skills.items()):
         print(f"{key[0]} | {key[1]}: {count}")
-    head("Pesan pemilik tentang viewer")
+    print(f"skill skeleto di sesi aplikasi, jumlah: {skill_total[0]}")
+    head(f"Pesan pemilik tentang viewer (sesi aplikasi sejak {SINCE}, sesi repo Skeleto semua)")
     for project, count in sorted(owner_build.items()):
         print(f"{project}: minta explorer dibuat/diperbarui: {count} pesan")
+    print(f"jumlah minta explorer: {sum(owner_build.values())}, di sesi aplikasi: {sum(owner_build[p] for p in APP_PROJECTS)}")
     for (project, page), count in sorted(pages_owner.items()):
         print(f"{project}: menyebut {page}.html: {count} pesan")
     head("Tampilan tes langsung")
     for key in ["keluaran perintah yang mencetak alamat tes langsung (aplikasi)", "pesan pemilik yang menyebut tes langsung (aplikasi)"]:
         print(f"{key}: {live[key]}")
-    head("Temuan `check` yang muncul di sesi aplikasi (baris berbeda: berkas + pesan; bisa berulang antar-keadaan kode)")
-    grouped = collections.Counter()
-    for (severity, where, message) in findings:
+    head(f"Temuan `check` yang muncul di sesi aplikasi sejak {SINCE} (baris berbeda: berkas + pesan; bisa berulang antar-keadaan kode)")
+    grouped, sabotage = collections.Counter(), collections.Counter()
+    for (severity, where, message), broke in findings.items():
         group = next((name for name, pattern in CHECK_GROUPS if re.search(pattern, message)), "lain-lain")
-        grouped[(severity, group)] += 1
+        (sabotage if broke else grouped)[(severity, group)] += 1
     for (severity, group), count in sorted(grouped.items(), key=lambda g: (g[0][0], -g[1], g[0][1])):
         print(f"{severity} {group}: {count}")
+    for severity in ("error", "warning"):
+        print(f"jumlah {severity} dari kerja biasa: {sum(c for (v, _), c in grouped.items() if v == severity)};"
+              f" hanya muncul dari perintah yang menyunting salinan sementara (tidak dihitung): {sum(c for (v, _), c in sabotage.items() if v == severity)}")
     checked = collections.Counter()
     for (severity, group), count in grouped.items():
         checked[group] += count
-    head("Masalah startup Skeleto yang muncul di sesi aplikasi (baris berbeda)")
+    head("Masalah startup Skeleto yang muncul di sesi aplikasi (baris berbeda), semua tanggal: pagarnya ada sejak 2026-11-16")
     for problem, (day, probe) in sorted(startup.items(), key=lambda p: p[1]):
         print(f"{day} [{'perintahnya menyunting/menyalin berkas uji' if probe else 'dari kerja biasa'}] {problem[:200]}")
+    print(f"jumlah: {len(startup)} baris, dari perintah yang menyunting/menyalin berkas uji: {sum(probe for _, probe in startup.values())}")
     print(f"\nblok tulisan yang menyebut lebih dari {BULK} aturan sekaligus (tidak dihitung sebagai kutipan): {bulk}")
     return cite, raw, checked
 
@@ -523,11 +585,10 @@ def rule_table(all_rules, trees, cite, raw, checked, caught, seen):
     summary = collections.defaultdict(list)
     for code in sorted(all_rules, key=lambda c: (c.split("-")[0], int(c.split("-")[1]))):
         rule = all_rules[code]
-        pattern = re.compile(rf"\b{code}\b")
         later = [trees["A3"], trees["A4"]]  # A1 and A2 ended before the numbered rules existed
-        in_code = sum(len(pattern.findall(t)) for files in later for p, t in files.items() if not p.startswith(".kerjaan2/"))
-        in_tickets = sum(any(pattern.search(line) and rule["title"] not in line for line in t.split("\n")) and len(set(RULE.findall(t))) <= BULK
-                         for files in later for t in tickets(files).values())
+        in_code = sum(len(re.findall(rf"\b{code}\b", line)) for files in later for p, t in files.items()
+                      if not p.startswith(".kerjaan2/") and not listing(t) for line in t.split("\n") if rule["title"] not in line)
+        in_tickets = sum(uses(code, rule["title"], t) for files in later for t in tickets(files).values())
         agent, owner = len(cite[code]["agent"]), len(cite[code]["owner"])
         shape = seen.get(code, "-")
         # ENT-4, UC-14 and UTG-1 are the shape rows that fall short: each shortfall is a line or file that does not follow the rule
@@ -555,6 +616,7 @@ def main():
     applications(trees)
     seen = shapes(trees)
     check_now()
+    facts(trees)
     front_and_http(trees)
     caught = reviews(trees)
     cite, raw, checked = mine(all_rules)
