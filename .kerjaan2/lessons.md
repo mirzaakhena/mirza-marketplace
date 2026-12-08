@@ -48,3 +48,5 @@ What earlier tickets learned about this project. Newest last; k2 keeps the last 
 - Process rules a discovery-skill step cites must live in docs/proses/tahap-depan.md (test/skill-discovery.test.ts), and the skill may not share any 8-word run with the rule text
 - A rule that sorts 'every file' into N places must also place the files its sibling rules require (wiring point, guard test), and a checklist row must ask for every positive duty of its rule, not only the prohibitions.
 - Explorer layout searches must count candidate orders (factorial) before listing them; listing n! permutations to count them ran out of memory at 13 entities in one layer
+- Usage of rules is measured by audit/count.py: count only text agents wrote, since loaded rule docs appear in transcripts hundreds of times more often
+- Usage counts: apply the same exclusions (bulk rule lists, copied headings, date window) to every source, including application files, and print every number the report states from the script
