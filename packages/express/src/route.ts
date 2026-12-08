@@ -95,6 +95,16 @@ function send(res: Response, http: Request, answers: Answers, status: number, bo
   }
 }
 
+/**
+ * The answer functions must answer synchronously. A promise they return is a failure, and its rejection is caught and logged:
+ * left alone, a rejected promise ends the Node process by default, so any caller could stop the server.
+ */
+function synchronous<T>(value: T, answers: Answers, http: Request, name: string): T {
+  if (typeof (value as PromiseLike<unknown> | undefined)?.then !== "function") return value;
+  (value as PromiseLike<unknown>).then(undefined, (failure) => log(answers, failure, http));
+  throw new TypeError(`skeleto-express: answers.${name} returned a promise; it must answer synchronously`);
+}
+
 function unexpected(res: Response, http: Request, answers: Answers, error: unknown): void {
   log(answers, error, http);
   send(res, http, answers, 500, answers.internal ?? INTERNAL);
@@ -105,7 +115,7 @@ function refuse(res: Response, http: Request, answers: Answers, error: unknown, 
   if (status === undefined) return unexpected(res, http, answers, error);
   let answer: Answer;
   try {
-    answer = answers.refusal ? answers.refusal(error as Refusal, status) : { status, body: { message: error instanceof Error ? error.message : String(error) } };
+    answer = answers.refusal ? synchronous(answers.refusal(error as Refusal, status), answers, http, "refusal") : { status, body: { message: error instanceof Error ? error.message : String(error) } };
     answer = { status: answer.status, body: answer.body };
   } catch (failure) {
     return unexpected(res, http, answers, failure);
@@ -118,8 +128,10 @@ export function mount<REQUEST, RESPONSE>(router: Router, route: Route<REQUEST, R
   const handler: RequestHandler = async (http: Request, res: Response) => {
     let response: RESPONSE;
     try {
-      const request = route.request(http);
-      response = await route.useCase(route.context ? route.context(http) : newContext(), request);
+      // Awaited, so that a request or context function written async from untyped code rejects into this catch instead of the process.
+      const request: REQUEST = await route.request(http);
+      const context: Context = await (route.context ? route.context(http) : newContext());
+      response = await route.useCase(context, request);
     } catch (error) {
       return refuse(res, http, answers, error, route.status ?? {});
     }
@@ -133,10 +145,14 @@ export function mount<REQUEST, RESPONSE>(router: Router, route: Route<REQUEST, R
   router[route.method](route.path, handler);
 }
 
-/** The status of an error raised before any route, kept only when the error marks itself as the caller's fault (body parsing marks a broken or too large body so). */
+/**
+ * The status of an error raised outside a route, kept only when it is the caller's fault: an error that marks itself `expose` (body parsing marks a broken or
+ * too large body so), or the URIError the router raises with status 400 for a path parameter whose %-escape is broken. Any other status is not trusted.
+ */
 function callerStatus(error: unknown): number | undefined {
   try {
     const { expose, status } = error as { expose?: unknown; status?: unknown };
+    if (error instanceof URIError && status === 400) return 400;
     return expose === true && typeof status === "number" && Number.isInteger(status) && status >= 400 && status < 500 ? status : undefined;
   } catch {
     return undefined;
@@ -146,7 +162,7 @@ function callerStatus(error: unknown): number | undefined {
 function outside(res: Response, http: Request, answers: Answers, status: number): void {
   let body: unknown;
   try {
-    body = answers.outside ? answers.outside(status) : { message: STATUS_CODES[status] ?? "error" };
+    body = answers.outside ? synchronous(answers.outside(status), answers, http, "outside") : { message: STATUS_CODES[status] ?? "error" };
   } catch (failure) {
     return unexpected(res, http, answers, failure);
   }

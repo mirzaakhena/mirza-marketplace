@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { after, describe, it } from "node:test";
 import express from "express";
 import type { Request } from "express";
-import { mount, mountFallback, type Answers, type Route } from "skeleto-express";
+import { mount, mountFallback, type Answers, type Refusal, type Route } from "skeleto-express";
 import type { Context } from "skeleto";
 
 const SECRET = "password for db is hunter2";
@@ -118,6 +118,19 @@ describe("an unexpected error", () => {
     }
   }
 
+  for (const where of ["request", "context"] as const) {
+    it(`hides a rejection of an async ${where} function and logs it, and answers a refusal it rejects with`, async () => {
+      const { logged, log } = recorder();
+      const error = new Error(SECRET);
+      const reject = (value: unknown) => ({ [where]: (async () => Promise.reject(value)) as never });
+      const base = await serve([route({ path: "/hidden", ...reject(error) }), route({ path: "/refused", ...reject(new Refused("conflict", "taken")) })], { log });
+      const answer = await call(`${base}/hidden`);
+      assert.deepEqual(answer, { status: 500, text: JSON.stringify({ message: "internal error" }) });
+      assert.deepEqual(logged, [error]);
+      assert.deepEqual(await call(`${base}/refused`), { status: 409, text: JSON.stringify({ message: "refused: taken" }) });
+    });
+  }
+
   it("answers the body the application chose", async () => {
     const base = await serve([route({ useCase: async () => Promise.reject(new Error(SECRET)) })], { internal: { kind: "internal", code: "internal_error" }, log: () => {} });
     assert.deepEqual(await call(`${base}/x`), { status: 500, text: JSON.stringify({ kind: "internal", code: "internal_error" }) });
@@ -150,6 +163,8 @@ describe("when the application's own functions fail", () => {
     "the refusal function throws": { answers: { refusal: () => { throw new Error(SECRET); }, log: () => {} }, value: new Refused("conflict", "x") },
     "the refusal function returns nothing": { answers: { refusal: () => undefined as never, log: () => {} }, value: new Refused("conflict", "x") },
     "the refusal function returns a status HTTP has not": { answers: { refusal: () => ({ status: 99, body: SECRET }), log: () => {} }, value: new Refused("conflict", "x") },
+    "the refusal function is async and rejects": { answers: { refusal: (async () => Promise.reject(new Error(SECRET))) as never, log: () => {} }, value: new Refused("conflict", "x") },
+    "the refusal function is async and resolves": { answers: { refusal: (async (_r: Refusal, status: number) => ({ status, body: {} })) as never, log: () => {} }, value: new Refused("conflict", "x") },
     "the log function throws": { answers: { log: () => { throw new Error(SECRET); } }, value: new Error(SECRET) },
     "the log function rejects": { answers: { log: (() => Promise.reject(new Error(SECRET))) as () => void }, value: new Error(SECRET) },
     "the internal body is not JSON": { answers: { internal: { big: 1n }, log: () => {} }, value: new Error(SECRET) },
@@ -184,6 +199,42 @@ describe("errors outside a route", () => {
     for (const answer of [broken, large, unknown]) holdsNothingOf(answer.text);
     assert.deepEqual(logged, []);
   });
+
+  it("answers a path parameter with a broken %-escape 400, with no error text, and logs nothing", async () => {
+    const { logged, log } = recorder();
+    const base = await serve([route({ path: "/book/:id" })], { log });
+    for (const path of ["/book/%", "/book/%E0%A4%A"]) {
+      const answer = await call(`${base}${path}`);
+      assert.deepEqual(answer, { status: 400, text: JSON.stringify({ message: "Bad Request" }) });
+      holdsNothingOf(answer.text);
+    }
+    assert.deepEqual(logged, []);
+  });
+
+  it("does not trust the status of an error that is not the router's URIError nor marked expose", async () => {
+    const { logged, log } = recorder();
+    const errors = [Object.assign(new Error(SECRET), { status: 400 }), Object.assign(new TypeError(SECRET), { status: 400, statusCode: 400 })];
+    const base = await serve([route({})], { log }, (app) => app.use((http, _res, next) => next(errors[Number(http.query.n)])));
+    for (const n of [0, 1]) assert.deepEqual(await call(`${base}/x?n=${n}`), { status: 500, text: JSON.stringify({ message: "internal error" }) });
+    assert.deepEqual(logged, errors);
+  });
+
+  for (const outcome of ["rejects", "resolves"] as const) {
+    it(`answers 500 and catches the promise when the application's outside function is async and ${outcome}`, async () => {
+      const { logged, log } = recorder();
+      const failure = new Error(SECRET);
+      const outside = async () => (outcome === "rejects" ? Promise.reject(failure) : { code: "late" });
+      const base = await serve([route({ method: "post" })], { log, outside });
+      for (const answer of [await call(`${base}/none`), await call(`${base}/x`, post("{"))]) {
+        assert.deepEqual(answer, { status: 500, text: JSON.stringify({ message: "internal error" }) });
+      }
+      await new Promise((resolve) => setImmediate(resolve));
+      assert.ok(logged.length >= 2 && logged.every((value) => value === failure || value instanceof TypeError), `logged ${String(logged)}`);
+      if (outcome === "rejects") assert.equal(logged.filter((value) => value === failure).length, 2);
+      // The server is still up.
+      assert.equal((await call(`${base}/none`)).status, 500);
+    });
+  }
 
   it("answers the bodies the application chose", async () => {
     const base = await serve([route({ method: "post" })], { outside: (status) => ({ code: `http_${status}` }), log: () => {} });
