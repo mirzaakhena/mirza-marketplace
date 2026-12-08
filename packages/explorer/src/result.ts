@@ -5,14 +5,8 @@ import type { App, UseCase } from "./type.js";
 /** One transition test that ran (`at`: when it was written, in ms since 1970, which lets the live viewer tell this run's cases from older ones): the value of the state before and after the use case (`null` when the thing did not exist or had no value yet), and which transition of the marker it matched (`entry`, counted from 0). */
 export type TransitionCase = { name: string; state: string; before: string | null; after: string | null; passed: boolean; entry?: number; message?: string; at?: number };
 
-/**
- * One combination test that ran (`at` as in `TransitionCase`): the state before, the event, whether the use case allowed or refused it, the state after (`null` when none), and what follows from it
- * (`effect`, free text such as what happens to money). What the screen shows is the frontend's and is not recorded here. A refusal keeps the message it was refused with.
- */
-export type CombinationCase = { name: string; state: string; before: string | null; event: string; outcome: "allowed" | "refused"; after: string | null; effect?: string; refusal?: string; passed: boolean; message?: string; at?: number };
-
-/** What the helpers write for one use case: the `transitions` of the marker as the tests read them, every transition case that ran, and every combination case that ran (absent when none ran). */
-export type TransitionResult = { useCase: string; transitions: unknown; cases: TransitionCase[]; combinations?: CombinationCase[] };
+/** What the helpers write for one use case: the `transitions` of the marker as the tests read them, and every transition case that ran. */
+export type TransitionResult = { useCase: string; transitions: unknown; cases: TransitionCase[] };
 
 /** Next to the directory that was read, never in it, so the scan of the application does not see it. `check` never reads it; `build` does. */
 export function resultsDir(root: string): string {

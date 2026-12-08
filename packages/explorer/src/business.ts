@@ -15,13 +15,8 @@ export function transitionSentence(useCase: string, c: { state: string; before: 
   return `${useCaseName(useCase)}: ${c.state} ${value(c.before)} -> ${value(c.after)} ${c.passed ? "proven" : "not proven"}`;
 }
 
-/** "PayFine: FineStatus Paid, the member pays it again: refused, now Paid proven". */
-export function combinationSentence(useCase: string, c: { state: string; before: string | null; event: string; outcome: string; after: string | null; passed: boolean }): string {
-  return `${useCaseName(useCase)}: ${c.state} ${value(c.before)}, ${c.event}: ${c.outcome}, now ${value(c.after)} ${c.passed ? "proven" : "not proven"}`;
-}
-
 /**
- * Watches the result files the test helpers write (`assertTransition`, `assertCombination`) and turns every case written since `since` into one event, once.
+ * Watches the result files the test helper writes (`assertTransition`) and turns every case written since `since` into one event, once.
  * Node runs each test file in a child process and the reporter in the parent, so the files are the only meeting place; a case carries `at` so that results of earlier runs,
  * still on disk, are not announced again. `poll` is cheap to call often.
  */
@@ -36,8 +31,7 @@ export function businessWatcher(dir: string, since: number, publish: (event: Omi
     let results: Map<string, TransitionResult>;
     try { results = readResults(dir); } catch { return; }
     for (const result of results.values()) {
-      for (const c of result.cases) announce(`t\0${result.useCase}\0${c.name}\0${c.at}`, c.at, { business: true, text: transitionSentence(result.useCase, c), passed: c.passed, ...(c.message === undefined ? {} : { message: c.message }) });
-      for (const c of result.combinations ?? []) announce(`c\0${result.useCase}\0${c.name}\0${c.at}`, c.at, { business: true, text: combinationSentence(result.useCase, c), passed: c.passed, ...(c.message === undefined ? {} : { message: c.message }) });
+      for (const c of result.cases) announce(`${result.useCase}\0${c.name}\0${c.at}`, c.at, { business: true, text: transitionSentence(result.useCase, c), passed: c.passed, ...(c.message === undefined ? {} : { message: c.message }) });
     }
   };
   return { poll };

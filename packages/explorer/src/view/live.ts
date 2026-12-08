@@ -70,7 +70,7 @@ export function livePage(): string {
 <div class="bar"><div id="sum" style="display:flex;gap:1em;flex-wrap:wrap"></div><label><input type="checkbox" id="follow" checked> Follow the running test</label></div>
 <div id="groups"></div>
 <h2>Details</h2><div class="panel" id="detail"><span class="muted">Click a box to see its name, group, duration, status and failure message.</span></div>
-<h2>Business events</h2><div class="panel events" id="events"><span class="muted">No transition or combination proven yet in this run.</span></div>
+<h2>Business events</h2><div class="panel events" id="events"><span class="muted">No transition proven yet in this run.</span></div>
 <h2>Failed tests</h2><div class="panel" id="fails"><span class="muted">No failed test.</span></div>`;
   return renderPage({ key: "live", file: "live.html", label: "Tests", title: "Tests, live", body, css, script }, "");
 }

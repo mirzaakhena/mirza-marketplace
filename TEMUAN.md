@@ -619,3 +619,7 @@ Dokumen di `docs/` dibaca di repo aplikasi, tempat TEMUAN.md dan tiket tidak ada
 - **Ukuran inti** (dulu di `docs/teknis/use-case-gateway-bawaan.md`): pemilik minta diingatkan. Lihat temuan 1.
 - **Bentuk penanda `@Area`** (dulu di `docs/proses/tahap-depan.md`, DEV-5): dipakai sementara; pemilik menolaknya sebagai bentuk final dan bentuk pengganti belum ditetapkan. Lihat bagian 29 (butir "Penanda `@Area` sementara"). Sampai ada penggantinya, docs/ menyatakan bentuk ini tanpa catatan sementara.
 - Tanda "Usulan, belum diputuskan pemilik" dihapus dari `docs/README.md`: tidak ada aturan yang memakainya.
+
+## 38. Tes kombinasi dan halamannya dihapus, 2026-12-08
+
+Keputusan pemilik 2026-12-08 membalik keputusan 2026-12-02 yang menambahkan tes kombinasi (arah awalnya di bagian 21 butir 10): pembantu `assertCombination`, halaman Combinations di viewer, dan semua penyebutannya di aturan dan alat dihapus (tiket 261208233601). Alasannya: audit pemakaian menemukan tidak satu pun tes kombinasi ditulis di aplikasi mana pun (`AUDIT_PEMAKAIAN.md`). Tes perpindahan (`assertTransition`, UC-22) tetap dan perilakunya tidak berubah.

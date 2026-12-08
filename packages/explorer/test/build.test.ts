@@ -44,7 +44,7 @@ function buildTo(dir: string): { out: string; files: Record<string, string>; cle
 
 /** What every page must satisfy, whatever the application: both colour schemes, nothing from outside, nothing of fixed width, a bar that marks the open page. */
 function assertFrame(files: Record<string, string>, pages: string[] = []): void {
-  assert.deepEqual(Object.keys(files).sort(), ["areas.html", "combinations.html", "complexity.html", "components.html", "impact.html", "index.html", "plan.html", "queue.html", "rejections.html", "sequence.html", ...pages].sort());
+  assert.deepEqual(Object.keys(files).sort(), ["areas.html", "complexity.html", "components.html", "impact.html", "index.html", "plan.html", "queue.html", "rejections.html", "sequence.html", ...pages].sort());
   for (const [name, whole] of Object.entries(files)) {
     // the geometry inside a diagram (`<svg>`) is its own drawing, scaled by the frame around it; only the page around it must not have a fixed width.
     // A script may hold the code that draws it again, whose template writes `width="${...}"` on svg parts; only those are set aside, so the rest of a script is still checked.
@@ -66,7 +66,7 @@ function assertFrame(files: Record<string, string>, pages: string[] = []): void 
     assert.doesNotMatch(html, /\swidth="/, name);
     assert.doesNotMatch(html, /details\.menu|menuScript/, `${name} has no drop-down code`);
     assert.match(html, /<nav class="top">/, name);
-    for (const target of ["index.html", "areas.html", "queue.html", "plan.html", "rejections.html", "sequence.html", "impact.html", "combinations.html", "components.html", ...(pages.includes("states.html") ? ["states.html"] : [])]) assert.match(html, new RegExp(`<a href="${target}"`), `${name} links to ${target}`);
+    for (const target of ["index.html", "areas.html", "queue.html", "plan.html", "rejections.html", "sequence.html", "impact.html", "components.html", ...(pages.includes("states.html") ? ["states.html"] : [])]) assert.match(html, new RegExp(`<a href="${target}"`), `${name} links to ${target}`);
     const marked = [...html.matchAll(/<a href="([^"]+)" class="on" aria-current="page"/g)].map((m) => m[1]);
     assert.deepEqual(marked, [name], `${name} marks itself`);
   }

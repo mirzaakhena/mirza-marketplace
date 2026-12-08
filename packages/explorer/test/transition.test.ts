@@ -82,6 +82,28 @@ test("every transition of the marker needs a passing case", async () => {
   });
 });
 
+test("the same name again replaces the earlier case instead of adding to it", async () => {
+  await withApp(marker(PAY), async (root, build) => {
+    await assert.rejects(pay(root, "OrderStage", "Open", "Cancelled"));
+    await pay(root, "OrderStage", "Open", "Paid");
+    const file = JSON.parse(readFileSync(join(root, "..", ".skeleto", "transitions", "implPay.json"), "utf8"));
+    assert.deepEqual(file.cases.map((c: { name: string; passed: boolean }) => [c.name, c.passed]), [["a case", true]]);
+    assert.doesNotMatch(build().queue, /unproven-implPay/);
+  });
+});
+
+test("a result file with a key this version does not know, as an earlier version may have written, is still read", async () => {
+  await withApp(marker(PAY), async (root, build) => {
+    await pay(root, "OrderStage", "Open", "Paid");
+    const path = join(root, "..", ".skeleto", "transitions", "implPay.json");
+    const file = JSON.parse(readFileSync(path, "utf8"));
+    writeFileSync(path, JSON.stringify({ ...file, retired: [{ name: "old", passed: false }] }));
+    assert.doesNotMatch(build().queue, /unproven-implPay/);
+    await pay(root, "OrderStage", "Open", "Paid", "after the old file");
+    assert.doesNotMatch(build().queue, /unproven-implPay/);
+  });
+});
+
 test("a birth is from nothing, and a derived state is checked through the transitions of its source", async () => {
   const born = `{"actor": "Customer", "risk": true, "transitions": [{"state": "OrderStage", "from": null, "to": "Open"}, {"state": "OrderStage", "from": "Open", "to": "Paid"}]}`;
   await withApp(marker(born), async (root) => {

@@ -95,24 +95,6 @@ test ran (the result holds the `transitions` it read), when a case failed, or wh
 `test/example_transition.test.ts` runs `ReturnBook`, `PayFine` and `CancelReservation` of the example on its own in-memory gateways (the example is still never started as an application); `WaiveFine` is marked
 risky on purpose and has no test, so the viewer shows both kinds.
 
-## Combination tests
-
-A combination is one row of the old combination lists: a state before, an event, what the use case allows or refuses, and what follows. It is a test, one combination one test, and it uses the same module as the transition tests
-(`skeleto-explorer/transition`) and the same result file; the function is `assertCombination`:
-
-```
-await assertCombination({ root, useCase: "implPayFine", name: "a paid fine is paid again", state: "FineStatus", before: "Paid", event: "the member pays the fine again",
-  outcome: "refused", after: "Paid", effect: "no second payment is taken", observe, act });
-```
-
-- `before` and `after` are values of `state`, read through `observe` (`undefined` when the thing does not exist). The helper reads the state and fails when it is not `before`, runs `act`, and fails when the use case did not do what `outcome` says (`allowed`: `act` finishes; `refused`: `act` throws or rejects) or when the state is not `after` (for a refusal usually `before`).
-- `effect` is free text for what follows that the state does not hold (what happens to the money); it is recorded, not checked. Change the consequence in the code and the test fails.
-- The actor is not given: it is read from `actor` in the marker of the use case. Combinations are shown per actor and per state.
-- The result goes into the file of the use case, `<root>/../.skeleto/transitions/<useCase>.json`, under `combinations` (a refusal keeps its message; a failed case is written too, then thrown). The helpers merge into the file already on disk by case name (the same name is replaced, others are kept), so the tests of one use case may live in several test files; a file written for an older marker is dropped. Run the tests, then `build`.
-- What the screen shows for a combination (the column "what the user sees" of the old lists) belongs to the frontend and is out of scope: nothing here records or checks it.
-
-`test/example_transition.test.ts` holds three combinations of `PayFine` (an unpaid fine is paid; a paid fine and a waived fine are refused) and one of `CancelReservation`; `test/combination.test.ts` tests the helper and the page.
-
 ## The viewer (`build`)
 
 `build <dir> <out>` reads the code of `dir` and writes static HTML pages into `out`; it never starts the application. Code is in `src/build.ts` (the list of views) and
@@ -123,7 +105,6 @@ await assertCombination({ root, useCase: "implPayFine", name: "a paid fine is pa
 - `queue.html`: tabs for open gaps, assumptions, recommendations, planned skeletons, shortcuts, decisions and the risky use cases that no passing transition test proves, each with where it sits and who refers to it. A decision shows its origin, question and answer. A search box over the tabs leaves only the rows that contain the typed text (case ignored) in every tab, each tab then counting its matches; a link to a row the search hides clears the search.
 - `plan.html`: every use case in the order of work (DEV-22: Core, Supporting, Generic, queries before commands, commands by the state map), with a status computed at each build: Planned (skeleton), Built, Failing (with the reason from the result files) or Proven; a use case without transitions is done once built with its mirrored test. A summary per phase and status sits on top; an area without an area file or valid class puts its use cases in the last phase, Unclassified, with a warning.
 - `entity.html`: one diagram of every entity (boxes with their fields, a wire from each `@Ref` row to the entity it points at, boxes can be folded) and one card at a time: fields, value types with their values, rules it keeps, states it owns, and who refers to it. `src/view/entity.ts` searches the order of the boxes; `entity-diagram.ts` and `wires.ts` are also put inside the page as text (`inline.ts`) so that folding redraws with the same code.
-- `combinations.html`: the combination tests that ran (`src/view/combination.ts`), by actor or by state, each with its event, allowed or refused, the state after and the effect; a combination whose test failed is marked. Without result files it says that the tests have not run.
 - `rejections.html`: every `throw` a built use case can reach (`src/view/rejection.ts`), once, with its condition, error, use case and `file:line`; filtered by actor, entity and text, grouped by entity or use case. A rule without a `// Step:` on the `throw` or its `if` is flagged "no business wording yet" and counted. A click opens the sequence at that branch (`sequence.html#<use case>/<line>`). Throws inside domain functions are not followed.
 - Every page has the same top bar, which links to all pages and marks the open one. A `(:<id>)` in a comment becomes a link to its marker on `queue.html`; an id nobody wrote stays plain text.
 - Light and dark colours follow the reader's own setting; no external address, no fixed width.
@@ -135,5 +116,5 @@ A node:test reporter that serves a page while the tests run, separate from the s
 - It sits beside the terminal reporter: `tsx --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=skeleto-explorer/reporter --test-reporter-destination=stdout 'test/**/*.test.ts'`. `skills/skeleto/scripts/install.sh` writes that as the `npm test` of an application. The core's own `npm test` does not use it.
 - It prints one line, `Live tests: http://127.0.0.1:<port>/`, on a free port (`SKELETO_LIVE_PORT` chooses one), opens no browser, and stops serving when the run ends. `SKELETO_LIVE=0` turns it off (CI).
 - The page shows one box per test, grouped by test file: grey not run yet, blinking blue running, green passed, red failed, yellow skipped or todo. A click shows name, group, status, duration and the failure message under the boxes; failed tests are also listed in one panel. It updates by server-sent events and follows the running test (a checkbox turns that off).
-- Business events (ticket 261204092302): node runs each test file in a child process, so the reporter reads what `assertTransition` and `assertCombination` already write, `.skeleto/transitions/*.json` in the working directory (`SKELETO_LIVE_RESULTS` names another folder), every 100 ms and once more at the end. Each case written since the run began shows in a "Business events" panel as a sentence: `PayFine: FineStatus Unpaid -> Paid proven`, `PayFine: FineStatus Paid, the member pays the fine again: refused, now Paid proven`, or `... not proven` with the helper's message. Cases carry `at` (written time) so results of earlier runs are not announced again; a result written by an older helper has no `at` and is ignored. Test files do not change.
+- Business events (ticket 261204092302): node runs each test file in a child process, so the reporter reads what `assertTransition` already writes, `.skeleto/transitions/*.json` in the working directory (`SKELETO_LIVE_RESULTS` names another folder), every 100 ms and once more at the end. Each case written since the run began shows in a "Business events" panel as a sentence: `PayFine: FineStatus Unpaid -> Paid proven`, or `... not proven` with the helper's message. Cases carry `at` (written time) so results of earlier runs are not announced again; a result written by an older helper has no `at` and is ignored. Test files do not change.
 - The reporter is loaded by node before tsx can read `.ts`, so the package exports the built file (`dist/.../reporter.js`); run `npm run build` first when using it from this repository.

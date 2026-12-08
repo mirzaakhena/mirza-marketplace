@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readApp } from "./read.js";
-import { resultsDir, type CombinationCase, type TransitionCase, type TransitionResult } from "./result.js";
+import { resultsDir, type TransitionCase, type TransitionResult } from "./result.js";
 
 /** What the test says about one run of a use case. */
 export type TransitionCheck = {
@@ -114,8 +114,8 @@ function existing(file: string, transitions: unknown): TransitionResult | undefi
 }
 
 /**
- * Updates the result file of a use case through `change` and writes it; both helpers go through here. The cases already on disk are kept, whichever process wrote them,
- * so the transition tests and the combination tests of one use case may live in any number of test files; `change` replaces the case of the same name.
+ * Updates the result file of a use case through `change` and writes it. The cases already on disk are kept, whichever process wrote them,
+ * so the transition tests of one use case may live in any number of test files; `change` replaces the case of the same name.
  */
 function record(root: string, useCase: string, transitions: unknown, change: (result: TransitionResult) => void): void {
   const dir = resultsDir(root);
@@ -130,69 +130,4 @@ function record(root: string, useCase: string, transitions: unknown, change: (re
     writeFileSync(temp, `${JSON.stringify(result, null, 2)}\n`);
     renameSync(temp, file);
   });
-}
-
-/** What the test says about one combination: a state before, an event, and what the use case does with it. */
-export type CombinationCheck = {
-  /** The directory of the application code, the one `check` and `build` read. */
-  root: string;
-  /** The name of the use case function, e.g. `implPayFine`. The actor is read from its marker. */
-  useCase: string;
-  /** What this combination is about; the name of the case, unique within the use case. */
-  name: string;
-  /** The state union the combination is about, e.g. `FineStatus`. */
-  state: string;
-  /** The value the state must have before the event; `undefined` when the thing does not exist yet. */
-  before: string | undefined;
-  /** The event in words, e.g. "the member pays it again". */
-  event: string;
-  /** `allowed`: `act` must finish. `refused`: `act` must throw or reject. */
-  outcome: "allowed" | "refused";
-  /** The value the state must have after the event; for a refusal that is usually `before`. `undefined` when the thing still does not exist. */
-  after: string | undefined;
-  /** What follows from it, in words (what happens to the money, the balance). Free text, recorded for the viewer. */
-  effect?: string;
-  /** The current value of the state, as in `assertTransition`. */
-  observe: () => string | undefined | Promise<string | undefined>;
-  /** Runs the use case, as in `assertTransition`. */
-  act: () => unknown | Promise<unknown>;
-};
-
-/**
- * One combination, one test: reads the state, checks it is `before`, runs the use case, checks that it was allowed or refused as written and that the state is `after`.
- * Written into the same result file as `assertTransition` (`<root>/../.skeleto/transitions/<useCase>.json`, key `combinations`).
- * What the screen shows for the combination is the frontend's and is not part of this.
- */
-export async function assertCombination(check: CombinationCheck): Promise<void> {
-  const app = readApp(check.root);
-  const useCase = app.useCases.find((candidate) => candidate.name === check.useCase);
-  const seen = (await check.observe()) ?? null;
-  const outcome: CombinationCase = { name: check.name, state: check.state, before: seen, event: check.event, outcome: check.outcome, after: null, passed: false, at: Date.now() };
-  if (check.effect !== undefined) outcome.effect = check.effect;
-  const text = (value: string | null | undefined): string => value ?? "(none)";
-  let problem: string | undefined;
-  if (useCase === undefined) problem = `${check.useCase} is not a use case of ${check.root}`;
-  else if (!app.states.some((state) => state.name === check.state)) problem = `${check.state} is not a state of the application`;
-  else if (seen !== (check.before ?? null)) problem = `${check.useCase} "${check.name}": ${check.state} was ${text(seen)} before the event, the test says ${text(check.before)}`;
-  else {
-    let thrown: unknown;
-    let failed = false;
-    try {
-      await check.act();
-    } catch (error) {
-      failed = true;
-      thrown = error;
-    }
-    outcome.after = (await check.observe()) ?? null;
-    if (failed) outcome.refusal = thrown instanceof Error ? thrown.message : String(thrown);
-    if (check.outcome === "allowed" && failed) problem = `${check.useCase} "${check.name}": the event was refused (${outcome.refusal}), the test says allowed`;
-    else if (check.outcome === "refused" && !failed) problem = `${check.useCase} "${check.name}": the event was allowed, the test says refused`;
-    else if (outcome.after !== (check.after ?? null)) problem = `${check.useCase} "${check.name}": ${check.state} is ${text(outcome.after)} after the event, the test says ${text(check.after)}`;
-  }
-  outcome.passed = problem === undefined;
-  if (problem !== undefined) outcome.message = problem;
-  record(check.root, check.useCase, useCase?.data.transitions ?? null, (result) => {
-    result.combinations = [...(result.combinations ?? []).filter((c) => c.name !== outcome.name), outcome];
-  });
-  assert.equal(problem, undefined, problem);
 }
