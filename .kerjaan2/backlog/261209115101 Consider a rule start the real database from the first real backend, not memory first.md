@@ -17,7 +17,7 @@ Suggested pattern: memory is fine in the prototype phase and thrown away; once e
 
 Code in Nukitu: src/wrappers.ts (transaction wrapper), src/config.ts, src/postgres.ts.
 
-Broker note: this touches the rule that the owner is asked once per application whether gateways are a real database or memory (DEV-23) and the rule that dummy gateways in memory are allowed during development (GW-14), both of which the owner just chose to keep. The reference to an example named demo_10_restapi was not found in this repository.
+Broker note: this touches the rule that the owner is asked once per application whether gateways are a real database or memory (DEV-23) and the rule that dummy gateways in memory are allowed during development (GW-14), both of which the owner just chose to keep. The example demo_10_restapi is not in this repository: the Nukitu session says it is in an older Skeleto on GitHub (mirzaakhena/skeleto, branch main, folder example/demo_10_restapi; files src/infrastructure/transaction.ts, src/app/gateway.ts, src/app/usecase.ts). Not read by the foreman.
 
 ## Request
 
