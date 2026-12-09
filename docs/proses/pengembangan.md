@@ -1,6 +1,6 @@
 # Proses pengembangan: dari entity dan use case
 
-Urutan membangun aplikasi di atas Skeleto sesudah usulan disetujui pemilik, dan apa yang disepakati dengan pemilik sebelum dan sesudah kode ditulis. Dokumen ini memuat DEV-7 sampai DEV-14, DEV-19, DEV-20, DEV-22, DEV-23, dan DEV-24. Tahap sebelumnya (cerita pengguna, klasifikasi, prototipe, kerangka controller, titik jenuh) di luar Skeleto dan ada di [tahap-depan.md](tahap-depan.md) (DEV-1 sampai DEV-6, DEV-16 sampai DEV-18, dan DEV-25 sampai DEV-31).
+Urutan membangun aplikasi di atas Skeleto sesudah usulan disetujui pemilik, dan apa yang disepakati dengan pemilik sebelum dan sesudah kode ditulis. Dokumen ini memuat DEV-7 sampai DEV-14, DEV-19, DEV-20, DEV-22, DEV-23, DEV-24, dan DEV-32. Tahap sebelumnya (cerita pengguna, klasifikasi, prototipe, kerangka controller, titik jenuh) di luar Skeleto dan ada di [tahap-depan.md](tahap-depan.md) (DEV-1 sampai DEV-6, DEV-16 sampai DEV-18, dan DEV-25 sampai DEV-31).
 
 ## Titik mulai
 
@@ -171,6 +171,18 @@ Contoh aturan yang tempatnya di `CLAUDE.md` aplikasi: setiap field bersarang di 
 
 Aturan khusus yang ditulis di rangkaian aturan Skeleto membebani setiap aplikasi lain dengan aturan yang tidak berlaku baginya; aturan khusus yang tidak ditulis di mana pun dilupakan sesi berikutnya dan pelanggarannya terulang.
 
+### DEV-32. Hal yang dipakai bersama oleh beberapa area punya satu pemilik pada satu waktu
+
+Keputusan pemilik (2026-12-07, disetujui 2026-12-09). Yang dipakai bersama adalah hal yang hidup di luar folder area mana pun (misalnya `src/entity/`) dan dipakai banyak area: entity, field, tipe nilai, business error, kontrak gateway, nama aktor, dan nama sistem luar. Dua sesi bisa sama-sama benar dan tetap memutuskan hal berbeda tentang hal yang sama, dan mesin hanya menolak nama yang sama ditulis dua kali, bukan arti yang sama dengan dua nama.
+
+**Cari dulu, selalu.** Sesi yang butuh field atau entity baru lebih dulu mencari di kode dan di `docs/GLOSSARY.md` yang sudah berarti sama, lalu memakainya. Ini berlaku di setiap sesi, juga kalau hanya satu sesi yang bekerja.
+
+**Satu pemilik.** Pemilik hal bersama adalah sesi yang mengerjakan area asalnya. Area asal sebuah entity adalah area yang use case-nya membuatnya dengan `new<Entity>`. Hal yang tidak punya area asal yang jelas (business error, nama aktor, nama sistem luar) milik area Core utama. Hanya pemilik yang mengubah hal itu. Sesi dari area lain yang butuh hal baru di atasnya menulis `// Recommendation <id>` di tempat yang membutuhkannya (utang-teknis.md), lalu mengerjakan hal lain; ia tidak menambahkannya sendiri. Aturan ini paling penting untuk sesi paralel (DEV-13); aturan satu area satu sesi tidak berubah.
+
+Contoh: sesi area Peminjaman menambah `dueAt` ke `Loan`, dan sesi area Denda, pada waktu yang sama, menambah `deadline` ke `Loan` untuk tujuan yang sama. Mesin tidak menolaknya karena namanya berbeda, dan sekarang ada dua sumber untuk satu tanggal. Yang seharusnya terjadi: `Loan` dibuat use case area Peminjaman, jadi sesi Denda mencari lebih dulu dan menemukan `dueAt`, lalu memakainya; kalau ia butuh field yang memang belum ada, ia menulis `// Recommendation <id>` dan menunggu sesi Peminjaman.
+
+Why: arti yang sama dengan dua nama tidak bisa ditangkap mesin dan baru ketahuan di tinjauan, saat mengubahnya sudah mahal; satu pemilik pada satu waktu menutup celah itu tanpa menambah mesin.
+
 ## Yang bisa diperiksa reviewer
 
 Sebagian besar proses ini disepakati di percakapan dan tidak terlihat di repo. Yang terlihat, dan harus diperiksa reviewer dengan membaca (`REVIEW_CHECKLIST.md` menyebut yang mana):
@@ -178,6 +190,7 @@ Sebagian besar proses ini disepakati di percakapan dan tidak terlihat di repo. Y
 - draft ada di `docs/arsip/`, tidak berdampingan dengan kode di luar arsip (DEV-20);
 - tidak ada berkas peta atau daftar celah di luar kode, dan setiap kondisi yang hanya diduga ditulis sebagai celah di kodenya (DEV-10);
 - aturan yang hanya berlaku untuk aplikasi ini ada di `CLAUDE.md` aplikasi, bukan di dokumen lain atau di percakapan (DEV-24);
+- field atau entity yang artinya sama tidak ada dua kali di bawah dua nama, dan perubahan pada hal bersama datang dari sesi pemiliknya atau berupa `// Recommendation` (DEV-32);
 - syarat Core selesai (DEV-14), dan aturan utang di [utang-teknis.md](utang-teknis.md): id 6 karakter yang unik, rujukan yang menunjuk id yang ada, celah yang dijawab menjadi keputusan di tempatnya, tidak ada kode usang, dan setiap kerangka use case bertanda `Planned`.
 
 Aturan lainnya diperiksa bersama pemilik, bukan di kode: penanganan kebutuhan Core, urutan kerja termasuk urutan lapisnya (DEV-11, DEV-22), urutan use case menurut fase (DEV-22), bentuk implementasi gateway (DEV-23), dan satu area satu sesi AI (DEV-13). Yang bisa dilihat reviewer: kerangka use case yang mengubah data bertanda `@Transaction` dengan bukti prototipe (DEV-19, DEV-22), dan celah atau keputusan bentuk implementasi gateway di `src/config.ts` (DEV-23).

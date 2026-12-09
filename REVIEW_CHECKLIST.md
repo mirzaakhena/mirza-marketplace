@@ -214,6 +214,7 @@ Aturan di [docs/proses/pengembangan.md](docs/proses/pengembangan.md).
 | DEV-22 | Use case dikerjakan menurut fase: Core query, Core command, Supporting query, Supporting command, lalu Generic query dan Generic command | Wajib | Proses; reviewer: kerangka use case yang mengubah data bertanda `@Transaction` dengan bukti prototipe; mesin: `check` memberi peringatan untuk `@Transaction` pada use case yang hanya memanggil gateway `read` |
 | DEV-23 | Bentuk implementasi gateway ditanyakan sekali kepada pemilik | Wajib | Reviewer: celah `// TechDebt` bentuk implementasi, atau `// Decision <id> (TechDebt)` setelah dijawab, ada di `src/config.ts` |
 | DEV-24 | Aturan yang hanya berlaku untuk satu aplikasi ditulis di `CLAUDE.md` aplikasi itu, bukan di rangkaian aturan Skeleto | Wajib | Reviewer: aturan khusus aplikasi yang dipakai di tinjauan atau di catatan perubahan ada di `CLAUDE.md` di akar repo aplikasi |
+| DEV-32 | Hal yang dipakai bersama oleh beberapa area punya satu pemilik pada satu waktu | Wajib | Reviewer: tidak ada field atau entity berarti sama dengan nama berbeda (cari di kode dan `docs/GLOSSARY.md`), dan perubahan pada hal bersama dibuat oleh sesi area asalnya atau ditulis sebagai `// Recommendation <id>` |
 
 ## Utang teknis
 
