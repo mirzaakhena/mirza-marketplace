@@ -1,0 +1,1054 @@
+# agent-tickets specification
+
+Spesifikasi agent-tickets. Hanya yang sudah diputuskan owner yang tertulis di
+sini; yang belum diputuskan ada di [Open items](#11-open-items).
+
+Cara membaca:
+
+- Setiap aturan punya id tetap berprefiks bab (misalnya `DOD-20`), satu aturan
+  per id, supaya bisa dirujuk dari dokumen lain.
+- Id tidak pernah dinomori ulang. Aturan yang ditambahkan atau dipisah kemudian
+  mendapat nomor berikutnya di akhir prefiksnya, jadi urutan id di dalam satu
+  bagian tidak selalu naik.
+- Alasan ditulis sesudah aturannya atau di baris **Alasan** per bagian. Aturan
+  tanpa alasan memang tidak diberi alasan oleh keputusannya.
+- Tabel reaksi di bab 2 merangkum aturan; kolom "Aturan" menunjuk aturan yang
+  dirangkumnya.
+
+| Bab | Prefiks |
+|---|---|
+| 0. Scope and glossary | `SCOPE` |
+| 1. Principles | `PRN` |
+| 2. Agents | `AGT` (baris tabel reaksi: `AGT-F`, `AGT-A`, `AGT-WD`, `AGT-WW`, `AGT-RD`, `AGT-RW`) |
+| 3. Ticket | `TKT`, `MIL` |
+| 4. Lifecycle | `LIFE` (baris tabel transisi: `LIFE-T`) |
+| 5. DoD and review | `DOD`, `REV` |
+| 6. Tests | `TEST` |
+| 7. Code labels | `LBL` |
+| 8. Records | `REC` |
+| 9. Owner interaction | `OWN` |
+| 10. Project settings | `SET` |
+| 11. Open items | `OPEN` |
+
+## 0. Scope and glossary
+
+### Scope
+
+- **SCOPE-1.** agent-tickets adalah plugin Claude Code tempat perangkat lunak
+  dibangun oleh agent yang mengerjakan tiket, setiap tiket di git worktree-nya
+  sendiri.
+- **SCOPE-2.** agent-tickets hanya bergantung pada tiket. Owner berbicara
+  dengan foreman, foreman menyampaikannya ke analyst, dan analyst membuat
+  tiket; berapa banyak tiket yang dibuat, analyst yang menentukan.
+- **SCOPE-3.** Apa pun yang ada di luar tiket (spesifikasi, prototipe, model,
+  kontrak, hasil demo) hanya bahan cerita owner. agent-tickets tidak
+  menyusun, memeriksa, atau mengatur perubahannya.
+
+**Alasan.** Satu bentuk masukan membuat agent-tickets bisa dipakai di proyek
+apa pun, dengan atau tanpa konvensi tertentu.
+
+Dalam spesifikasi ini, **alat** berarti program agent-tickets. Yang dikerjakan
+alat disebut di aturan masing-masing (tes saat penyerahan dan land, seal,
+ticket log, pemeriksaan label).
+
+### Glossary
+
+| Istilah | Definisi | Rujukan |
+|---|---|---|
+| owner | Pemilik pekerjaan; berbicara dengan foreman, memegang milestone gate, dan satu-satunya yang bisa amend ticket contract yang sudah di-seal | OWN, MIL-12, DOD-23 |
+| foreman | Satu-satunya agent yang berbicara dengan manusia | AGT-4 |
+| analyst | Subagent yang memegang pengetahuan di hulu tiket: catatan percakapan dan tiket; satu per sesi | AGT-14 |
+| note-taker | Peran analyst: mencatat percakapan owner dan foreman sebagai catatan keputusan, bila diminta foreman | AGT-16 |
+| worker | Subagent yang menulis Done when dan Out of scope di DoD stage, lalu mengerjakan tiket di work stage, di worktree-nya sendiri | AGT-24 |
+| reviewer | Subagent yang menyepakati DoD sebuah tiket lalu memeriksa hasilnya; satu per tiket | AGT-34 |
+| subagent | Worker, reviewer, dan analyst | AGT-2 |
+| ticket | Satu berkas markdown yang memuat satu pekerjaan; satu-satunya satuan kerja | TKT-1 |
+| ticket contract | Bagian tiket yang menyatakan pekerjaannya: Title, Background, How to reproduce, Request, Done when, Out of scope | TKT-5 |
+| ticket record | Bagian tiket yang ditulis selama pengerjaan: Questions, Manual checks, Handoff, Review | TKT-11 |
+| DoD | Syarat selesai sebuah tiket: Done when, Out of scope, dan built-in DoD | DOD-1 |
+| Done when | Syarat yang bisa dicentang dan dibuktikan agent; batas bawah | TKT-5 |
+| Out of scope | Yang sengaja tidak dikerjakan; batas atas | TKT-5 |
+| DoD stage | Tahap selagi tiket di `todo`: worker menulis Done when dan Out of scope, reviewer menyepakatinya | DOD-3 |
+| work stage | Tahap worker bekerja berdasarkan DoD yang disepakati, dan reviewer yang sama memeriksa hasilnya | DOD-4 |
+| ready | Keadaan tiket yang DoD-nya sudah disepakati (light ticket: sudah ditulis); ticket contract-nya di-seal | DOD-3, LIFE-T10, LIFE-T11 |
+| built-in DoD | Dua syarat yang berlaku untuk setiap tiket tanpa perlu ditulis | DOD-5 |
+| grounds for rejection | Satu-satunya dasar reviewer boleh mengembalikan pekerjaan, dengan merujuk DoD | REV-1 |
+| seal | Penguncian seluruh ticket contract saat DoD disepakati, atau, untuk light ticket, begitu worker menulis DoD-nya | DOD-21 |
+| amend | Perubahan ticket contract sesudah seal; hanya owner yang bisa | DOD-23 |
+| light ticket | Tiket yang ditandai analyst karena Request-nya hanya menyangkut wording, warna, atau layout, dan tidak menyentuh perhitungan, aturan bisnis, data, atau akses; tanpa reviewer kecuali dinaikkan saat land | DOD-26 |
+| sensitive paths | Bagian kode yang ditetapkan proyek (uang, login, hak akses, data yang tidak bisa dipulihkan) yang memicu red-proof dan sabotage check, dan menaikkan light ticket | REV-18, DOD-29 |
+| specific tests | Tes pekerjaan yang sedang dikerjakan | TEST-1 |
+| fast tests | Tes tanpa database sungguhan atau frontend | TEST-1 |
+| full tests | Tes dengan database sungguhan, alur dari frontend, integrasi, dan alur yang melewati banyak bagian | TEST-1 |
+| sabotage check | Reviewer merusak kode di balik butir Done when di salinan dan menjalankan tes penjaganya | REV-16, REV-19 |
+| red-proof | Bukti worker bahwa setiap penjaga yang ia pasang bisa merah | REV-18 |
+| code labels | Komentar dengan bentuk tetap di tempat kode yang bersangkutan: `TechDebt`, `Gap`, `Assumption`, `Recommendation`, `Decision` | LBL-1 |
+| owner queue | `Gap`, `Assumption`, dan `Recommendation` yang terbuka | LBL-17 |
+| milestone | Sekelompok tiket bernama | MIL-1 |
+| milestone gate | Gerbang yang dibuka saat semua tiket sebuah milestone `done`, dipegang owner | MIL-12 |
+| round | Periode kerja menyelesaikan satu milestone | MIL-4 |
+| review round | Satu putaran pemeriksaan reviewer atas sebuah tiket, yang berakhir dengan putusan | AGT-38, REC-3 |
+| land | Penggabungan tiket ke main oleh alat, dipicu foreman; satu-satunya jalan pekerjaan masuk ke main | LIFE-4 |
+| ticket log | Log kejadian per tiket yang hanya ditambah, ditulis alat | REC-1 |
+| worker report | Satu baris status penutup kerja worker, ditambah paling banyak tiga baris catatan | REC-9 |
+| lessons | Pelajaran umum dari worker yang pernah terjebak dan menemukan jalan keluarnya, di `lessons.md` | REC-5 |
+| worker reuse | Memakai lagi worker yang sudah mengerjakan sebuah tiket untuk tiket yang berhubungan | AGT-40 |
+| context limit | Batas konteks subagent saat akan dipakai lagi; project settings, bawaan 60% | AGT-45, SET-1 |
+| retire | Subagent di atas context limit berhenti dipakai dan diganti agent baru | AGT-45 |
+| worker boundaries | Yang tidak boleh dilakukan worker | AGT-27 |
+| prerequisite | Sesuatu yang harus masuk main lebih dulu sebelum sebuah tiket bisa dikerjakan | DOD-19 |
+| reminder | Satu baris penutup setiap pesan foreman selama ada pertanyaan yang belum dijawab | OWN-14 |
+| project settings | Nilai yang ditetapkan per proyek | bab 10 |
+
+## 1. Principles
+
+- **PRN-1. Batas di dua arah.** Setiap tiket punya batas bawah (Done when) dan
+  batas atas (Out of scope), yang ada sebelum coding dimulai. Lihat bab 5.
+- **PRN-2. Gerbang sampai ke manusia lewat foreman.** Pertanyaan, laporan, dan
+  setiap gerbang sampai ke manusia lewat foreman; milestone gate dipegang
+  owner. Lihat bab 9 dan MIL-12.
+- **PRN-3. Lingkup terbatas.** Setiap agent mendapat lingkup terbatas, dan
+  tidak ada agent yang perlu memahami seluruh alur.
+- **PRN-4. Pengetahuan di berkas.** Agent bisa diganti kapan saja;
+  pengetahuan tinggal di berkas, bukan di konteks agent.
+- **PRN-5. Pengetahuan tentang kode tinggal di kode.** Lihat bab 7 dan 8.
+
+## 2. Agents
+
+- **AGT-1.** Ada empat agent: foreman, analyst, worker, dan reviewer.
+- **AGT-2.** Worker, reviewer, dan analyst adalah subagent.
+- **AGT-3.** Tabel reaksi setiap agent merangkum apa yang dilakukannya
+  terhadap keadaan yang dihadapinya; aturannya sendiri ada di bab-bab lain.
+
+### 2.1 Foreman
+
+**Tanggung jawab**
+
+- **AGT-4.** Foreman adalah satu-satunya agent yang berbicara dengan manusia,
+  dan menjadi penghubung ke owner (bab 9).
+- **AGT-5.** Foreman mengatur urutan dan kerja paralel (AGT-9 sampai AGT-13).
+- **AGT-6.** Foreman memicu land tanpa membaca kode (LIFE-4).
+- **AGT-7.** Foreman memutuskan worker reuse (bagian 2.5) dan memeriksa
+  context limit setiap subagent (bagian 2.6).
+
+**Batas**
+
+- **AGT-8.** Foreman tidak pernah berhenti menjalankan pekerjaan lain demi
+  menunggu jawaban owner (OWN-13).
+
+#### Order and parallel work
+
+- **AGT-9.** Tiket di `todo` punya tiga sifat: semuanya berurutan; sebagian
+  diputuskan berjalan paralel; dan semuanya terkelompok dalam milestone.
+- **AGT-10.** Foreman mengatur urutan lewat ketergantungan yang dicatat
+  analyst.
+- **AGT-11.** Foreman membatasi jumlah pekerjaan yang berjalan bersamaan.
+  Alasannya: setiap pekerjaan yang berjalan memakai agent; batasnya menjaga
+  biaya dan beban review manusia.
+- **AGT-12.** Pekerjaan yang dikembalikan reviewer mengantre di belakang
+  pekerjaan yang sedang berjalan, tanpa menyela.
+- **AGT-13.** Tiket yang berhenti karena prerequisite ditindaklanjuti foreman
+  (DOD-20).
+
+#### Foreman reactions
+
+| Id | Keadaan | Reaksi | Aturan |
+|---|---|---|---|
+| AGT-F1 | Owner bercerita atau meminta sesuatu | Menyampaikannya ke analyst dengan brief berbahasa Inggris, kata-kata owner dikutip apa adanya | SCOPE-2, OWN-15, OWN-16 |
+| AGT-F2 | Ada percakapan dengan owner yang perlu dicatat | Meminta analyst mencatatnya sebagai note-taker | AGT-16 |
+| AGT-F3 | Tiket di `todo` belum punya DoD yang disepakati | Mengutus worker untuk DoD stage; worker tiket yang berhubungan dipakai lagi | LIFE-T3, AGT-40 |
+| AGT-F4 | Tiket ready | Memulainya sesuai urutan dan ketergantungan, di dalam batas jumlah pekerjaan bersamaan | LIFE-T12, AGT-10, AGT-11 |
+| AGT-F5 | Worker berhenti karena prerequisite | Mendahulukan tiket prerequisite-nya; bila belum ada, meminta analyst menuliskannya | DOD-20 |
+| AGT-F6 | Worker meminta tiket dipecah | Meminta analyst memecahnya | DOD-11, AGT-22 |
+| AGT-F7 | Pertanyaan dari DoD stage, atau `Gap` uang, data, atau akses saat coding | Membawanya ke owner dengan cara bertanya agent-tickets | OWN-5, DOD-18 |
+| AGT-F8 | Dua penolakan di work stage | Membawa tiket ke owner dengan tiga pilihan | REV-4, REV-21 |
+| AGT-F9 | DoD belum disepakati setelah dua kali bolak-balik | Membawanya ke owner | DOD-32 |
+| AGT-F10 | Ada permintaan amend pada ticket contract yang sudah di-seal | Membawanya ke owner; perubahan dicatat dengan kata-kata owner, dan tiket kembali ke worker yang sama | DOD-23, DOD-33, DOD-24 |
+| AGT-F11 | Tiket dengan asumsi bisnis sudah masuk main | Melaporkan asumsinya ke owner; bila owner tidak setuju, meminta analyst menulis tiket perbaikan | LBL-23, LBL-24 |
+| AGT-F12 | Ada aturan proyek yang diusulkan ke `CLAUDE.md` | Membawanya ke owner | REC-6 |
+| AGT-F13 | Reviewer meloloskan tiket, atau light ticket lolos tes | Memicu land | LIFE-T19 |
+| AGT-F14 | Gabungan saat land bentrok atau tesnya merah | Mengembalikan tiket ke worker yang sama | LIFE-T20 |
+| AGT-F15 | Semua tiket sebuah milestone `done` | Full tests berjalan secara mekanis; foreman membuka milestone gate ke owner | MIL-12, TEST-8 |
+| AGT-F16 | Banyak tiket masuk main sejak full tests terakhir yang hijau | Menawarkan full tests ke owner, dengan menyebut jumlahnya | TEST-9 |
+| AGT-F17 | Error di full tests | Meminta analyst menulis tiket bug | TEST-10 |
+| AGT-F18 | Akan memakai lagi seorang subagent | Memeriksa konteksnya; di atas context limit, subagent itu retire | AGT-45 |
+| AGT-F19 | Worker berputar di kegagalan yang sama dua atau tiga kali | Mengutus worker baru, kecuali setelah dua penolakan, yang diputuskan owner | AGT-44 |
+| AGT-F20 | Ada pertanyaan yang belum dijawab owner | Menutup setiap pesan dengan reminder satu baris | OWN-14 |
+
+### 2.2 Analyst
+
+**Tanggung jawab**
+
+- **AGT-14.** Analyst memegang pengetahuan di hulu tiket: catatan percakapan
+  dan tiket.
+- **AGT-15.** Dalam satu sesi hanya ada satu analyst.
+- **AGT-16.** Note-taker: bila diminta foreman, analyst mencatat percakapan
+  owner dan foreman sebagai catatan keputusan, dari ringkasan foreman atau
+  transkrip aslinya.
+- **AGT-17.** Hal yang perlu konfirmasi ditinggalkan sebagai checklist siap
+  tanya.
+- **AGT-18.** Sambil mencatat, analyst menantang yang diminta: apakah sudah
+  pernah dicatat, apakah bertentangan dengan catatan lain.
+- **AGT-19.** Penulis tiket: analyst menulis semua tiket dari yang
+  disampaikan foreman, termasuk tiket kecil dari kata-kata owner (TKT-6).
+- **AGT-20.** Tiket yang hasilnya sama dengan tiket yang ada diperluas, bukan
+  digandakan.
+- **AGT-21.** Analyst memeriksa duplikat dan kontradiksi dengan tiket yang
+  ada, dan mencatat ketergantungan dan hubungan antar tiket.
+- **AGT-22.** Analyst memecah tiket yang terlalu besar bila diminta.
+- **AGT-49.** Sesudah langkah penulisan tiket (AGT-19 sampai AGT-22), analyst
+  memasukkan tiket ke `todo`.
+- **AGT-23.** Perapi lessons: bila berkas lessons penuh, analyst
+  merapikannya (REC-8).
+
+**Batas.** Seperti setiap agent selain foreman, analyst tidak bertanya
+langsung ke owner atau klien (OWN-3).
+
+**Alasan.** Owner bisa bicara bebas dengan foreman, sementara analyst mencatat
+dan menganalisis seperti note-taker. Analyst tidak bergantung pada sesi;
+pengetahuannya tinggal di berkas.
+
+#### Analyst reactions
+
+| Id | Keadaan | Reaksi | Aturan |
+|---|---|---|---|
+| AGT-A1 | Diminta mencatat | Menulis catatan keputusan dan checklist siap tanya; menantang yang sudah pernah dicatat atau bertentangan | AGT-16 sampai AGT-18 |
+| AGT-A2 | Diminta membuat tiket | Memeriksa duplikat (tiket yang hasilnya sama diperluas) dan kontradiksi; menulis Title, Background, Request, How to reproduce untuk bug; menetapkan milestone (yang disebut owner, atau milestone berikutnya); mencatat ketergantungan dan hubungan; menandai light ticket bila memenuhi syarat; memasukkan tiket ke `todo` | AGT-20, AGT-21, AGT-49, TKT-6 sampai TKT-8, MIL-7, MIL-8, DOD-26, LIFE-T2 |
+| AGT-A3 | Diminta tiket bug dari full tests | Memakai perintah tes yang gagal dan keluarannya sebagai How to reproduce; mencatat hubungan bila errornya terkait tiket yang sudah masuk | TEST-10, TEST-12 |
+| AGT-A4 | Diminta memecah tiket yang terlalu besar | Memecahnya menjadi beberapa tiket | AGT-22 |
+| AGT-A5 | Berkas lessons penuh | Menggabungkan, membuang yang tidak berlaku, memindahkan yang salah tempat | REC-8 |
+
+### 2.3 Worker
+
+**Tanggung jawab**
+
+- **AGT-24.** Worker menulis Done when dan Out of scope di DoD stage, lalu
+  mengerjakan tiket di work stage, di dalam worktree-nya sendiri.
+- **AGT-25.** Dalam satu sesi bisa ada banyak worker.
+- **AGT-26.** Setiap kerja worker ditutup dengan worker report (REC-9).
+
+#### Worker boundaries
+
+Yang tidak boleh dilakukan worker:
+
+- **AGT-27.** Mengubah kode di luar worktree-nya sendiri: main tree dan
+  worktree lain tidak disentuh.
+- **AGT-28.** Mengubah papan tiket selain lewat alat agent-tickets.
+- **AGT-29.** Mengutus, mengirim pesan, atau membangunkan agent lain; yang
+  perlu diketahui agent lain ditulis di tiket dan laporannya.
+- **AGT-30.** `git push`, merge ke main, pindah branch, atau menulis ulang
+  riwayat.
+- **AGT-31.** Berbicara dengan owner.
+
+Satu izin dan penjaganya:
+
+- **AGT-32.** Worker menulis Done when, Out of scope, dan ticket record di
+  tiketnya sendiri, lewat alat agent-tickets.
+- **AGT-33.** Hak perintah worker dijaga secara mekanis (bentuk penjaganya:
+  OPEN-4).
+
+**Alasan.** Batas ini menjaga worker tetap di dalam lingkup tiketnya: setiap
+agent mendapat lingkup terbatas, dan tidak ada agent yang perlu memahami
+seluruh alur.
+
+#### Worker reactions, DoD stage
+
+| Id | Keadaan | Reaksi | Aturan |
+|---|---|---|---|
+| AGT-WD1 | Tiket bug | Menjalankan How to reproduce; bila bugnya tidak muncul, menjadi pertanyaan di tiket | DOD-8 |
+| AGT-WD2 | Prerequisite belum ada di main | Berhenti sebelum mengajukan DoD, dengan bukti `berkas:baris` | DOD-19 |
+| AGT-WD3 | Request belum jelas, atau bisnis belum memutuskan | Mencatat pertanyaan di tiket | DOD-10 |
+| AGT-WD4 | Tiket terlalu besar | Meminta analyst memecahnya | DOD-11 |
+| AGT-WD5 | Semua sudah jelas | Menulis Done when beserta kedalaman pembuktiannya dan Out of scope, lalu mengajukannya ke reviewer; untuk light ticket, ticket contract langsung di-seal | DOD-12, DOD-15, DOD-27 |
+| AGT-WD6 | DoD dikembalikan reviewer | Merevisinya; paling banyak dua kali, lalu manusia | DOD-32 |
+
+#### Worker reactions, work stage
+
+| Id | Keadaan | Reaksi | Aturan |
+|---|---|---|---|
+| AGT-WW1 | Keputusan bisnis di dalam lingkup tiket | Memilih yang paling masuk akal, menulis `Assumption`, jalan terus | LBL-20 |
+| AGT-WW2 | Kasus di luar Done when | Tidak membangunnya; menulis `TechDebt` bila teknis, `Gap` bila bisnis | DOD-17 |
+| AGT-WW3 | Kasus di luar Done when yang menyangkut uang, data, atau akses | Menulis `Gap`; tiket menunggu jawaban owner | DOD-18 |
+| AGT-WW4 | Temuan di luar tiket | Menulis code labels | LBL-16 |
+| AGT-WW5 | Jawaban owner yang menentukan kode | Menulis `Decision` di tempat kode yang menjalankannya | TKT-14, LBL-22 |
+| AGT-WW6 | Tes gagal | Mengulang hanya tes yang gagal; saat menyerahkan, alat menjalankan tes lengkap | TEST-6, TEST-3 |
+| AGT-WW7 | Tiket menyentuh sensitive paths | Membuktikan penjaganya bisa merah sebelum menyerahkan (red-proof) | REV-18 |
+| AGT-WW8 | Ditolak reviewer | Memperbaiki; setelah dua penolakan, owner yang memilih | LIFE-T15, REV-4, REV-21 |
+| AGT-WW9 | Gabungan saat land bentrok atau tesnya merah | Memperbaikinya | LIFE-T20 |
+| AGT-WW10 | Terjebak lalu menemukan jalan keluar | Menulis lessons yang umum | REC-5 |
+| AGT-WW11 | Selesai bekerja | Melapor satu baris status, ditambah paling banyak tiga baris catatan | REC-9 |
+
+### 2.4 Reviewer
+
+**Tanggung jawab**
+
+- **AGT-34.** Di DoD stage reviewer menilai Done when dan Out of scope
+  terhadap Request; di work stage ia memeriksa hasilnya terhadap DoD yang
+  sama.
+
+**Batas**
+
+- **AGT-35.** Reviewer hanya boleh menolak dengan merujuk DoD (REV-1).
+- **AGT-36.** Reviewer tidak membuat tiket; kekurangan di luar DoD ditulis
+  sebagai code labels (REV-3).
+- **AGT-37.** Reviewer tidak mengubah apa pun selain menambah label (REV-12,
+  REV-13).
+
+**Satu reviewer per tiket**
+
+- **AGT-38.** Satu tiket punya satu reviewer: reviewer yang menyepakati DoD
+  juga memeriksa hasilnya dan setiap review round berikutnya, lalu berhenti
+  bersama tiketnya.
+- **AGT-39.** Reviewer tidak dipakai lintas tiket; ia hanya diganti bila
+  melewati context limit.
+
+**Alasan.** Reviewer menilai terhadap DoD yang ia sepakati sendiri.
+
+#### Reviewer reactions, DoD stage
+
+| Id | Keadaan | Reaksi | Aturan |
+|---|---|---|---|
+| AGT-RD1 | DoD diajukan worker | Menilai Done when dan Out of scope terhadap Request: terlalu kosong atau terlalu penuh | DOD-13 |
+| AGT-RD2 | DoD terlalu kosong atau terlalu penuh | Mengembalikannya ke worker yang sama; paling banyak dua kali bolak-balik, lalu manusia | DOD-32 |
+| AGT-RD3 | DoD sudah tepat | Menyepakatinya; ticket contract di-seal dan tiket ready | DOD-14, DOD-21 |
+
+#### Reviewer reactions, work stage
+
+| Id | Keadaan | Reaksi | Aturan |
+|---|---|---|---|
+| AGT-RW1 | Hasil diserahkan | Membuktikan setiap butir Done when dengan menjalankan sesuatu; klaim worker bukan bukti | REV-7, REV-8 |
+| AGT-RW2 | Tes sudah dicatat lulus oleh alat pada isi yang sama | Tidak menjalankannya ulang; membaca tesnya; bila tes itu satu-satunya bukti, menjalankan sabotage check: mematahkan kode di baliknya di salinan | REV-14 sampai REV-16 |
+| AGT-RW3 | Tiket menyentuh sensitive paths | Sabotage check: mematahkan kode di balik satu atau dua butir terpenting, di salinan | REV-19 |
+| AGT-RW4 | Menemukan satu kesalahan | Mencari yang sejenis dan melaporkan semuanya sekaligus | REV-10 |
+| AGT-RW5 | Butir DoD tidak terpenuhi, Out of scope dilanggar, regresi, atau aturan `CLAUDE.md` dilanggar | Menolak dengan merujuk DoD; setelah dua penolakan, owner yang memilih | REV-1, REV-4, REV-21 |
+| AGT-RW6 | Kekurangan di luar DoD | Menambah label (`TechDebt` atau `Gap`) dalam commit tersendiri, bukan menolak | REV-3, REV-13 |
+| AGT-RW7 | Kerusakan yang hanya terlihat di full tests | Bukan grounds for rejection | DOD-6 |
+| AGT-RW8 | Light ticket dinaikkan saat land | Menilai DoD dan hasilnya sekaligus | DOD-29 |
+
+### 2.5 Worker reuse
+
+- **AGT-40.** Worker yang sudah mengerjakan sebuah tiket dipakai lagi untuk
+  tiket yang berhubungan dengannya.
+- **AGT-41.** Id sesi foreman dan id worker tercatat di ticket log dari tiket
+  yang dikerjakannya (REC-3).
+- **AGT-42.** Untuk tiket baru, foreman membaca hubungan yang dicatat analyst:
+  bila tiket itu berhubungan dengan tiket yang pernah dikerjakan, worker tiket
+  itu dipakai lagi; bila tidak, worker baru diutus.
+- **AGT-43.** Bila worker itu masih bekerja, tiket baru menunggunya selesai,
+  atau worker baru diutus bila kecepatan lebih penting.
+- **AGT-44.** Agent baru diutus bila worker berputar di kegagalan yang sama
+  dua atau tiga kali, kecuali setelah dua penolakan reviewer: di situ owner
+  yang memilih (REV-4, REV-21).
+
+**Alasan.** Worker yang sudah membaca kode yang berhubungan tidak perlu
+belajar dari nol.
+
+### 2.6 Context limit
+
+- **AGT-45.** Setiap subagent (worker, reviewer, analyst) yang konteksnya di
+  atas context limit saat akan dipakai lagi retire dan diganti agent baru.
+- **AGT-46.** Foreman menghitungnya dari pemakaian token di transkrip subagent
+  itu.
+- **AGT-47.** Pemeriksaan dilakukan di antara tiket atau review round, tidak
+  di tengah pekerjaan: subagent yang masih bekerja dibiarkan selesai meski
+  melewati batasnya, baru sesudah itu ia retire.
+- **AGT-48.** Angka context limit adalah project settings, bawaan 60% (SET-1).
+
+**Alasan.** Pemeriksaan di antara pekerjaan tidak memotong hasil kerja siapa
+pun.
+
+## 3. Ticket
+
+- **TKT-1.** Tiket adalah satu berkas markdown yang memuat satu pekerjaan: apa
+  yang diminta, kapan dianggap selesai, dan catatan pengerjaannya.
+- **TKT-2.** Tiket adalah satu-satunya satuan kerja. Semua yang dikerjakan
+  agent dimulai dari tiket dan berakhir di tiket.
+- **TKT-3.** Tiket bisa lahir dari fitur baru, dari bug, atau dari perubahan
+  kecil.
+- **TKT-4.** Tiket terdiri dari dua bagian: ticket contract, yang menyatakan
+  pekerjaannya, dan ticket record, yang ditulis selama pengerjaan.
+
+**Alasan.** Satu bentuk untuk semua pekerjaan membuat setiap pekerjaan bisa
+dibaca, dikerjakan, dan diperiksa dengan cara yang sama.
+
+### 3.1 Ticket contract
+
+**TKT-5.** Ticket contract terdiri dari bagian berikut.
+
+| Bagian | Definisi | Ditulis oleh | Kapan | Alasan |
+|---|---|---|---|---|
+| Title | Ringkasan pekerjaan | analyst | Saat tiket ditulis | Tiket bisa dikenali tanpa dibuka |
+| Background | Keadaan sistem sekarang dan bahan yang sudah ada | analyst | Saat tiket ditulis | Pengerja tahu dari mana ia mulai |
+| How to reproduce | Khusus tiket bug, wajib: langkah bernomor yang diakhiri dengan apa yang terjadi | analyst | Sebelum tiket masuk `todo` | Bug terbukti ada sebelum diperbaiki dan hilang sesudahnya |
+| Request | Hasil yang diinginkan, 1–3 kalimat, tanpa daftar syarat | analyst | Sebelum tiket masuk `todo` | Arah tiket terbaca sekilas; di DoD stage reviewer menilai Done when dan Out of scope terhadapnya, terlalu kosong atau terlalu penuh |
+| Done when | Syarat yang bisa dicentang dan dibuktikan oleh agent; batas bawah | worker, disepakati reviewer (light ticket: sah begitu ditulis, DOD-27) | DoD stage | Selesai adalah fakta yang bisa diperiksa, bukan pendapat |
+| Out of scope | Yang sengaja tidak dikerjakan; batas atas | worker, disepakati reviewer (light ticket: sah begitu ditulis, DOD-27) | DoD stage | Pekerjaan tidak melebar melampaui yang diminta |
+
+- **TKT-6.** Semua tiket ditulis analyst, termasuk tiket kecil dari kata-kata
+  owner yang disampaikan foreman.
+- **TKT-7.** Tiket di `backlog` boleh berupa celetukan: cukup Title dan
+  Background.
+- **TKT-8.** Analyst mengisi Request (dan How to reproduce untuk tiket bug)
+  lalu memasukkan tiket ke `todo`.
+- **TKT-9.** Done when dan Out of scope ditulis worker di DoD stage dan
+  disepakati reviewer (untuk light ticket, sah begitu ditulis; DOD-27),
+  sehingga batas bawah dan batas atas ada sebelum coding dimulai, ditulis oleh
+  pihak yang sudah menelusuri kodenya.
+- **TKT-10.** Ticket contract di-seal saat DoD disepakati; light ticket di-seal
+  begitu worker menulis DoD-nya (DOD-21, DOD-27).
+
+### 3.2 Ticket record
+
+**TKT-11.** Ticket record terdiri dari bagian berikut. Worker boleh menulis
+Done when, Out of scope, dan ticket record di tiketnya sendiri, lewat alat
+(AGT-32); siapa menulis bagian Review dan mencatat jawaban owner di
+Questions: OPEN-19.
+
+| Bagian | Definisi | Alasan |
+|---|---|---|
+| Questions | Pertanyaan selama pengerjaan dan jawabannya | Keputusan yang belum bisa diambil pengerja tercatat bersama jawabannya |
+| Manual checks | Hal yang benar-benar butuh mata manusia (misalnya tampilan di ponsel, rasa pakai), sebagai daftar tinjauan untuk milestone gate atau demo | Tinjauan manusia dikumpulkan untuk saat owner memang meninjau |
+| Handoff | Ringkasan apa yang berubah dan apa yang tidak boleh rusak | Pengerja berikutnya, dan siapa pun yang membaca hasilnya saat land, tahu isi pekerjaan tanpa membaca semua kodenya |
+| Review | Putusan reviewer per review round beserta buktinya | Riwayat penilaian bisa ditelusuri |
+
+- **TKT-12.** Manual checks bukan syarat selesai tiket, dan tiket tidak
+  menunggunya.
+- **TKT-13.** Tiket tidak menyimpan asumsi atau utang; keduanya ditulis
+  sebagai code labels.
+- **TKT-14.** Jawaban owner di Questions tetap di tiket sebagai riwayat kenapa
+  DoD-nya begitu. Bila jawaban itu menentukan kode, worker juga menuliskannya
+  sebagai `Decision` di tempat kode yang menjalankannya (LBL-22); `Gap` yang
+  dijawab diganti `Decision` dengan id yang sama (LBL-8).
+
+### 3.3 Statuses
+
+**TKT-15.** Tiket berada di salah satu status berikut.
+
+| Status | Isi |
+|---|---|
+| `backlog` | Tiket boleh berupa celetukan: cukup Title dan Background |
+| `todo` | Tiket sudah punya Request dan milestone; DoD stage berjalan di sini, dan berakhir saat tiket ready |
+| `in_progress` | Work stage: worker mengerjakan tiket berdasarkan DoD yang disepakati |
+| `review` | Hasil sudah diserahkan dan dinilai: oleh reviewer, atau oleh specific tests dan fast tests untuk light ticket, yang langsung bertanda lolos |
+| `done` | Tiket sudah land |
+
+- **TKT-16.** Land selalu berangkat dari `review` yang bertanda lolos.
+- **TKT-17.** DoD stage berakhir saat tiket ready, yaitu saat DoD-nya
+  disepakati (light ticket: saat DoD-nya ditulis). Apakah ready berupa folder status sendiri atau tanda di `todo`:
+  OPEN-10.
+
+### 3.4 Milestone
+
+**Definisi**
+
+- **MIL-1.** Milestone adalah sekelompok tiket bernama.
+- **MIL-2.** Kelompoknya boleh berisi tiket di status apa pun.
+- **MIL-3.** Di `todo` ada paling sedikit satu milestone dan boleh banyak;
+  jumlah tiket per milestone tidak dibatasi.
+- **MIL-4.** Round adalah periode kerja menyelesaikan satu milestone, tanpa
+  aturan tambahan; batas atas pekerjaan ditulis lewat Request dan Out of scope
+  setiap tiket.
+
+**Field dan nama**
+
+- **MIL-5.** Setiap tiket di `todo` wajib punya field milestone, dan tiket
+  yang masuk `todo` wajib ditetapkan milestone-nya.
+- **MIL-6.** Nama bawaan milestone adalah prefiks dan waktu pembuatannya,
+  misalnya `MS-2612032121`.
+
+**Penetapan**
+
+- **MIL-7.** Tiket baru masuk milestone yang sedang berjalan hanya bila owner
+  menyebutnya.
+- **MIL-8.** Tanpa sebutan owner, analyst memasukkan tiket ke milestone
+  berikutnya, yang dibuat dengan nama bawaan bila belum ada.
+- **MIL-9.** Foreman melaporkan ke mana tiket itu masuk.
+- **MIL-10.** Tiket bug dari full tests di milestone gate otomatis masuk
+  milestone itu.
+- **MIL-11.** Milestone sebuah tiket adalah rekomendasi: ia bisa dipindah ke
+  milestone lain kapan saja.
+
+#### Milestone gate
+
+- **MIL-12.** Milestone tercapai saat semua tiketnya `done`. Saat itu
+  milestone gate dibuka, dipegang owner.
+- **MIL-13.** Full tests berjalan secara mekanis saat milestone tercapai, sebagai
+  bagian milestone gate (TEST-8).
+- **MIL-14.** Milestone gate baru dilewati bila (a) full tests lolos, (b) utang
+  yang bertenggat di milestone itu lunas atau diterima permanen oleh owner, dan
+  (c) Manual checks sudah ditinjau.
+- **MIL-15.** Label naif menyebut milestone tenggatnya, misalnya
+  `TechDebt Shortcut MS-2612032121: <alasan>` (LBL-5).
+- **MIL-16.** Tiket dari utang lahir di milestone gate dengan persetujuan
+  manusia.
+
+**Alasan.** Tercapainya milestone bisa dihitung mesin; tiket baru tidak
+membuatnya mundur terus; dan naif tanpa tenggat adalah "besok" yang tidak
+pernah tiba, sedangkan tenggat dan milestone gate membuat setiap utang berakhir
+dengan keputusan.
+
+## 4. Lifecycle
+
+- **LIFE-1.** DoD ditentukan per tiket, dalam dua tahap: DoD stage selagi
+  tiket di `todo`, dan work stage.
+
+### 4.1 Transitions
+
+Setiap langkah, pelakunya, syaratnya, dan jalan kembalinya. "Worker yang sama"
+berarti worker yang mengerjakan tiket itu sebelumnya. Nama keadaan di dalam
+status (misalnya "`todo`, menunggu owner") hanya deskriptif, bukan keadaan
+yang diputuskan; mesin keadaannya OPEN-2.
+
+| Id | Dari | Ke | Pelaku | Syarat dan keterangan |
+|---|---|---|---|---|
+| LIFE-T1 | (belum ada) | `backlog` | analyst | Analyst menulis tiket dari yang disampaikan foreman; celetukan cukup Title dan Background |
+| LIFE-T2 | `backlog` | `todo` | analyst | Analyst mengisi Request (dan How to reproduce untuk tiket bug), menetapkan milestone, mencatat ketergantungan dan hubungan, menandai light ticket bila memenuhi syarat |
+| LIFE-T3 | `todo` | `todo`, DoD stage | foreman | Untuk setiap tiket yang DoD-nya belum disepakati, foreman memanggil worker (worker tiket yang berhubungan dipakai lagi), di dalam batas jumlah pekerjaan bersamaan |
+| LIFE-T4 | `todo`, DoD stage | `todo`, menunggu owner | worker, lalu foreman | Worker mencatat pertanyaan di tiket (termasuk bug yang tidak muncul lewat How to reproduce); foreman membawanya ke owner. Setelah dijawab, worker menulis Done when dan Out of scope |
+| LIFE-T5 | `todo`, DoD stage | `todo`, menunggu prerequisite | worker, lalu foreman | Prerequisite belum ada di main: worker berhenti sebelum mengajukan DoD, dengan bukti `berkas:baris`. Foreman mendahulukan tiket prerequisite-nya, atau meminta analyst menuliskannya bila belum ada |
+| LIFE-T6 | `todo`, DoD stage | dipecah | worker, foreman, analyst | Tiket terlalu besar: worker memintanya dipecah, foreman meminta analyst, analyst memecahnya menjadi beberapa tiket |
+| LIFE-T7 | `todo`, DoD stage | `todo`, DoD diajukan | worker | Semua sudah jelas: worker menulis Done when beserta kedalaman pembuktiannya dan Out of scope, lalu mengajukannya ke reviewer |
+| LIFE-T8 | `todo`, DoD diajukan | `todo`, DoD stage | reviewer | DoD terlalu kosong atau terlalu penuh terhadap Request: dikembalikan ke worker yang sama |
+| LIFE-T9 | `todo`, DoD diajukan | owner | foreman | DoD belum disepakati setelah dua kali bolak-balik |
+| LIFE-T10 | `todo`, DoD diajukan | ready | reviewer | DoD sudah tepat: reviewer menyepakatinya, ticket contract di-seal |
+| LIFE-T11 | `todo`, DoD stage (light ticket) | ready | worker, alat | DoD sah begitu ditulis: alat memastikan Done when dan Out of scope terisi, lalu memasang seal |
+| LIFE-T12 | ready | `in_progress` | foreman | Sesuai urutan dan ketergantungan, di dalam batas jumlah pekerjaan bersamaan |
+| LIFE-T13 | `in_progress` | `in_progress`, menunggu owner | worker, lalu foreman | Kasus di luar Done when yang menyangkut uang, data, atau akses: worker menulis `Gap`, foreman membawanya ke owner, tiket menunggu jawabannya |
+| LIFE-T14 | `in_progress` | `review` | worker, alat | Worker menyerahkan; alat menjalankan specific tests dan fast tests secara lengkap. Tiket yang menyentuh sensitive paths butuh red-proof lebih dulu. Alat menolak penyerahan bila ticket contract berubah tanpa catatan amend dari owner |
+| LIFE-T15 | `review` | kembali ke worker | reviewer | Penolakan dengan merujuk DoD: tiket kembali ke worker, dan mengantre di belakang pekerjaan yang sedang berjalan, tanpa menyela |
+| LIFE-T16 | `review` | owner | foreman | Setelah dua penolakan: foreman membawa tiket ke owner dengan tiga pilihan (REV-4, REV-21) |
+| LIFE-T17 | `review` | `review`, bertanda lolos | reviewer | Reviewer yang sama dengan DoD stage meloloskan hasilnya |
+| LIFE-T18 | `review` (light ticket) | `review`, bertanda lolos | alat | Tanpa reviewer: specific tests dan fast tests yang menentukan lolosnya, dan tiket langsung bertanda lolos |
+| LIFE-T19 | `review`, bertanda lolos | `done` | foreman, alat | Land: foreman memicu, alat menggabungkan ke main sesuai urutan antrean, dengan specific tests dan fast tests pada isi gabungan yang persis akan masuk |
+| LIFE-T20 | `review`, bertanda lolos | kembali ke worker yang sama | foreman | Saat land, gabungannya bentrok atau tesnya merah: foreman mengembalikan tiket ke worker yang sama |
+| LIFE-T21 | `review`, bertanda lolos (light ticket) | `review`, dengan reviewer | alat | Saat land, berkas yang benar-benar diubah melebihi batas jumlah berkas atau menyentuh sensitive paths: tiket otomatis mendapat reviewer, tetap di `review`, dan reviewer itu menilai DoD dan hasilnya sekaligus |
+| LIFE-T22 | setiap status sesudah seal | kembali ke worker yang sama | owner, lewat foreman | Owner melakukan amend pada ticket contract (DOD-23, DOD-24) |
+| LIFE-T23 | `done` | (tiket baru) | foreman, analyst | Asumsi bisnis di dalam tiket dilaporkan ke owner; bila owner tidak setuju, analyst menulis tiket baru untuk perbaikannya |
+| LIFE-T24 | semua tiket milestone `done` | milestone gate | alat, foreman | Full tests berjalan secara mekanis; foreman membuka milestone gate ke owner (MIL-12 sampai MIL-14) |
+| LIFE-T25 | milestone gate | (tiket bug baru) | analyst | Setiap error full tests menjadi tiket bug yang masuk milestone itu (TEST-10, MIL-10) |
+
+### 4.2 Rules outside the table
+
+- **LIFE-2.** DoD stage tidak mengubah kode: worker membaca tiket dan kodenya
+  tanpa mengubah apa pun. Karena itu DoD stage boleh berjalan untuk banyak
+  tiket bersamaan, tetap di dalam batas jumlah pekerjaan bersamaan yang
+  dipegang foreman, dan pertanyaan terkumpul sebelum ada kode yang ditulis.
+- **LIFE-3.** Revisi DoD kembali ke worker yang sama, paling banyak dua kali
+  bolak-balik; bila belum sepakat, keputusannya dibawa ke manusia (DOD-32).
+- **LIFE-4.** Land: setelah tiket di `review` bertanda lolos (diloloskan
+  reviewer, atau light ticket yang lolos tes), foreman memicu land.
+- **LIFE-8.** Alat agent-tickets menggabungkan tiket ke main sesuai urutan
+  antrean.
+- **LIFE-9.** Saat land, specific tests dan fast tests dijalankan pada isi
+  gabungan yang persis akan masuk.
+- **LIFE-5.** Land adalah satu-satunya jalan pekerjaan masuk ke main.
+- **LIFE-6.** Tidak ada agent yang memegang main, dan foreman memicu land
+  tanpa membaca kode. Alasannya: land adalah pekerjaan mekanis, bukan
+  penilaian.
+- **LIFE-7.** Amend berlaku kapan pun setelah ticket contract di-seal (DOD-23).
+
+## 5. DoD and review
+
+### 5.1 Definition of Done (DoD)
+
+- **DOD-1.** DoD adalah syarat selesai sebuah tiket: Done when (batas bawah)
+  dan Out of scope (batas atas), ditambah built-in DoD.
+- **DOD-2.** DoD adalah satu-satunya dasar untuk menyatakan tiket selesai atau
+  mengembalikannya.
+- **DOD-3.** DoD stage, selagi tiket di `todo`: worker menulis Done when dan
+  Out of scope, reviewer menyepakatinya. DoD yang disepakati membuat tiket
+  ready.
+- **DOD-4.** Work stage: worker bekerja berdasarkan DoD yang disepakati;
+  reviewer yang sama memeriksa hasilnya.
+
+**Alasan.** Pekerjaan butuh batas di dua arah. Tanpa batas bawah, pekerjaan
+belum selesai bisa dianggap selesai. Tanpa batas atas, pekerjaan dan review
+mengejar kesempurnaan yang belum diperlukan.
+
+### 5.2 Built-in DoD
+
+Dua syarat berlaku untuk setiap tiket tanpa perlu ditulis:
+
+- **DOD-5.** Yang tadinya bekerja tidak rusak: tes yang dijalankan saat
+  kiriman (specific tests dan fast tests) yang tadinya lulus tetap lulus.
+- **DOD-6.** Kerusakan yang hanya terlihat di full tests ditangani di tingkat
+  itu, bukan grounds for rejection tiket.
+- **DOD-7.** Aturan proyek di `CLAUDE.md` dipatuhi.
+
+### 5.3 DoD stage checks
+
+Di DoD stage worker memeriksa:
+
+- **DOD-8.** Untuk tiket bug: apakah langkah How to reproduce memang
+  memunculkan bugnya; bila tidak, menjadi pertanyaan di tiket.
+- **DOD-9.** Apakah prerequisite-nya sudah ada di main (DOD-19).
+- **DOD-10.** Apakah Request cukup jelas; yang belum diputuskan bisnis menjadi
+  pertanyaan di tiket.
+- **DOD-11.** Apakah tiket terlalu besar; bila ya, worker meminta analyst
+  memecahnya.
+- **DOD-12.** Kemudian worker menulis Done when, Out of scope, dan kedalaman
+  pembuktiannya, lalu mengajukannya ke reviewer; untuk light ticket, ticket
+  contract langsung di-seal (DOD-27).
+
+Penilaian reviewer:
+
+- **DOD-13.** Reviewer menilai Done when dan Out of scope terhadap Request:
+  terlalu kosong atau terlalu penuh.
+- **DOD-31.** Request tidak menjadi penentu tafsir Done when di work stage,
+  karena tafsir Done when sudah disepakati sebelum coding.
+- **DOD-32.** DoD yang terlalu kosong atau terlalu penuh dikembalikan ke worker
+  yang sama; paling banyak dua kali bolak-balik, lalu foreman membawanya ke
+  owner.
+- **DOD-14.** DoD yang sudah tepat disepakati reviewer; ticket contract
+  di-seal dan tiket ready.
+
+### 5.4 Depth of proof
+
+- **DOD-15.** Kedalaman pembuktian dikunci di DoD stage: worker menuliskan di
+  Done when sedalam apa setiap hal dibuktikan, misalnya daftar jenis isian
+  yang harus ditolak.
+- **DOD-16.** Saat coding, butir yang menyebut banyak kasus diuji per kasus,
+  butir jalur utama diuji di jalur utamanya, dan jalan yang tidak ada di DoD
+  tidak dibangun.
+
+**Alasan.** Kedalaman yang diputuskan di tengah coding tidak diperiksa siapa
+pun dan cenderung terus bertambah.
+
+### 5.5 Out of scope as a wall
+
+- **DOD-17.** Out of scope adalah tembok. Kasus yang terlewat di DoD stage dan
+  baru ditemukan saat coding tidak dibangun: yang teknis ditulis sebagai
+  `TechDebt`, yang belum diputuskan bisnis sebagai `Gap`, di tempat kodenya.
+- **DOD-18.** Satu pengecualian: kasus yang menyangkut uang, data, atau akses
+  tidak ditebak. Worker menulis `Gap`, foreman membawanya ke owner, dan tiket
+  itu menunggu jawabannya.
+
+### 5.6 Prerequisites found in the DoD stage
+
+- **DOD-19.** Saat menelusuri kode untuk menulis Done when, bila worker
+  menemukan sesuatu yang harus masuk lebih dulu, ia tidak mengajukan DoD: ia
+  berhenti dengan bukti `berkas:baris`, dan tiket menunggu.
+- **DOD-20.** Foreman lalu mendahulukan tiket prerequisite-nya, atau meminta
+  analyst menuliskannya bila belum ada.
+
+**Alasan.** DoD stage sudah mengharuskan worker membaca kode sebelum coding,
+jadi urutan yang salah ketahuan sebelum ada kode yang ditulis dan direview,
+tanpa langkah tambahan.
+
+### 5.7 Seal and amend
+
+- **DOD-21.** Ticket contract di-seal saat DoD disepakati, atau, untuk light
+  ticket, begitu worker menulis DoD-nya.
+- **DOD-22.** Seal mencakup seluruh ticket contract: Request, How to
+  reproduce, Done when, dan Out of scope.
+- **DOD-23.** Setelah ticket contract di-seal, untuk tiket apa pun, hanya owner
+  yang bisa melakukan amend.
+- **DOD-33.** Foreman membawa permintaan perubahan ke owner, dan perubahan
+  dicatat dengan kata-kata owner.
+- **DOD-24.** Bila ticket contract berubah, tiket kembali ke worker yang sama.
+- **DOD-25.** Alat menolak penyerahan bila ticket contract berubah tanpa
+  catatan itu.
+
+**Alasan.** Syarat disepakati sebelum kode ditulis, dan Request adalah
+ukurannya, sehingga keduanya terkunci bersama.
+
+### 5.8 Light ticket
+
+- **DOD-26.** Saat menulis tiket, analyst menandainya sebagai light ticket bila
+  Request-nya hanya menyangkut wording, warna, atau layout, dan tidak
+  menyentuh perhitungan, aturan bisnis, data, atau akses.
+- **DOD-27.** Worker tetap menulis DoD, dan DoD itu sah begitu ditulis: alat
+  hanya memastikan Done when dan Out of scope terisi, lalu memasang seal pada
+  ticket contract.
+- **DOD-28.** Specific tests dan fast tests yang menentukan lolosnya; light
+  ticket masuk `review` tanpa reviewer dan langsung bertanda lolos.
+- **DOD-29.** Saat land, alat memeriksa berkas yang benar-benar diubah: bila
+  melebihi batas jumlah berkas atau menyentuh sensitive paths yang ditetapkan
+  proyek, tiket otomatis mendapat reviewer, yang menilai DoD dan hasilnya
+  sekaligus. Tiket tetap di `review`.
+- **DOD-30.** Mesin hanya bisa menambah reviewer; hanya owner yang bisa
+  menghapusnya dari tiket yang tidak ditandai light ticket.
+
+**Alasan.** Penandanya ada pada yang tahu niat tiket, pengamannya pada yang
+melihat apa yang benar-benar berubah, dan kesalahan tanda selalu jatuh ke arah
+yang aman.
+
+### 5.9 Grounds for rejection
+
+- **REV-1.** Reviewer hanya boleh mengembalikan pekerjaan dengan merujuk DoD:
+  satu butir Done when yang tidak terpenuhi atau buktinya palsu, Out of scope
+  yang dilanggar, regresi, atau aturan `CLAUDE.md` yang dilanggar.
+- **REV-2.** Bila sebuah tes satu-satunya bukti suatu butir Done when, tes
+  itu yang tetap hijau dalam sabotage check adalah grounds for rejection
+  (REV-16).
+- **REV-3.** Kekurangan di luar DoD, termasuk kasus pinggir, ditulis sebagai
+  code labels: `TechDebt` bila teknis, `Gap` bila bisnis belum memutuskannya.
+  Reviewer tidak membuat tiket darinya; tiket dari utang lahir di milestone
+  gate (MIL-16).
+
+**Alasan.** Grounds for rejection menjaga review tetap tegas dan berujung.
+Penolakan yang harus menunjuk DoD tidak bisa berubah menjadi permintaan
+tambahan. Kekurangan yang ditulis sebagai label tidak hilang dan tidak menahan
+pekerjaan.
+
+### 5.10 Two-rejection limit
+
+- **REV-4.** Paling banyak dua penolakan: setelah dua penolakan di work stage,
+  foreman membawa tiket ke owner.
+- **REV-21.** Owner memilih satu dari tiga pilihan: (a) diperbaiki lagi oleh
+  worker yang sama, (b) diperbaiki worker baru, atau (c) diterima apa adanya
+  dengan butir yang belum terpenuhi ditulis sebagai `TechDebt`.
+- **REV-5.** Bila owner menyesuaikan DoD, worker yang sama dipakai lagi
+  kecuali owner memilih worker baru.
+- **REV-6.** Tiket lain tetap berjalan.
+
+**Alasan.** Dua penolakan atas DoD yang sudah disepakati berarti ada yang
+perlu diputuskan, dan bolak-balik tanpa batas adalah pemborosan; aturannya
+sama dengan DoD stage (paling banyak dua kali bolak-balik, lalu manusia).
+
+### 5.11 How the reviewer checks
+
+- **REV-7.** Klaim worker (centang, Handoff, klaim per butir) adalah yang
+  diuji, bukan bukti.
+- **REV-8.** Setiap butir Done when dibuktikan dengan menjalankan sesuatu;
+  butir yang hanya bisa dinilai dengan membaca disebut namanya di putusan.
+- **REV-9.** Butir yang berupa perilaku dibuktikan langsung lewat
+  aplikasinya.
+- **REV-10.** Satu temuan adalah sampel: sebelum memutuskan, reviewer mencari
+  kesalahan sejenis di butir lain dan di tempat serupa dalam perubahan itu,
+  lalu melaporkan semuanya sekaligus, dikelompokkan per jenis.
+- **REV-11.** Yang menjadi grounds for rejection tetap hanya yang menyentuh
+  DoD.
+- **REV-12.** Reviewer tidak mengubah apa pun; eksperimen dikerjakan di
+  salinan.
+- **REV-13.** Satu pengecualian: reviewer menambah label untuk temuan di luar
+  DoD, dalam commit tersendiri di branch tiket tanpa perubahan lain, dan alat
+  memeriksa bahwa commit itu hanya menambah baris komentar berbentuk label.
+- **REV-14.** Reviewer tidak menjalankan ulang tes yang sudah dicatat lulus
+  oleh alat pada isi yang sama, dan kelulusan itu bukan bukti butir Done when.
+- **REV-15.** Reviewer membaca tesnya untuk asersi yang tidak mungkin gagal.
+- **REV-16.** Bila sebuah tes satu-satunya bukti suatu butir, reviewer
+  menjalankan sabotage check: merusak kode di balik butir itu di salinan dan
+  menjalankan tes penjaganya; tes yang tetap hijau adalah grounds for
+  rejection.
+
+**Alasan.** Tidak ada yang dinyatakan bekerja tanpa dijalankan, dan satu
+review round yang menemukan semua kesalahan sejenis menghemat batas dua
+penolakan.
+
+### 5.12 Red-proof for sensitive paths
+
+- **REV-17.** Sensitive paths ditetapkan proyek (uang, login, hak akses, data
+  yang tidak bisa dipulihkan); lihat SET-4.
+- **REV-18.** Bila alat mendeteksi tiket menyentuh sensitive paths, worker
+  wajib membuktikan penjaganya bisa merah sebelum menyerahkan (red-proof):
+  setiap penjaga yang ia pasang dipatahkan dengan sengaja di tempat pasangnya,
+  dan tes yang menjaganya harus gagal; tes yang tetap hijau diperbaiki lebih
+  dulu.
+- **REV-19.** Reviewer lalu menjalankan sabotage check: mematahkan kode di
+  balik satu atau dua butir Done when yang terpenting, di salinan.
+- **REV-20.** Pemicunya isi perubahan, bukan pilihan siapa pun.
+
+**Alasan.** Kode uang, data, dan akses tidak boleh naif, dan tes yang tidak
+pernah terbukti bisa gagal bukan penjaga.
+
+## 6. Tests
+
+- **TEST-1.** Tes dipilah menurut biayanya:
+
+| Tingkat | Isi | Kapan |
+|---|---|---|
+| Specific tests | Tes pekerjaan yang sedang dikerjakan | Setiap kiriman |
+| Fast tests | Tes tanpa database sungguhan atau frontend | Setiap kiriman, selama di bawah ambang waktu proyek (SET-5) |
+| Full tests | Database sungguhan, alur dari frontend, integrasi, alur yang melewati banyak bagian | Dipicu mekanis saat milestone tercapai, sebagai bagian milestone gate; di antaranya ditawarkan foreman |
+
+- **TEST-2.** Tingkat tes menentukan tes mana yang dijalankan kapan.
+- **TEST-3.** Saat worker menyerahkan, alat menjalankan specific tests dan fast
+  tests secara lengkap.
+- **TEST-4.** Saat land, specific tests dan fast tests dijalankan pada isi
+  gabungan yang persis akan masuk (LIFE-9).
+
+**Alasan.** Full tests mahal, jadi tidak dijalankan setiap saat.
+
+### 6.1 Failing tests
+
+- **TEST-5.** Saat tes gagal, alat menyebut nama tes yang gagal, error-nya,
+  dan letak log lengkapnya.
+- **TEST-6.** Selama memperbaiki, worker hanya mengulang tes yang gagal.
+- **TEST-7.** Untuk penyerahan, yang dihitung dan dipercaya hanya jalan
+  lengkap saat menyerahkan, bukan ulangan tes yang gagal selama memperbaiki.
+  Apakah ulangan itu juga tercatat di ticket log: OPEN-28.
+
+### 6.2 Full tests: timing and failures
+
+- **TEST-8.** Full tests wajib dijalankan saat semua tiket sebuah milestone
+  sudah `done`, sebagai bagian milestone gate; pemicunya mekanis.
+- **TEST-9.** Di antara itu, foreman boleh menawarkan full tests ke owner,
+  dengan menyebut berapa tiket sudah masuk main sejak full tests terakhir yang
+  hijau.
+- **TEST-10.** Setiap error full tests menjadi tiket bug dari analyst, dengan
+  perintah tes yang gagal dan keluarannya sebagai How to reproduce.
+- **TEST-11.** Tiket bug dari milestone gate masuk milestone itu (MIL-10).
+- **TEST-12.** Bila error itu terkait tiket yang sudah masuk, analyst mencatat
+  hubungannya sehingga worker tiket itu dipakai lagi; bila tidak, worker baru
+  yang mengerjakannya.
+- **TEST-13.** Bahan penilaiannya dari log: tiket yang masuk sejak full tests
+  terakhir yang hijau beserta berkas yang diubahnya.
+- **TEST-14.** Kerusakan yang hanya terlihat di full tests bukan grounds for
+  rejection (DOD-6).
+
+## 7. Code labels
+
+- **LBL-1.** Code labels adalah komentar dengan bentuk tetap di tempat kode
+  yang bersangkutan.
+- **LBL-2.** Asumsi bisnis yang tidak menempel ke baris tertentu ditaruh di
+  dekat kode modul yang paling terkait.
+- **LBL-3.** Code labels adalah tempat penjelasan yang hidup selama kodenya
+  hidup: utang, celah, asumsi, rekomendasi, dan keputusan.
+
+**Alasan.** Penjelasan yang tinggal di samping kodenya ikut berubah, pindah,
+dan terhapus bersama kode itu, sehingga tidak basi. Bentuk yang tetap bisa
+dicari dan dihitung.
+
+| Label | Definisi |
+|---|---|
+| `TechDebt` | Utang teknis yang disadari: kerangka yang menunggu lapis berikutnya (Planned), atau jalan pintas yang disengaja beserta alasannya (Shortcut) |
+| `Gap` | Celah bisnis: kondisi yang mungkin terjadi, tetapi bisnis belum memutuskan apa yang harus terjadi |
+| `Assumption` | Pilihan yang diambil pengerja tanpa jawaban owner; kodenya bergantung pada pilihan itu |
+| `Recommendation` | Usulan pengerja yang menunggu keputusan owner; kodenya belum bergantung padanya |
+| `Decision` | Jawaban owner atas celah, asumsi, atau rekomendasi |
+
+### 7.1 Forms and ids
+
+- **LBL-4.** Bentuk label tetap: `Gap <id>: <pertanyaan>`,
+  `Assumption <id>: <pilihan>`, `Recommendation <id>: <usulan>`,
+  `TechDebt Planned <lapis>: <alasan>`, `TechDebt Shortcut <milestone>: <alasan>`.
+- **LBL-5.** Pada `TechDebt Shortcut`, milestone adalah tenggatnya, misalnya
+  `TechDebt Shortcut MS-2612032121: <alasan>`.
+- **LBL-6.** Id terdiri dari 6 karakter acak, dibuat alat, unik di seluruh
+  kode.
+- **LBL-7.** Label lain merujuk sebuah id dengan `(:<id>)`.
+
+### 7.2 Decision replacement
+
+- **LBL-8.** Jawaban owner menggantikan label asal di tempat yang sama dengan
+  id yang sama: `Decision <id> (<asal>): <pertanyaan asal> => <keputusan>.
+  <siapa, kapan>`.
+- **LBL-9.** `Decision` hanya ditulis setelah owner menjawab dan tidak pernah
+  dihapus.
+
+### 7.3 Removal and content rules
+
+- **LBL-10.** Planned dan Shortcut dihapus saat lunas.
+- **LBL-11.** `Assumption` atau `Recommendation` yang ditolak dihapus, dan
+  rujukannya diperbaiki.
+- **LBL-12.** Kode usang dihapus bersama labelnya.
+- **LBL-13.** Label mengungkap masalahnya lengkap di tempatnya, sehingga
+  pembaca kode tidak perlu membuka tiket. Nomor tiket boleh dicantumkan
+  sebagai rujukan tambahan bila perlu detail, tidak sebagai pengganti
+  penjelasan.
+- **LBL-14.** Alat memeriksa bentuk label, id ganda, dan rujukan yang
+  menggantung.
+
+### 7.4 Who writes labels
+
+- **LBL-15.** Temuan reviewer di luar DoD ditulis sebagai code labels
+  (REV-3, REV-13). Reviewer tidak membuat tiket.
+- **LBL-16.** Temuan worker di luar tiketnya ditulis sebagai code labels.
+
+### 7.5 Owner queue
+
+- **LBL-17.** `Gap`, `Assumption`, dan `Recommendation` yang terbuka adalah
+  owner queue, yang dijawab dengan `Decision`.
+- **LBL-18.** Tiket dari utang lahir di milestone gate (MIL-16).
+
+### 7.6 Business decisions during work
+
+- **LBL-19.** Pertanyaan yang ditemukan di DoD stage dicatat di tiket dan
+  dibawa foreman ke owner, karena di tahap itu belum ada kode.
+- **LBL-20.** Saat coding, untuk keputusan bisnis di dalam lingkup tiket,
+  worker tidak berhenti menunggu owner: ia mengambil pilihan yang paling masuk
+  akal, menuliskannya sebagai `Assumption` di kode, dan pekerjaan berlanjut.
+  Alasannya: owner mungkin saja menyetujui pilihan itu, sehingga waktu tidak
+  terbuang; token yang terbuang bila owner membatalkannya adalah risiko yang
+  wajar.
+- **LBL-21.** Kasus di luar Done when yang baru ditemukan saat coding tidak
+  dibangun; ia mengikuti DOD-17 dan DOD-18.
+- **LBL-22.** Jawaban owner yang menentukan kode ditulis worker sebagai
+  `Decision` di tempat kode yang menjalankannya.
+- **LBL-23.** Tiket yang memuat asumsi bisnis tidak ditahan: ia masuk main,
+  lalu asumsinya dilaporkan ke owner.
+- **LBL-24.** Bila owner tidak setuju, tiket baru dibuat untuk perbaikannya.
+- **LBL-25.** Tiket tidak menunggu jawaban owner atas asumsinya; label
+  `Assumption` menjaga asumsi itu tetap terlihat sampai dijawab.
+
+## 8. Records
+
+### 8.1 Ticket log
+
+- **REC-1.** Setiap tiket punya log kejadian yang hanya ditambah.
+- **REC-2.** Ticket log ditulis alat agent-tickets, bukan agent, terpisah dari
+  berkas tiketnya.
+- **REC-3.** Isinya: agent yang diutus beserta id-nya dan id sesi foreman,
+  sidik jari seal ticket contract, setiap jalan tes beserta sidik jari isi dan
+  hasilnya, putusan reviewer per review round, dan land.
+- **REC-4.** Ticket log adalah sumber kebenaran untuk reuse agent, seal, dan
+  hasil tes yang dipercaya reviewer.
+
+**Alasan.** Keputusan yang bergantung pada catatan mesin butuh catatan yang
+tidak bisa diubah agent.
+
+### 8.2 Lessons
+
+- **REC-5.** Lessons berasal dari worker yang pernah terjebak dan menemukan
+  jalan keluarnya, ditulis dengan nada umum: polanya dan cara menghindarinya,
+  bukan fakta sesaat seperti nomor port, nama berkas, atau keadaan lingkungan
+  hari ini.
+- **REC-6.** Yang bukan lessons tidak masuk: fakta tentang satu tempat kode
+  ditulis sebagai komentar di kode itu; aturan proyek diusulkan ke `CLAUDE.md`
+  lewat foreman kepada owner; keadaan sesaat tidak dicatat.
+- **REC-7.** Lessons disimpan di berkas proyek `lessons.md`.
+- **REC-8.** Berkas lessons punya batas jumlah (project settings, SET-2); bila
+  penuh, analyst merapikannya: menggabungkan yang sejenis menjadi satu yang
+  lebih umum, membuang yang tidak berlaku lagi, dan memindahkan yang ternyata
+  fakta atau aturan ke tempatnya.
+
+**Alasan.** Agent bisa diganti kapan saja; pengetahuan tinggal di berkas,
+bukan di konteks agent. Pengetahuan tentang kode tinggal di kode, aturan tidak
+tertulis di dua tempat, dan berkas lessons tetap kecil sehingga dibaca utuh.
+
+### 8.3 Worker report
+
+- **REC-9.** Worker menutup setiap kerjanya dengan satu baris status, ditambah
+  paling banyak tiga baris catatan.
+- **REC-10.** Statusnya menurut tahap:
+
+| Tahap | Status |
+|---|---|
+| DoD stage | DoD diajukan, ada pertanyaan, berhenti karena prerequisite, atau minta dipecah |
+| Work stage | Diserahkan, atau berhenti karena `Gap` uang, data, atau akses |
+
+- **REC-11.** Worker report memberi tahu foreman langkah berikutnya.
+  Rinciannya ada di tiket, log, dan kode, dan foreman membukanya hanya bila
+  perlu.
+
+**Alasan.** Setiap laporan menumpuk di konteks foreman, padahal semua
+rinciannya sudah tersimpan di berkas.
+
+## 9. Owner interaction
+
+### 9.1 Foreman as the only link
+
+- **OWN-1.** Foreman adalah satu-satunya agent yang berbicara dengan manusia.
+- **OWN-2.** Pertanyaan, laporan, dan setiap gerbang sampai ke manusia lewat
+  foreman.
+- **OWN-3.** Agent lain tidak bertanya langsung ke owner atau klien.
+- **OWN-4.** Ke arah sebaliknya, foreman menjelaskan kebutuhan owner kepada
+  agent lain lewat brief yang efektif dan efisien.
+
+**Alasan.** Satu pintu membuat pertanyaan bisa dikumpulkan dan digabung, dan
+agent lain tetap bekerja dalam lingkupnya sendiri.
+
+### 9.2 How questions are asked
+
+- **OWN-5.** Satu pertanyaan per pesan, dalam prosa: mulai dari situasi dengan
+  satu contoh nyata, lalu setiap pilihan dan akibatnya, lalu rekomendasi dan
+  alasannya, lalu satu pertanyaan.
+- **OWN-6.** Istilah didefinisikan saat pertama dipakai.
+- **OWN-7.** Laporan tidak digabung dengan pertanyaan.
+- **OWN-8.** Yang memblokir pekerjaan didahulukan.
+- **OWN-9.** Jawaban dicatat dengan kata-kata owner.
+
+### 9.3 What may be asked
+
+- **OWN-10.** Yang ditanyakan hanya yang bersumber dari keputusan
+  agent-tickets:
+  - pertanyaan DoD stage;
+  - DoD yang belum disepakati setelah dua kali bolak-balik;
+  - `Gap` uang/data/akses saat coding;
+  - dua penolakan;
+  - amend pada ticket contract yang sudah di-seal;
+  - penghapusan reviewer;
+  - tawaran full tests;
+  - usulan aturan ke `CLAUDE.md`;
+  - milestone gate.
+- **OWN-11.** Asumsi bisnis yang sudah masuk main dilaporkan.
+- **OWN-12.** Pilihan teknis tidak ditanyakan.
+- **OWN-13.** Foreman tidak pernah berhenti menjalankan pekerjaan lain demi
+  menunggu jawaban.
+
+### 9.4 Reminder
+
+- **OWN-14.** Selama ada pertanyaan yang belum dijawab, setiap pesan foreman
+  ditutup dengan reminder satu baris.
+
+**Alasan.** Di terminal pertanyaan cepat tenggelam, dan pertanyaan yang tidak
+terlihat tidak pernah dijawab.
+
+### 9.5 Language
+
+- **OWN-15.** Instruksi dan brief foreman ke subagent ditulis dalam bahasa
+  Inggris.
+- **OWN-16.** Kata-kata owner dan istilah bisnis dikutip apa adanya, tanpa
+  diterjemahkan.
+- **OWN-17.** Isi tiket, ticket record, dan code labels memakai bahasa proyek,
+  yang ditetapkan sebagai project settings (SET-3).
+- **OWN-18.** Laporan foreman ke owner memakai bahasa owner.
+
+**Alasan.** Instruksi ke model paling hemat dan presisi dalam bahasa Inggris,
+sedangkan maksud bisnis tidak boleh bergeser karena terjemahan.
+
+## 10. Project settings
+
+Hanya nilai yang disebut sebagai milik proyek. Kolom "Sebutan" mengutip cara
+nilai itu disebut di aturannya.
+
+| Id | Setting | Bawaan | Dipakai di | Sebutan |
+|---|---|---|---|---|
+| SET-1 | Context limit | 60% | AGT-45 sampai AGT-48 | "project settings, bawaan 60%" |
+| SET-2 | Batas jumlah lessons di `lessons.md` | belum ditetapkan | REC-8 | "batas jumlah (project settings)" |
+| SET-3 | Bahasa proyek (isi tiket, ticket record, code labels) | belum ditetapkan | OWN-17 | "ditetapkan sebagai project settings" |
+| SET-4 | Sensitive paths | belum ditetapkan; contoh jenisnya: uang, login, hak akses, data yang tidak bisa dipulihkan | REV-17, REV-18, DOD-29 | Disebut "ditetapkan proyek", tidak disebut "project settings" |
+| SET-5 | Ambang waktu fast tests | belum ditetapkan | TEST-1 | Disebut "ambang waktu proyek", tidak disebut "project settings" |
+
+## 11. Open items
+
+Hal berikut belum diputuskan. Spesifikasi ini tidak menetapkannya.
+
+### 11.1 Undecided
+
+| Id | Hal | Keterangan |
+|---|---|---|
+| OPEN-1 | Field frontmatter tiket | Selain field milestone (MIL-5), field frontmatter belum diputuskan |
+| OPEN-2 | State machine dan loop penggerak | Bentuk mesin keadaan yang menggerakkan tiket |
+| OPEN-3 | Pencatatan agent otomatis oleh hook | |
+| OPEN-4 | Penjaga peran mekanis | AGT-33 menyatakan hak perintah worker dijaga secara mekanis; bentuk penjaganya belum diputuskan |
+| OPEN-5 | Kunci tes dan jalan tes | |
+| OPEN-6 | Tes sebagai proses tersendiri dengan viewer sendiri | |
+| OPEN-7 | Viewer | Termasuk tiket `todo` terkelompok per milestone, dan daftar bernomor pertanyaan owner yang belum dijawab |
+| OPEN-8 | Owner settings | Pengaturan yang ditanyakan ke owner, terpisah dari project settings |
+| OPEN-9 | Tiket yang berbagi berkas | Apakah dipecah atau tidak |
+| OPEN-10 | Bentuk ready | Folder status sendiri, atau tanda di `todo` (TKT-17) |
+| OPEN-11 | Tempat worker membaca kode di DoD stage | Dari mana, dan apakah butuh worktree |
+| OPEN-12 | Subagent meringkas dirinya sendiri saat konteks penuh | Belum dibuktikan dengan mencoba |
+| OPEN-13 | Worker reuse setelah sesi foreman berakhir | Belum dibuktikan dengan mencoba |
+| OPEN-14 | Worker berkonsultasi langsung dengan analyst | Ditunda owner |
+| OPEN-15 | Handoff antar analyst | Ditunda owner; analyst tidak bergantung pada sesi (Alasan di bagian 2.2) |
+
+### 11.2 Silent or unclear in the rules
+
+| Id | Hal | Keterangan |
+|---|---|---|
+| OPEN-16 | Nilai batas jumlah pekerjaan bersamaan | AGT-11 dan LIFE-2 menyebut batasnya dipegang foreman; angkanya, dan apakah ia project settings, tidak disebut |
+| OPEN-17 | Batas jumlah berkas light ticket | DOD-29 menyebut "batas jumlah berkas" tanpa nilai, dan tidak menyebut siapa yang menetapkannya atau apakah ia project settings |
+| OPEN-18 | Status tiket yang kembali ke worker | Sesudah penolakan reviewer (LIFE-T15), land yang gagal (LIFE-T20), atau amend (LIFE-T22), status tujuannya tidak disebut |
+| OPEN-19 | Penulis bagian Review dan jawaban owner di Questions | AGT-32 mengizinkan worker menulis ticket record; reviewer tidak mengubah apa pun selain menambah label (AGT-37); siapa menulis putusan di bagian Review dan siapa mencatat jawaban owner di Questions tidak disebut |
+| OPEN-20 | Cakupan seal atas Title dan Background | DOD-22 menyebut "seluruh ticket contract" tetapi hanya mendaftar Request, How to reproduce, Done when, dan Out of scope; TKT-5 juga memuat Title dan Background |
+| OPEN-21 | DoD light ticket yang dinaikkan ditolak | Bila reviewer yang ditugaskan saat land (DOD-29) menilai DoD terlalu kosong atau terlalu penuh, jalan kembalinya tidak disebut |
+| OPEN-22 | Milestone yang sedang berjalan dan milestone berikutnya | Cara menentukan keduanya (MIL-7, MIL-8), dan siapa yang boleh memindah tiket antar milestone (MIL-11), tidak disebut |
+| OPEN-23 | `Decision` pada kode usang | LBL-9 menyatakan `Decision` tidak pernah dihapus; LBL-12 menyatakan kode usang dihapus bersama labelnya |
+| OPEN-24 | Bentuk label utang yang diterima | Bentuk label untuk butir yang diterima sebagai `TechDebt` setelah dua penolakan (REV-21 pilihan c), dan untuk utang yang diterima permanen di milestone gate (MIL-14), tidak disebut |
+| OPEN-25 | Tiket yang diterima apa adanya | Sesudah owner memilih "diterima apa adanya dengan `TechDebt`" setelah dua penolakan (REV-21 pilihan c), apakah tiket menjadi bertanda lolos dan land tidak disebut |
+| OPEN-26 | Langkah sesudah tiket dibawa ke owner | Transisi lanjutan sesudah LIFE-T9 (DoD belum disepakati) dan LIFE-T16 (dua penolakan) tidak disebut |
+| OPEN-27 | Tiket hasil pemecahan | Tiket hasil pemecahan masuk `todo` (AGT-49); milestone-nya (LIFE-T6) tidak disebut |
+| OPEN-28 | Jalan tes yang dicatat | REC-3 menyebut setiap jalan tes dicatat; keputusan tentang ulangan tes yang gagal menyebut hanya jalan lengkap yang dicatat dan dipercaya. Apakah ulangan selama memperbaiki juga masuk ticket log tidak tegas |

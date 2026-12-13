@@ -1,0 +1,15 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "mirza-marketplace",
+  "description": "Claude Code plugins by mirzaakhena: agent-tickets, and later skeleto.",
+  "owner": { "name": "mirzaakhena", "url": "https://github.com/mirzaakhena" },
+  "plugins": [
+    {
+      "name": "agent-tickets",
+      "description": "Software built by agents working tickets: a foreman, an analyst, workers and reviewers, each ticket in its own git worktree, bounded by a Definition of Done agreed before code.",
+      "source": "./agent-tickets",
+      "category": "project-management",
+      "license": "MIT"
+    }
+  ]
+}

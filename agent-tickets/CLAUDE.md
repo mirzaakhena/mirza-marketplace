@@ -1,0 +1,31 @@
+# agent-tickets
+
+A Claude Code plugin where software is built by agents working tickets, each
+ticket in its own git worktree.
+
+- **Spec:** `docs/komponen.md`. It is the measure of every change: rules have
+  stable ids (AGT-, TKT-, MIL-, LIFE-, DOD-, REV-, TEST-, LBL-, REC-, OWN-,
+  SET-, OPEN-). Its prose is Indonesian, its terms English.
+- **Decisions:** `/Users/mirza/Workspace/development-process/proses-development.md`
+  (the owner's decision log; §107 starts this repo).
+- **Predecessor:** `/Users/mirza/Workspace/kerjaan2` is material only (read,
+  never change). Take what still fits; the spec decides. Its rules after
+  8 December 2026 are suspect.
+- **Study case:** `/Users/mirza/Workspace/nukitu` (read only).
+- **Trial project:** `/Users/mirza/Workspace/agent-tickets-experimental-project`.
+
+## Standing rules
+
+- Open items of the spec are decided while building, as `Assumption` code
+  labels at the place they take effect (spec chapter Code labels), and
+  reported to the owner.
+- Documentation sits next to the code: labels, help texts, agent texts. Add as
+  few documentation files as possible.
+- Agent texts and briefs are written in English; ticket content uses the
+  project language setting.
+- Nothing is claimed as working that was not run. After a larger change an
+  independent reviewer checks it against the spec, and its report goes to the
+  owner as it is before anything is fixed.
+- Talk to the owner in Indonesian, warm and expressive; address them as
+  "kamu". One question per message, from a real example, options and their
+  consequences before the recommendation, a reminder line while questions wait.
