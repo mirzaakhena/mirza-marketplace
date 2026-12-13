@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, run, AgtError } from '../core/util.mjs';
 import { scanProjects, isBoard, MAX_DEPTH, boardSignature, boardState, liveSteps, ticketDetail, projectCard } from './snapshot.mjs';
-import { history, labelRows, questionRows, agentRows, hasScan } from './tabs.mjs';
+import { history, labelRows, questionRows, agentRows, agentDetail, hasScan } from './tabs.mjs';
 
 // kerjaan2's viewer answers on 4322; this one on its own port, so both can run.
 export const DEFAULT_PORT = 4380;
@@ -172,13 +172,21 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1 } = {}) {
             } catch {}
             return json(res, { ...t, labels });
           }
+          // What one agent did, read from its transcript.
+          if (parts[3] === 'agent' && parts.length === 5) {
+            const d = agentDetail(p, state(p), parts[4]);
+            if (!d) return json(res, { error: `no agent ${parts[4]} on this board` }, 404);
+            wantAgents.add(p.name);
+            return json(res, { ...d, now: Date.now() });
+          }
           if (parts.length === 4 && ['history', 'labels', 'questions', 'agents'].includes(parts[3])) {
             try {
               if (parts[3] === 'history') return json(res, { rows: historyOf(p) });
               if (parts[3] === 'labels') return json(res, { rows: labelRows(p) });
               if (parts[3] === 'questions') return json(res, { rows: questionRows(p) });
               wantAgents.add(p.name);
-              return json(res, { rows: agentRows(p, state(p)), now: Date.now() });
+              const role = url.searchParams.get('role');
+              return json(res, { rows: agentRows(p, state(p), ['analyst', 'worker', 'reviewer'].includes(role) ? role : null), now: Date.now() });
             } catch (e) {
               return json(res, { error: String(e.message || e) });
             }

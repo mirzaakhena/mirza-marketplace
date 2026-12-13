@@ -382,3 +382,92 @@ test('VIEW: the tabs: history with durations, label rows per kind, questions num
     await s3.close();
   }
 });
+
+test('VIEW: an agent\'s detail: tickets served in dispatch order, files changed, agt commands, latest calls tagged by ticket; role filter', async () => {
+  const root4 = tmpdir('agt-view4-');
+  const q = repo(root4, 'agents');
+  const t1 = todo(q, 'Pertama');
+  const t2 = todo(q, 'Kedua');
+  // The worker wz1 is sent to t2 at 11:00 after t1 at 10:00 (written into the
+  // logs as the foreman's agt agent would, at chosen times); a reviewer and
+  // an analyst too.
+  const log = (id, e) => fs.appendFileSync(path.join(q.dir, '.agent-tickets', 'log', `${id}.jsonl`), `${JSON.stringify(e)}\n`);
+  log(t2, { t: '2026-12-01 11:00:00', event: 'agent', role: 'worker', agent: 'wz1', session: 'sz', by: 'foreman' });
+  log(t1, { t: '2026-12-01 10:00:00', event: 'agent', role: 'worker', agent: 'wz1', session: 'sz', by: 'foreman' });
+  log(t1, { t: '2026-12-01 10:20:00', event: 'agent', role: 'reviewer', agent: 'rz1', session: 'sz', by: 'foreman' });
+  log(t1, { t: '2026-12-01 10:30:00', event: 'agent', role: 'worker', agent: 'wz1', session: 'sz', by: 'foreman' });
+  log('board', { t: '2026-12-01 09:00:00', event: 'agent', role: 'analyst', agent: 'az1', session: 'sz', by: 'foreman' });
+  // its transcript: what a Claude Code subagent transcript holds
+  const wt = (id, f) => path.join(q.dir, '.agent-tickets', 'worktrees', id, f);
+  const at = (hms) => new Date(`2026-12-01T${hms}`).toISOString();
+  const use = (hms, name, input) => JSON.stringify({ type: 'assistant', timestamp: at(hms), message: { role: 'assistant', content: [{ type: 'text', text: 'ok' }, { type: 'tool_use', id: `t${hms}`, name, input }], usage: { input_tokens: 10, cache_creation_input_tokens: 0, cache_read_input_tokens: 50000 } } });
+  const lines = [
+    JSON.stringify({ type: 'user', timestamp: at('09:59:48'), message: { role: 'user', content: `Ticket ${t1}. DoD stage.` } }),
+    use('09:59:50', 'Read', { file_path: path.join(q.dir, 'app.txt') }), // before any dispatch: untagged
+    use('10:00:05', 'Bash', { command: `agt brief ${t1} --role worker`, description: 'brief' }),
+    use('10:31:00', 'Edit', { file_path: wt(t1, 'src/a.js'), old_string: 'a', new_string: 'b' }),
+    use('10:32:00', 'Edit', { file_path: wt(t1, 'src/a.js'), old_string: 'b', new_string: 'c' }),
+    use('10:33:00', 'MultiEdit', { file_path: path.join(q.dir, 'README.md'), edits: [{}, {}, {}] }),
+    use('10:34:00', 'Bash', { command: `cd ${wt(t1, '')} && npm test\nagt submit ${t1} --tests "node --test"` }),
+    use('11:00:03', 'Grep', { pattern: 'TODO', path: 'src' }),
+    use('11:01:00', 'Write', { file_path: wt(t2, 'src/b.js'), content: 'x' }),
+    use('11:02:00', 'Agent', { subagent_type: 'Explore', description: 'find the parser' }),
+    use('11:03:00', 'SendMessage', { to: 'foreman', message: 'done' }),
+    ...Array.from({ length: 30 }, (_, i) => use(`11:10:${pad2(i)}`, 'Read', { file_path: wt(t2, `src/f${i}.js`) })),
+    use('11:20:00', 'Bash', { command: `agt write ${t2} Handoff "Selesai."` }),
+  ];
+  const tdir = path.join(CLAUDE, 'projects', 'p4', 'sz', 'subagents');
+  fs.mkdirSync(tdir, { recursive: true });
+  const tfile = path.join(tdir, 'agent-wz1.jsonl');
+  fs.writeFileSync(tfile, `${lines.join('\n')}\n`);
+  const s4 = await startServer({ root: root4, port: 0, depth: 1 });
+  try {
+    const before_ = files(path.join(q.dir, '.agent-tickets'));
+    // role filter: the rows carry their role, and ?role= keeps one
+    const all = (await getJson(s4.port, '/api/b/agents/agents')).body.rows;
+    assert.deepEqual(all.map((a) => a.role).sort(), ['analyst', 'reviewer', 'worker']);
+    const workers = (await getJson(s4.port, '/api/b/agents/agents?role=worker')).body.rows;
+    assert.deepEqual(workers.map((a) => a.agent), ['wz1']);
+    assert.deepEqual((await getJson(s4.port, '/api/b/agents/agents?role=analyst')).body.rows.map((a) => a.agent), ['az1']);
+    // every ticket served, in the order of the first dispatch, the current one named
+    const w = workers[0];
+    assert.deepEqual(w.served.map((s) => [s.id, s.title]), [[t1, 'Pertama'], [t2, 'Kedua']]);
+    assert.equal(w.ticket, t2);
+    // the detail
+    const d = (await getJson(s4.port, '/api/b/agents/agent/wz1')).body;
+    assert.equal(d.role, 'worker');
+    assert.equal(d.calls, lines.length - 1);
+    assert.equal(d.firstAt, new Date(at('09:59:48')).getTime());
+    assert.equal(d.lastAt, new Date(at('11:20:00')).getTime());
+    assert.equal(d.transcript.truncated, false);
+    assert.equal(d.context.tokens, 50010);
+    assert.deepEqual(d.files.map((f) => [f.path, f.worktree, f.edits, f.tickets]), [
+      ['README.md', null, 3, [t1]], ['src/a.js', t1, 2, [t1]], ['src/b.js', t2, 1, [t2]]]);
+    assert.deepEqual(d.agt.map((c) => [c.command, c.ticket]), [
+      [`agt write ${t2} Handoff "Selesai."`, t2], [`agt submit ${t1} --tests "node --test"`, t1], [`agt brief ${t1} --role worker`, t1]]);
+    assert.equal(d.latest.length, 30);
+    assert.equal(d.latest[0].tool, 'Bash');
+    assert.equal(d.latest[1].text, 'src/f29.js');
+    assert.equal(d.latest[1].ticket, t2);
+    const old = (await getJson(s4.port, '/api/b/agents/agent/wz1')).body; // read again from the cache: the same
+    assert.deepEqual(old.latest, d.latest);
+    assert.deepEqual(d.perTicket, { [t1]: 5, [t2]: lines.length - 2 - 5 }); // the first Read is untagged
+    // a line appended to the transcript is read on the next ask
+    fs.appendFileSync(tfile, `${use('11:30:00', 'Glob', { pattern: '**/*.md' })}\n`);
+    const d2 = (await getJson(s4.port, '/api/b/agents/agent/wz1')).body;
+    assert.equal(d2.calls, lines.length);
+    assert.deepEqual([d2.latest[0].tool, d2.latest[0].text, d2.latest[0].ticket], ['Glob', '"**/*.md"', t2]);
+    const tools = Object.fromEntries(d2.latest.map((c) => [c.tool, c.text]));
+    assert.equal(tools.Bash, `agt write ${t2} Handoff "Selesai."`);
+    assert.equal((await getJson(s4.port, '/api/b/agents/agent/nobody')).code, 404);
+    // an agent without a transcript still has its detail
+    const r = (await getJson(s4.port, '/api/b/agents/agent/rz1')).body;
+    assert.equal(r.transcript, null);
+    assert.deepEqual(r.served.map((s) => s.id), [t1]);
+    // read-only: nothing on the board changed
+    assert.equal(files(path.join(q.dir, '.agent-tickets')), before_);
+  } finally {
+    await s4.close();
+  }
+});
+const pad2 = (n) => String(n).padStart(2, '0');

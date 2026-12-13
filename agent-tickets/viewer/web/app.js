@@ -3,25 +3,28 @@
 // &pane=contract&q=<search>&hide=<statuses>&all=1 (hide=- shows every
 // column; without hide, cancel is hidden); Home is /?tab=archived. tab is
 // one of BOARD_TABS (none: Board); with tab=control, sub=<one of SUB_TABS>
-// (none: Question); q searches the open table.
+// (none: Question); q searches the open table; on tab=agents, role=<analyst|
+// worker|reviewer> keeps one role and agent=<id> opens an agent's detail
+// (apane=<files|agt|calls>, none: tickets served)
+// (an old tab=control&sub=agents address is turned into tab=agents).
 'use strict';
 
 const STATUSES = ['backlog', 'todo', 'in_progress', 'review', 'done', 'cancel'];
 const LABEL = { backlog: 'Backlog', todo: 'Todo', in_progress: 'In progress', review: 'Review', done: 'Done', cancel: 'Cancel' };
 // Cancelled tickets stay out of sight until asked for, as in kerjaan2's viewer.
 const HIDDEN_BY_DEFAULT = ['cancel'];
-// Board tabs (§112): Board, History (F58), and Control, whose sub-tabs are
-// Question, one per label kind, and Agents.
+// Board tabs (§112): Board, History (F58), Control, whose sub-tabs are
+// Question and one per label kind, and Agents.
 const KINDS = ['TechDebt', 'Gap', 'Decision', 'Assumption', 'Recommendation'];
 // The owner may rename the tab that holds the sub-tabs: its label is here only.
 const CONTROL_LABEL = 'Control';
-const SUB_TABS = [{ id: 'question', label: 'Question' }, ...KINDS.map((k) => ({ id: k.toLowerCase(), label: k, kind: k })), { id: 'agents', label: 'Agents' }];
-const BOARD_TABS = [{ id: 'board', label: 'Board' }, { id: 'history', label: 'History' }, { id: 'control', label: CONTROL_LABEL }];
+const SUB_TABS = [{ id: 'question', label: 'Question' }, ...KINDS.map((k) => ({ id: k.toLowerCase(), label: k, kind: k }))];
+const BOARD_TABS = [{ id: 'board', label: 'Board' }, { id: 'history', label: 'History' }, { id: 'control', label: CONTROL_LABEL }, { id: 'agents', label: 'Agents' }];
 const VIEWS = [...BOARD_TABS, ...SUB_TABS];
 // The view open: board, history, or the sub-tab of Control.
 const tabOf = () => {
   const tab = S.route.q.get('tab');
-  if (tab === 'history') return 'history';
+  if (tab === 'history' || tab === 'agents') return tab;
   if (tab !== 'control') return 'board';
   const sub = S.route.q.get('sub');
   return SUB_TABS.some((t) => t.id === sub) ? sub : 'question';
@@ -32,7 +35,7 @@ const ARCHIVE_KEY = 'agt-view:archived';
 const ID_RE = /\b\d{12}(?:-\d+)?\b/g;
 
 const $ = (sel, root = document) => root.querySelector(sel);
-const S = { route: null, boards: null, boardsKey: '', board: null, steps: {}, ticket: null, es: null, conn: null, error: null, down: false, pickerOpen: false, tabs: {} };
+const S = { agent: null, route: null, boards: null, boardsKey: '', board: null, steps: {}, ticket: null, es: null, conn: null, error: null, down: false, pickerOpen: false, tabs: {} };
 
 // ----- tiny DOM builder: text is always text, never HTML -----
 function h(tag, attrs, ...kids) {
@@ -400,6 +403,7 @@ document.addEventListener('keydown', (e) => {
     S.pickerOpen = false;
     topBar();
   } else if (e.key === 'Escape' && S.route?.q.get('t')) closeTicket();
+  else if (e.key === 'Escape' && S.route?.q.get('agent')) closeAgent();
 });
 
 // Text with `code` and ticket ids that open the ticket (F62).
@@ -618,7 +622,8 @@ function tabCount(t) {
   if (t.id === 'control') return tabCount(SUB_TABS[0]); // what waits for the owner
   if (t.id === 'history') return S.board ? S.board.tickets.filter((x) => x.status === 'done').length : null;
   if (t.id === 'question') return S.tabs.questions?.rows ? S.tabs.questions.rows.filter((r) => r.status === 'open').length : null;
-  if (t.id === 'agents') return S.tabs.agents?.rows ? S.tabs.agents.rows.filter((r) => r.status === 'working').length || null : null;
+  // agents at work: an agent is at work exactly when a ticket has it as its working agent
+  if (t.id === 'agents') return S.board ? S.board.tickets.filter((x) => x.working).length || null : null;
   return S.tabs.labels?.rows ? S.tabs.labels.rows.filter((r) => r.kind === t.kind).length : null;
 }
 async function loadTabs(which) {
@@ -791,21 +796,145 @@ function labelTable(kind, rows) {
 }
 
 const AGENT_WORDS = { working: 'at work', idle: 'idle', retired: 'retired' };
-function agentsTable(rows) {
-  if (!rows.length) return none('No agent recorded on this board yet (agt agent records every dispatch).');
-  return table([['Role'], ['Agent', 'c-id'], ['Ticket', 'c-text'], ['Status'], ['Doing now', 'c-text'], ['Since'], ['Context', 'num']], rows.map((a) => {
+const ROLES = [{ id: null, label: 'All' }, { id: 'analyst', label: 'Analyst' }, { id: 'worker', label: 'Worker' }, { id: 'reviewer', label: 'Reviewer' }];
+const roleOf = () => (ROLES.some((r) => r.id && r.id === S.route.q.get('role')) ? S.route.q.get('role') : null);
+// Every ticket an agent served, in the order of its first dispatch; the one it serves now in bold.
+const servedLinks = (a) => (a.served || []).map((s) => h('div', { class: `served${s.id === a.ticket ? ' now' : ''}` },
+  h('button', { class: 'idlink', title: `Open ticket ${s.id}${s.title ? `: ${s.title}` : ''}`, onclick: (e) => { e.stopPropagation(); openTicket(s.id); } }, s.id),
+  s.id === a.ticket ? h('span', { class: 'nowtag' }, 'now') : null,
+  s.title ? h('span', { class: 'muted small' }, ` ${s.title}`) : null));
+function agentsTable(all) {
+  const role = roleOf();
+  const rows = all.filter((a) => !role || a.role === role);
+  const filter = h('div', { class: 'segmented', role: 'group', 'aria-label': 'Filter agents by role' }, ROLES.map((r) => h('button', {
+    'aria-pressed': String(r.id === role), onclick: () => { setParams({ role: r.id }); tabBody(); },
+  }, r.label, ' ', h('span', { class: 'muted' }, r.id ? all.filter((a) => a.role === r.id).length : all.length))));
+  if (!all.length) return none('No agent recorded on this board yet (agt agent records every dispatch).');
+  const open = S.route.q.get('agent');
+  return [h('div', { class: 'filterbar' }, filter), rows.length ? table([['Role'], ['Agent', 'c-id'], ['Tickets served', 'c-text'], ['Status'], ['Doing now', 'c-text'], ['Since'], ['Context', 'num']], rows.map((a) => {
     const step = a.status === 'working' ? (S.steps[a.ticket] || a.step) : a.step;
-    const c = a.context;
     return tr([
       [a.role],
-      [h('code', { title: a.agent }, a.agent.slice(0, 8)), 'c-id'],
-      [a.ticket ? [h('button', { class: 'idlink', onclick: () => openTicket(a.ticket) }, a.ticket), a.ticketTitle ? h('div', { class: 'muted small' }, a.ticketTitle) : null, a.tickets.length > 1 ? h('div', { class: 'muted small' }, `served ${a.tickets.length} tickets`) : null] : '—', 'c-text'],
+      [h('button', { class: 'linkish mono', title: `Show what ${a.agent} did`, onclick: (e) => { e.stopPropagation(); openAgent(a.agent); } }, a.agent.slice(0, 8)), 'c-id'],
+      [a.served && a.served.length ? servedLinks(a) : '—', 'c-text'],
       [h('span', { class: `st ag-${a.status}` }, a.status === 'working' ? h('i', { class: 'pulse' }) : null, AGENT_WORDS[a.status])],
       [step ? h('span', { class: a.status === 'working' ? 'step' : 'muted small', title: step.step }, a.status === 'working' ? step.step : `last: ${step.step}`) : '—', 'c-text'],
       [a.since ? (a.status === 'working' ? since(a.since) : ago(a.since)) : '–', 'nowrap'],
-      [c ? h('span', { class: `ctx${c.retire ? ' over' : ''}`, title: `${c.tokens} of ${c.window} tokens; limit ${c.limit}%` }, h('span', { class: 'meter' }, h('i', { style: `width:${Math.min(100, c.pct)}%` })), `${c.pct}%`, c.retire ? h('b', {}, ' RETIRE') : null) : '—', 'num'],
-    ], { class: a.status === 'retired' ? 'dim' : null });
-  }));
+      [ctxEl(a.context), 'num'],
+    ], { class: `clickable${a.status === 'retired' ? ' dim' : ''}${a.agent === open ? ' sel' : ''}`, 'data-agent': a.agent, onclick: () => openAgent(a.agent) });
+  })) : none(`No ${role} recorded on this board.`)];
+}
+const ctxEl = (c) => (c ? h('span', { class: `ctx${c.retire ? ' over' : ''}`, title: `${c.tokens} of ${c.window} tokens; limit ${c.limit}%` }, h('span', { class: 'meter' }, h('i', { style: `width:${Math.min(100, c.pct)}%` })), `${c.pct}%`, c.retire ? h('b', {}, ' RETIRE') : null) : '—');
+
+// ----- the agent drawer: what one agent did, from its transcript -----
+function openAgent(id) {
+  S.lastAgent = id;
+  setParams({ agent: id, apane: null }, true);
+  S.agent = null;
+  loadAgent(true);
+  if (tabOf() === 'agents') tabBody();
+}
+function closeAgent() {
+  setParams({ agent: null, apane: null }, true);
+  S.agent = null;
+  agentDrawer();
+  if (tabOf() === 'agents') tabBody();
+  document.querySelector(`tr[data-agent="${CSS.escape(S.lastAgent || '')}"] .linkish`)?.focus();
+}
+async function loadAgent(focus = false) {
+  const id = S.route.q.get('agent');
+  if (!id || S.route.page !== 'board') {
+    S.agent = null;
+    return agentDrawer();
+  }
+  S.agentAt = Date.now();
+  const was = S.agent && JSON.stringify({ ...S.agent, now: 0 });
+  try {
+    S.agent = await api(`/api/b/${encodeURIComponent(S.route.name)}/agent/${encodeURIComponent(id)}`);
+  } catch (e) {
+    S.agent = { error: e.message, agent: id };
+  }
+  // Drawn again only when something changed, so a click in it is not lost.
+  if (focus || !was || was !== JSON.stringify({ ...S.agent, now: 0 }) || !$('#agent-root').childElementCount) agentDrawer(focus);
+}
+const clock = (t) => {
+  if (!t) return '–';
+  const d = new Date(t);
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+};
+const dayClock = (t) => {
+  if (!t) return '–';
+  const d = new Date(t);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${clock(t)}`;
+};
+const ticketTag = (id) => (id ? h('button', { class: 'idlink tick', title: `Open ticket ${id}`, onclick: () => openTicket(id) }, id) : h('span', { class: 'muted small', title: 'the ticket cannot be told from the dispatch times' }, '–'));
+const mb = (n) => `${(n / 1048576).toFixed(n < 1048576 ? 2 : 1)} MB`;
+function agentDrawer(focus = false) {
+  const root = $('#agent-root');
+  const id = S.route?.q.get('agent');
+  if (!id || S.route.page !== 'board') return fill(root);
+  const a = S.agent;
+  const prev = $('.pane', root);
+  const keep = prev && root.dataset.id === id ? prev.scrollTop : 0;
+  root.dataset.id = id;
+  const close = h('button', { class: 'iconbtn close', 'aria-label': 'Close agent', title: 'Close (Escape)', onclick: closeAgent }, svg(ICON.x));
+  const head = h('header', {});
+  const panel = h('aside', { class: 'drawer', role: 'dialog', 'aria-modal': 'true', 'aria-label': `Agent ${id}` }, head);
+  fill(root, h('div', { class: 'scrim', onclick: closeAgent }), panel);
+  if (!a || a.error) {
+    add(head, h('div', { class: 'hrow' }, h('span', { class: 'id' }, id), close), h('p', { class: 'note' }, a ? a.error : 'Loading…'));
+    if (focus) close.focus();
+    return;
+  }
+  add(head,
+    h('div', { class: 'hrow' }, h('span', { class: 'id' }, a.agent), h('span', { class: `st ag-${a.status}` }, a.status === 'working' ? h('i', { class: 'pulse' }) : null, AGENT_WORDS[a.status]), close),
+    h('h1', {}, `${a.role[0].toUpperCase()}${a.role.slice(1)} ${a.agent.slice(0, 8)}`),
+    h('div', { class: 'chips' },
+      h('span', { class: 'tag' }, `${a.calls} tool call${a.calls === 1 ? '' : 's'}`),
+      h('span', { class: 'tag' }, `${a.dispatches} dispatch${a.dispatches === 1 ? '' : 'es'}`),
+      a.firstAt ? h('span', { class: 'state' }, `first ${dayClock(a.firstAt)}`) : null,
+      a.lastAt ? h('span', { class: 'state' }, 'last ', ago(a.lastAt)) : null,
+      h('span', { class: 'state' }, 'context ', ctxEl(a.context))),
+  );
+  // One tab per section; the open one is in the address (apane), as the ticket drawer's pane.
+  const served = a.served || [];
+  const tr_ = a.transcript;
+  const noTr = h('p', { class: 'empty-s' }, 'No transcript found for this agent, so what it did cannot be shown.');
+  const tabs = [
+    { id: 'tickets', label: 'Tickets served', n: served.length, body: () => (served.length
+      ? h('ul', { class: 'served-list' }, served.map((s) => h('li', { class: s.id === a.ticket ? 'now' : null },
+        h('button', { class: 'idlink', onclick: () => openTicket(s.id) }, s.id), s.id === a.ticket ? h('span', { class: 'nowtag' }, 'now') : null,
+        h('span', {}, ` ${s.title || ''}`), h('span', { class: 'muted small' }, ` · first sent ${dayClock(s.first)}${a.perTicket[s.id] ? ` · ${a.perTicket[s.id]} tool calls` : ''}`))))
+      : h('p', { class: 'empty-s' }, a.role === 'analyst' ? 'An analyst is recorded on the board, not on a ticket.' : 'No ticket recorded.')) },
+    { id: 'files', label: 'Files changed', n: tr_ ? a.files.length : null, body: () => (!tr_ ? noTr : a.files.length
+      ? table([['File', 'c-where'], ['Edits', 'num'], ['Ticket', 'c-id']], a.files.map((f) => tr([[where(f.path), 'c-where'], [f.edits, 'num'], [f.tickets.length ? f.tickets.map(ticketTag) : ticketTag(null), 'c-id']])))
+      : h('p', { class: 'empty-s' }, 'No Edit, Write, MultiEdit or NotebookEdit call (files changed through Bash are not counted).')) },
+    { id: 'agt', label: 'agt commands', n: tr_ ? a.agtTotal || 0 : null, body: () => (!tr_ ? noTr : a.agt.length
+      ? [table([['Time'], ['Command', 'c-text'], ['Ticket', 'c-id']], a.agt.map((c) => tr([[clock(c.at), 'mono nowrap'], [h('code', { class: 'cmd', title: c.command }, c.command), 'c-text'], [ticketTag(c.ticket), 'c-id']]))),
+        a.agtTotal > a.agt.length ? h('p', { class: 'muted small' }, `the latest ${a.agt.length} of ${a.agtTotal}`) : null]
+      : h('p', { class: 'empty-s' }, 'No agt command run.')) },
+    { id: 'calls', label: 'Latest tool calls', n: tr_ ? `${a.latest.length} of ${a.calls}` : null, body: () => (!tr_ ? noTr : a.latest.length
+      ? table([['Time'], ['Tool'], ['What', 'c-text'], ['Ticket', 'c-id']], a.latest.map((c) => tr([[clock(c.at), 'mono nowrap'], [c.tool, 'nowrap'], [h('span', { class: 'step', title: c.text }, c.text || '—'), 'c-text'], [ticketTag(c.ticket), 'c-id']])))
+      : h('p', { class: 'empty-s' }, 'No tool call yet.')) },
+  ];
+  const open = tabs.some((t) => t.id === S.route.q.get('apane')) ? S.route.q.get('apane') : 'tickets';
+  add(head, tr_ ? h('p', { class: 'muted small tnote' }, where(tr_.file), tr_.size !== null ? ` · ${mb(tr_.size)}` : null,
+    tr_.truncated ? h('b', { class: 'warn' }, ` · only the last ${mb(tr_.cap)} were read: earlier work is not shown`) : null) : null,
+  h('div', { class: 'dtabs', role: 'tablist' }, tabs.map((t) => h('button', {
+    role: 'tab', 'aria-selected': String(t.id === open), onclick: () => { setParams({ apane: t.id === 'tickets' ? null : t.id }); agentDrawer(); },
+  }, t.label, t.n === null ? null : h('small', {}, t.n)))));
+  const body = h('div', { class: 'pane', role: 'tabpanel' }, tabs.find((t) => t.id === open).body());
+  add(panel, h('div', { class: 'dbody' }, body));
+  // on a narrow screen the open tab is scrolled into sight
+  const sel = $('.dtabs [aria-selected="true"]', head);
+  if (sel) sel.parentElement.scrollLeft = sel.offsetLeft - sel.parentElement.offsetLeft - 8;
+  body.scrollTop = root.dataset.pane === open ? keep : 0;
+  root.dataset.pane = open;
+  if (focus) close.focus();
+}
+// While it is open, the agent drawer follows what the agent does (at most every 5 s).
+function refreshAgent() {
+  if (S.route?.q.get('agent') && Date.now() - (S.agentAt || 0) > 5000) loadAgent();
 }
 
 // ----- live stream (F88, F16) -----
@@ -825,17 +954,19 @@ function connect(name) {
     await loadBoard();
     loadTabs(['questions', ...(tabOf() === 'history' || S.tabs.history ? ['history'] : []), ...(tabOf() === 'agents' ? ['agents'] : [])]);
     if (S.route.q.get('t')) loadTicket();
+    refreshAgent();
   });
   es.addEventListener('labels', () => {
     loadTabs(['labels', 'questions']);
     if (S.route.q.get('t')) loadTicket();
   });
-  es.addEventListener('agents', () => { if (tabOf() === 'agents') loadTabs(['agents']); });
+  es.addEventListener('agents', () => { if (tabOf() === 'agents') loadTabs(['agents']); refreshAgent(); });
   es.addEventListener('live', (ev) => {
     try { S.steps = JSON.parse(ev.data); } catch {}
     if (S.board) columns();
     if (tabOf() === 'agents' && S.tabs.agents) tabBody();
     if (S.ticket && !S.ticket.error) drawer();
+    refreshAgent();
   });
 }
 function disconnect() {
@@ -873,6 +1004,7 @@ let timer = null;
 async function route() {
   const prev = S.route;
   S.route = readRoute();
+  if (S.route.page === 'board' && S.route.q.get('tab') === 'control' && S.route.q.get('sub') === 'agents') setParams({ tab: 'agents', sub: null });
   S.pickerOpen = false;
   clearInterval(timer);
   if (S.route.page === 'board') {
@@ -894,12 +1026,14 @@ async function route() {
     // The label tabs and Question show their counts on every tab.
     loadTabs(['labels', 'questions', ...(tabOf() === 'history' ? ['history'] : []), ...(tabOf() === 'agents' ? ['agents'] : [])]);
     loadTicket();
+    loadAgent();
   } else {
     disconnect();
     S.board = null;
     S.error = null;
     document.title = 'agent-tickets';
     fill($('#drawer-root'));
+    fill($('#agent-root'));
     topBar();
     await loadBoards();
     banner();

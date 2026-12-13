@@ -2,6 +2,7 @@
 // label kind, and Agents. Computed with the code agt uses (labels.mjs,
 // cmd-dod.mjs ownerItems, context.mjs); nothing here writes.
 import fs from 'node:fs';
+import path from 'node:path';
 import * as B from '../core/board.mjs';
 import * as T from '../core/ticket.mjs';
 import * as L from '../core/labels.mjs';
@@ -9,7 +10,7 @@ import { ownerItems, questionNumbers } from '../core/cmd-dod.mjs';
 import { labelAnswers } from '../core/cmd-board.mjs';
 import { measure } from '../core/context.mjs';
 import { openProject } from './snapshot.mjs';
-import { lastStep, transcriptOf } from './transcript.mjs';
+import { lastStep, transcriptOf, activity } from './transcript.mjs';
 
 const ms = (t) => (t ? new Date(String(t).replace(' ', 'T')).getTime() : null);
 const TICKET_ID = /\b\d{12}(?:-\d+)?\b/g;
@@ -184,34 +185,134 @@ function lookAt(board, agent, session, since) {
 // before the newest analyst; "idle" otherwise. The ticket it serves is the
 // last one it was recorded on. The board does not record when an analyst
 // works, so an analyst is never "at work".
-export function agentRows(p, state) {
-  const board = openProject(p);
-  const status = new Map(B.listTickets(board).map((t) => [t.id, t.status]));
+function collect(board, status) {
   const byId = new Map();
   const retired = new Set();
   const note = (e, ticket) => {
     if (!e.agent) return;
     if (e.retired) retired.add(e.retired);
-    const a = byId.get(e.agent) || { agent: e.agent, role: e.role, tickets: [], first: ms(e.t), last: 0, session: null, dispatches: 0 };
+    const a = byId.get(e.agent) || { agent: e.agent, role: e.role, tickets: [], first: ms(e.t), last: 0, session: null, dispatches: 0, events: [] };
     a.role = e.role;
     a.dispatches++;
+    a.events.push({ at: ms(e.t), ticket });
     if (ms(e.t) >= a.last) Object.assign(a, { last: ms(e.t), session: e.session || a.session, ticket: ticket || a.ticket || null });
     if (ticket && !a.tickets.includes(ticket)) a.tickets.push(ticket);
     byId.set(e.agent, a);
   };
   for (const e of B.readBoardLog(board).filter((x) => x.event === 'agent')) note(e, null);
   for (const id of status.keys()) for (const e of B.readLog(board, id).filter((x) => x.event === 'agent')) note(e, id);
+  for (const a of byId.values()) {
+    a.events.sort((x, y) => (x.at || 0) - (y.at || 0));
+    // every ticket it served, in the order of its first dispatch there
+    const firstAt = (id) => Math.min(...a.events.filter((e) => e.ticket === id).map((e) => e.at || 0));
+    a.tickets.sort((x, y) => firstAt(x) - firstAt(y) || x.localeCompare(y));
+    a.firstAt = Object.fromEntries(a.tickets.map((id) => [id, firstAt(id)]));
+  }
+  return { byId, retired };
+}
+
+// The rows of the Agents tab; `role` keeps only the agents of that role.
+export function agentRows(p, state, role = null) {
+  const board = openProject(p);
+  const status = new Map(B.listTickets(board).map((t) => [t.id, t.status]));
+  const { byId, retired } = collect(board, status);
+  const titleOf = (id) => (state.tickets.find((t) => t.id === id) || {}).title || null;
   const working = new Map(state.tickets.filter((t) => t.working).map((t) => [t.working.agent, t]));
   const analysts = [...byId.values()].filter((a) => a.role === 'analyst').sort((a, b) => b.last - a.last);
-  return [...byId.values()].map((a) => {
+  return [...byId.values()].filter((a) => !role || a.role === role).map((a) => {
     const w = working.get(a.agent);
     const closed = a.tickets.length && a.tickets.every((id) => B.CLOSED.includes(status.get(id)));
     const st = w ? 'working' : retired.has(a.agent) || (a.role === 'reviewer' && closed) || (a.role === 'analyst' && analysts[0] !== a) ? 'retired' : 'idle';
     const since = w ? w.working.since : a.last;
     const look = st === 'retired' ? { ctx: null, step: null } : lookAt(board, a.agent, a.session, w ? w.working.since || 0 : 0);
+    const ticket = w ? w.id : a.ticket;
     return {
-      agent: a.agent, role: a.role, ticket: w ? w.id : a.ticket, ticketTitle: (state.tickets.find((t) => t.id === (w ? w.id : a.ticket)) || {}).title || null,
-      tickets: a.tickets, status: st, since, first: a.first, dispatches: a.dispatches, step: look.step, context: look.ctx,
+      agent: a.agent, role: a.role, ticket, ticketTitle: titleOf(ticket),
+      tickets: a.tickets, served: a.tickets.map((id) => ({ id, title: titleOf(id), status: status.get(id) || null, first: a.firstAt[id] })),
+      status: st, since, first: a.first, dispatches: a.dispatches, step: look.step, context: look.ctx, session: a.session,
     };
   }).sort((a, b) => ({ working: 0, idle: 1, retired: 2 }[a.status] - { working: 0, idle: 1, retired: 2 }[b.status]) || b.since - a.since);
+}
+
+// ----- one agent's detail -----
+
+const LATEST = 30;
+const AGT_MAX = 100;
+const SLACK = 2000;
+// Assumption 7J1YD9: the ticket a tool call belongs to is the one whose
+// `agent` event for this agent is the latest at or before the call (2 s of
+// slack, the log keeps whole seconds); when events of two tickets share
+// that moment, or the call precedes every event, it is left untagged. A
+// call whose input names exactly one of the agent's tickets (a worktree
+// path, `agt submit <id>`) belongs to that ticket whatever the time says.
+function ticketOf(call, events, tickets) {
+  const named = tickets.filter((id) => call.mentions.includes(id) && !tickets.some((o) => o !== id && o.startsWith(id) && call.mentions.includes(o)));
+  if (named.length === 1) return named[0];
+  if (!call.at) return null;
+  const before = events.filter((e) => e.ticket && e.at && e.at <= call.at + SLACK);
+  if (!before.length) return null;
+  const last = before.at(-1);
+  const near = new Set(before.filter((e) => last.at - e.at < SLACK).map((e) => e.ticket));
+  return near.size === 1 ? last.ticket : null;
+}
+
+// A path in the board's repo or one of its ticket worktrees, shown relative.
+function placeOf(board, file) {
+  const wt = board.wtRoot + path.sep;
+  if (file.startsWith(wt)) {
+    const [id, ...rest] = file.slice(wt.length).split(path.sep);
+    return { path: rest.join('/') || id, worktree: id };
+  }
+  if (file.startsWith(board.root + path.sep)) return { path: path.relative(board.root, file).split(path.sep).join('/'), worktree: null };
+  return { path: file, worktree: null };
+}
+
+// What one agent did, from its transcript: the files it changed (Edit,
+// Write, MultiEdit, NotebookEdit), the agt commands it ran, its latest tool
+// calls, each tagged with its ticket when that can be told. null for an
+// agent the board never recorded.
+export function agentDetail(p, state, agentId) {
+  const board = openProject(p);
+  const row = agentRows(p, state).find((a) => a.agent === agentId);
+  if (!row) return null;
+  const status = new Map(B.listTickets(board).map((t) => [t.id, t.status]));
+  const a = collect(board, status).byId.get(agentId);
+  const file = transcriptOf(agentId, a.session);
+  const act = activity(file);
+  let ctx = row.context;
+  if (!ctx && file) {
+    try {
+      const m = measure(board, agentId, file);
+      ctx = m && { pct: m.pct, tokens: m.tokens, window: m.window, limit: m.limit, retire: m.retire };
+    } catch {}
+  }
+  const out = { ...row, context: ctx, transcript: file ? { file, size: act?.size ?? null, truncated: !!act?.truncated, cap: act?.cap ?? null } : null, calls: 0, firstAt: null, lastAt: null, files: [], agt: [], latest: [], perTicket: {} };
+  if (!act) return out;
+  const tag = (c) => ticketOf(c, a.events, a.tickets);
+  const files = new Map();
+  const per = {};
+  const agt = [];
+  for (const c of act.calls) {
+    const ticket = tag(c);
+    if (ticket) per[ticket] = (per[ticket] || 0) + 1;
+    if (c.file) {
+      const pl = placeOf(board, c.file);
+      const key = `${pl.worktree || ''}|${pl.path}`;
+      const f = files.get(key) || { path: pl.path, worktree: pl.worktree, edits: 0, tickets: [], last: null };
+      f.edits += c.edits;
+      f.last = c.at;
+      const t = pl.worktree && a.tickets.includes(pl.worktree) ? pl.worktree : ticket;
+      if (t && !f.tickets.includes(t)) f.tickets.push(t);
+      files.set(key, f);
+    }
+    if (c.agt) agt.push({ at: c.at, command: c.agt, ticket });
+  }
+  const place = (c) => (c.file || ['Read'].includes(c.tool) ? placeOf(board, c.text).path : c.text);
+  Object.assign(out, {
+    calls: act.calls.length, firstAt: act.first, lastAt: act.last, perTicket: per,
+    files: [...files.values()].sort((x, y) => y.edits - x.edits || x.path.localeCompare(y.path)),
+    agt: agt.slice(-AGT_MAX).reverse(), agtTotal: agt.length,
+    latest: act.calls.slice(-LATEST).reverse().map((c) => ({ at: c.at, tool: c.tool, text: place(c), ticket: tag(c) })),
+  });
+  return out;
 }
