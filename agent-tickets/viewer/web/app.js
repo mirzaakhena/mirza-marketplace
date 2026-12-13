@@ -1,10 +1,13 @@
 // The agent-tickets viewer page. Read-only: it asks /api/... and draws.
 // Everything open is in the address (F94): /b/<board>?tab=board&t=<ticket>
-// &pane=contract&q=<search>&hide=<statuses>&all=1; Home is /?tab=archived.
+// &pane=contract&q=<search>&hide=<statuses>&all=1 (hide=- shows every
+// column; without hide, cancel is hidden); Home is /?tab=archived.
 'use strict';
 
-const STATUSES = ['backlog', 'todo', 'in_progress', 'review', 'done'];
-const LABEL = { backlog: 'Backlog', todo: 'Todo', in_progress: 'In progress', review: 'Review', done: 'Done' };
+const STATUSES = ['backlog', 'todo', 'in_progress', 'review', 'done', 'cancel'];
+const LABEL = { backlog: 'Backlog', todo: 'Todo', in_progress: 'In progress', review: 'Review', done: 'Done', cancel: 'Cancel' };
+// Cancelled tickets stay out of sight until asked for, as in kerjaan2's viewer.
+const HIDDEN_BY_DEFAULT = ['cancel'];
 // Board tabs: only Board now; label tabs, agents and tests come later.
 const BOARD_TABS = [{ id: 'board', label: 'Board' }];
 const DONE_CAP = 60;
@@ -232,10 +235,12 @@ function projectCard(p, isArchived) {
     p.path !== p.name && p.path !== '.' ? h('div', { class: 'path' }, p.path) : null);
   if (p.error) add(card, h('div', { class: 'err' }, p.error));
   else {
-    const total = STATUSES.reduce((n, s) => n + p.counts[s], 0);
+    // Cancel is counted only when the board has a cancelled ticket.
+    const sts = STATUSES.filter((s) => s !== 'cancel' || p.counts[s]);
+    const total = sts.reduce((n, s) => n + p.counts[s], 0);
     add(card, 
-      h('div', { class: 'bar', role: 'img', 'aria-label': STATUSES.map((s) => `${LABEL[s]} ${p.counts[s]}`).join(', ') }, total ? STATUSES.filter((s) => p.counts[s]).map((s) => h('span', { style: `width:${(p.counts[s] / total) * 100}%;background:var(--${s})` })) : null),
-      h('div', { class: 'tiles' }, STATUSES.map((s) => h('div', { class: `tile${p.counts[s] ? '' : ' zero'}`, style: `--c:var(--${s})` }, h('b', {}, p.counts[s]), h('small', {}, LABEL[s])))));
+      h('div', { class: 'bar', role: 'img', 'aria-label': sts.map((s) => `${LABEL[s]} ${p.counts[s]}`).join(', ') }, total ? sts.filter((s) => p.counts[s]).map((s) => h('span', { style: `width:${(p.counts[s] / total) * 100}%;background:var(--${s})` })) : null),
+      h('div', { class: `tiles${sts.length > 5 ? ' six' : ''}` }, sts.map((s) => h('div', { class: `tile${p.counts[s] ? '' : ' zero'}`, style: `--c:var(--${s})` }, h('b', {}, p.counts[s]), h('small', {}, LABEL[s])))));
   }
   add(card, h('div', { class: 'foot' }, h('button', { class: 'linkbtn', onclick: () => { setArchived(p.name, !isArchived); render(); } }, isArchived ? 'Unarchive' : 'Archive')));
   return card;
@@ -251,7 +256,8 @@ function filtered() {
   const all = S.board?.tickets || [];
   return q ? all.filter((t) => t.title.toLowerCase().includes(q) || t.id.includes(q)) : all;
 }
-const hidden = () => new Set((S.route.q.get('hide') || '').split(',').filter(Boolean));
+// hide=<statuses> once a pill was clicked ("-" for none); before that, the default.
+const hidden = () => new Set(S.route.q.has('hide') ? S.route.q.get('hide').split(',').filter((x) => x && x !== '-') : HIDDEN_BY_DEFAULT);
 
 function boardPage() {
   const view = $('#view');
@@ -271,7 +277,7 @@ function columns() {
   // F32: one pill per status; a click hides or shows its column.
   fill($('#pills'), h('span', { class: 'lbl' }, 'Columns'), STATUSES.map((s) => h('button', {
     class: 'pill', style: `--c:var(--${s})`, 'aria-pressed': String(!hide.has(s)), title: `${hide.has(s) ? 'Show' : 'Hide'} ${LABEL[s]}`,
-    onclick: () => { hide.has(s) ? hide.delete(s) : hide.add(s); setParams({ hide: [...hide].join(',') }); columns(); },
+    onclick: () => { hide.has(s) ? hide.delete(s) : hide.add(s); setParams({ hide: [...hide].join(',') || '-' }); columns(); },
   }, h('i'), LABEL[s], h('b', {}, by[s].length))));
   const cols = STATUSES.filter((s) => !hide.has(s)).map((s) => {
     const list = h('div', { class: 'list' });
@@ -284,7 +290,8 @@ function columns() {
       const all = S.route.q.get('all') === '1';
       add(list, sorted.slice(0, all ? undefined : DONE_CAP).map(card));
       if (!all && sorted.length > DONE_CAP) add(list, h('button', { class: 'linkbtn more', onclick: () => { setParams({ all: '1' }); columns(); } }, `Show ${sorted.length - DONE_CAP} more`));
-    } else add(list, [...items].sort((a, b) => a.id.localeCompare(b.id)).map(card));
+    } else if (s === 'cancel') add(list, [...items].sort((a, b) => (b.last || 0) - (a.last || 0) || b.id.localeCompare(a.id)).map(card));
+    else add(list, [...items].sort((a, b) => a.id.localeCompare(b.id)).map(card));
     return h('section', { class: 'col', style: `--c:var(--${s})`, 'aria-label': LABEL[s] }, h('h2', {}, LABEL[s], h('span', { class: 'n' }, items.length)), list);
   });
   const el = $('#columns');
@@ -293,10 +300,10 @@ function columns() {
   [...el.querySelectorAll('.list')].forEach((l, i) => { l.scrollTop = scroll[i] || 0; });
 }
 
-// Idea #4: todo grouped by milestone, the milestone in progress first.
+// Idea #4: todo grouped by milestone, the milestone in progress first;
+// inside a group the order of agt next (rank, from the server).
 function todoGroups(items) {
-  // TODO(order): the order of todo is decided later; for now by milestone, then ticket id.
-  const sorted = [...items].sort((a, b) => String(a.milestone || '~').localeCompare(String(b.milestone || '~')) || a.id.localeCompare(b.id));
+  const sorted = [...items].sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || a.id.localeCompare(b.id));
   const cur = S.board.milestones.find((m) => m.current)?.id;
   const keys = [...new Set(sorted.map((t) => t.milestone || ''))].sort((a, b) => (a === cur ? -1 : b === cur ? 1 : !a ? 1 : !b ? -1 : a.localeCompare(b)));
   return keys.map((k) => {
@@ -308,7 +315,9 @@ function todoGroups(items) {
 }
 
 const shortId = (id) => h('span', { class: 'id' }, id.slice(0, 6), '·', h('b', {}, id.slice(6)));
-const checksEl = (checks) => (checks.length ? h('span', { class: 'checks', title: `Done when: ${checks.filter(Boolean).length} of ${checks.length} checked` }, checks.map((c) => h('i', { class: c ? 'on' : '' })), h('span', {}, `${checks.filter(Boolean).length}/${checks.length}`)) : null);
+// Done when: one square per line, filled once the ticket met its DoD (YDP4RV).
+const dwWords = (t) => `${t.checks.length} line${t.checks.length > 1 ? 's' : ''}${t.met ? ', met' : ', not met yet'}`;
+const checksEl = (t) => (t.checks.length ? h('span', { class: 'checks', title: `Done when: ${dwWords(t)}` }, t.checks.map((c) => h('i', { class: c ? 'on' : '' })), h('span', {}, `${t.checks.length}`)) : null);
 const phClass = (ph) => (ph.startsWith('owner:') ? 'owner' : /^(rejected|land-back|stopped)/.test(ph) ? 'bad' : '');
 
 function liveEl(t, step) {
@@ -324,9 +333,9 @@ function card(t) {
   const c = h('button', { class: `card${open ? ' open' : ''}${t.ownerWait ? ' needs' : ''}`, 'data-id': t.id, onclick: () => openTicket(t.id) },
     h('span', { class: 'row' }, shortId(t.id), h('span', {}, t.type)),
     h('span', { class: 'title' }, t.title),
-    t.checks.length || t.questions ? h('span', { class: 'marks' }, checksEl(t.checks), t.questions ? h('span', { class: 'qbadge' }, `? ${t.questions} question${t.questions > 1 ? 's' : ''}`) : null) : null,
-    t.status === 'done' || t.status === 'backlog'
-      ? h('span', { class: 'state' }, t.status === 'done' && t.landed ? ['landed ', ago(t.landed)] : null, t.light ? h('span', { class: 'tag' }, 'light') : null, t.milestone ? h('span', { class: 'ms' }, t.milestone) : null)
+    t.checks.length || t.questions ? h('span', { class: 'marks' }, checksEl(t), t.questions ? h('span', { class: 'qbadge' }, `? ${t.questions} question${t.questions > 1 ? 's' : ''}`) : null) : null,
+    t.status === 'done' || t.status === 'backlog' || t.status === 'cancel'
+      ? h('span', { class: 'state' }, t.status === 'done' && t.landed ? ['landed ', ago(t.landed)] : null, t.status === 'cancel' && t.last ? ['cancelled ', ago(t.last)] : null, t.light ? h('span', { class: 'tag' }, 'light') : null, t.milestone ? h('span', { class: 'ms' }, t.milestone) : null)
       : h('span', { class: 'state' }, h('span', { class: `ph ${phClass(t.phase)}` }, t.phaseText), t.light ? h('span', { class: 'tag' }, 'light') : null, t.milestone ? h('span', { class: 'ms' }, t.milestone) : null),
     liveEl(t, step),
     t.status === 'review' ? h('span', { class: 'lamps' }, [['review', 'in review'], ['owner', 'waits for owner'], ['land', 'passed, ready to land']].map(([k, l]) => h('span', { class: t.lamp === k ? `on ${k}` : '' }, h('i'), l))) : null);
@@ -456,7 +465,7 @@ function drawer(focus = false) {
     h('div', { class: 'hrow' }, h('span', { class: 'id' }, t.id), copy, h('span', { class: 'spill', style: `--c:var(--${t.status})` }, LABEL[t.status]), close),
     h('h1', {}, t.title),
     h('div', { class: 'chips' }, h('span', { class: 'tag' }, t.type), t.light ? h('span', { class: 'tag' }, 'light') : null, t.milestone ? h('span', { class: 'tag mono' }, msName(t.milestone)) : null,
-      t.status !== 'done' && t.status !== 'backlog' ? h('span', { class: `state` }, h('span', { class: `ph ${phClass(t.phase)}` }, t.phaseText)) : null,
+      !['done', 'backlog', 'cancel'].includes(t.status) ? h('span', { class: `state` }, h('span', { class: `ph ${phClass(t.phase)}` }, t.phaseText)) : null,
       t.questions ? h('span', { class: 'qbadge' }, `? ${t.questions} question${t.questions > 1 ? 's' : ''}`) : null,
       t.last ? h('span', { class: 'state' }, 'last change ', ago(t.last)) : null),
     t.working ? liveEl(t, S.steps[t.id] || t.step) : null,
@@ -480,8 +489,8 @@ function contract(t) {
   if (t.type === 'bug' || t.sections['How to reproduce']) out.push(sec('How to reproduce', ICON.bug, md(t.sections['How to reproduce'])));
   out.push(sec('Request', ICON.target, md(t.sections.Request)));
   const dw = t.doneWhen || [];
-  out.push(sec(`Done when · ${dw.filter((l) => l.checked).length} of ${dw.length}`, ICON.check,
-    dw.length ? h('ul', { class: 'dw' }, dw.map((l) => h('li', {}, h('i', { class: l.checked ? 'on' : '', 'aria-label': l.checked ? 'checked' : 'not checked' }), h('div', {}, md(l.text))))) : h('p', { class: 'empty-s' }, 'not written yet')));
+  out.push(sec(dw.length ? `Done when · ${dwWords(t)}` : 'Done when', ICON.check,
+    dw.length ? h('ul', { class: 'dw' }, dw.map((l, i) => h('li', {}, h('i', { class: t.checks[i] ? 'on' : '', 'aria-label': t.checks[i] ? 'met' : 'not met yet' }), h('div', {}, md(l.text))))) : h('p', { class: 'empty-s' }, 'not written yet')));
   out.push(sec('Out of scope', ICON.fence, md(t.sections['Out of scope'])));
   for (const x of t.extra || []) out.push(sec(x, null, md(t.sections[x])));
   const ids = (list) => (list.length ? list.flatMap((id, i) => (i ? [', ', ...inline(id)] : inline(id))) : '–');
@@ -543,6 +552,7 @@ function eventWords(e, seen) {
     case 'answer': return { title: `Owner answered Q${e.n}`, d: [e.words ? `"${e.words}"` : null] };
     case 'amend': return { title: 'Owner amended the contract', tone: 'warn', d: [e.words ? `"${e.words}"` : null, e.from ? `from ${e.from}` : null] };
     case 'owner': return { title: `Owner chose ${e.choice}${e.on === 'stopped' ? ' after the ticket stopped' : ''}`, tone: 'warn', d: [e.words ? `"${e.words}"` : null, (e.unmet || []).length ? `unmet Done when ${e.unmet.join(', ')}` : null] };
+    case 'cancelled': return { title: 'Owner cancelled the ticket', tone: 'bad', d: [e.words ? `"${e.words}"` : null, e.from ? `from ${e.from}` : null] };
     case 'remove-reviewer': return { title: 'Owner removed the reviewer', tone: 'warn', d: [e.words ? `"${e.words}"` : null] };
     case 'stop': return { title: e.kind === 'prerequisite' ? 'Stopped: a prerequisite first' : e.kind === 'split' ? 'Stopped: too big, split asked' : `Stopped${e.kind ? `: ${e.kind}` : ''}`, tone: 'warn', d: [e.why, e.at ? `at ${e.at}` : null] };
     case 'split': return { title: 'Split', d: [(e.into || []).length ? `into ${e.into.join(', ')}` : null] };

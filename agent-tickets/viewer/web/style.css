@@ -1,7 +1,7 @@
 /* Calm and readable: one colour per status, quiet panels, strong colour only where the owner must look. */
 :root {
   --ground: #f2f4f8; --panel: #ffffff; --sunk: #e9edf3; --ink: #18202f; --muted: #5a6478; --faint: #b8c0cf; --line: #dde2ea; --accent: #1f6fd1;
-  --backlog: #6b7393; --todo: #1f6fd1; --in_progress: #b86e00; --review: #8240cc; --done: #12855f;
+  --backlog: #6b7393; --todo: #1f6fd1; --in_progress: #b86e00; --review: #8240cc; --done: #12855f; --cancel: #8a8f99;
   --work: #0b7fa8; --work-bg: #e0f3fa;
   --need: #c2410c; --need-bg: #c2410c; --need-ink: #ffffff;
   --ok: #12855f; --bad: #c9302c; --warn: #b86e00;
@@ -12,7 +12,7 @@
 }
 @media (prefers-color-scheme: dark) { :root {
   --ground: #0e131d; --panel: #161d2b; --sunk: #111725; --ink: #e4e9f3; --muted: #94a0b8; --faint: #3c475e; --line: #263044; --accent: #6aa9ff;
-  --backlog: #a0a7c8; --todo: #6aa9ff; --in_progress: #f0a640; --review: #bd8cff; --done: #44c99a;
+  --backlog: #a0a7c8; --todo: #6aa9ff; --in_progress: #f0a640; --review: #bd8cff; --done: #44c99a; --cancel: #7d8494;
   --work: #4cc3ea; --work-bg: #0f2c38;
   --need: #ff8a4c; --need-bg: #e8590c; --need-ink: #ffffff;
   --ok: #44c99a; --bad: #ff6b60; --warn: #f0a640;
@@ -89,6 +89,7 @@ main.fill { flex: 1; min-height: 0; display: flex; flex-direction: column }
 .bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--sunk) }
 .bar span { display: block; height: 100% }
 .tiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px }
+.tiles.six { grid-template-columns: repeat(6, 1fr) }
 .tile { border-radius: 8px; background: var(--sunk); padding: 6px 4px 5px; text-align: center; border-top: 3px solid var(--c) }
 .tile b { display: block; font-size: 22px; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--c) }
 .tile.zero b { color: var(--faint) }

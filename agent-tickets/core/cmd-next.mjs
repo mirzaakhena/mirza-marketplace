@@ -1,7 +1,7 @@
 // `agt next`: the foreman's driver. One action per line, the rows of the
 // foreman's reaction table (AGT-F*) the tool can see on the board.
 import * as B from './board.mjs';
-import { stateOf, active, landQueue, blockers, debtOwed, reviewStage, workMode } from './state.mjs';
+import { stateOf, active, landQueue, blockers, debtOwed, reviewStage, workMode, nextOrder } from './state.mjs';
 import { measure } from './context.mjs';
 import { lessonLines, sinceGreen } from './cmd-board.mjs';
 
@@ -28,9 +28,7 @@ export function nextLines(board) {
     }
     return `resume ${agent}${m ? ` (context ${m.pct}%)` : ''}`;
   };
-  const blocking = (t) => tickets.filter((o) => o.fm.blocked_by.includes(t.id)).length;
-  const order = (a, b) => blocking(b) - blocking(a) || String(a.fm.milestone).localeCompare(String(b.fm.milestone)) || a.id.localeCompare(b.id);
-  const sorted = [...tickets].sort(order);
+  const sorted = [...tickets].sort(nextOrder(tickets));
 
   // AGT-F7..F10: owner items first; the blocking ones lead (OWN-8).
   for (const t of sorted) {

@@ -16,7 +16,7 @@ dibangun), **ditanya** (menunggu keputusan pemilik).
 
 ## kerjaan2
 
-Ringkasan per 13 Desember 2026, sesudah langkah 1–3 (§111): 20 diadopsi, 27 diubah, 7 diganti, 7 gugur, 7 belum, 1 ditanya. Sesudahnya Viewer pindah dari belum ke diubah (fase 1).
+Ringkasan per 13 Desember 2026, sesudah langkah 1–3 (§111), Viewer fase 1, dan status `cancel` (§112): 20 diadopsi, 29 diubah, 7 diganti, 7 gugur, 7 belum, 0 ditanya.
 
 ### Diadopsi (diambil apa adanya)
 
@@ -47,7 +47,8 @@ Ringkasan per 13 Desember 2026, sesudah langkah 1–3 (§111): 20 diadopsi, 27 d
 
 | Fitur kerjaan2 | Di agent-tickets / alasan |
 |---|---|
-| Papan per folder status, `k2 init` | `.agent-tickets/`, `agt init`; tanpa `cancel` |
+| Papan per folder status, `k2 init` | `.agent-tickets/`, `agt init`; folder `cancel` sejak §112 |
+| Status `cancel` | `agt cancel <id> --words` (§112, LIFE-T27): hanya owner lewat foreman, dari status apa pun sebelum `done`; alasan wajib berupa kata-kata owner, dicatat di Review, log tiket, dan log papan (kerjaan2: `k2 move <id> cancel --why`, siapa pun boleh, alasan masuk catatan keputusan tiket). Worktree dibersihkan saat itu juga (kerjaan2: `--force` lalu `doctor --fix`), kecuali yang masih berisi perubahan belum di-commit; branch yang belum ada di main disimpan. Keluar dari hitungan milestone, dari tempat `max_parallel`, `agt next`, dan `agt questions`; tidak lagi menahan tiket yang menyebutnya di `blocked_by` (kerjaan2 menahannya sampai dependensinya dihapus) |
 | Bagian tiket | Assumptions/Decisions ke code labels, Follow-ups gugur (§44) |
 | `k2 new` | `agt new` oleh analyst (§62) |
 | `k2 set`, `rename`, `move` | `agt set`, `agt write`, `agt move` (backlog↔todo) |
@@ -74,7 +75,7 @@ Ringkasan per 13 Desember 2026, sesudah langkah 1–3 (§111): 20 diadopsi, 27 d
 | `k2-guard` (role prefix tanpa allow) | Awalan di setiap Bash agent seperti kerjaan2; `agt guard` juga memeriksa tulisan file |
 | Hook SessionStart | `agt session-start`: baris `agt next` yang hidup (tanpa START dan OWNER), jumlah `agt questions`, ajakan `agt status`; tanpa viewer (ditunda) |
 | Hook SubagentStop | `agt subagent-stop`, hanya worker: worker yang berhenti padahal papan belum bergerak sejak ia diutus ditahan sekali (`stop_hook_active` lalu dilepas). Tanpa tanda `ended` di papan dan tanpa pengecualian run latar (agent-tickets tidak punya run latar); planner tidak ada |
-| Viewer (`k2 view`) | `agt view` fase 1 (`viewer/`): server baca-saja (GET/HEAD) untuk semua papan di bawah satu folder, Home dengan jumlah per status dan lencana "at work"/"need you", papan kanban lima status (todo dikelompokkan per milestone), laci tiket (Contract, Record, Timeline), pembaruan langsung lewat SSE, kegiatan agent dari transcript. Belum: tab label, agents, tes, replay, F58; tanpa lane, queue, cancel |
+| Viewer (`k2 view`) | `agt view` fase 1 (`viewer/`): server baca-saja (GET/HEAD) untuk semua papan di bawah satu folder, Home dengan jumlah per status dan lencana "at work"/"need you", papan kanban lima status (todo dikelompokkan per milestone), laci tiket (Contract, Record, Timeline), pembaruan langsung lewat SSE, kegiatan agent dari transcript. Kolom cancel tersembunyi sampai pil kolomnya diklik, seperti kerjaan2; todo per milestone dalam urutan `agt next`; kotak Done when terisi saat tiket lolos review atau `done`. Belum: tab label, agents, tes, replay, F58; tanpa lane, queue |
 
 ### Diganti (cara lain di agent-tickets)
 
@@ -114,9 +115,7 @@ Ringkasan per 13 Desember 2026, sesudah langkah 1–3 (§111): 20 diadopsi, 27 d
 
 ### Menunggu keputusan pemilik
 
-| Fitur kerjaan2 | Di agent-tickets / alasan |
-|---|---|
-| Status `cancel` | Belum diputuskan pemilik |
+Tidak ada.
 
 ## skeleto
 

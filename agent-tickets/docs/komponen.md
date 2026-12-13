@@ -85,7 +85,7 @@ ticket log, pemeriksaan label).
 | code labels | Komentar dengan bentuk tetap di tempat kode yang bersangkutan: `TechDebt`, `Gap`, `Assumption`, `Recommendation`, `Decision` | LBL-1 |
 | owner queue | `Gap`, `Assumption`, dan `Recommendation` yang terbuka | LBL-17 |
 | milestone | Sekelompok tiket bernama | MIL-1 |
-| milestone gate | Gerbang yang dibuka saat semua tiket sebuah milestone `done`, dipegang owner | MIL-12 |
+| milestone gate | Gerbang yang dibuka saat semua tiket sebuah milestone `done` (tiket `cancel` tidak dihitung), dipegang owner | MIL-12 |
 | round | Periode kerja menyelesaikan satu milestone | MIL-4 |
 | review round | Satu putaran pemeriksaan reviewer atas sebuah tiket, yang berakhir dengan putusan | AGT-38, REC-3 |
 | land | Penggabungan tiket ke main oleh alat, dipicu foreman; satu-satunya jalan pekerjaan masuk ke main | LIFE-4 |
@@ -168,7 +168,7 @@ ticket log, pemeriksaan label).
 | AGT-F12 | Ada aturan proyek yang diusulkan ke `CLAUDE.md` | Membawanya ke owner | REC-6 |
 | AGT-F13 | Reviewer meloloskan tiket, atau light ticket lolos tes | Memicu land | LIFE-T19 |
 | AGT-F14 | Gabungan saat land bentrok atau tesnya merah | Mengembalikan tiket ke worker yang sama | LIFE-T20 |
-| AGT-F15 | Semua tiket sebuah milestone `done` | Full tests berjalan secara mekanis; foreman membuka milestone gate ke owner | MIL-12, TEST-8 |
+| AGT-F15 | Semua tiket sebuah milestone `done` (tiket `cancel` tidak dihitung) | Full tests berjalan secara mekanis; foreman membuka milestone gate ke owner | MIL-12, TEST-8 |
 | AGT-F16 | Banyak tiket masuk main sejak full tests terakhir yang hijau | Menawarkan full tests ke owner, dengan menyebut jumlahnya | TEST-9 |
 | AGT-F17 | Error di full tests | Meminta analyst menulis tiket bug | TEST-10 |
 | AGT-F18 | Akan memakai lagi seorang subagent | Memeriksa konteksnya; di atas context limit, subagent itu retire | AGT-45 |
@@ -432,6 +432,7 @@ Questions: OPEN-19.
 | `in_progress` | Work stage: worker mengerjakan tiket berdasarkan DoD yang disepakati |
 | `review` | Hasil sudah diserahkan dan dinilai: oleh reviewer, atau oleh specific tests dan fast tests untuk light ticket, yang langsung bertanda lolos |
 | `done` | Tiket sudah land |
+| `cancel` | Owner tidak menginginkan tiket itu lagi, sebelum ia land (LIFE-T27, §112). Tiket `cancel` keluar dari milestone-nya, tidak memakai tempat, tidak muncul di langkah foreman atau pertanyaan untuk owner, dan tidak lagi menahan tiket yang menyebutnya di `blocked_by` |
 
 - **TKT-16.** Land selalu berangkat dari `review` yang bertanda lolos.
 - **TKT-17.** DoD stage berakhir saat tiket ready, yaitu saat DoD-nya
@@ -471,7 +472,8 @@ Questions: OPEN-19.
 
 #### Milestone gate
 
-- **MIL-12.** Milestone tercapai saat semua tiketnya `done`. Saat itu
+- **MIL-12.** Milestone tercapai saat semua tiketnya `done`; tiket `cancel`
+  tidak dihitung (§112). Saat itu
   milestone gate dibuka, dipegang owner.
 - **MIL-13.** Full tests berjalan secara mekanis saat milestone tercapai, sebagai
   bagian milestone gate (TEST-8).
@@ -525,9 +527,10 @@ yang diputuskan; mesin keadaannya OPEN-2.
 | LIFE-T21 | `review`, bertanda lolos (light ticket) | `review`, dengan reviewer | alat | Saat land, berkas yang benar-benar diubah melebihi batas jumlah berkas atau menyentuh sensitive paths: tiket otomatis mendapat reviewer, tetap di `review`, dan reviewer itu menilai DoD dan hasilnya sekaligus |
 | LIFE-T22 | setiap status sesudah seal | kembali ke worker yang sama | owner, lewat foreman | Owner melakukan amend pada ticket contract (DOD-23, DOD-24) |
 | LIFE-T23 | `done` | (tiket baru) | foreman, analyst | Asumsi bisnis di dalam tiket dilaporkan ke owner; bila owner tidak setuju, analyst menulis tiket baru untuk perbaikannya |
-| LIFE-T24 | semua tiket milestone `done` | milestone gate | alat, foreman | Full tests berjalan secara mekanis; foreman membuka milestone gate ke owner (MIL-12 sampai MIL-14) |
+| LIFE-T24 | semua tiket milestone `done` (tiket `cancel` tidak dihitung) | milestone gate | alat, foreman | Full tests berjalan secara mekanis; foreman membuka milestone gate ke owner (MIL-12 sampai MIL-14) |
 | LIFE-T25 | milestone gate | (tiket bug baru) | analyst | Setiap error full tests menjadi tiket bug yang masuk milestone itu (TEST-10, MIL-10) |
 | LIFE-T26 | `in_progress` | `in_progress`, menunggu owner | worker, lalu foreman | Worker tidak bisa melanjutkan di tengah work stage (misalnya data dari bagian lain belum ada): foreman mencatatnya dengan `agt release --stopped`, tiket menunggu keputusan owner tanpa memakai tempat (§111) |
+| LIFE-T27 | setiap status sebelum `done` | `cancel` | owner, lewat foreman | Owner tidak menginginkan tiket itu lagi; alasannya wajib, dicatat dengan kata-kata owner (`agt cancel --words`). Worktree dan branch-nya dibersihkan tanpa membuang pekerjaan yang belum ada di main (§112) |
 
 ### 4.2 Rules outside the table
 

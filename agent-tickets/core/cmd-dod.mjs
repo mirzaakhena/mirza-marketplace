@@ -1,5 +1,6 @@
 // The DoD stage and the owner's words: ask, answer, questions, stop, propose,
 // dod-verdict, amend, owner, remove-reviewer.
+import fs from 'node:fs';
 import * as B from './board.mjs';
 import * as T from './ticket.mjs';
 import * as L from './labels.mjs';
@@ -258,6 +259,7 @@ export function amend(argv) {
   B.withLock(board, 'board', () => {
     const t = B.get(board, pos[0]);
     const s = stateOf(board, t);
+    if (t.status === 'cancel') die(`${t.id} is cancelled; what the owner wants now is a new ticket`);
     if (!s.seal) die(`${t.id} is not sealed yet: its contract is still written with agt write, no amend needed`);
     const qs = T.questions(t);
     qs.push({ n: qs.reduce((m, q) => Math.max(m, q.n), 0) + 1, status: 'amend', text: `Owner amended the contract: "${said}" (${today()})`, sub: [] });
@@ -313,7 +315,7 @@ export function owner(argv) {
   B.withLock(board, 'board', () => {
     const t = B.get(board, pos[0]);
     const s = stateOf(board, t);
-    const allowed = CHOICES[s.owner];
+    const allowed = t.status === 'cancel' ? null : CHOICES[s.owner];
     if (!allowed) die(`${t.id} waits for no owner's choice${s.ownerWait === 'question' ? ' (its open questions are answered with agt answer)' : ''}`);
     if (!allowed.includes(choice)) die(`${t.id} waits for the owner on ${s.owner}: choose ${allowed.join(' | ')}`);
     review(t, `Owner chose ${choice}: "${said}"`);
@@ -369,7 +371,7 @@ export function removeReviewer(argv) {
     const t = B.get(board, pos[0]);
     const s = stateOf(board, t);
     if (!s.reviewed) return say(`${t.id} has no reviewer`);
-    if (t.status === 'done') die(`${t.id} has landed`);
+    if (B.CLOSED.includes(t.status)) die(`${t.id} is ${t.status === 'done' ? 'landed' : 'cancelled'}`);
     review(t, `Owner removed the reviewer: "${said}"`);
     B.log(board, t.id, 'remove-reviewer', { words: said });
     const out = [`REVIEWER-REMOVED ${t.id}`];
@@ -383,6 +385,59 @@ export function removeReviewer(argv) {
       out.push(`PASSED ${t.id}: its submit tests passed; the foreman lands it`);
     }
     B.save(board, t);
+    say(...out);
+  });
+}
+
+// ----- cancel (§112, LIFE-T27) -----
+
+// The owner no longer wants a ticket that has not landed. Its words are the
+// reason, written in Review, the ticket log and the board log. A cancelled
+// ticket leaves its milestone, its room and agt next; it blocks nothing.
+// Assumption PEK2CY: §112. Nothing of the work is lost by cancelling: the
+// worktree is removed only when it holds no uncommitted change (otherwise it
+// is kept and named, and agt doctor reports it), and branch agt/<id> is
+// deleted only when main holds all of it (otherwise it is kept and named).
+// An agent still at work on the ticket is the foreman's to stop.
+export function cancel(argv) {
+  const { pos, opt } = parseArgs(argv, { values: ['words'] });
+  ownerOnly('cancelling a ticket');
+  const board = B.openBoard();
+  const said = words(opt);
+  B.withLock(board, 'board', () => {
+    const t = B.get(board, pos[0]);
+    if (t.status === 'done') die(`${t.id} has landed; a landed ticket is not cancelled (a change to it is agt amend, or a new ticket)`);
+    if (t.status === 'cancel') die(`${t.id} is already cancelled`);
+    const s = stateOf(board, t);
+    const from = t.status;
+    const out = [`CANCELLED ${t.id} (was in ${from})${t.fm.milestone ? `; it leaves ${t.fm.milestone}` : ''}`];
+    const wt = B.worktreeOf(board, t.id);
+    let keptWt = false;
+    if (wt) {
+      if (gitTry(wt, '--no-optional-locks', 'status', '--porcelain').out) {
+        keptWt = true;
+        out.push(`KEPT-WORKTREE ${wt}: it holds uncommitted changes; look at it, then agt doctor --fix or remove it by hand`);
+      } else {
+        if (gitTry(board.root, 'worktree', 'remove', '--force', wt).code !== 0) fs.rmSync(wt, { recursive: true, force: true });
+        gitTry(board.root, 'worktree', 'prune');
+        out.push(`REMOVED-WORKTREE ${wt}`);
+      }
+    }
+    const branch = B.branchOf(t.id);
+    if (gitTry(board.root, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`).code === 0) {
+      const merged = gitTry(board.root, 'merge-base', '--is-ancestor', branch, board.settings.main_branch).code === 0;
+      if (merged && !keptWt && gitTry(board.root, 'branch', '-D', branch).code === 0) out.push(`REMOVED-BRANCH ${branch}`);
+      else out.push(`KEPT-BRANCH ${branch}${merged ? '' : `: it holds commits ${board.settings.main_branch} does not have`}`);
+    }
+    review(t, `Owner cancelled the ticket (it was in ${from}): "${said}"`);
+    B.save(board, t, 'cancel');
+    B.log(board, t.id, 'cancelled', { words: said, from });
+    B.boardLog(board, 'cancelled', { ticket: t.id, from, milestone: t.fm.milestone || undefined, words: said });
+    const ms = t.fm.milestone && B.milestones(board).find((m) => m.id === t.fm.milestone);
+    if (ms?.reached && !ms.passed) out.push(`REACHED ${ms.id}: every ticket left in it is done; its full tests and gate follow (agt next)`);
+    if (s.working) out.push(`STOP-AGENT ${s.actor} ${s[s.actor]} is still at work on ${t.id}; stop it, its work is no longer wanted`);
+    const waiting = B.loadAll(board, ['backlog', 'todo', 'in_progress', 'review']).filter((o) => o.fm.blocked_by.includes(t.id)).map((o) => o.id);
+    if (waiting.length) out.push(`UNBLOCKED ${waiting.join(' ')}: ${t.id} in their blocked_by blocks nothing any more`);
     say(...out);
   });
 }

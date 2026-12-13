@@ -121,7 +121,7 @@ test('VIEW: the boards under the root with per-status counts, at work, and a boa
   assert.equal(code, 200);
   assert.equal(body.root, root);
   const shop = body.boards.find((x) => x.name === 'shop');
-  assert.deepEqual(shop.counts, { backlog: 1, todo: 1, in_progress: 1, review: 0, done: 0 });
+  assert.deepEqual(shop.counts, { backlog: 1, todo: 1, in_progress: 1, review: 0, done: 0, cancel: 0 });
   assert.equal(shop.atWork, 1);
   assert.equal(shop.needYou, 0);
   const broken = body.boards.find((x) => x.name === 'broken');
@@ -137,7 +137,9 @@ test('VIEW: a board\'s tickets carry phase, phase words, milestone, Done when sq
   assert.match(by[ids.a].milestone, /^MS-\d{10}/);
   assert.equal(by[ids.b].status, 'in_progress');
   assert.equal(by[ids.b].phase, 'working');
-  assert.deepEqual(by[ids.b].checks, [false, true]);
+  // YDP4RV: the squares say whether the DoD was met, not the boxes ticked
+  assert.deepEqual(by[ids.b].checks, [false, false]);
+  assert.equal(by[ids.b].met, false);
   assert.equal(by[ids.b].working.role, 'worker');
   assert.equal(by[ids.b].working.agent, 'w1');
   assert.equal(by[ids.c].status, 'backlog');
@@ -151,6 +153,36 @@ test('VIEW: a board\'s tickets carry phase, phase words, milestone, Done when sq
   assert.ok(t.body.log.some((e) => e.event === 'start'));
   assert.equal((await ask(srv.port, '/api/b/shop/ticket/999999999999')).code, 404);
   assert.equal((await ask(srv.port, '/api/b/nope/board')).code, 404);
+});
+
+test('VIEW: todo in agt next order, a blocked ticket names its blocker, cancelled tickets counted and out of the order', async () => {
+  const root2 = tmpdir('agt-view2-');
+  const q = repo(root2, 'order');
+  const x = todo(q, 'X');
+  const y = todo(q, 'Y');
+  const z = idOf(q.k('new', 'Z', '--todo', '--request', 'Butuh Y.', '--milestone', 'current', '--blocked-by', y).out);
+  const gone = todo(q, 'Gone');
+  assert.equal(q.k('cancel', gone, '--words', 'tidak jadi').code, 0);
+  const next = q.k('next').out;
+  const s2 = await startServer({ root: root2, port: 0, depth: 1 });
+  try {
+    const { body } = await getJson(s2.port, '/api/b/order/board');
+    const by = Object.fromEntries(body.tickets.map((t) => [t.id, t]));
+    // y blocks z, so it leads, as in agt next
+    assert.ok(by[y].rank < by[x].rank);
+    const lines = next.split('\n');
+    assert.ok(lines.findIndex((l) => l.startsWith(`DOD ${y} `)) < lines.findIndex((l) => l.startsWith(`DOD ${x} `)), next);
+    assert.equal(by[z].phaseText, `waits for ${y}`);
+    assert.equal(by[gone].status, 'cancel');
+    assert.equal(by[gone].rank, null);
+    assert.equal(by[gone].phaseText, 'cancelled');
+    const { body: boards } = await getJson(s2.port, '/api/boards');
+    assert.equal(boards.boards[0].counts.cancel, 1);
+    const t = await getJson(s2.port, `/api/b/order/ticket/${gone}`);
+    assert.ok(t.body.log.some((e) => e.event === 'cancelled' && e.words === 'tidak jadi'));
+  } finally {
+    s2.close();
+  }
 });
 
 test('VIEW: read-only: anything but GET and HEAD is refused and no file under the board changes', async () => {

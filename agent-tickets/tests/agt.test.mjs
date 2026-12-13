@@ -1125,7 +1125,7 @@ test('TNRCT4: only a debt label added after the accept, due at the ticket\'s mil
 test('help: every command explains itself', () => {
   const r = repo();
   const list = r.k('help').out;
-  for (const c of ['init', 'new', 'next', 'land', 'guard', 'context', 'questions', 'propose', 'dod-verdict', 'verdict', 'owner', 'amend', 'doctor', 'session-start', 'subagent-stop']) {
+  for (const c of ['init', 'new', 'next', 'land', 'guard', 'context', 'questions', 'propose', 'dod-verdict', 'verdict', 'owner', 'amend', 'cancel', 'doctor', 'session-start', 'subagent-stop']) {
     assert.match(list, new RegExp(`^${c} `, 'm'));
     assert.match(r.k(c, '--help').out, /^agt .*\nWho: /);
   }
@@ -1500,4 +1500,88 @@ test('LIFE-T26: release --stopped stops a ticket in in_progress; refusals; retry
   assert.equal(o.code, 0, o.out);
   assert.doesNotMatch(phase(r, id), /owner/);
   assert.doesNotMatch(r.k('next').out, /OWNER/);
+});
+
+// ----- cancel (§112, LIFE-T27) -----
+
+test('LIFE-T27: the owner cancels a ticket in todo or in_progress; its words are recorded and the worktree goes', () => {
+  const r = repo();
+  const a = todo(r, 'A');
+  // refusals: subagents, no words, unknown ticket
+  assert.equal(r.k('cancel', a, '--words', 'tidak jadi', W).code, 6);
+  assert.equal(r.k('cancel', a, '--words', 'tidak jadi', { role: 'analyst' }).code, 6);
+  assert.notEqual(r.k('cancel', a).code, 0);
+  let o = r.k('cancel', a, '--words', 'tidak jadi, sudah ada di aplikasi lain');
+  assert.equal(o.code, 0, o.out);
+  assert.match(o.out, new RegExp(`CANCELLED ${a} \\(was in todo\\)`));
+  assert.equal(phase(r, a), 'cancel cancel');
+  assert.match(fs.readFileSync(ticketFile(r, a), 'utf8'), /Owner cancelled the ticket \(it was in todo\): "tidak jadi, sudah ada di aplikasi lain"/);
+  assert.match(r.k('history', a).out, /cancelled words=tidak jadi, sudah ada di aplikasi lain from=todo/);
+  assert.match(r.k('history', 'board').out, new RegExp(`cancelled ticket=${a} from=todo`));
+  assert.match(r.k('cancel', a, '--words', 'lagi').out, /already cancelled/);
+  // ls hides it unless --all or cancel is named; status counts it
+  assert.doesNotMatch(r.k('ls').out, new RegExp(a));
+  assert.match(r.k('ls', 'cancel').out, new RegExp(`^${a} cancel`, 'm'));
+  assert.match(r.k('status').out, /todo:0 in_progress:0 review:0 done:0 cancel:1/);
+  // in work: the clean worktree and the branch main holds all of are removed
+  const b = todo(r, 'B');
+  const wt = started(r, b);
+  assert.ok(fs.existsSync(wt));
+  o = r.k('cancel', b, '--words', 'batal');
+  assert.equal(o.code, 0, o.out);
+  assert.match(o.out, /REMOVED-WORKTREE[\s\S]*REMOVED-BRANCH agt\//);
+  assert.ok(!fs.existsSync(wt));
+  assert.equal(r.git('branch', '--list', `agt/${b}`).out.trim(), '');
+  assert.match(r.k('next').out, /^IDLE$/m);
+  // a branch with commits main lacks is kept and named
+  const c2 = todo(r, 'C');
+  commit(started(r, c2), 'app.txt', 'one\nfour\n');
+  o = r.k('cancel', c2, '--words', 'batal juga');
+  assert.match(o.out, new RegExp(`REMOVED-WORKTREE[\\s\\S]*KEPT-BRANCH agt/${c2}: it holds commits main does not have`));
+  assert.notEqual(r.git('branch', '--list', `agt/${c2}`).out.trim(), '');
+  assert.equal(r.k('doctor').out.trim(), 'OK nothing to clean');
+  // a done ticket is not cancelled
+  const d = todo(r, 'D');
+  passed(r, d, { opts: { worker: { role: 'worker', agent: 'w2' } } });
+  r.k('land');
+  o = r.k('cancel', d, '--words', 'batal');
+  assert.notEqual(o.code, 0);
+  assert.match(o.out, /has landed/);
+});
+
+test('LIFE-T27: a cancelled ticket leaves its milestone, frees blocked_by, room and owner questions', () => {
+  const r = repo({ max_parallel: 1 });
+  const a = todo(r, 'A');
+  const b = todo(r, 'B', ['--milestone', 'current', '--blocked-by', a]);
+  const ms = r.k('show', a, '--state').out.match(/MILESTONE (MS-\S+)/)[1];
+  // a in work holds the one room; b waits for a
+  started(r, a);
+  assert.match(r.k('show', b, '--state').out, /STATUS todo blocked/);
+  assert.doesNotMatch(r.k('next').out, new RegExp(`DOD ${b}`));
+  let o = r.k('cancel', a, '--words', 'A tidak diperlukan');
+  assert.match(o.out, new RegExp(`UNBLOCKED ${b}`));
+  assert.match(r.k('show', b, '--state').out, /STATUS todo dod-stage[\s\S]*\(all done or cancelled\)/);
+  // b's DoD stage goes on in the room a freed
+  assert.match(r.k('next').out, new RegExp(`DOD ${b}`));
+  r.k('agent', b, 'worker', 'w1');
+  r.k('ask', b, 'Warna tombol?', W);
+  assert.match(r.k('questions').out, /Warna tombol/);
+  o = r.k('cancel', b, '--words', 'B juga tidak');
+  assert.match(o.out, /CANCELLED/);
+  assert.doesNotMatch(r.k('next').out, new RegExp(b));
+  assert.equal(r.k('questions').out.trim(), 'NONE');
+  assert.match(r.k('status').out, new RegExp(`MILESTONE ${ms} .*cancel:2`));
+  assert.doesNotMatch(r.k('status').out, /reached/);
+  // a milestone whose remaining tickets are all done is reached
+  const c2 = todo(r, 'C', ['--milestone', ms]);
+  const d = todo(r, 'D', ['--milestone', ms]);
+  passed(r, c2, { opts: { worker: { role: 'worker', agent: 'w2' } } });
+  o = r.k('land');
+  assert.doesNotMatch(o.out, /MILESTONE-REACHED/);
+  o = r.k('cancel', d, '--words', 'D tidak jadi');
+  assert.match(o.out, new RegExp(`REACHED ${ms}`));
+  assert.match(r.k('status').out, new RegExp(`MILESTONE ${ms} reached`));
+  assert.match(r.k('next').out, new RegExp(`FULLTESTS ${ms}`));
+  r.k('fulltest', ms);
+  assert.match(r.k('milestone', 'pass', ms, '--words', 'lolos').out, /GATE-PASSED/);
 });

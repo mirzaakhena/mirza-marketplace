@@ -184,6 +184,8 @@ reviewer and analyst likewise. The board has already moved: run `agt next`.
   `agt remove-reviewer <id> --words "..."`; so does making a ticket light
   once it has a reviewer or a proposed DoD: `agt set <id> light=true --words
   "..."` (the analyst is refused).
+- **A ticket the owner no longer wants** (not landed yet): `agt cancel <id>
+  --words "<their words>"`; stop its agent if one is at work.
 
 ## Asking the owner
 

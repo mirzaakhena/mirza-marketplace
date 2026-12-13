@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as B from '../core/board.mjs';
 import * as T from '../core/ticket.mjs';
-import { stateOf, phase } from '../core/state.mjs';
+import { stateOf, phase, blockers, nextOrder } from '../core/state.mjs';
 import { lastStep, transcriptOf } from './transcript.mjs';
 
 export const MAX_DEPTH = 3;
@@ -82,11 +82,11 @@ const PHASE_WORDS = {
   amended: 'amended', 'amended:dod-proposed': 'amended, DoD proposed', 'land-back': 'land-back', working: 'working',
   passed: 'passed, waiting to land', 'passed:accepted': 'accepted as is, waiting to land',
   raised: 'raised: reviewer judges DoD and result', 'land-back-review': 'land-back review', reviewing: 'in review',
-  backlog: 'backlog', done: 'done',
+  backlog: 'backlog', done: 'done', cancel: 'cancelled',
 };
 export const phaseWords = (ph) => PHASE_WORDS[ph] || (ph.startsWith('rejected:') ? `rejected ${ph.split(':')[1]}` : ph.replace(/[:-]/g, ' '));
 
-// Done when lines "- [ ]" / "- [x]", as the squares of a card.
+// Done when lines "- [ ]" / "- [x]" of the ticket file.
 export function doneWhen(t) {
   const lines = [];
   for (const l of T.section(t, 'Done when').split('\n')) {
@@ -109,15 +109,29 @@ function working(board, t, s, log) {
   return { role, agent: s[role], since: ms(e.t), session: e.session || null };
 }
 
+// Assumption YDP4RV: in agent-tickets a Done when box is never ticked (a
+// tick is no evidence, and verdicts do not tick), so the squares of a card
+// say whether the ticket met its DoD: all filled once it passed review or
+// landed, none before; a ticket the owner accepted as is leaves its unmet
+// lines empty. met is true when it passed or landed.
+function checksOf(t, s, lines) {
+  const met = t.status === 'done' || (t.status === 'review' && !!t.fm.passed);
+  const unmet = s.accepted?.unmet || [];
+  return { met, checks: lines.map((_, i) => met && !unmet.includes(i + 1)) };
+}
+
 export function ticketCard(board, t, log = B.readLog(board, t.id)) {
   const s = stateOf(board, t, log);
   const ph = phase(t, s);
-  const dw = doneWhen(t);
+  const { met, checks } = checksOf(t, s, doneWhen(t));
   const land = log.filter((e) => e.event === 'land').at(-1);
+  const closed = B.CLOSED.includes(t.status);
+  // A blocked ticket names what it waits for.
+  const phaseText = ph === 'blocked' ? `waits for ${blockers(board, t).join(', ')}` : phaseWords(ph);
   return {
     id: t.id, status: t.status, type: t.fm.type || 'task', title: t.title, milestone: t.fm.milestone || null, light: !!t.fm.light,
-    created: t.fm.created || null, phase: ph, phaseText: phaseWords(ph),
-    checks: dw.map((l) => l.checked), questions: s.openQuestions.length, ownerWait: t.status === 'done' ? null : s.ownerWait,
+    created: t.fm.created || null, phase: ph, phaseText,
+    checks, met, questions: closed ? 0 : s.openQuestions.length, ownerWait: closed ? null : s.ownerWait,
     working: working(board, t, s, log), lamp: lampOf(t, s), landed: land ? ms(land.t) : null,
     last: log.length ? ms(log.at(-1).t) : null,
   };
@@ -136,7 +150,7 @@ export function projectCard(p) {
     card.counts = Object.fromEntries(B.STATUSES.map((st) => [st, all.filter((t) => t.status === st).length]));
     let atWork = 0;
     let needYou = 0;
-    for (const t of all.filter((x) => x.status !== 'done' && x.status !== 'backlog')) {
+    for (const t of all.filter((x) => !B.CLOSED.includes(x.status) && x.status !== 'backlog')) {
       const s = stateOf(board, t);
       if (s.working) atWork++;
       if (s.ownerWait) needYou++;
@@ -153,10 +167,14 @@ export function boardState(p) {
   const all = B.loadAll(board);
   const ms_ = B.milestones(board, all);
   const cur = B.currentMilestone(board, ms_);
+  // rank: the place of an open ticket in agt next's order (the todo column
+  // keeps it inside each milestone group).
+  const open = all.filter((t) => ['todo', 'in_progress', 'review'].includes(t.status));
+  const rank = new Map([...open].sort(nextOrder(open)).map((t, i) => [t.id, i]));
   return {
     name: p.name, path: p.path, now: Date.now(),
     milestones: ms_.map((m) => ({ id: m.id, title: m.title, passed: m.passed, reached: m.reached, current: m.id === cur?.id })),
-    tickets: all.map((t) => ticketCard(board, t)),
+    tickets: all.map((t) => ({ ...ticketCard(board, t), rank: rank.has(t.id) ? rank.get(t.id) : null })),
   };
 }
 

@@ -6,13 +6,15 @@ import { die, run, gitTry, now, stamp, sleep } from './util.mjs';
 import * as T from './ticket.mjs';
 
 // Assumption PXST04: the board lives in the project repo at `.agent-tickets/`,
-// one folder per status (TKT-15; there is no cancel status), plus
+// one folder per status (TKT-15, `cancel` since §112), plus
 // `log/<id>.jsonl` (the ticket log, REC-1), `log/board.jsonl` (milestones,
 // full test runs, landings, question numbers), `lessons.md` (REC-7) and
 // `settings.json` (chapter 10). Worktrees and test output sit in
 // `worktrees/` and `runs/`, which the board's own .gitignore leaves out.
 export const BOARD_DIR = '.agent-tickets';
-export const STATUSES = ['backlog', 'todo', 'in_progress', 'review', 'done'];
+export const STATUSES = ['backlog', 'todo', 'in_progress', 'review', 'done', 'cancel'];
+// A ticket that will not change any more: landed, or cancelled by the owner.
+export const CLOSED = ['done', 'cancel'];
 export const BRANCH_PREFIX = 'agt/';
 export const PLUGIN_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
@@ -260,9 +262,15 @@ export function milestones(board, tickets = loadAll(board)) {
     if (e.event === 'gate-passed' && map.has(e.id)) map.get(e.id).passed = true;
   }
   for (const t of tickets) if (t.fm.milestone && !map.has(t.fm.milestone)) map.set(t.fm.milestone, { id: t.fm.milestone, title: '', passed: false });
+  // Assumption EP8WTG: §112, MIL-12. A cancelled ticket leaves its
+  // milestone: it is not among m.tickets (counts, the gate, Manual checks),
+  // only in m.cancelled. A milestone is reached when it holds a ticket and
+  // every ticket left in it is done; a milestone whose tickets were all
+  // cancelled is not reached (nothing landed to test).
   for (const m of map.values()) {
-    const own = tickets.filter((t) => t.fm.milestone === m.id);
+    const own = tickets.filter((t) => t.fm.milestone === m.id && t.status !== 'cancel');
     m.tickets = own;
+    m.cancelled = tickets.filter((t) => t.fm.milestone === m.id && t.status === 'cancel');
     m.reached = own.length > 0 && own.every((t) => t.status === 'done'); // MIL-12
     m.started = own.some((t) => ['in_progress', 'review', 'done'].includes(t.status));
   }

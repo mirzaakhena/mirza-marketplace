@@ -167,6 +167,7 @@ export function write(argv) {
     const r = role();
     if (r && !WRITES[r].includes(name)) die(`the ${r} does not write ${name}`, 6);
     if (t.status === 'done') die(`${t.id} has landed; it is not written any more`);
+    if (t.status === 'cancel') die(`${t.id} is cancelled; it is not written any more`);
     const s = stateOf(board, t);
     // DOD-23: once sealed, the sealed sections change only after the
     // owner's amend.
@@ -192,7 +193,7 @@ export function stateLines(board, t, s = stateOf(board, t)) {
     `MILESTONE ${t.fm.milestone || '-'}  LIGHT ${t.fm.light}  REVIEWER ${s.reviewed ? 'yes' : 'no'}`,
     s.worker || s.reviewer ? `AGENTS worker ${s.worker || '-'} reviewer ${s.reviewer || '-'}` : null,
     s.seal ? `SEAL ${s.seal} ${s.sealOk ? 'intact' : s.amendOpen ? 'amend open' : 'CHANGED without amend'}` : null,
-    t.fm.blocked_by.length ? `BLOCKED_BY ${t.fm.blocked_by.join(' ')}${blockers(board, t).length ? ` (waiting: ${blockers(board, t).join(' ')})` : ' (all done)'}` : null,
+    t.fm.blocked_by.length ? `BLOCKED_BY ${t.fm.blocked_by.join(' ')}${blockers(board, t).length ? ` (waiting: ${blockers(board, t).join(' ')})` : ' (all done or cancelled)'}` : null,
     s.stop ? `STOPPED ${s.stop.kind}: ${s.stop.why}${s.stop.at ? ` at ${s.stop.at}` : ''}` : null,
     s.dodReturns ? `DOD-RETURNS ${s.dodReturns}/2` : null,
     s.rejections ? `REJECTIONS ${s.rejections}/2` : null,
@@ -218,7 +219,7 @@ export function ls(argv) {
   const { pos, opt } = parseArgs(argv, { values: ['milestone'], bools: ['all'] });
   const board = B.openBoard();
   for (const st of pos) if (!B.STATUSES.includes(st)) die(`unknown status "${st}"; statuses: ${B.STATUSES.join(', ')}`);
-  const statuses = pos.length ? pos : opt.all ? B.STATUSES : B.STATUSES.filter((x) => x !== 'done');
+  const statuses = pos.length ? pos : opt.all ? B.STATUSES : B.STATUSES.filter((x) => !B.CLOSED.includes(x));
   const ts = B.loadAll(board, statuses).filter((t) => !opt.milestone || t.fm.milestone === opt.milestone);
   say(...ts.map((t) => lsLine(board, t)), ts.length ? null : 'NONE');
 }
@@ -248,12 +249,12 @@ export function status() {
   const cur = B.currentMilestone(board, ms);
   const lines = [];
   for (const m of ms) {
-    const n = (st) => m.tickets.filter((t) => t.status === st).length;
+    const n = (st) => (st === 'cancel' ? m.cancelled : m.tickets).filter((t) => t.status === st).length;
     lines.push(`MILESTONE ${m.id}${m.id === cur?.id ? ' current' : ''}${m.reached ? ' reached' : ''}${m.passed ? ' gate-passed' : ''} ${B.STATUSES.map((st) => `${st}:${n(st)}`).join(' ')}${m.title ? ` "${m.title}"` : ''}`);
   }
   const noMs = all.filter((t) => !t.fm.milestone).length;
   if (noMs) lines.push(`NO-MILESTONE ${noMs} (backlog)`);
-  const owner = all.filter((t) => t.status !== 'done' && stateOf(board, t).ownerWait).length;
+  const owner = all.filter((t) => !B.CLOSED.includes(t.status) && stateOf(board, t).ownerWait).length;
   lines.push(`ACTIVE ${active(board).length}/${board.settings.max_parallel}`, `OWNER ${owner} ticket(s) wait for the owner (agt questions)`);
   const q = landQueue(board);
   if (q.length) lines.push(`LAND-QUEUE ${q.map((x) => x.t.id).join(' ')}`);
@@ -359,6 +360,13 @@ export function milestone(argv) {
   die('usage: agt milestone new [--title "..."] | ls | set <ticket> <MS-id|current|next> | show <MS-id> | checked <MS-id> [<ticket>...] --words "..." | pass <MS-id> --words "..." [--accept-debts <debt>,...]');
 }
 
+// Debts the owner accepted as is (OPEN-24/25); a ticket cancelled afterwards
+// never lands, so its debt is gone with it (§112).
+export const acceptedDebts = (board, blog = B.readBoardLog(board)) => {
+  const gone = new Set(B.listTickets(board, ['cancel']).map((t) => t.id));
+  return blog.filter((e) => e.event === 'debt' && !gone.has(e.ticket));
+};
+
 // MIL-14: what the gate of a milestone still waits for, besides full tests.
 const manualPrint = (t) => createHash('sha256').update(T.oneLine(T.section(t, 'Manual checks'))).digest('hex').slice(0, 16);
 
@@ -366,7 +374,7 @@ export function gateState(board, m) {
   const blog = B.readBoardLog(board);
   const code = L.check(board.root);
   const due = code.debts.filter((d) => d.milestone === m.id);
-  const accepted = blog.filter((e) => e.event === 'debt' && e.milestone === m.id);
+  const accepted = acceptedDebts(board, blog).filter((e) => e.milestone === m.id);
   const unlabelled = accepted.filter((d) => !code.labels.some((l) => L.namesDebt(l, d.ticket, d.milestone)));
   const seen = new Set(blog.filter((e) => e.event === 'manual-reviewed').flatMap((e) => e.tickets.map((x) => `${x.id}:${x.print}`)));
   const manual = m.tickets.filter((t) => T.section(t, 'Manual checks')).map((t) => ({ t, reviewed: seen.has(`${t.id}:${manualPrint(t)}`) }));
@@ -403,7 +411,7 @@ export function lessons(argv) {
 // ----- split (LIFE-T6, AGT-22) -----
 
 // Assumption ZF8AGM: OPEN-27. The parts go to todo in the original's
-// milestone, related to it. There is no cancel status, so the original stays
+// milestone, related to it. The original is not cancelled: it stays
 // as the first part: the analyst narrows its Request with agt write, and
 // its DoD stage starts again.
 export function split(argv) {
@@ -450,7 +458,7 @@ export function labels(argv) {
   for (const l of c.answered) lines.push(`ANSWERED ${l.kind} ${l.id} ${l.at}: owner said "${l.words}"; a Decision label replaces it in code (LBL-8)`);
   for (const d of c.debts.filter((x) => !opt.due || x.milestone === opt.due)) lines.push(`DUE ${d.milestone} ${d.at} ${d.text}`);
   // OPEN-24/25: debts the owner accepted, until a TechDebt label names the ticket (LBL-13 allows ticket numbers).
-  for (const d of B.readBoardLog(board).filter((e) => e.event === 'debt')) {
+  for (const d of acceptedDebts(board)) {
     if (!c.labels.some((l) => L.namesDebt(l, d.ticket, d.milestone))) lines.push(`DEBT-UNLABELLED ${d.ticket} Done when ${d.unmet.join(',')} accepted as is (${d.milestone}); a TechDebt Shortcut label naming ${d.ticket} goes where the gap is`);
   }
   say(...lines);
@@ -516,8 +524,8 @@ export function doctor(argv) {
     const id = branch.slice(B.BRANCH_PREFIX.length);
     const t = byId.get(id);
     const merged = gitTry(board.root, 'merge-base', '--is-ancestor', branch, main).code === 0;
-    if (t && !(t.status === 'done' && merged)) continue;
-    const why = t ? `${id} is done and ${main} holds it` : `no ticket ${id} exists${merged ? `; ${main} holds it` : `; it holds commits ${main} does not have, kept`}`;
+    if (t && !(B.CLOSED.includes(t.status) && merged)) continue;
+    const why = t ? `${id} is ${t.status === 'cancel' ? 'cancelled' : 'done'} and ${main} holds it` : `no ticket ${id} exists${merged ? `; ${main} holds it` : `; it holds commits ${main} does not have, kept`}`;
     report(`branch ${branch}: ${why}`, merged && !worktreeBranches.has(branch) ? () => rm('branch', '-D', branch) : null);
   }
   for (const name of fs.readdirSync(board.dir).filter((n) => /^\..+\.lock$/.test(n))) {

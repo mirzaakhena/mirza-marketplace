@@ -24,7 +24,7 @@ export function agent(argv) {
   }
   B.withLock(board, 'board', () => {
     const t = B.get(board, ref);
-    if (t.status === 'done' || t.status === 'backlog') die(`${t.id} is in ${t.status}; agents work tickets in todo, in_progress and review`);
+    if (['done', 'cancel', 'backlog'].includes(t.status)) die(`${t.id} is in ${t.status}; agents work tickets in todo, in_progress and review`);
     const s = stateOf(board, t);
     // AGT-38, AGT-39: one reviewer per ticket, replaced only past the context limit.
     if (role === 'reviewer' && s.reviewer && s.reviewer !== id && !opt.retire) die(`${t.id} already has reviewer ${s.reviewer}; a reviewer is replaced only when it retires over the context limit: add --retire (AGT-39)`);

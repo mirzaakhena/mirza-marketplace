@@ -160,13 +160,24 @@ const failSign = (e) => {
   return bad.map((p) => `${p.kind}:${p.exit}:${[...(p.failed || [])].sort().join('|')}`).join(';');
 };
 
+// Assumption 8RZKDY: §112. A cancelled ticket in blocked_by blocks nothing
+// any more, as a ticket that is gone (kerjaan2 instead held the waiting
+// ticket until its blocker was dropped from blocked_by).
 export const blockers = (board, t) => t.fm.blocked_by.filter((id) => {
   try {
-    return B.findTicket(board, id).status !== 'done';
+    return !B.CLOSED.includes(B.findTicket(board, id).status);
   } catch {
     return false; // a ticket that is gone blocks nothing
   }
 });
+
+// The order of agt next (and of the viewer's todo): tickets that block
+// more of the open tickets first, then by milestone, then by id. open: the
+// tickets in todo, in_progress and review.
+export function nextOrder(open) {
+  const blocking = new Map(open.map((t) => [t.id, open.filter((o) => o.fm.blocked_by.includes(t.id)).length]));
+  return (a, b) => blocking.get(b.id) - blocking.get(a.id) || String(a.fm.milestone).localeCompare(String(b.fm.milestone)) || a.id.localeCompare(b.id);
+}
 
 function actor(board, t, s) {
   switch (t.status) {
