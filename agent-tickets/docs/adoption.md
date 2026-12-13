@@ -109,3 +109,37 @@ bertenggat; commit label-only reviewer; Gap uang/data/akses yang menahan
 tiket; analyst sebagai notulen dan penulis semua tiket; worker reuse; context
 limit terukur; tiga pilihan owner setelah dua penolakan; ambang fast tests;
 `agt questions` bernomor; reminder.
+
+## Ditunda: keamanan guard (§109)
+
+Prioritasnya menata ulang kerjaan2, bukan aman dari serangan. Guard adalah
+pagar terhadap kesalahan agent, bukan penjara terhadap agent jahat. Temuan di
+bawah dicatat untuk diselesaikan di waktu senggang. Sumber: reviewer keamanan
+atas commit `2415780`.
+
+| Temuan | Asal | Catatan |
+|---|---|---|
+| Worker commit langsung ke main lewat `git symbolic-ref HEAD refs/heads/main` lalu `git commit` | baru | Juga ke branch tiket lain; `git branch -C <x> main`, `update-index`, `read-tree` |
+| `git config core.hooksPath ...` dari worktree worker menulis `.git/config` bersama; hook pilihan worker lalu berjalan saat commit foreman | baru | Paling berbahaya di daftar ini |
+| Alias git (`git -c alias.ci=commit ci`) | baru | |
+| Path dengan huruf besar-kecil berbeda lolos di macOS | baru | Pakai `fs.realpathSync.native` |
+| Guard berpatokan pada `cwd` hook; di luar repo papan semua aturan mati | baru (regresi) | kerjaan2 tetap membawa peran |
+| Awalan peran hanya untuk panggilan `agt`; agt tidak langsung (`$(printf a)gt`, `node run.mjs`, npm script) berjalan sebagai foreman | baru (regresi) | kerjaan2 menempelkan awalan ke setiap Bash agent-nya |
+| Awalan palsu di komentar membuat `ancestorRole` mengira peran lain | baru (regresi) | kerjaan2 hanya menerima awalan di depan baris perintah |
+| Proses cucu yang dilepas (`(...&) &`) lolos dari `ancestorRole` | sama dengan kerjaan2 | |
+| Error atau timeout guard membiarkan panggilan lewat | sama dengan kerjaan2 | Tidak ditemukan pemicunya |
+| `agt agent --hook` tidak mengecek siapa yang mengutus | baru | Hanya relevan untuk subagent yang punya tool Agent |
+| Membaca baris perintah tidak pernah lengkap (`$VAR`, glob, `node -e`, `python -c`) | baru | Yang lolos jatuh ke alur izin pengguna |
+| Bergantung pada Claude Code menerapkan `updatedInput` tanpa keputusan izin | sama dengan kerjaan2 | Cek sekali di sesi sungguhan |
+| Tes saat land dan fulltest menjalankan kode worker tanpa peran | sama dengan kerjaan2 | |
+| Hook pencatat agent tanpa jalur cepat (±80 ms per Agent/Task/SendMessage di semua proyek) | baru | Biaya, bukan keamanan |
+| Perintah `agt` di PATH bisa menutupi alat lain bernama sama | baru | |
+
+## Catatan versi kerjaan2
+
+Menurut pemilik, kerjaan2 berjalan sangat baik kecuali dua pembaruan
+terakhirnya. Rilis yang tercatat: 0.26.0 (`0663b03`, 9 Desember) dan 0.27.0
+(`04a0d65`, 10 Desember); pekerjaan sesudahnya menuju 0.28.0. Aturan dari
+0.27.0 ke atas diperlakukan sebagai tersangka: main path first dengan tes
+sederhana, survei worker sebelum kode, tiket yang land dengan tesnya sendiri,
+tawaran full test berkala, `/kerjaan2:backlog`, dan seterusnya.
