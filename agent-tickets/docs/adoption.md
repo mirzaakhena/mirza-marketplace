@@ -110,6 +110,7 @@ Ringkasan per 13 Desember 2026, sesudah langkah 1–3 (§111): 20 diadopsi, 27 d
 | Anggaran kata teks agent dijaga tes |  |
 | `/kerjaan2:backlog` |  |
 | Viewer | OPEN-7 |
+| Nama tes gagal untuk Go, Rust, PHPUnit/Pest, pytest, Terraform | Kini dikenali: TAP, reporter spec (✖), jest/vitest (✕ ×). Bahasa lain tetap jalan (lulus/gagal dari kode keluar), hanya nama tes gagal dan `--failed` yang tidak tersedia. Ditambah saat ada proyek nyata, diuji dengan keluaran sungguhan |
 
 ### Menunggu keputusan pemilik
 
