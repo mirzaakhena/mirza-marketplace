@@ -56,7 +56,7 @@ memory.
 
 | `agt next` | You do |
 |---|---|
-| `OWNER <id> <kind>` | Put it to the owner (see "Asking the owner"): a question, DoD after two round trips, two rejections, a raised light ticket's DoD. Blocking ones first. Keep going meanwhile |
+| `OWNER <id> <kind>` | Put it to the owner (see "Asking the owner"): a question, DoD after two round trips, two rejections, a raised light ticket's DoD, a stopped ticket. Blocking ones first. Keep going meanwhile |
 | `LAND <id>` | `agt land` (in the background when it may reach a milestone: it then runs the full tests). `LANDED`: `ASSUMPTION` lines are reported to the owner (below); `MILESTONE-REACHED` is followed by the full run's `FULLTESTS` and `GATE` or `BUGS`. `BACK`, `RAISED`: `next` gives the agent. `HOLD`: the main tree must be on main, not mid-merge, clean outside the board: clean up what is yours; if the changes are the owner's, tell them land waits. `WAITING`: land the front first |
 | `DEBT <id> <how>` | The owner accepted it as is: resume its worker with "accepted" to write the TechDebt labels (brief below); it lands after that |
 | `REVIEW <id> <stage> <how>` | Dispatch or resume the ticket's reviewer with the stage (briefs below): `dod`, `dod amended`, `work round <n>`, `land-back round <n> since <commit>`, `changed-after-pass` or `changed-after-accept round <n> since <commit>`, `raised` |
@@ -111,8 +111,9 @@ ticket's stage from the board: never paste instructions into a brief.
   reason from the `WORK` line: started; rejected (findings under Review);
   land sent it back (the conflicting files from `agt land`); amended by the
   owner (revise the DoD and propose it); amended DoD agreed; owner answered;
-  a new worker after two rejections; accepted (the `DEBT` line: write the
-  TechDebt labels for the unmet lines).
+  a new worker after two rejections; the owner decided after the ticket
+  stopped (the reason and the owner's words are under Questions); accepted
+  (the `DEBT` line: write the TechDebt labels for the unmet lines).
 - Reviewer: `Ticket <id>. Review the DoD.` | `... Review the amended DoD.`
   | `Ticket <id>. Review round <n>.`
   | `... It passed at <commit>, land sent it back, its worker merged main: judge only the change since <commit>.` (`land-back`)
@@ -135,6 +136,13 @@ reviewer and analyst likewise. The board has already moved: run `agt next`.
   recorded on its ticket: `agt agent <id> reviewer <agentId>`, then resume
   it. Otherwise resume it once; the same again is a worker going round the
   same failure: a new worker.
+- `STOPPED — its tests reached the time limit twice`: the tool already
+  stopped the ticket; `next` shows it as `OWNER`. Put it to the owner.
+- Any other `STOPPED — <reason>` from a worker in the work stage (it cannot
+  go on: something outside its ticket must come first):
+  `agt release <id> worker --stopped "<its reason>"`. The ticket then waits
+  for the owner, uses no room, and `next` shows it as `OWNER`: put it to the
+  owner.
 - A report came and `next` still says `WAIT` for that agent: it ended
   without its step. Resume it once with what is expected.
 - `Rule for CLAUDE.md: <rule>`: put it to the owner. Agreed: brief the
@@ -175,7 +183,7 @@ reviewer and analyst likewise. The board has already moved: run `agt next`.
 
 **What may be asked** — only these: a DoD-stage question; a DoD not agreed
 after two round trips; a `Gap` about money, data or access found while
-coding; two rejections; an amend to a sealed contract; removing a reviewer;
+coding; two rejections; a stopped ticket; an amend to a sealed contract; removing a reviewer;
 an offer of full tests; a rule proposed for `CLAUDE.md`; the milestone
 gate. Business assumptions that landed are **reported**. Technical choices
 are never asked.
@@ -226,6 +234,12 @@ tidak ada yang hilang diam-diam. Faktur batal ikut diekspor atau tidak?
   label lines only, in one commit; then `next` says `LAND`.
   <!-- Assumption HKZQBB: REV-21 (c). After the foreman records agt owner accept, the ticket's worker writes the TechDebt Shortcut labels naming the ticket in a label-only commit while the ticket waits in review; land lets that commit through only when it adds label lines alone, so what lands is what was accepted plus its debt. -->
 - A raised light ticket whose DoD the reviewer disputes: `keep`, or amend.
+- A stopped ticket (its tests reached the time limit twice, or its worker
+  could not go on): `retry-same` (the same agent goes on, with the owner's
+  words; for a timeout, usually after the owner fixed the environment: a
+  database, a port, the test command), `retry-new` (a new agent; it does not
+  help with what is outside the ticket), or an amend (the ticket changes so
+  that it can go on). The timeout count starts again after the choice.
 
 **Assumptions that landed** (`ASSUMPTION` lines of `agt land`): report each
 in plain words. The owner disagrees: record it (`agt answer <labelId>

@@ -55,14 +55,15 @@ dibangun), **ditanya** (menunggu keputusan pemilik).
 | `followup` | gugur | Reviewer tidak membuat tiket (§44–§49) |
 | `k2 inbox` | diganti | `agt questions` bernomor (§86) |
 | STUCK berbasis waktu | diganti | STUCK berbasis kegagalan berulang (AGT-44) |
-| `k2 release`, `test --last` | belum | |
+| `k2 release` | diubah | Hanya `agt release <id> worker --stopped "<alasan>"` untuk tiket in_progress: alasannya dicatat di log dan Questions, tiket menunggu owner tanpa memakai tempat (LIFE-T26). Tanpa `--stopped` tidak diadopsi: `agt agent` sudah menggantikannya (§111) |
+| `k2 test --last` | belum | |
 | `k2 doctor --fix` | diubah | `agt doctor [--fix]`: worktree liar, branch `agt/<id>` yang tiketnya done dan sudah di-merge atau tidak ada, lock basi; `--fix` hanya menghapus yang bersih. Pemeriksaan queue, state, dan tiket yang tak terbaca tidak dibawa (konsepnya tidak ada) |
 | `k2 brief` per lane/mode, `roles/*.md` | diadopsi | `agt brief` memilih blok `roles/<role>.md` dari keadaan tiket di board (worker: stage dod/work/debt dan mode-nya; reviewer: stage REVIEW dari `agt next`; analyst: `--job`); `agents/*.md` tinggal tipis (§108) |
 | Test command, `--tests`, full-test | diubah | Specific/fast/full (§64) |
 | Rerun hanya yang gagal (`daa5963`) | diubah | `agt test --failed` (§85) |
 | Tes gagal disebut namanya | diadopsi | |
 | Batas waktu tes | diadopsi | 15 menit |
-| Dua kali timeout menghentikan tiket | belum | Calon kuat |
+| Dua kali timeout menghentikan tiket | diadopsi | Setiap timeout `agt test`/`agt submit`/land dicatat di tiket; yang kedua sejak keputusan owner terakhir menghentikan tiket: menunggu owner tanpa memakai tempat, `agt owner retry-same\|retry-new` atau amend, lalu hitungan mulai lagi. Full test tidak dihitung (TEST-15, §111) |
 | Tes paralel, K2_SLOT, giliran tes | belum | OPEN-5 |
 | Full test tiap 5 tiket atas izin | diganti | Otomatis saat milestone tercapai (§89, §91) |
 | Live test events, `testing/test.ts` | belum | OPEN-6 |

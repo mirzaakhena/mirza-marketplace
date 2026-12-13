@@ -1405,3 +1405,89 @@ test('doctor: stray worktrees, done or orphan branches and stale locks are found
   // a reviewer may not run it
   assert.match(r.k('doctor', R).out, /REFUSED `agt doctor` is not the reviewer's to run/);
 });
+
+// ----- TEST-15, LIFE-T26: stopped tickets -----
+
+const FAST = { AGT_TEST_TIMEOUT_SECONDS: '1' };
+
+test('TEST-15: a timeout is recorded; the second stops the ticket for the owner; retry-same goes on and the count restarts', () => {
+  const r = repo({ max_parallel: 1 });
+  const id = todo(r);
+  const wt = started(r, id);
+  r.k('agent', id, 'worker', 'w1');
+  commit(wt, 'app.txt', 'one\ntwo\nthree\nfour\n');
+  let o = r.k('test', id, '--tests', 'sleep 5', { ...W, env: FAST });
+  assert.equal(o.code, 1, o.out);
+  assert.match(o.out, /TESTS TIMED OUT: `sleep 5` reached test_timeout_minutes/);
+  assert.match(o.out, /recorded on .*a second time stops the ticket/);
+  assert.equal(phase(r, id), 'in_progress working');
+  const tl = r.k('history', id).out;
+  assert.match(tl, /timeout/);
+  // the second, at submit: stopped, waits for the owner, uses no room
+  r.k('write', id, 'Handoff', 'Baris empat.', W);
+  o = r.k('submit', id, '--tests', 'sleep 5', { ...W, env: FAST });
+  assert.equal(o.code, 1, o.out);
+  assert.match(o.out, /NOT SUBMITTED .*nothing was handed over/);
+  assert.match(o.out, new RegExp(`STOPPED ${id}: time 2 .*Report: STOPPED — its tests reached the time limit twice`));
+  assert.equal(phase(r, id), 'in_progress owner:stopped');
+  assert.match(fs.readFileSync(ticketFile(r, id), 'utf8'), /- Q1 \[stopped\] Stopped: its tests reached the time limit twice/);
+  const id2 = todo(r, 'Kedua');
+  ready(r, id2);
+  let n = r.k('next').out;
+  assert.match(n, new RegExp(`OWNER ${id} stopped: stopped \\(its tests reached the time limit twice\\): retry-same \\| retry-new, or amend`));
+  assert.doesNotMatch(n, /STUCK/);
+  assert.match(n, new RegExp(`START ${id2}`));
+  assert.match(r.k('status').out, /ACTIVE 0\/1/);
+  assert.match(r.k('questions').out, new RegExp(`\\d+\\. ${id} stopped \\[work stage\\]: its tests reached the time limit twice: agt owner ${id} retry-same\\|retry-new`));
+  // the worker is not owed to the ticket any more: SubagentStop lets it go
+  const so = sh(r.dir, AGT, ['subagent-stop'], { input: JSON.stringify({ cwd: r.dir, agent_type: 'agent-tickets:worker', agent_id: 'w1', stop_hook_active: false }) });
+  assert.equal(so.out.trim(), '');
+  assert.equal(r.k('owner', id, 'accept', '--words', 'x').code, 1);
+  o = r.k('owner', id, 'retry-same', '--words', 'database sudah saya nyalakan');
+  assert.equal(o.code, 0, o.out);
+  assert.match(o.out, new RegExp(`CONTINUE ${id}: the same worker w1 goes on`));
+  assert.match(fs.readFileSync(ticketFile(r, id), 'utf8'), /\[stopped\][^\n]*\n {2}→ owner chose retry-same: "database sudah saya nyalakan"/);
+  n = r.k('next').out;
+  assert.match(n, new RegExp(`WORK ${id} resume w1 the owner chose retry-same after the ticket stopped`));
+  assert.doesNotMatch(n, new RegExp(`START ${id2}`));
+  r.k('agent', id, 'worker', 'w1');
+  assert.match(r.k('brief', id, '--role', 'worker', W).out, /mode: stopped[\s\S]*Stopped, and the owner decided/);
+  // the count restarted: one more timeout is the first again
+  o = r.k('test', id, '--tests', 'sleep 5', { ...W, env: FAST });
+  assert.match(o.out, /a second time stops the ticket/);
+  assert.equal(phase(r, id), 'in_progress working');
+  o = r.k('submit', id, '--tests', 'node --test t.test.mjs', W);
+  assert.equal(o.code, 0, o.out);
+});
+
+test('LIFE-T26: release --stopped stops a ticket in in_progress; refusals; retry-new asks for a new worker; amend clears it', () => {
+  const r = repo();
+  const id = todo(r);
+  assert.match(r.k('release', id, 'worker', '--stopped', 'x').out, /only a ticket in in_progress/);
+  started(r, id);
+  r.k('agent', id, 'worker', 'w1');
+  assert.match(r.k('release', id, 'worker').out, /usage: agt release/);
+  assert.match(r.k('release', id, '--stopped', 'x').out, /usage: agt release/);
+  assert.equal(r.k('release', id, 'worker', '--stopped', 'x', W).code, 6);
+  let o = r.k('release', id, 'worker', '--stopped', 'data pesanan dari backend belum ada');
+  assert.equal(o.code, 0, o.out);
+  assert.match(o.out, new RegExp(`STOPPED ${id}: its worker stopped \\(data pesanan dari backend belum ada\\)`));
+  assert.match(r.k('release', id, 'worker', '--stopped', 'lagi').out, /already stopped/);
+  assert.equal(phase(r, id), 'in_progress owner:stopped');
+  assert.match(fs.readFileSync(ticketFile(r, id), 'utf8'), /- Q1 \[stopped\] Worker w1 stopped: data pesanan dari backend belum ada/);
+  assert.match(r.k('next').out, new RegExp(`OWNER ${id} stopped: stopped \\(data pesanan dari backend belum ada\\)`));
+  assert.match(r.k('status').out, /ACTIVE 0\//);
+  assert.match(r.k('history', id).out, /released/);
+  o = r.k('owner', id, 'retry-new', '--words', 'backend sudah masuk, coba lagi');
+  assert.match(o.out, /a new worker goes on/);
+  assert.match(r.k('next').out, new RegExp(`WORK ${id} new the owner chose retry-new after the ticket stopped`));
+  r.k('agent', id, 'worker', 'w2');
+  assert.match(r.k('brief', id, '--role', 'worker', { role: 'worker', agent: 'w2' }).out, /mode: stopped/);
+  // stopped again, then the owner amends: the stop is cleared
+  r.k('release', id, 'worker', '--stopped', 'butuh API lain');
+  assert.equal(phase(r, id), 'in_progress owner:stopped');
+  o = r.k('amend', id, '--words', 'tanpa data backend dulu, pakai data contoh');
+  assert.equal(o.code, 0, o.out);
+  assert.doesNotMatch(phase(r, id), /owner/);
+  assert.doesNotMatch(r.k('next').out, /OWNER/);
+});

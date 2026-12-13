@@ -21,6 +21,17 @@ export function review(t, head, notes = []) {
   T.appendTo(t, 'Review', [`- ${today()} ${head}`, ...notes.map((n) => `  - ${T.oneLine(n)}`)].join('\n'));
 }
 
+// TEST-15, LIFE-T26: why a ticket stopped, written in its Questions as a
+// [stopped] entry; the owner's decision goes under it. The caller holds the
+// board lock.
+export function recordStop(board, id, text) {
+  const t = B.get(board, id);
+  const qs = T.questions(t);
+  qs.push({ n: qs.reduce((m, q) => Math.max(m, q.n), 0) + 1, status: 'stopped', text: `${T.oneLine(text)} (${today()})`, sub: [] });
+  T.writeQuestions(t, qs);
+  B.save(board, t);
+}
+
 // DOD-21: the seal is the fingerprint of the sealed sections, in the log.
 export function seal(board, t, by) {
   const print = T.sealPrint(t);
@@ -69,6 +80,7 @@ export function ownerItems(board) {
     for (const q of s.openQuestions) items.push({ ref: `Q:${t.id}:${q.n}`, text: `${t.id} Q${q.n} [${t.status === 'todo' ? 'DoD stage' : 'work stage'}] ${q.text}` });
     if (s.owner === 'dod') items.push({ ref: `O:${t.id}:dod:${s.need}`, choice: true, text: `${t.id} DoD not agreed after two round trips (DOD-32): agt owner ${t.id} agree|retry --words "..." (or agt amend)` });
     if (s.owner === 'rejections') items.push({ ref: `O:${t.id}:rejections:${s.need}`, choice: true, text: `${t.id} rejected twice (REV-4): agt owner ${t.id} retry-same|retry-new|accept --words "..."` });
+    if (s.owner === 'stopped') items.push({ ref: `O:${t.id}:stopped:${s.stopped.at}`, choice: true, text: `${t.id} stopped [${t.status === 'todo' ? 'DoD stage' : t.status === 'review' ? 'review' : 'work stage'}]: ${s.stopped.why}: agt owner ${t.id} retry-same|retry-new --words "..." (or agt amend)` });
     if (s.owner === 'raised-dod') items.push({ ref: `O:${t.id}:raised-dod:${s.need}`, choice: true, text: `${t.id} the reviewer of this raised light ticket finds its DoD wrong: agt owner ${t.id} keep --words "..." or agt amend` });
   }
   const c = L.check(board.root, { answered: labelAnswers(board) });
@@ -285,7 +297,12 @@ export function amend(argv) {
 // the board log as accepted debt, reported by agt labels and at the
 // milestone gate until a `TechDebt Shortcut <milestone>: ...` label naming
 // the ticket stands where the gap is.
-const CHOICES = { dod: ['agree', 'retry'], rejections: ['retry-same', 'retry-new', 'accept'], 'raised-dod': ['keep'] };
+// Assumption S4H8N8: TEST-15, LIFE-T26. A stopped ticket (two test
+// timeouts, or a worker that cannot go on) gets retry-same (the same agent
+// goes on) or retry-new (a new one), or the owner amends it. Either way the
+// ticket stays where it stood; a ticket stopped in review is its reviewer's
+// again, and retry-new there asks for a new reviewer.
+const CHOICES = { dod: ['agree', 'retry'], rejections: ['retry-same', 'retry-new', 'accept'], 'raised-dod': ['keep'], stopped: ['retry-same', 'retry-new'] };
 
 export function owner(argv) {
   const { pos, opt } = parseArgs(argv, { values: ['words', 'unmet'] });
@@ -303,7 +320,14 @@ export function owner(argv) {
     const data = { choice, words: said };
     let to = t.status;
     const out = [];
-    if (choice === 'agree') {
+    if (s.owner === 'stopped') {
+      const role = t.status === 'review' ? 'reviewer' : 'worker';
+      const qs = T.questions(t);
+      qs.filter((q) => q.status === 'stopped').at(-1)?.sub.push(`→ owner chose ${choice}: "${said}" (owner, ${today()})`);
+      T.writeQuestions(t, qs);
+      B.log(board, t.id, 'owner', { ...data, on: 'stopped', role });
+      out.push(`CONTINUE ${t.id}: ${choice === 'retry-same' ? `the same ${role} ${s[role] || ''} goes on` : `a new ${role} goes on (agt next says so)`}; the timeout count starts again`.replace('  ', ' '));
+    } else if (choice === 'agree') {
       B.log(board, t.id, 'owner', data);
       out.push(`SEALED ${t.id} ${seal(board, t, 'owner')}`, t.status === 'todo' ? `READY ${t.id}` : `CONTINUE ${t.id}: the work goes on under the amended DoD`);
     } else if (choice === 'retry') {

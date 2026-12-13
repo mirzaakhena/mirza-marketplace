@@ -79,7 +79,8 @@ const ENDS = {
 
 // `agt subagent-stop`: a worker must not end before it hands over. Told
 // once (stop_hook_active), it may stop: its report says why, and the foreman
-// reads agt next. agent-tickets runs tests in the foreground only, so no run
+// reads agt next. A stopped ticket (TEST-15, LIFE-T26) waits for the owner,
+// not its worker: owedBy finds nothing and its worker ends. agent-tickets runs tests in the foreground only, so no run
 // of the worker's own can still be alive here (kerjaan2 let such a worker go).
 export const subagentStop = () => quietly((inp) => {
   if (inp.stop_hook_active === true) return;
@@ -90,6 +91,6 @@ export const subagentStop = () => quietly((inp) => {
   const { t, stage } = owed;
   console.log(JSON.stringify({
     decision: 'block',
-    reason: `Ticket ${t.id} is still yours and you have not ended your job: the board has not moved since you were sent. Finish it with one of your statuses: ${ENDS[stage](t.id)}, then report \`AGT ${t.id} worker: <status>\`. If you truly cannot, report \`NOT-DONE — <reason>\` in one line and end.`,
+    reason: `Ticket ${t.id} is still yours and you have not ended your job: the board has not moved since you were sent. Finish it with one of your statuses: ${ENDS[stage](t.id)}, then report \`AGT ${t.id} worker: <status>\`. If you truly cannot go on for a reason outside your ticket, commit what you have and report \`STOPPED — <reason>\`; if agt refuses what you cannot fix, report \`NOT-DONE — <reason>\`; in one line, and end.`,
   }));
 });

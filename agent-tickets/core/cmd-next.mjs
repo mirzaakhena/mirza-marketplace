@@ -41,6 +41,7 @@ export function nextLines(board) {
       dod: 'DoD not agreed after two round trips (DOD-32): agree | retry, or amend',
       rejections: 'rejected twice (REV-4): retry-same | retry-new | accept',
       'raised-dod': 'reviewer disputes the DoD of this raised light ticket: keep, or amend',
+      stopped: `stopped (${s.stopped?.why}): retry-same | retry-new, or amend (TEST-15, LIFE-T26)`,
     }[s.ownerWait];
     lines.push(`OWNER ${t.id} ${s.ownerWait}: ${what} (agt questions)`);
   }

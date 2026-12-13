@@ -7,9 +7,9 @@ import * as T from './ticket.mjs';
 import * as L from './labels.mjs';
 import { stateOf, blockers, active, landQueue, debtOwed } from './state.mjs';
 import { ownTicket } from './roles.mjs';
-import { review, seal, needReviewer } from './cmd-dod.mjs';
+import { review, seal, needReviewer, recordStop } from './cmd-dod.mjs';
 import { sinceGreen } from './cmd-board.mjs';
-import { runCommand, failureText, failingTests, rerunCommand, testEnv } from './testrun.mjs';
+import { runCommand, failureText, failingTests, rerunCommand, testEnv, limitMs } from './testrun.mjs';
 import { die, git, gitTry, run, parseArgs, tail, globHit, shellQuote } from './util.mjs';
 
 const say = (...lines) => console.log(lines.filter((l) => l !== null && l !== undefined && l !== '').join('\n'));
@@ -146,8 +146,35 @@ function report(board, results) {
 
 const logRun = (board, t, kind, counts, results, fp) => B.log(board, t.id, 'test', {
   kind, counts, fingerprint: fp || null, exit: results.find((r) => r.exit !== 0)?.exit ?? 0,
-  parts: results.map((r) => ({ kind: r.kind, command: r.command, exit: r.exit, seconds: r.seconds, failed: r.failed.slice(0, 50), log: r.log })),
+  parts: results.map((r) => ({ kind: r.kind, command: r.command, exit: r.exit, seconds: r.seconds, failed: r.failed.slice(0, 50), log: r.log, ...(r.timedOut ? { timedOut: true } : {}) })),
 });
+
+// TEST-15: a run stopped at the time limit is recorded on the ticket, and
+// the second one since the owner last decided stops the ticket: it waits
+// for the owner and uses no room. The lines say so to whoever ran it.
+// Assumption WK2N7D: TEST-15. As kerjaan2 counted every run of a ticket
+// that timed out, so does agent-tickets: the worker's and the reviewer's
+// agt test, agt submit, and the run at land (whoever ran it); the full
+// tests are the milestone's, not a ticket's, and never count.
+function noteTimeouts(board, t, results, kind) {
+  const r = results.find((x) => x.timedOut);
+  if (!r) return [];
+  const minutes = +(limitMs(board) / 60000).toFixed(2);
+  B.log(board, t.id, 'timeout', { minutes, command: r.command, run: kind });
+  const s = stateOf(board, B.get(board, t.id));
+  const stopNow = s.stopped?.kind === 'timeout' && s.stopped.at === B.readLog(board, t.id).length - 1;
+  if (stopNow) B.withLock(board, 'board', () => recordStop(board, t.id, `Stopped: its tests reached the time limit twice (last \`${r.command}\`, ${minutes} min)`));
+  const looksPassed = /^# fail 0\s*$/m.test(r.output) || /\b0 failed\b|\ball tests passed\b/i.test(r.output);
+  return [
+    `TESTS TIMED OUT: \`${r.command}\` reached test_timeout_minutes (${minutes} min) and was stopped, with every process it started.`,
+    looksPassed
+      ? 'Its output says the tests passed, yet the run did not end: something it started (a server, a timer, an open handle, a child process) keeps it alive. Close it in the tests.'
+      : 'Find what waits: a test that reads input, a server or watcher never closed, a loop with no limit.',
+    s.owner === 'stopped'
+      ? `STOPPED ${t.id}: time ${s.timeouts} since the owner last decided; the ticket is stopped and waits for the owner${kind === 'land' ? ' (agt questions)' : '. Report: STOPPED — its tests reached the time limit twice.'}`
+      : `It is recorded on ${t.id}. Look into it yourself before you run the tests again: a second time stops the ticket for the owner.`,
+  ];
+}
 
 // Assumption EQ6TEW: OPEN-28. Every test run is written in the ticket log;
 // only the full run at submit and the run at land have counts:true, and only
@@ -177,7 +204,7 @@ export function test(argv) {
   if (!parts.length) die('nothing to run: no specific tests named (--tests) and no fast_test_command in settings.json');
   const results = runParts(board, t, cwd, parts, kind);
   logRun(board, t, kind, false, results, contentPrint(cwd));
-  say(...report(board, results), `NOT COUNTED: only the run at submit counts (TEST-7)`);
+  say(...report(board, results), `NOT COUNTED: only the run at submit counts (TEST-7)`, ...noteTimeouts(board, t, results, kind));
   if (results.some((r) => r.exit !== 0)) process.exitCode = 1;
 }
 
@@ -238,7 +265,8 @@ export function submit(argv) {
   logRun(board, t, 'submit', true, results, fp);
   const out = report(board, results);
   if (results.some((r) => r.exit !== 0)) {
-    say(...out, `NOT SUBMITTED ${t.id}: fix, commit, and submit again; rerun only the failing tests meanwhile (agt test ${t.id} --failed)`);
+    const late = noteTimeouts(board, t, results, 'submit');
+    say(...out, `NOT SUBMITTED ${t.id}: ${late.length ? 'nothing was handed over' : `fix, commit, and submit again; rerun only the failing tests meanwhile (agt test ${t.id} --failed)`}`, ...late);
     process.exitCode = 1;
     return;
   }
@@ -424,8 +452,9 @@ export function land(argv) {
         const results = runParts(board, t, tmp, parts, 'land');
         logRun(board, t, 'land', true, results, tested);
         if (results.some((r) => r.exit !== 0)) {
+          const late = noteTimeouts(board, t, results, 'land');
           landBack(board, t, 'red', { kind: 'red', files: [], since: s.judged });
-          return say(...report(board, results), `BACK ${t.id}: the tests are red on the merged content; its worker ${s.worker || ''} fixes it (LIFE-T20)`);
+          return say(...report(board, results), `BACK ${t.id}: the tests are red on the merged content; its worker ${s.worker || ''} fixes it (LIFE-T20)`, ...late);
         }
         ran = results.map((r) => `${r.kind} green`).join(', ');
       }

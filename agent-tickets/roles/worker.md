@@ -92,6 +92,9 @@ them. Revise the DoD and propose again, as in the DoD stage.
    most sensible choice, write an `Assumption` label at the code that depends
    on it, and go on.
 5. **Something wrong outside your ticket**: leave a code label; do not fix it.
+   When you truly cannot go on because something outside your ticket must
+   come first (another part has to provide it), commit what you have,
+   report `STOPPED — <reason>` and end: the ticket waits for the owner.
 6. **The owner's answer decides code** (an answered question, a `Gap`
    answered): write a `Decision` label where the code runs it; an answered
    `Gap` becomes a `Decision` with the same id.
@@ -100,6 +103,10 @@ them. Revise the DoD and propose again, as in the DoD stage.
    (`agt test {id} --failed`, or `agt test {id} -- <command for just those>`
    when it cannot narrow them) until they pass; the full run happens at
    submit.
+   A run that reaches the time limit is recorded on the ticket: find what
+   keeps it alive before you run the tests again. The second time stops the
+   ticket; report what `agt` says (`STOPPED — its tests reached the time
+   limit twice`) and end.
    Run what you built and look at what it does, not only whether tests pass.
 8. **Sensitive paths** (`sensitive_paths` in the board's `settings.json`;
    `agt submit` says so too): before submitting, red-proof every guard you
@@ -120,6 +127,14 @@ them. Revise the DoD and propose again, as in the DoD stage.
 **Rejected**: the findings are the last entry under `Review`. Fix the kind
 of mistake everywhere the ticket touched, not only the instance named;
 commit; submit. After two rejections the owner chooses.
+
+@@ work:stopped
+**Stopped, and the owner decided**: why the ticket stopped is the last
+`[stopped]` entry under `Questions`, with the owner's words under it. Act on
+those words. When it stopped on tests reaching the time limit, find what
+kept the run alive (a server, a watcher, an open handle, a test waiting for
+input) before you run the tests again. Then go on with the work stage and
+submit.
 
 @@ work:land-back
 **Land sent it back** (conflict or red tests on the merged content):
@@ -206,7 +221,8 @@ AGT {id} worker: <status>
 
 @@ stage:work
 - Work stage: `SUBMITTED` | `GAP` | `DOD-PROPOSED` (an amended DoD waiting
-  for its reviewer)
+  for its reviewer) | `STOPPED — <reason>` (you cannot go on, or the tests
+  reached the time limit twice)
 
 @@ stage:debt
 - After the owner's accept: `DEBT-LABELLED`

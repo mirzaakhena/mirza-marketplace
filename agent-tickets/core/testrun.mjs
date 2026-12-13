@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { die, shellQuote, tail } from './util.mjs';
 
-const limitMs = (board) => Math.min(board.settings.test_timeout_minutes * 60000, Number(process.env.AGT_TEST_TIMEOUT_SECONDS) * 1000 || Infinity);
+export const limitMs = (board) => Math.min(board.settings.test_timeout_minutes * 60000, Number(process.env.AGT_TEST_TIMEOUT_SECONDS) * 1000 || Infinity);
 
 // The project's tests are not the agent's: the role is left out of their
 // environment, so a test suite that calls agt itself is not refused.

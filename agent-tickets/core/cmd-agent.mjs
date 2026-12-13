@@ -4,6 +4,7 @@ import * as B from './board.mjs';
 import { stateOf } from './state.mjs';
 import { measure, findTranscript } from './context.mjs';
 import { guardDecision, ROLE_OF_TYPE } from './roles.mjs';
+import { recordStop } from './cmd-dod.mjs';
 import { die, parseArgs } from './util.mjs';
 
 // Assumption 133F4Y: OPEN-3. The foreman records every agent it dispatches or
@@ -72,6 +73,26 @@ function fromHook() {
   } catch {
     process.exitCode = 0;
   }
+}
+
+// LIFE-T26: `agt release <id> worker --stopped "<reason>"`. A worker that
+// cannot go on in the middle of the work stage: the ticket waits for the
+// owner and uses no room. Release without --stopped is not adopted (§111):
+// a new agent is recorded with agt agent.
+export function release(argv) {
+  const { pos, opt } = parseArgs(argv, { values: ['stopped'] });
+  const why = String(opt.stopped || '').replace(/\s+/g, ' ').trim();
+  if (pos[1] !== 'worker' || !why) die('usage: agt release <id> worker --stopped "<the worker\'s reason>"');
+  const board = B.openBoard();
+  B.withLock(board, 'board', () => {
+    const t = B.get(board, pos[0]);
+    if (t.status !== 'in_progress') die(`${t.id} is in ${t.status}; only a ticket in in_progress is released (LIFE-T26)`);
+    const s = stateOf(board, t);
+    if (s.owner === 'stopped') die(`${t.id} is already stopped (${s.stopped.why}); it waits for the owner`);
+    B.log(board, t.id, 'released', { role: 'worker', agent: s.worker || undefined, stopped: why });
+    recordStop(board, t.id, `Worker ${s.worker || ''} stopped: ${why}`.replace('  ', ' '));
+    console.log(`STOPPED ${t.id}: its worker stopped (${why}). The ticket waits for the owner and uses no room meanwhile (agt questions).`);
+  });
 }
 
 export function context(argv) {

@@ -16,6 +16,7 @@ export function stateOf(board, t, log = B.readLog(board, t.id)) {
     seal: null, sealAt: -1, amendAt: -1, raised: false, everRaised: false, removed: false,
     passedAt: null, judged: null, submitted: null, redproofAt: -1, startAt: -1,
     specific: null, accepted: null, landBack: null, afterLandBack: false, backKind: null, backSince: null, fails: [], rounds: 0, lastReject: null,
+    timeouts: 0, stopped: null,
   };
   log.forEach((e, i) => {
     switch (e.event) {
@@ -50,13 +51,21 @@ export function stateOf(board, t, log = B.readLog(board, t.id)) {
         Object.assign(s, { seal: e.print, sealAt: i });
         break;
       case 'amend':
-        Object.assign(s, { amendAt: i, need: i, owner: null, passedAt: null, dodReturns: 0, proposed: false, rejections: 0, afterLandBack: false, accepted: null });
+        Object.assign(s, { amendAt: i, need: i, owner: null, passedAt: null, dodReturns: 0, proposed: false, rejections: 0, afterLandBack: false, accepted: null, timeouts: 0, stopped: null });
         // A landed ticket reopened starts its review rounds again.
         if (e.from === 'done') Object.assign(s, { rounds: 0, judged: null, lastReject: null });
         break;
       case 'owner':
-        Object.assign(s, { owner: null, need: i });
+        // TEST-15: the timeout count restarts after any decision of the owner.
+        Object.assign(s, { owner: null, need: i, timeouts: 0, stopped: null });
         if (e.choice === 'retry') s.dodReturns = 0;
+        if (e.on === 'stopped') {
+          // LIFE-T26, TEST-15: a stopped ticket goes on where it stood;
+          // retry-new asks for a new agent of the role that stopped.
+          s.fails = [];
+          if (e.choice === 'retry-new') s[e.role === 'reviewer' ? 'reviewer' : 'worker'] = null;
+          break;
+        }
         if (e.choice === 'retry-same' || e.choice === 'retry-new') s.rejections = 0;
         if (e.choice === 'retry-new') Object.assign(s, { worker: null, fails: [] });
         // The owner kept the DoD of a raised light ticket: from here its
@@ -80,9 +89,18 @@ export function stateOf(board, t, log = B.readLog(board, t.id)) {
       case 'tests':
         s.specific = e.command;
         break;
+      case 'timeout':
+        // TEST-15: the second timeout since the owner last decided stops the ticket.
+        if (++s.timeouts >= 2 && !s.stopped) Object.assign(s, { owner: 'stopped', stopped: { at: i, kind: 'timeout', why: 'its tests reached the time limit twice' } });
+        break;
+      case 'released':
+        // LIFE-T26: the worker cannot go on; the foreman recorded why.
+        Object.assign(s, { owner: 'stopped', stopped: { at: i, kind: 'worker', why: e.stopped } });
+        break;
       case 'test':
-        // AGT-44: failed hand-overs of the ticket's worker, in a row.
-        if (e.kind === 'submit') s.fails = e.exit === 0 ? [] : [...s.fails, failSign(e)];
+        // AGT-44: failed hand-overs of the ticket's worker, in a row. A run
+        // stopped at the time limit is counted by TEST-15 instead.
+        if (e.kind === 'submit' && !(e.parts || []).some((p) => p.timedOut)) s.fails = e.exit === 0 ? [] : [...s.fails, failSign(e)];
         break;
       case 'redproof':
         s.redproofAt = i;
@@ -214,8 +232,9 @@ export function workMode(board, t, s) {
   const mode = {
     start: 'started', verdict: 'rejected', 'land-back': 'land-back', amend: 'amended', answer: 'answered', propose: 'amended-agreed',
     'dod-verdict': e?.result === 'return' ? 'returned' : 'amended-agreed',
-    owner: { 'retry-new': 'new-worker', 'retry-same': 'rejected', agree: 'amended-agreed', retry: 'returned' }[e?.choice],
+    owner: e?.on === 'stopped' ? 'stopped' : { 'retry-new': 'new-worker', 'retry-same': 'rejected', agree: 'amended-agreed', retry: 'returned' }[e?.choice],
   }[e?.event] || 'started';
+  if (e?.event === 'owner' && e.on === 'stopped') why = `the owner chose ${e.choice} after the ticket stopped`;
   const changed = e?.event === 'land-back' && /^changed/.test(s.backKind);
   if (changed) why = s.backKind === 'changed-after-accept' ? 'land sent it back: after the owner\'s accept its branch changed more than label lines' : 'land sent it back: its branch changed after it passed';
   if (e?.event === 'dod-verdict' && e.result === 'return') why = 'amended DoD returned';
@@ -246,10 +265,14 @@ export function dodMode(board, t, s) {
 // Assumption 8DGS2G: what counts is every ticket in in_progress, every ticket
 // in review not yet passed, and every ticket in its DoD stage whose agent is
 // recorded at work. A passed ticket waiting to land holds no agent.
+// Assumption SHA1TN: TEST-15, LIFE-T26. A stopped ticket (owner wait
+// "stopped") uses no room until the owner decides; once the owner decides it
+// counts again at once, even when that puts the work over max_parallel
+// (nothing is started meanwhile; as kerjaan2).
 export function active(board, tickets = B.loadAll(board, ['todo', 'in_progress', 'review'])) {
   return tickets.filter((t) => {
-    if (t.status === 'in_progress') return true;
-    if (t.status === 'review') return !t.fm.passed;
+    if (t.status === 'in_progress' || (t.status === 'review' && !t.fm.passed)) return stateOf(board, t).owner !== 'stopped';
+    if (t.status === 'review') return false;
     if (t.status === 'todo' && !t.fm.ready) return stateOf(board, t).working;
     return false;
   });
