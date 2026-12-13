@@ -185,6 +185,61 @@ export function phase(t, s) {
   return t.status;
 }
 
+// The review stage of a ticket whose next actor is its reviewer, the same
+// for agt next (REVIEW lines) and agt brief (the reviewer's blocks).
+// since: the commit the stage judges from (land-back, changed-after-*), or
+// the commit of the last verdict for a later work round.
+export function reviewStage(board, t, s) {
+  const round = s.rounds + 1;
+  if (t.status === 'todo') return { stage: 'dod', round };
+  if (t.status === 'in_progress') return { stage: 'dod-amended', round };
+  if (s.raised) return { stage: 'raised', round };
+  if (s.afterLandBack) {
+    const since = s.backSince || s.judged || null;
+    const stage = s.backKind === 'changed-after-accept' ? 'changed-after-accept' : s.backKind === 'changed' ? 'changed-after-pass' : 'land-back';
+    return { stage, round, since, red: s.backKind === 'red' };
+  }
+  const last = B.readLog(board, t.id).filter((e) => e.event === 'verdict').at(-1);
+  return { stage: 'work', round, since: s.rounds ? last?.commit || null : null };
+}
+
+const WORK_REASONS = { start: 'started', verdict: 'rejected', 'land-back': 'land sent it back', amend: 'amended by the owner', answer: 'owner answered', owner: 'owner chose', 'dod-verdict': 'amended DoD agreed', propose: 'amended DoD sealed' };
+
+// Why a ticket in in_progress is its worker's again, the same for agt next
+// (WORK lines) and agt brief (the worker's blocks): mode is the brief's tag,
+// why the words agt next prints.
+export function workMode(board, t, s) {
+  const e = B.readLog(board, t.id)[s.need];
+  let why = WORK_REASONS[e?.event] || '';
+  const mode = {
+    start: 'started', verdict: 'rejected', 'land-back': 'land-back', amend: 'amended', answer: 'answered', propose: 'amended-agreed',
+    'dod-verdict': e?.result === 'return' ? 'returned' : 'amended-agreed',
+    owner: { 'retry-new': 'new-worker', 'retry-same': 'rejected', agree: 'amended-agreed', retry: 'returned' }[e?.choice],
+  }[e?.event] || 'started';
+  if (e?.event === 'land-back' && /^changed/.test(s.backKind)) why = s.backKind === 'changed-after-accept' ? 'land sent it back: after the owner\'s accept its branch changed more than label lines' : 'land sent it back: its branch changed after it passed';
+  if (e?.event === 'dod-verdict' && e.result === 'return') why = 'amended DoD returned';
+  if (s.amendOpen && s.reviewed) why += ': revise the DoD and propose it (agt propose); its reviewer agrees it before the work goes on';
+  return { mode, why: why.trim() };
+}
+
+// The DoD-stage mode of a ticket in todo that is its worker's (agt brief).
+// Assumption 9GYD8V: §108. The brief's mode is read from the event that
+// last gave the ticket to its worker: the owner's DoD retry counts as a
+// returned DoD (and in work an amended DoD returned, or retried, too); a
+// cleared prerequisite or a split starts the DoD stage again from its first
+// check; the owner's retry-new gives a new worker the rejected block (the
+// findings under Review); an owner's agree or a light amended DoD sealed at
+// propose counts as "amended DoD agreed". The analyst's prerequisite job
+// is its tickets job with the worker's evidence.
+export function dodMode(board, t, s) {
+  const e = B.readLog(board, t.id)[s.need];
+  if (e?.event === 'dod-verdict' && e.result === 'return') return 'returned';
+  if (e?.event === 'owner' && e.choice === 'retry') return 'returned';
+  if (e?.event === 'answer') return 'answered';
+  if (s.amendOpen && e?.event === 'amend') return 'amended';
+  return 'first';
+}
+
 // AGT-11, LIFE-2: work that holds an agent or a worktree counts against
 // max_parallel.
 // Assumption 8DGS2G: what counts is every ticket in in_progress, every ticket

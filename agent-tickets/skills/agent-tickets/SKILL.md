@@ -96,7 +96,9 @@ side within `max_parallel`.
   request.
 
 **Briefs** start with `Ticket <id>.` (the hook reads it) and name the
-project language. The ticket holds the rest; add only what it does not:
+project language. The ticket holds the rest; add only what it does not.
+Each agent runs `agt brief` itself and gets its instructions for the
+ticket's stage from the board: never paste instructions into a brief.
 
 - Worker, DoD stage: `Ticket <id>. DoD stage. Language: <l>.` On reuse add
   `You worked <T>; this ticket is related.`
@@ -111,10 +113,12 @@ project language. The ticket holds the rest; add only what it does not:
   | `... It passed at <commit>, land sent it back, its worker merged main: judge only the change since <commit>.` (`land-back`)
   | `... Its branch changed after it passed (or after the owner accepted it) at <commit>: judge every commit since <commit> against the DoD.` (`changed-after-pass`, `changed-after-accept`)
   | `... A light ticket raised at land: judge the DoD and the result together.`
-- Analyst: `Language: <l>. The owner said: "<verbatim>".` then the job:
-  tickets; notes (your summary with the owner's words, or the transcript
-  path); split ticket `<id>` (the worker's reason); prerequisite for `<id>`
-  (the evidence); bug tickets for `<ms>`; tidy lessons.
+- Analyst: `Language: <l>. The owner said: "<verbatim>".` then the job,
+  named by the word `agt brief --job` takes: `tickets`; `notes` (your
+  summary with the owner's words, or the transcript path); `amend` ticket
+  `<id>` (the owner's words); `split` ticket `<id>` (the worker's reason);
+  `prerequisite` for `<id>` (the evidence); `bugs` for `<ms>`; `lessons`
+  (tidy).
 
 ## Reports
 

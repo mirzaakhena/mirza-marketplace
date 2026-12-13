@@ -1126,3 +1126,130 @@ test('help: every command explains itself', () => {
     assert.match(r.k(c, '--help').out, /^agt .*\nWho: /);
   }
 });
+
+// ----- agt brief (§108) -----
+
+const noVar = (out) => assert.doesNotMatch(out, /\{\w+\}/, 'an unreplaced {var}');
+
+test('brief: each stage of a ticket prints its own blocks, read from the board', () => {
+  const r = repo();
+  const id = todo(r);
+  r.k('agent', id, 'worker', 'w1');
+  // DoD stage
+  let o = r.k('brief', id, '--role', 'worker', W);
+  assert.equal(o.code, 0, o.out);
+  assert.match(o.out, /Stage: dod · mode: first/);
+  assert.match(o.out, /No worktree: DoD stage, read the main tree/);
+  assert.match(o.out, /Check, in this order/);
+  assert.match(o.out, /DOD-PROPOSED/);
+  assert.doesNotMatch(o.out, /Out of scope is a wall|Land sent it back|Code labels/);
+  assert.match(o.out, /## The ticket — .*\n\n# Tambah baris/);
+  noVar(o.out);
+  // the reviewer has nothing to do yet; a reviewer cannot read a worker's brief
+  o = r.k('brief', id, '--role', 'reviewer', R);
+  assert.equal(o.code, 6);
+  assert.match(o.out, /nothing for a reviewer to do on it now/);
+  assert.equal(r.k('brief', id, '--role', 'worker', R).code, 6);
+  // DoD returned
+  r.k('propose', id, '--done-when', '- [ ] app.txt punya baris baru\n- [ ] check.js tetap hijau', '--out-of-scope', 'Tidak mengubah check.js', W);
+  r.k('agent', id, 'reviewer', 'r1');
+  o = r.k('brief', id, '--role', 'reviewer', R);
+  assert.match(o.out, /Stage: dod/);
+  assert.match(o.out, /agt dod-verdict \S+ agree/);
+  assert.doesNotMatch(o.out, /Sabotage check|dod amended/);
+  noVar(o.out);
+  assert.equal(r.k('brief', id, '--role', 'worker', W).code, 6);
+  r.k('dod-verdict', id, 'return', '--note', 'terlalu kosong', R);
+  o = r.k('brief', id, '--role', 'worker', W);
+  assert.match(o.out, /mode: returned/);
+  assert.match(o.out, /When the reviewer returns the DoD/);
+  // another worker is told the ticket is not its own
+  o = r.k('brief', id, '--role', 'worker', { role: 'worker', agent: 'w9' });
+  assert.equal(o.code, 6);
+  assert.match(o.out, /belongs to worker w1, not to you \(w9\)/);
+  // work stage
+  r.k('propose', id, '--done-when', '- [ ] app.txt punya baris baru\n- [ ] check.js tetap hijau', '--out-of-scope', 'Tidak mengubah check.js', W);
+  r.k('dod-verdict', id, 'agree', '--note', 'pas', R);
+  assert.equal(r.k('brief', id, '--role', 'worker', W).code, 6); // ready, waits for start
+  r.k('start', id);
+  const wt = wtOf(r, id);
+  o = r.k('brief', id, '--role', 'worker', W);
+  assert.match(o.out, /Stage: work · mode: started/);
+  assert.match(o.out, new RegExp(`Worktree: ${wt}`));
+  assert.match(o.out, /Tests: fast `node check.js`; full `node --test t.test.mjs`/);
+  assert.match(o.out, /Out of scope is a wall/);
+  assert.match(o.out, /Code labels/);
+  assert.doesNotMatch(o.out, /Check, in this order|\*\*Rejected\*\*|DEBT-LABELLED/);
+  noVar(o.out);
+  commit(wt, 'app.txt', 'one\ntwo\nthree\nfour\n');
+  r.k('write', id, 'Handoff', 'Baris empat.', W);
+  assert.match(r.k('submit', id, '--tests', 'node --test t.test.mjs', W).out, /SUBMITTED/);
+  // review round 1
+  o = r.k('brief', id, '--role', 'reviewer', R);
+  assert.match(o.out, /Stage: work · status review/);
+  assert.match(o.out, /Sabotage check/);
+  assert.match(o.out, /The change to judge: git -C \S+ diff main\.\.\.HEAD/);
+  assert.match(o.out, /specific tests `node --test t.test.mjs`/);
+  assert.doesNotMatch(o.out, /A later round|agt dod-verdict/);
+  noVar(o.out);
+  // rejection: the worker's rejected block
+  r.k('verdict', id, 'reject', '--note', 'baris tidak ada', '--grounds', 'done-when:1', R);
+  o = r.k('brief', id, '--role', 'worker', W);
+  assert.match(o.out, /mode: rejected/);
+  assert.match(o.out, /\*\*Rejected\*\*: the findings are the last entry/);
+  assert.match(o.out, /Why you are here: rejected/);
+  assert.doesNotMatch(o.out, /Land sent it back/);
+  noVar(o.out);
+  // review round 2: a later round, judged since the rejected commit
+  commit(wt, 'app.txt', 'one\ntwo\nthree\nfour\nfive\n');
+  r.k('submit', id, W);
+  o = r.k('brief', id, '--role', 'reviewer', R);
+  assert.match(o.out, /mode: later-round/);
+  assert.match(o.out, /Round 2/);
+  assert.match(o.out, /A later round/);
+  assert.match(o.out, /git -C \S+ log --oneline [0-9a-f]{12}\.\.HEAD/);
+  noVar(o.out);
+  // passed: nothing left for the reviewer or the worker
+  r.k('verdict', id, 'pass', '--note', '1: ok', '--note', '2: ok', R);
+  assert.match(r.k('brief', id, '--role', 'reviewer', R).out, /nothing for a reviewer/);
+  assert.match(r.k('brief', id, '--role', 'worker', W).out, /nothing for a worker/);
+});
+
+test('brief: the analyst gets the block of its job; an unknown job is refused', () => {
+  const r = repo();
+  const A = { role: 'analyst' };
+  let o = r.k('brief', '--role', 'analyst', '--job', 'split', A);
+  assert.equal(o.code, 0, o.out);
+  assert.match(o.out, /## Split/);
+  assert.doesNotMatch(o.out, /## Tickets|## Notes|## Lessons/);
+  noVar(o.out);
+  o = r.k('brief', '--role', 'analyst', '--job', 'prerequisite', A);
+  assert.match(o.out, /prerequisite another ticket's worker found/);
+  assert.match(o.out, /## Tickets/);
+  assert.notEqual(r.k('brief', '--role', 'analyst', '--job', 'koding', A).code, 0);
+  const id = todo(r);
+  assert.equal(r.k('brief', id, '--role', 'analyst', '--job', 'split', A).code, 6);
+});
+
+test('brief: every tag in roles/*.md is selectable, and every brief agt can print has text', async () => {
+  const { briefCombos, roleText } = await import('../core/cmd-brief.mjs');
+  const combos = briefCombos();
+  const roles = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'roles');
+  for (const f of fs.readdirSync(roles)) {
+    const role = f.replace(/\.md$/, '');
+    const selectable = new Set(combos.filter((x) => x[0] === role).flatMap((x) => x[3]));
+    assert.ok(selectable.size, `${role} has no brief`);
+    for (const line of fs.readFileSync(path.join(roles, f), 'utf8').split('\n')) {
+      const m = line.match(/^@@ (.+)$/);
+      if (m) for (const tag of m[1].split(',').map((x) => x.trim())) assert.ok(selectable.has(tag), `${f}: tag ${tag} is never selected`);
+    }
+  }
+  const vars = { id: 'X', language: 'L', root: '/r', wt: '/w', milestone: 'MS-1', since: 'abc' };
+  for (const [role, stage, mode, tags] of combos) {
+    const always = roleText(role, ['always'], vars);
+    const text = roleText(role, tags, vars);
+    assert.ok(text.length > always.length, `${role} ${stage} ${mode || ''}: nothing beyond the always blocks`);
+    noVar(text);
+    assert.doesNotMatch(text, /<!--/);
+  }
+});

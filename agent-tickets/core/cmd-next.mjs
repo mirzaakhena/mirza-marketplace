@@ -1,11 +1,9 @@
 // `agt next`: the foreman's driver. One action per line, the rows of the
 // foreman's reaction table (AGT-F*) the tool can see on the board.
 import * as B from './board.mjs';
-import { stateOf, active, landQueue, blockers, debtOwed } from './state.mjs';
+import { stateOf, active, landQueue, blockers, debtOwed, reviewStage, workMode } from './state.mjs';
 import { measure } from './context.mjs';
 import { lessonLines, sinceGreen } from './cmd-board.mjs';
-
-const REASONS = { start: 'started', verdict: 'rejected', 'land-back': 'land sent it back', amend: 'amended by the owner', answer: 'owner answered', owner: 'owner chose', 'dod-verdict': 'amended DoD agreed', propose: 'amended DoD sealed' };
 
 export function next() {
   const board = B.openBoard();
@@ -65,19 +63,15 @@ export function next() {
     }
     if (s.actor === 'reviewer') {
       // AGT-38: one reviewer per ticket, the same one every round.
-      const stage = t.status === 'todo' ? 'dod'
-        : t.status === 'in_progress' ? 'dod amended: judge the amended DoD against the Request'
-          : s.raised ? 'raised: judge DoD and result together'
-            : s.afterLandBack ? backStage(s)
-              : `work round ${s.rounds + 1}`;
+      const rs = reviewStage(board, t, s);
+      const stage = rs.stage === 'dod' ? 'dod'
+        : rs.stage === 'dod-amended' ? 'dod amended: judge the amended DoD against the Request'
+          : rs.stage === 'raised' ? 'raised: judge DoD and result together'
+            : rs.stage === 'work' ? `work round ${rs.round}`
+              : backStage(rs);
       lines.push(`REVIEW ${t.id} ${stage} ${assign(s.reviewer, 'reviewer')}`);
     } else if (s.actor === 'worker' && t.status === 'in_progress') {
-      const e = B.readLog(board, t.id)[s.need];
-      let why = REASONS[e?.event] || '';
-      if (e?.event === 'land-back' && /^changed/.test(s.backKind)) why = s.backKind === 'changed-after-accept' ? 'land sent it back: after the owner\'s accept its branch changed more than label lines' : 'land sent it back: its branch changed after it passed';
-      if (e?.event === 'dod-verdict' && e.result === 'return') why = 'amended DoD returned';
-      if (s.amendOpen && s.reviewed) why += ': revise the DoD and propose it (agt propose); its reviewer agrees it before the work goes on';
-      lines.push(`WORK ${t.id} ${assign(s.worker, 'worker')} ${why}`.trim());
+      lines.push(`WORK ${t.id} ${assign(s.worker, 'worker')} ${workMode(board, t, s).why}`.trim());
     } else if (s.actor === 'foreman' && s.stop) {
       lines.push(s.stop.kind === 'prerequisite'
         ? `PREREQ ${t.id}: ${s.stop.why} (${s.stop.at}); put its ticket first, or ask the analyst to write it, then agt set ${t.id} blocked_by=<id> (AGT-F5)`
@@ -135,11 +129,10 @@ export function next() {
 
 // The review round after land sent a ticket back and it was resubmitted:
 // what changed since the commit it had passed (or was accepted) at.
-function backStage(s) {
-  const since = String(s.backSince || s.judged || '').slice(0, 7) || 'the passed commit';
-  const round = s.rounds + 1;
-  if (s.backKind === 'changed-after-accept') return `changed-after-accept round ${round} since ${since}: accepted as is there, its branch then changed more than label lines; judge every commit since then against the DoD`;
-  if (s.backKind === 'changed') return `changed-after-pass round ${round} since ${since}: its branch changed after it passed; judge every commit since then against the DoD`;
-  if (s.backKind === 'red') return `land-back round ${round} since ${since}: the tests were red with main merged in; judge only the fix since then`;
+function backStage({ stage, round, since: at, red }) {
+  const since = String(at || '').slice(0, 7) || 'the passed commit';
+  if (stage === 'changed-after-accept') return `changed-after-accept round ${round} since ${since}: accepted as is there, its branch then changed more than label lines; judge every commit since then against the DoD`;
+  if (stage === 'changed-after-pass') return `changed-after-pass round ${round} since ${since}: its branch changed after it passed; judge every commit since then against the DoD`;
+  if (red) return `land-back round ${round} since ${since}: the tests were red with main merged in; judge only the fix since then`;
   return `land-back round ${round} since ${since}: judge only the merge since then`;
 }

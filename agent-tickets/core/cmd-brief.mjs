@@ -1,0 +1,120 @@
+// `agt brief`: the instructions of one agent for the job in front of it now
+// (§108). The blocks of roles/<role>.md are chosen by tags read from the
+// board, never from the foreman's words: a subagent reads only what applies.
+import fs from 'node:fs';
+import path from 'node:path';
+import * as B from './board.mjs';
+import { stateOf, phase, reviewStage, workMode, dodMode, debtOwed } from './state.mjs';
+import { ownTicket } from './roles.mjs';
+import { die, parseArgs } from './util.mjs';
+
+// Every tag a brief can select, per role. A block of roles/<role>.md is
+// printed when one of its tags is selected.
+export const STAGES = {
+  worker: { dod: ['first', 'returned', 'answered', 'amended'], work: ['started', 'rejected', 'new-worker', 'land-back', 'amended', 'returned', 'amended-agreed', 'answered'], debt: [null] },
+  reviewer: { dod: [null], 'dod-amended': [null], work: [null, 'later-round'], 'land-back': [null], 'changed-after-pass': [null], 'changed-after-accept': [null], raised: [null] },
+};
+export const JOBS = ['tickets', 'notes', 'amend', 'split', 'prerequisite', 'bugs', 'lessons'];
+
+export function briefTags(role, stage, mode) {
+  if (role === 'analyst') return ['always', `job:${stage}`];
+  return ['always', `stage:${stage}`, ...(mode ? [`${stage}:${mode}`] : [])];
+}
+
+// Every brief agt can print: [role, stage or job, mode, tags].
+export function briefCombos() {
+  const out = JOBS.map((j) => ['analyst', j, null, briefTags('analyst', j)]);
+  for (const [role, stages] of Object.entries(STAGES))
+    for (const [stage, modes] of Object.entries(stages))
+      for (const mode of modes) out.push([role, stage, mode, briefTags(role, stage, mode)]);
+  return out;
+}
+
+export function roleText(role, tags, vars, root = B.PLUGIN_ROOT) {
+  const out = [];
+  let on = false;
+  for (const line of fs.readFileSync(path.join(root, 'roles', `${role}.md`), 'utf8').split('\n')) {
+    const m = line.match(/^@@ (.+)$/);
+    if (m) {
+      on = m[1].split(',').map((x) => x.trim()).some((tag) => tags.includes(tag));
+      continue;
+    }
+    // Code labels in the role files stay there; the agent does not need them.
+    if (on && !/^\s*<!--.*-->\s*$/.test(line)) out.push(line);
+  }
+  return out.join('\n').replace(/\{(\w+)\}/g, (all, k) => (k in vars && vars[k] != null ? vars[k] : all)).replace(/\n{3,}/g, '\n\n').trim();
+}
+
+const body = (t) => fs.readFileSync(t.file, 'utf8').replace(/^---\n[\s\S]*?\n---\n/, '').trim();
+const nothing = (t, s, role, why = '') => die(`${t.id} is in ${t.status} (${phase(t, s)})${why}; there is nothing for a ${role} to do on it now. Change nothing, report that, and end.`, 6);
+
+export function brief(argv) {
+  const { pos, opt } = parseArgs(argv, { values: ['role', 'job'] });
+  const board = B.openBoard();
+  const st = board.settings;
+  const role = opt.role || process.env.AGT_ROLE;
+  if (!['worker', 'reviewer', 'analyst'].includes(role)) die('usage: agt brief <id> --role worker|reviewer   |   agt brief [<id>] --role analyst --job <job>');
+  if (process.env.AGT_ROLE && process.env.AGT_ROLE !== role) die(`you are a ${process.env.AGT_ROLE}; the ${role}'s brief is not yours. Nothing was changed.`, 6);
+  const tests = `Tests: fast \`${st.fast_test_command || '(none)'}\`; full \`${st.full_test_command || '(none)'}\` (run on main, at milestones)`;
+
+  if (role === 'analyst') {
+    const job = opt.job;
+    if (!JOBS.includes(job)) die(`which job? --job ${JOBS.join('|')} (the foreman's brief names it)`);
+    const t = pos[0] ? B.get(board, pos[0]) : null;
+    if (t && job === 'split') {
+      const s = stateOf(board, t);
+      if (s.stop?.kind !== 'split') nothing(t, s, 'analyst', ', not stopped as too big');
+    }
+    console.log(`# agt brief — analyst — job: ${job}${t ? ` — ${t.id} "${t.title}"` : ''}`);
+    console.log(`Board: ${board.dir} · project language: ${st.language}`);
+    console.log('\n' + roleText('analyst', briefTags('analyst', job), { language: st.language, root: board.root }));
+    if (t) console.log(`\n## The ticket — ${t.id} ${t.title}\n\n${body(t)}`);
+    return;
+  }
+
+  const t = B.get(board, pos[0]);
+  const s = stateOf(board, t);
+  ownTicket(board, t);
+  const wt = B.worktreeOf(board, t.id);
+  let stage;
+  let mode = null;
+  let since = null;
+  const extra = [];
+  if (role === 'worker') {
+    if (t.status === 'review' && t.fm.passed && s.accepted && debtOwed(board, t, s)) {
+      stage = 'debt';
+      extra.push(`Unmet Done when lines, accepted as is by the owner: ${(s.accepted.unmet || []).join(', ')}`);
+    } else if (s.actor !== 'worker') nothing(t, s, 'worker', s.actor ? `, waiting for the ${s.actor}` : '');
+    else if (t.status === 'todo') {
+      stage = 'dod';
+      mode = dodMode(board, t, s);
+    } else {
+      stage = 'work';
+      const w = workMode(board, t, s);
+      mode = w.mode;
+      if (w.why) extra.push(`Why you are here: ${w.why}`);
+    }
+  } else {
+    if (s.actor !== 'reviewer') nothing(t, s, 'reviewer', s.actor ? `, waiting for the ${s.actor}` : '');
+    const rs = reviewStage(board, t, s);
+    stage = rs.stage;
+    if (stage === 'work' && rs.since) mode = 'later-round';
+    since = rs.since ? String(rs.since).slice(0, 12) : null;
+    extra.push(`Round ${rs.round}`);
+    const ex = `-- . ':(exclude)${B.BOARD_DIR}'`;
+    if (wt && since) extra.push(`The change to judge: git -C ${wt} log -p${stage === 'land-back' ? ' --cc' : ''} ${since}..HEAD ${ex}`);
+    else if (wt && stage !== 'dod-amended') extra.push(`The change to judge: git -C ${wt} diff ${st.main_branch}...HEAD ${ex}`);
+  }
+  if (stage !== 'dod' && !wt) die(`${t.id} has no worktree; the ${role} cannot work it. Change nothing, report that, and end.`, 6);
+
+  console.log(`# agt brief — ${role} — ${t.id} "${t.title}"`);
+  console.log(`Stage: ${stage}${mode ? ` · mode: ${mode}` : ''} · status ${t.status} · milestone ${t.fm.milestone || '-'}${t.fm.light ? ' · light' : ''} · project language: ${st.language}`);
+  console.log(wt
+    ? `Worktree: ${wt}   (branch ${B.branchOf(t.id)}; the main tree ${board.root} is not yours to change)`
+    : `No worktree: DoD stage, read the main tree ${board.root}, run things in a scratch copy.`);
+  console.log(`${tests}${s.specific ? `; this ticket's specific tests \`${s.specific}\`` : role === 'worker' ? '; the specific tests are the ones you name at submit' : ''}`);
+  for (const l of extra) console.log(l);
+  const vars = { id: t.id, language: st.language, root: board.root, wt: wt || board.root, milestone: t.fm.milestone || '<milestone>', since: since || st.main_branch };
+  console.log('\n' + roleText(role, briefTags(role, stage, mode), vars));
+  console.log(`\n## The ticket — ${t.id} ${t.title}\n\n${body(t)}`);
+}

@@ -56,7 +56,7 @@ dibangun), **ditanya** (menunggu keputusan pemilik).
 | `k2 inbox` | diganti | `agt questions` bernomor (§86) |
 | STUCK berbasis waktu | diganti | STUCK berbasis kegagalan berulang (AGT-44) |
 | `k2 release`, `doctor --fix`, `test --last` | belum | |
-| `k2 brief` per lane/mode, `roles/*.md` | diadopsi (dikerjakan) | `roles/` + `agt brief` (§108) |
+| `k2 brief` per lane/mode, `roles/*.md` | diadopsi | `agt brief` memilih blok `roles/<role>.md` dari keadaan tiket di board (worker: stage dod/work/debt dan mode-nya; reviewer: stage REVIEW dari `agt next`; analyst: `--job`); `agents/*.md` tinggal tipis (§108) |
 | Test command, `--tests`, full-test | diubah | Specific/fast/full (§64) |
 | Rerun hanya yang gagal (`daa5963`) | diubah | `agt test --failed` (§85) |
 | Tes gagal disebut namanya | diadopsi | |

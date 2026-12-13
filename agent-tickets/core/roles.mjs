@@ -13,7 +13,7 @@ import { stateOf } from './state.mjs';
 import { shellEffects } from './shell.mjs';
 import { run, die } from './util.mjs';
 
-const READ = ['help', 'show', 'ls', 'status', 'history', 'questions', 'labels', 'label-id', 'next', 'milestone', 'lessons', 'context'];
+const READ = ['help', 'brief', 'show', 'ls', 'status', 'history', 'questions', 'labels', 'label-id', 'next', 'milestone', 'lessons', 'context'];
 
 export const MAY = {
   analyst: [...READ, 'new', 'set', 'write', 'move', 'split'],
