@@ -320,3 +320,5 @@ b.warn { color: var(--warn) }
 .expandable { cursor: pointer }
 .expandable:hover { text-decoration: underline dotted }
 .expandable[aria-expanded=true] { white-space: pre-wrap; overflow-wrap: anywhere; display: block }
+
+.tline + .tline { margin-top: 4px }

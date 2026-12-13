@@ -937,7 +937,7 @@ function agentDrawer(focus = false) {
       ], { class: s.id === a.ticket ? 'now' : null })))
       : h('p', { class: 'empty-s' }, a.role === 'analyst' ? 'An analyst is recorded on the board, not on a ticket.' : 'No ticket recorded.')) },
     { id: 'files', label: 'Files changed', n: a.files.length, body: () => (a.files.length
-      ? [table([['File', 'c-where'], ['Ticket', 'c-id'], ['Where']], a.files.map((f) => tr([[where(f.path), 'c-where'], [f.tickets.map(ticketTag), 'c-id'], [f.landed.length === f.tickets.length ? 'landed' : f.landed.length ? 'landed, and in a branch' : 'in its branch', 'muted small nowrap']]))),
+      ? [table([['File', 'c-where'], ['Ticket', 'c-id'], ['Where']], a.files.map((f) => tr([[where(f.path), 'c-where'], [f.tickets.map((id) => h('div', { class: 'tline' }, ticketTag(id))), 'c-id'], [f.landed.length === f.tickets.length ? 'landed' : f.landed.length ? 'landed, and in a branch' : 'in its branch', 'muted small nowrap']]))),
         h('p', { class: 'muted small' }, 'The files of the tickets it served: a landed ticket\'s as it landed, one in work or review as its branch differs from main.')]
       : h('p', { class: 'empty-s' }, 'No file changed on the tickets it served (a ticket not started, or cancelled, has none).')) },
     { id: 'agt', label: 'agt commands', n: tr_ ? a.agtTotal || 0 : null, body: () => (!tr_ ? noTr : a.agt.length
