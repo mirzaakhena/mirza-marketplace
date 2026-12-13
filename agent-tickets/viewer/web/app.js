@@ -649,7 +649,7 @@ function tabPage(tab) {
   if ($('.tabpage', view)?.dataset.tab !== tab) {
     const status = h('span', { class: 'count', role: 'status' });
     const search = h('input', { type: 'search', placeholder: `Search ${VIEWS.find((t) => t.id === tab).label}…`, 'aria-label': 'Search the rows', autocomplete: 'off', value: S.route.q.get('q') || '', oninput: (e) => { setParams({ q: e.target.value.trim() }); tabBody(); } });
-    fill(view, h('div', { class: 'tabpage', 'data-tab': tab }, topOf() === 'control' ? h('nav', { class: 'subtabs', id: 'subtabs', 'aria-label': `${CONTROL_LABEL} views` }) : null, h('div', { class: 'toolbar' }, search, status), h('p', { class: 'lead', id: 'lead' }), h('div', { id: 'tabbody' })));
+    fill(view, h('div', { class: 'tabpage', 'data-tab': tab }, topOf() === 'control' ? h('nav', { class: 'subtabs', id: 'subtabs', 'aria-label': `${CONTROL_LABEL} views` }) : null, h('div', { class: 'toolbar' }, search, status, h('div', { class: 'toolslot', id: 'toolslot' })), h('p', { class: 'lead', id: 'lead' }), h('div', { id: 'tabbody' })));
   }
   const fresh = !$('#tabbody').childElementCount;
   if (!S.tabs[dataOf(tab)]) loadTabs([dataOf(tab)]);
@@ -667,7 +667,6 @@ const LEADS = {
   Decision: 'The owner\'s answers, written where they take effect, with what they decide.',
   Assumption: 'Choices a worker made without the owner\'s answer; the code depends on them. Open ones are in the owner queue.',
   Recommendation: 'Proposals waiting for the owner\'s decision; the code does not depend on them yet.',
-  agents: 'Every agent recorded on this board. Context is measured from its transcript, as agt context does.',
 };
 
 // What a reader sees of a cell, for the search.
@@ -680,6 +679,8 @@ function tabBody() {
   subTabs();
   const d = S.tabs[dataOf(tab)];
   fill($('#lead'), LEADS[def.kind || tab]);
+  $('#lead').hidden = !LEADS[def.kind || tab];
+  if (tab !== 'agents') fill($('#toolslot'));
   const keepX = $('.tablewrap', body)?.scrollLeft || 0;
   if (!d) return fill(body, h('p', { class: 'note' }, 'Loading…'));
   if (d.error) return fill(body, h('p', { class: 'note err' }, d.error));
@@ -812,7 +813,8 @@ function agentsTable(all) {
   }, r.label, ' ', h('span', { class: 'muted' }, r.id ? all.filter((a) => a.role === r.id).length : all.length))));
   if (!all.length) return none('No agent recorded on this board yet (agt agent records every dispatch).');
   const open = S.route.q.get('agent');
-  return [h('div', { class: 'filterbar' }, filter), rows.length ? table([['Role'], ['Agent', 'c-id'], ['Tickets served', 'c-text'], ['Status'], ['Doing now', 'c-text'], ['Since'], ['Context', 'num']], rows.map((a) => {
+  fill($('#toolslot'), filter);
+  return [rows.length ? table([['Role'], ['Agent', 'c-id'], ['Tickets served', 'c-text'], ['Status'], ['Doing now', 'c-text'], ['Since'], ['Context', 'num']], rows.map((a) => {
     const step = a.status === 'working' ? (S.steps[a.ticket] || a.step) : a.step;
     return tr([
       [a.role],
