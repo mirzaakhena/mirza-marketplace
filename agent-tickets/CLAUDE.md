@@ -9,8 +9,9 @@ ticket in its own git worktree.
 - **Decisions:** `/Users/mirza/Workspace/development-process/proses-development.md`
   (the owner's decision log; §107 starts this repo).
 - **Predecessor:** `/Users/mirza/Workspace/kerjaan2` is material only (read,
-  never change). Take what still fits; the spec decides. Its rules after
-  8 December 2026 are suspect.
+  never change). Adopt what is good, leave what is bad (`docs/adoption.md`,
+  "Yang buruk dari kerjaan2"); where a good kerjaan2 feature conflicts with the
+  spec, adjust the spec with the owner.
 - **Study case:** `/Users/mirza/Workspace/nukitu` (read only).
 - **Trial project:** `/Users/mirza/Workspace/agent-tickets-experimental-project`.
 

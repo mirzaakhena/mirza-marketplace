@@ -135,11 +135,22 @@ atas commit `2415780`.
 | Hook pencatat agent tanpa jalur cepat (±80 ms per Agent/Task/SendMessage di semua proyek) | baru | Biaya, bukan keamanan |
 | Perintah `agt` di PATH bisa menutupi alat lain bernama sama | baru | |
 
-## Catatan versi kerjaan2
+## Yang buruk dari kerjaan2 (§110)
 
-Menurut pemilik, kerjaan2 berjalan sangat baik kecuali dua pembaruan
-terakhirnya. Rilis yang tercatat: 0.26.0 (`0663b03`, 9 Desember) dan 0.27.0
-(`04a0d65`, 10 Desember); pekerjaan sesudahnya menuju 0.28.0. Aturan dari
-0.27.0 ke atas diperlakukan sebagai tersangka: main path first dengan tes
-sederhana, survei worker sebelum kode, tiket yang land dengan tesnya sendiri,
-tawaran full test berkala, `/kerjaan2:backlog`, dan seterusnya.
+Kerjaan2 tidak buruk menurut versi; yang ditinggalkan adalah perilaku
+tertentu yang membuat pekerjaan lambat dan tidak berkesudahan:
+
+1. Tes menyeluruh dijalankan worker setiap kali selesai bekerja, menghabiskan
+   terlalu banyak waktu. Di agent-tickets: tiga tingkat tes, full tests hanya di
+   milestone atau ditawarkan foreman (TEST).
+2. Worker perfeksionis: mencoba mencakup semua hal yang seharusnya bisa
+   dikerjakan di revisit berikutnya. Di agent-tickets: DoD dua arah dan
+   kedalaman pembuktian dikunci sebelum kode, Out of scope sebagai tembok
+   (DOD).
+3. Reviewer perfeksionis yang menemukan celah lalu membuat tiket perbaikan
+   terus-menerus, sehingga backlog tidak pernah habis. Di agent-tickets:
+   reviewer hanya menolak dengan merujuk DoD, kekurangan lain menjadi label,
+   reviewer tidak membuat tiket; tiket dari utang lahir di milestone gate
+   dengan persetujuan owner (REV, LBL, MIL).
+
+Selebihnya, fitur kerjaan2 dinilai satu per satu menurut tabel di atas.
