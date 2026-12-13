@@ -216,10 +216,11 @@ export function workMode(board, t, s) {
     'dod-verdict': e?.result === 'return' ? 'returned' : 'amended-agreed',
     owner: { 'retry-new': 'new-worker', 'retry-same': 'rejected', agree: 'amended-agreed', retry: 'returned' }[e?.choice],
   }[e?.event] || 'started';
-  if (e?.event === 'land-back' && /^changed/.test(s.backKind)) why = s.backKind === 'changed-after-accept' ? 'land sent it back: after the owner\'s accept its branch changed more than label lines' : 'land sent it back: its branch changed after it passed';
+  const changed = e?.event === 'land-back' && /^changed/.test(s.backKind);
+  if (changed) why = s.backKind === 'changed-after-accept' ? 'land sent it back: after the owner\'s accept its branch changed more than label lines' : 'land sent it back: its branch changed after it passed';
   if (e?.event === 'dod-verdict' && e.result === 'return') why = 'amended DoD returned';
   if (s.amendOpen && s.reviewed) why += ': revise the DoD and propose it (agt propose); its reviewer agrees it before the work goes on';
-  return { mode, why: why.trim() };
+  return { mode: changed ? 'changed' : mode, why: why.trim() };
 }
 
 // The DoD-stage mode of a ticket in todo that is its worker's (agt brief).

@@ -123,7 +123,14 @@ commit; submit. After two rejections the owner chooses.
 meant (`agt show <other id>` reads the other ticket's Handoff), commit, and
 `agt submit {id}` again. Keep the change to what the merge needs.
 
-@@ work:amended, work:returned, work:amended-agreed
+@@ work:changed
+**Land sent it back because its branch changed after it passed** (after an
+owner's accept: more than label lines): nothing lands that was not judged.
+Do not merge main. Check that every commit since then belongs to the ticket
+(take back what does not), commit, and `agt submit {id}` again; its
+reviewer then judges those commits.
+
+@@ work:amended, work:returned
 **Amended by the owner**: the owner's words are under `Questions`; the
 analyst rewrites the Request (and How to reproduce) when the amend changes
 them. Revise `Done when`/`Out of scope` to the amend with `agt write`, then
@@ -131,6 +138,11 @@ them. Revise `Done when`/`Out of scope` to the amend with `agt write`, then
 amended DoD: report `DOD-PROPOSED` and end; you are resumed with "amended
 DoD agreed" to build what changed and submit (`agt submit` refuses before
 that). A light ticket is sealed at once: build and submit.
+
+@@ work:amended-agreed
+**Amended DoD agreed**: the amended `Done when` and `Out of scope` are sealed.
+Build what changed, as deep as each changed line says, and submit as in the
+steps above.
 
 @@ dod:returned, work:returned
 When the reviewer returns the DoD, its reasons are the last entry under

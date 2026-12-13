@@ -11,7 +11,7 @@ import { die, parseArgs } from './util.mjs';
 // Every tag a brief can select, per role. A block of roles/<role>.md is
 // printed when one of its tags is selected.
 export const STAGES = {
-  worker: { dod: ['first', 'returned', 'answered', 'amended'], work: ['started', 'rejected', 'new-worker', 'land-back', 'amended', 'returned', 'amended-agreed', 'answered'], debt: [null] },
+  worker: { dod: ['first', 'returned', 'answered', 'amended'], work: ['started', 'rejected', 'new-worker', 'land-back', 'changed', 'amended', 'returned', 'amended-agreed', 'answered'], debt: [null] },
   reviewer: { dod: [null], 'dod-amended': [null], work: [null, 'later-round'], 'land-back': [null], 'changed-after-pass': [null], 'changed-after-accept': [null], raised: [null] },
 };
 export const JOBS = ['tickets', 'notes', 'amend', 'split', 'prerequisite', 'bugs', 'lessons'];

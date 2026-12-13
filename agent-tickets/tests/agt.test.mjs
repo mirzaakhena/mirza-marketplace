@@ -423,6 +423,7 @@ test('REV-21 c: a commit after accept that is more than labels sends the ticket 
   assert.match(o.out, /BACK \S+: its branch changed after it passed/);
   // described as what it is: a change after the accept, not a land-back merge
   assert.match(r.k('next').out, new RegExp(`WORK ${id} resume w1 land sent it back: after the owner's accept its branch changed more than label lines`));
+  assert.match(r.k('brief', id, '--role', 'worker', W).out, /Do not merge main/);
   assert.match(r.k('submit', id, W).out, /SUBMITTED/);
   const n = r.k('next').out;
   assert.match(n, new RegExp(`REVIEW ${id} changed-after-accept round 3 since [0-9a-f]{7}: accepted as is there, its branch then changed more than label lines; judge every commit since then against the DoD resume r1`));
@@ -561,6 +562,9 @@ test('LIFE-T22: sealed sections are refused until the owner amends; the ticket g
   o = r.k('dod-verdict', id, 'agree', '--note', 'baris lima tercakup', R);
   assert.match(o.out, /AGREED[\s\S]*SEALED[\s\S]*CONTINUE \S+: back to its worker w1/);
   assert.match(r.k('next').out, new RegExp(`WORK ${id} resume w1 amended DoD agreed`));
+  o = r.k('brief', id, '--role', 'worker', W);
+  assert.match(o.out, /\*\*Amended DoD agreed\*\*/);
+  assert.doesNotMatch(o.out, /\*\*Amended by the owner\*\*/);
   o = r.k('submit', id, W);
   assert.match(o.out, /SUBMITTED/);
   assert.match(r.k('history', id).out, /seal print=\S+ via=reviewer/);
