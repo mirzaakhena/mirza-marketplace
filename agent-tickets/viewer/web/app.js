@@ -292,7 +292,7 @@ function boardPage() {
   if (!S.board) return fill(view, h('p', { class: 'note' }, S.error ? '' : 'Loading…'));
   if (!$('.boardpage', view)) {
     const search = h('input', { type: 'search', placeholder: 'Search title or id…', 'aria-label': 'Search tickets by title or id', value: S.route.q.get('q') || '', oninput: (e) => { setParams({ q: e.target.value.trim() }); columns(); } });
-    fill(view, h('div', { class: 'boardpage' }, h('div', { class: 'toolbar' }, search, h('div', { class: 'pills', id: 'pills' })), h('div', { class: 'columns', id: 'columns' })));
+    fill(view, h('div', { class: 'boardpage' }, h('div', { class: 'toolbar' }, search, h('div', { class: 'pills', id: 'pills', role: 'group', 'aria-label': 'Show or hide columns' })), h('div', { class: 'columns', id: 'columns' })));
   }
   columns();
 }
@@ -303,7 +303,7 @@ function columns() {
   const ts = filtered();
   const by = Object.fromEntries(STATUSES.map((s) => [s, ts.filter((t) => t.status === s)]));
   // F32: one pill per status; a click hides or shows its column.
-  fill($('#pills'), h('span', { class: 'lbl' }, 'Columns'), STATUSES.map((s) => h('button', {
+  fill($('#pills'), STATUSES.map((s) => h('button', {
     class: 'pill', style: `--c:var(--${s})`, 'aria-pressed': String(!hide.has(s)), title: `${hide.has(s) ? 'Show' : 'Hide'} ${LABEL[s]}`,
     onclick: () => { hide.has(s) ? hide.delete(s) : hide.add(s); setParams({ hide: [...hide].join(',') || '-' }); columns(); },
   }, h('i'), LABEL[s], h('b', {}, by[s].length))));

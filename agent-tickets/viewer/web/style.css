@@ -105,7 +105,7 @@ main.fill { flex: 1; min-height: 0; display: flex; flex-direction: column }
 .toolslot { margin-left: auto }
 .toolslot:empty { display: none }
 .toolbar input[type=search] { flex: 0 1 320px; min-width: 180px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); font: inherit }
-.pills { display: flex; gap: 6px; flex-wrap: wrap; align-items: center }
+.pills { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-left: auto }
 .pills .lbl { color: var(--muted); font-size: 12px }
 .pill { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 3px 11px; cursor: pointer; font-size: 13px }
 .pill i { width: 9px; height: 9px; border-radius: 50%; background: var(--c) }
