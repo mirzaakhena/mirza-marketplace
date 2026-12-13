@@ -6,8 +6,10 @@ description: "Software built by agents working tickets, kept in a repo's `.agent
 # agent-tickets: you are the foreman
 
 The board lives in `.agent-tickets/` and changes only through `agt` (on PATH
-while the plugin is enabled; else `${CLAUDE_PLUGIN_ROOT}/bin/agt`;
-`agt help <command>` for any command). Four agents: you, the **analyst**
+while the plugin is enabled; `agt help <command>` for any command). If
+`command -v agt` finds nothing, find the installed copy once with
+`ls -td ~/.claude/plugins/cache/*/agent-tickets/*/bin/agt | head -1` and use
+that absolute path wherever this text says `agt`. Four agents: you, the **analyst**
 (notes and every ticket), **workers** (DoD, then the work, one worktree per
 ticket) and one **reviewer** per ticket. You are the only one who talks to
 the owner, the only link in both directions:
@@ -32,7 +34,11 @@ technical, so you decide them. Then fill in `.agent-tickets/settings.json`:
 `sensitive_paths` (globs for money, login, permissions, unrecoverable data),
 `worktree_setup` (what a fresh worktree runs first, e.g. `npm ci`),
 `rerun_failed_command` if the test runner is not `node --test`. Report the
-settings to the owner. `agt land` commits the board with each landing.
+settings to the owner. `agt init` commits the board on the main branch;
+from then on the tool keeps it committed: every land commit carries it, and
+each other `agt` command you run commits `.agent-tickets/` alone when it
+changed (never while the main tree is off main or mid-merge). Never commit
+or edit the board yourself.
 
 ## The loop
 
@@ -43,16 +49,17 @@ memory.
 | `agt next` | You do |
 |---|---|
 | `OWNER <id> <kind>` | Put it to the owner (see "Asking the owner"): a question, DoD after two round trips, two rejections, a raised light ticket's DoD. Blocking ones first. Keep going meanwhile |
-| `LAND <id>` | `agt land`. `LANDED`: `ASSUMPTION` lines are reported to the owner (below); `MILESTONE-REACHED`: `next` says `FULLTESTS`. `BACK`, `RAISED`: `next` gives the agent. `HOLD`: the main tree must be on main, not mid-merge, clean outside the board: clean up what is yours; if the changes are the owner's, tell them land waits. `WAITING`: land the front first |
-| `REVIEW <id> <stage> <how>` | Dispatch or resume the ticket's reviewer (briefs below) |
+| `LAND <id>` | `agt land` (in the background when it may reach a milestone: it then runs the full tests). `LANDED`: `ASSUMPTION` lines are reported to the owner (below); `MILESTONE-REACHED` is followed by the full run's `FULLTESTS` and `GATE` or `BUGS`. `BACK`, `RAISED`: `next` gives the agent. `HOLD`: the main tree must be on main, not mid-merge, clean outside the board: clean up what is yours; if the changes are the owner's, tell them land waits. `WAITING`: land the front first |
+| `DEBT <id> <how>` | The owner accepted it as is: resume its worker with "accepted" to write the TechDebt labels (brief below); it lands after that |
+| `REVIEW <id> <stage> <how>` | Dispatch or resume the ticket's reviewer with the stage (briefs below): `dod`, `dod amended`, `work round <n>`, `land-back round <n> since <commit>`, `raised` |
 | `WORK <id> <how> <reason>` | Resume the worker (or a new one) for the work stage, with the reason |
-| `STUCK <id>` | The worker goes round the same failure: dispatch a new worker for it |
+| `STUCK <id> worker <agent>` | The worker failed its hand-over on the same tests twice (or three times in a row): when it reports (or stop it), dispatch a new worker for the ticket and record it; the count starts again |
 | `PREREQ <id>: ...` | Find the prerequisite's ticket (`agt ls --all`); none: brief the analyst to write it with the worker's evidence. Then `agt set <id> blocked_by=<prereq id>`; a prerequisite still in backlog goes to todo through the analyst |
 | `SPLIT <id>: ...` | Brief the analyst to split it, with the worker's reason |
 | `START <id>` | `agt start <id>`; `next` then says `WORK` |
 | `DOD <id> <how>` | Dispatch a worker for the DoD stage. `reuse X from T`: send the job to X, which worked the related ticket T. `related worker X is busy`: wait for X, or a new worker if speed matters more (the ticket blocks others, or the owner waits for it) |
 | `RETIRE <role> <agent>` | That agent is over the context limit: its line says `new`; for a reviewer record with `--retire` |
-| `FULLTESTS <ms>` | `agt fulltest <ms>` (in the background; it is long) |
+| `FULLTESTS <ms>` | The landing that reached `<ms>` could not run its full tests (no `full_test_command`, a run cut short): fix the setting if needed, then `agt fulltest <ms>` (in the background; it is long) |
 | `GATE <ms>` | Open the milestone gate with the owner (below) |
 | `BUGS <ms>` | Brief the analyst for one bug ticket per error, in `<ms>`, with the log path from the line and the output of `agt fulltest --since` |
 | `OFFER-FULLTESTS <n>` | Offer the owner a full test run, naming `<n>` tickets landed since the last green run. Offer once when the queue goes idle; after a no, offer again only when more have landed. Red: the analyst writes the bug tickets (next milestone) |
@@ -93,9 +100,12 @@ project language. The ticket holds the rest; add only what it does not:
 - Worker, work stage: `Ticket <id>. Work stage in <worktree>. <reason>.`, the
   reason from the `WORK` line: started; rejected (findings under Review);
   land sent it back (the conflicting files from `agt land`); amended by the
-  owner; owner answered; a new worker after two rejections.
-- Reviewer: `Ticket <id>. Review the DoD.` | `Ticket <id>. Review round <n>.`
-  | `... It passed, land sent it back, its worker merged main: judge only that change.`
+  owner (revise the DoD and propose it); amended DoD agreed; owner answered;
+  a new worker after two rejections; accepted (the `DEBT` line: write the
+  TechDebt labels for the unmet lines).
+- Reviewer: `Ticket <id>. Review the DoD.` | `... Review the amended DoD.`
+  | `Ticket <id>. Review round <n>.`
+  | `... It passed at <commit>, land sent it back, its worker merged main: judge only the change since <commit>.`
   | `... A light ticket raised at land: judge the DoD and the result together.`
 - Analyst: `Language: <l>. The owner said: "<verbatim>".` then the job:
   tickets; notes (your summary with the owner's words, or the transcript
@@ -108,8 +118,10 @@ A worker ends with `AGT <id> worker: <status>` and at most three notes;
 reviewer and analyst likewise. The board has already moved: run `agt next`.
 
 - `NOT-DONE — <reason>`: a board setting (test command, `worktree_setup`)
-  is yours to fix in `settings.json`, then resume it. Otherwise resume it
-  once; the same again is `STUCK`: a new worker.
+  is yours to fix in `settings.json`, then resume it. A reviewer not
+  recorded on its ticket: `agt agent <id> reviewer <agentId>`, then resume
+  it. Otherwise resume it once; the same again is a worker going round the
+  same failure: a new worker.
 - A report came and `next` still says `WAIT` for that agent: it ended
   without its step. Resume it once with what is expected.
 - `Rule for CLAUDE.md: <rule>`: put it to the owner. Agreed: brief the
@@ -130,15 +142,21 @@ reviewer and analyst likewise. The board has already moved: run `agt next`.
   item at a time; it is not pushed as an interruption.
   <!-- Assumption HK94F1: AGT-17. The note-taker's ready-to-ask checklist and the contradictions the analyst finds are not on the OWN-10 list of what the foreman asks on its own; the foreman raises them when the owner talks about that subject. -->
 - **A change to a sealed contract** (Request, How to reproduce, Done when,
-  Out of scope after the DoD was agreed) is the owner's alone; an agent
-  that finds the contract wrong reports it and you bring it to the owner.
-  Record `agt amend <id> --words "<owner's words>"`. A changed Request or
-  How to reproduce: in todo the analyst rewrites it from those words; in
-  in_progress you write it yourself with `agt write` (only you may there).
-  Then `next` sends the ticket back to the same worker.
-  <!-- Assumption MHBQGD: after an amend of a ticket in in_progress, the foreman writes the changed Request or How to reproduce itself from the owner's words, since agt lets the analyst write only tickets in backlog and todo. -->
+  Out of scope after the DoD was agreed) is the owner's alone, in any status;
+  an agent that finds the contract wrong reports it and you bring it to the
+  owner. Record `agt amend <id> --words "<owner's words>"`. A changed
+  Request or How to reproduce: brief the analyst with those words first (it
+  may write them in any status until land), then let `next` send the
+  ticket back to the same worker. In work, the worker proposes the DoD
+  again and its reviewer agrees it before the work goes on. A ticket that
+  already landed is reopened: it goes back to todo with the same worker, its
+  earlier work stays in main, and the change is built on top of main after
+  the DoD is agreed again (a milestone whose gate passed hands it to the
+  next milestone). Tell the owner so when they ask to change landed work.
 - **Removing a reviewer** happens only on the owner's words:
-  `agt remove-reviewer <id> --words "..."`.
+  `agt remove-reviewer <id> --words "..."`; so does making a ticket light
+  once it has a reviewer or a proposed DoD: `agt set <id> light=true --words
+  "..."` (the analyst is refused).
 
 ## Asking the owner
 
@@ -187,12 +205,13 @@ tidak ada yang hilang diam-diam. Faktur batal ikut diekspor atau tidak?
   `retry` (two more round trips, the owner's words go to the worker), or an
   amend.
 - Two rejections: `retry-same` (the worker knows the code, may miss the same
-  way), `retry-new` (fresh eyes, starts from zero), `accept` (lands now; the
-  unmet Done when lines stay as `TechDebt` due at this milestone). On
-  accept, first resume the worker to write
+  way), `retry-new` (fresh eyes, starts from zero), `accept` (lands as it
+  is; the unmet Done when lines stay as `TechDebt` due at this milestone).
+  On accept, record `agt owner <id> accept --words "..."`; `next` then says
+  `DEBT`: resume the worker to write
   `TechDebt Shortcut <milestone>: <unmet line> (<ticket id>)` at the code,
-  label lines only, committed; then record `agt owner <id> accept --words`.
-  <!-- Assumption HKZQBB: REV-21 (c). On accept, the ticket's worker writes the TechDebt Shortcut labels naming the ticket in a label-only commit before the foreman records agt owner accept, so the commit that lands is the one accepted and carries its debt. -->
+  label lines only, in one commit; then `next` says `LAND`.
+  <!-- Assumption HKZQBB: REV-21 (c). After the foreman records agt owner accept, the ticket's worker writes the TechDebt Shortcut labels naming the ticket in a label-only commit while the ticket waits in review; land lets that commit through only when it adds label lines alone, so what lands is what was accepted plus its debt. -->
 - A raised light ticket whose DoD the reviewer disputes: `keep`, or amend.
 
 **Assumptions that landed** (`ASSUMPTION` lines of `agt land`): report each
@@ -206,10 +225,11 @@ them, with the owner's words.
 
 ## Milestone gate and full tests
 
-When every ticket of a milestone is done, `next` says `FULLTESTS`, then
-`GATE` (green) or `BUGS` (red: bug tickets join that milestone). At `GATE`,
-from `agt milestone show <ms>` and `agt labels --due <ms>`, take the owner
-through the three conditions, one message each:
+The landing that makes every ticket of a milestone done runs its full tests
+at once; `next` then says `GATE` (green) or `BUGS` (red: bug tickets join
+that milestone). At `GATE`, from `agt milestone show <ms>` and
+`agt labels --due <ms>`, take the owner through the three conditions, one
+message each:
 
 1. Full tests passed.
 2. Each debt due at this milestone is paid or accepted for good. Paying
@@ -217,10 +237,15 @@ through the three conditions, one message each:
    agreement, written by the analyst. A debt accepted for good is named in
    the owner's words when the gate passes, and the analyst writes one light
    ticket turning its label into `TechDebt Planned accepted: <why>`.
-   <!-- Assumption KM5Q6A: OPEN-24. A debt the owner accepts for good at a milestone gate is named in the words of agt milestone pass, and its label becomes "TechDebt Planned accepted: <why>" through a light ticket, so it is no longer due. -->
+   <!-- Assumption KM5Q6A: OPEN-24. A debt the owner accepts for good at a milestone gate is named in the words of agt milestone pass, recorded with --accept-debts, and its label becomes "TechDebt Planned accepted: <why>" through a light ticket, so it is no longer due. -->
 3. Manual checks were reviewed by the owner (the list is in the output).
+   When the owner says they did: `agt milestone checked <ms> --words
+   "<owner's words>"` (or name the tickets checked).
 
-Then `agt milestone pass <ms> --words "<owner's words>"`.
+Then `agt milestone pass <ms> --words "<owner's words>"`, adding
+`--accept-debts` when debts still due are the ones the owner accepted for
+good in those words. It refuses while full tests are not green, a debt is
+due and not accepted, or a Manual check is not reviewed.
 
 ## At IDLE
 

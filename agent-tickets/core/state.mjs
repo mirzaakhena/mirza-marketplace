@@ -6,14 +6,16 @@
 // for the owner) is computed here from the log, the same way every time.
 import * as B from './board.mjs';
 import * as T from './ticket.mjs';
+import { parseLine } from './labels.mjs';
+import { gitTry } from './util.mjs';
 
 export function stateOf(board, t, log = B.readLog(board, t.id)) {
   const s = {
     need: -1, agentAt: { worker: -1, reviewer: -1 }, worker: null, reviewer: null,
     dodReturns: 0, proposed: false, rejections: 0, owner: null, stop: null,
-    seal: null, sealAt: -1, amendAt: -1, raised: false, removed: false,
+    seal: null, sealAt: -1, amendAt: -1, raised: false, everRaised: false, removed: false,
     passedAt: null, judged: null, submitted: null, redproofAt: -1, startAt: -1,
-    specific: null, accepted: null, landBack: null, failedSubmits: 0, rounds: 0, lastReject: null,
+    specific: null, accepted: null, landBack: null, afterLandBack: false, fails: [], rounds: 0, lastReject: null,
   };
   log.forEach((e, i) => {
     switch (e.event) {
@@ -42,18 +44,22 @@ export function stateOf(board, t, log = B.readLog(board, t.id)) {
       case 'dod-verdict':
         Object.assign(s, { proposed: false, need: i });
         if (e.result === 'return' && ++s.dodReturns >= 2) s.owner = 'dod'; // DOD-32
+        if (e.result === 'agree') s.raised = false;
         break;
       case 'seal':
         Object.assign(s, { seal: e.print, sealAt: i });
         break;
       case 'amend':
-        Object.assign(s, { amendAt: i, need: i, owner: null, passedAt: null, dodReturns: 0, proposed: false, rejections: 0 });
+        Object.assign(s, { amendAt: i, need: i, owner: null, passedAt: null, dodReturns: 0, proposed: false, rejections: 0, afterLandBack: false, accepted: null });
         break;
       case 'owner':
         Object.assign(s, { owner: null, need: i });
         if (e.choice === 'retry') s.dodReturns = 0;
         if (e.choice === 'retry-same' || e.choice === 'retry-new') s.rejections = 0;
-        if (e.choice === 'retry-new') s.worker = null;
+        if (e.choice === 'retry-new') Object.assign(s, { worker: null, fails: [] });
+        // The owner kept the DoD of a raised light ticket: from here its
+        // reviewer judges the result only, against that DoD.
+        if (e.choice === 'keep') s.raised = false;
         if (e.choice === 'accept') Object.assign(s, { accepted: e, passedAt: e.t, judged: e.commit });
         break;
       case 'remove-reviewer':
@@ -61,6 +67,7 @@ export function stateOf(board, t, log = B.readLog(board, t.id)) {
         break;
       case 'agent':
         if (e.role === 'worker' || e.role === 'reviewer') {
+          if (e.role === 'worker' && s.worker !== e.agent) s.fails = [];
           s.agentAt[e.role] = i;
           s[e.role] = e.agent;
         }
@@ -72,17 +79,18 @@ export function stateOf(board, t, log = B.readLog(board, t.id)) {
         s.specific = e.command;
         break;
       case 'test':
-        if (e.kind === 'submit') s.failedSubmits = e.exit === 0 ? 0 : s.failedSubmits + 1;
+        // AGT-44: failed hand-overs of the ticket's worker, in a row.
+        if (e.kind === 'submit') s.fails = e.exit === 0 ? [] : [...s.fails, failSign(e)];
         break;
       case 'redproof':
         s.redproofAt = i;
         break;
       case 'submit':
-        Object.assign(s, { need: i, submitted: e.commit, landBack: null });
+        Object.assign(s, { need: i, submitted: e.commit, landBack: null, fails: [] });
         if (e.passed) Object.assign(s, { passedAt: e.t, judged: e.commit });
         break;
       case 'verdict':
-        s.need = i;
+        Object.assign(s, { need: i, afterLandBack: false });
         s.rounds++;
         if (e.result === 'pass') Object.assign(s, { passedAt: e.t, judged: e.commit });
         else if ((e.grounds || []).includes('dod') && s.raised) s.owner = 'raised-dod';
@@ -92,13 +100,20 @@ export function stateOf(board, t, log = B.readLog(board, t.id)) {
         }
         break;
       case 'raise':
-        Object.assign(s, { raised: true, passedAt: null, need: i });
+        Object.assign(s, { raised: true, everRaised: true, passedAt: null, need: i });
         break;
       case 'land-back':
-        Object.assign(s, { need: i, passedAt: null, landBack: e });
+        Object.assign(s, { need: i, passedAt: null, landBack: e, afterLandBack: true });
         break;
     }
   });
+  // Assumption 932FJ2: AGT-44. A worker goes round the same failure when
+  // its hand-over (agt submit) failed on the same failing tests twice in a
+  // row, or failed three times in a row whatever the failure; a new worker
+  // recorded on the ticket starts the count again. Rejections never count:
+  // after two of them the owner chooses (REV-4, REV-21).
+  s.failedSubmits = s.fails.length;
+  s.stuck = s.fails.length >= 3 || (s.fails.length >= 2 && s.fails.at(-1) === s.fails.at(-2));
   s.openQuestions = T.questions(t).filter((q) => q.status === 'open');
   s.ownerWait = s.owner || (s.openQuestions.length ? 'question' : null);
   s.reviewed = reviewed(t, s);
@@ -111,7 +126,10 @@ export function stateOf(board, t, log = B.readLog(board, t.id)) {
 
 // DOD-26..30: a light ticket has no reviewer unless the tool raised it at
 // land; only the owner removes a reviewer.
-export const reviewed = (t, s) => (s.removed ? false : t.fm.light ? s.raised : true);
+export const reviewed = (t, s) => (s.removed ? false : t.fm.light ? s.everRaised : true);
+
+// What failed in a submit run, to tell the same failure from another.
+const failSign = (e) => (e.parts || []).filter((p) => p.exit !== 0).map((p) => `${p.kind}:${p.exit}:${[...(p.failed || [])].sort().join('|')}`).join(';');
 
 export const blockers = (board, t) => t.fm.blocked_by.filter((id) => {
   try {
@@ -130,7 +148,10 @@ function actor(board, t, s) {
       if (blockers(board, t).length) return 'blocked';
       return s.proposed ? 'reviewer' : 'worker';
     case 'in_progress':
-      return s.ownerWait ? 'owner' : 'worker';
+      // DOD-21, DOD-23: an amended DoD is agreed by the reviewer again
+      // before the work goes on.
+      if (s.ownerWait) return 'owner';
+      return s.amendOpen && s.proposed && s.reviewed ? 'reviewer' : 'worker';
     case 'review':
       if (t.fm.passed) return 'land';
       return s.ownerWait ? 'owner' : 'reviewer';
@@ -148,8 +169,8 @@ export function phase(t, s) {
     if (s.actor === 'blocked') return 'blocked';
     return s.proposed ? 'dod-proposed' : 'dod-stage';
   }
-  if (t.status === 'in_progress') return s.ownerWait ? `owner:${s.ownerWait}` : s.landBack ? 'land-back' : s.rejections ? `rejected:${s.rejections}` : 'working';
-  if (t.status === 'review') return t.fm.passed ? 'passed' : s.ownerWait ? `owner:${s.ownerWait}` : s.raised ? 'raised' : 'reviewing';
+  if (t.status === 'in_progress') return s.ownerWait ? `owner:${s.ownerWait}` : s.amendOpen ? (s.proposed ? 'amended:dod-proposed' : 'amended') : s.landBack ? 'land-back' : s.rejections ? `rejected:${s.rejections}` : 'working';
+  if (t.status === 'review') return t.fm.passed ? (s.accepted ? 'passed:accepted' : 'passed') : s.ownerWait ? `owner:${s.ownerWait}` : s.raised ? 'raised' : s.afterLandBack ? 'land-back-review' : 'reviewing';
   return t.status;
 }
 
@@ -167,9 +188,32 @@ export function active(board, tickets = B.loadAll(board, ['todo', 'in_progress',
   });
 }
 
+// Assumption TNRCT4: REV-21 (c), OPEN-25. A ticket the owner accepted as
+// is lands once its worker has written, in a commit of label lines only on
+// its branch, at least one `TechDebt Shortcut <milestone>: ... (<ticket>)`
+// label naming it for the unmet Done when lines; until then it waits out
+// of the land queue and agt next says DEBT. With no unmet line named,
+// nothing is owed.
+export function debtOwed(board, t, s) {
+  if (!s.accepted || !(s.accepted.unmet || []).length) return false;
+  const tip = gitTry(board.root, 'rev-parse', '--verify', '--quiet', B.branchOf(t.id)).out;
+  if (!tip) return false;
+  const diff = gitTry(board.root, 'diff', '--unified=0', '--no-color', `${board.settings.main_branch}...${tip}`, '--', '.', `:(exclude)${B.BOARD_DIR}`).out;
+  let file = '';
+  for (const line of diff.split('\n')) {
+    if (line.startsWith('+++ ')) file = line.slice(6);
+    else if (line.startsWith('+')) {
+      const l = parseLine(line.slice(1), file);
+      if (l && !l.malformed && l.kind === 'TechDebt' && l.debt === 'Shortcut' && l.text.includes(t.id)) return false;
+    }
+  }
+  return true;
+}
+
 // LIFE-8: the land queue, passed tickets in the order they passed.
 export function landQueue(board) {
   return B.loadAll(board, ['review']).filter((t) => t.fm.passed)
     .map((t) => ({ t, s: stateOf(board, t) }))
+    .filter(({ t, s }) => !debtOwed(board, t, s))
     .sort((a, b) => String(a.s.passedAt).localeCompare(String(b.s.passedAt)) || a.t.id.localeCompare(b.t.id));
 }

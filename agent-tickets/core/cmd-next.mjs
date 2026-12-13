@@ -1,11 +1,11 @@
 // `agt next`: the foreman's driver. One action per line, the rows of the
 // foreman's reaction table (AGT-F*) the tool can see on the board.
 import * as B from './board.mjs';
-import { stateOf, active, landQueue, blockers } from './state.mjs';
+import { stateOf, active, landQueue, blockers, debtOwed } from './state.mjs';
 import { measure } from './context.mjs';
 import { lessonLines, sinceGreen } from './cmd-board.mjs';
 
-const REASONS = { start: 'started', verdict: 'rejected', 'land-back': 'land sent it back', amend: 'amended by the owner', answer: 'owner answered', owner: 'owner chose' };
+const REASONS = { start: 'started', verdict: 'rejected', 'land-back': 'land sent it back', amend: 'amended by the owner', answer: 'owner answered', owner: 'owner chose', 'dod-verdict': 'amended DoD agreed', propose: 'amended DoD sealed' };
 
 export function next() {
   const board = B.openBoard();
@@ -47,19 +47,36 @@ export function next() {
   if (q.length) lines.push(`LAND ${q[0].t.id}${q.length > 1 ? ` (then ${q.slice(1).map((x) => x.t.id).join(' ')})` : ''}`);
   for (const t of sorted) {
     const s = st.get(t.id);
+    // TNRCT4: accepted as is, its debt labels come before it lands.
+    if (t.status === 'review' && t.fm.passed && s.accepted && debtOwed(board, t, s)) {
+      if (s.agentAt.worker > s.need) waits.push(`WAIT ${t.id} worker ${s.worker}`);
+      else lines.push(`DEBT ${t.id} ${assign(s.worker, 'worker')}: accepted as is; its worker writes TechDebt Shortcut ${t.fm.milestone} labels naming ${t.id} for Done when ${s.accepted.unmet.join(',')}, label lines only, in one commit; then it lands (REV-21 c)`);
+      continue;
+    }
+    // AGT-44: a worker going round the same failure is replaced, even while
+    // it is still at work on it.
+    if (t.status === 'in_progress' && s.stuck && !s.ownerWait) {
+      lines.push(`STUCK ${t.id} worker ${s.worker || '-'}: ${s.failedSubmits} failed submits in a row${s.failedSubmits < 3 ? ' on the same failing tests' : ''}; when it reports (or stop it), dispatch a new worker and record it (AGT-44)`);
+      continue;
+    }
     if (s.working) {
       waits.push(`WAIT ${t.id} ${s.actor} ${s[s.actor]}`);
       continue;
     }
     if (s.actor === 'reviewer') {
       // AGT-38: one reviewer per ticket, the same one every round.
-      const stage = t.status === 'todo' ? 'dod' : s.raised ? 'raised: judge DoD and result together' : `work round ${s.rounds + 1}`;
+      const stage = t.status === 'todo' ? 'dod'
+        : t.status === 'in_progress' ? 'dod amended: judge the amended DoD against the Request'
+          : s.raised ? 'raised: judge DoD and result together'
+            : s.afterLandBack ? `land-back round ${s.rounds + 1}: judge only the merge since ${String(s.judged || '').slice(0, 7) || 'the passed commit'}`
+              : `work round ${s.rounds + 1}`;
       lines.push(`REVIEW ${t.id} ${stage} ${assign(s.reviewer, 'reviewer')}`);
     } else if (s.actor === 'worker' && t.status === 'in_progress') {
-      const ev = B.readLog(board, t.id)[s.need]?.event;
-      lines.push(`WORK ${t.id} ${assign(s.worker, 'worker')} ${REASONS[ev] || ''}`.trim());
-      // AGT-44: a worker going round the same failure is replaced.
-      if (s.failedSubmits >= 3) lines.push(`STUCK ${t.id}: ${s.failedSubmits} failed submits in a row; consider a new worker (AGT-44)`);
+      const e = B.readLog(board, t.id)[s.need];
+      let why = REASONS[e?.event] || '';
+      if (e?.event === 'dod-verdict' && e.result === 'return') why = 'amended DoD returned';
+      if (s.amendOpen && s.reviewed) why += ': revise the DoD and propose it (agt propose); its reviewer agrees it before the work goes on';
+      lines.push(`WORK ${t.id} ${assign(s.worker, 'worker')} ${why}`.trim());
     } else if (s.actor === 'foreman' && s.stop) {
       lines.push(s.stop.kind === 'prerequisite'
         ? `PREREQ ${t.id}: ${s.stop.why} (${s.stop.at}); put its ticket first, or ask the analyst to write it, then agt set ${t.id} blocked_by=<id> (AGT-F5)`
@@ -91,9 +108,12 @@ export function next() {
     cap--;
   }
   // AGT-F15..F17: milestones reached, full tests, the gate.
-  // Assumption D5MVSJ: the mechanical trigger of TEST-8 is this line: once
-  // every ticket of a milestone is done, next says FULLTESTS until a full
-  // run after its last landing is on record; then GATE (green) or BUGS (red).
+  // Assumption D5MVSJ: the mechanical trigger of TEST-8 is agt land itself:
+  // the landing that makes every ticket of a milestone done runs the full
+  // tests at once and records the run. This line is the fallback: until a
+  // full run after the milestone's last landing is on record (no
+  // full_test_command yet, a run cut short), next says FULLTESTS; then GATE
+  // (green) or BUGS (red).
   let gateLine = false;
   for (const m of B.milestones(board).filter((x) => x.reached && !x.passed)) {
     const blog = B.readBoardLog(board);

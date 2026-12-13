@@ -7,7 +7,9 @@ import * as T from './ticket.mjs';
 import * as L from './labels.mjs';
 import { stateOf, phase, active, landQueue, blockers } from './state.mjs';
 import { role, WRITES } from './roles.mjs';
-import { die, gitTry, now, parseArgs, listArg } from './util.mjs';
+import { seal } from './cmd-dod.mjs';
+import { createHash } from 'node:crypto';
+import { die, gitTry, now, today, parseArgs, listArg } from './util.mjs';
 
 const say = (...lines) => console.log(lines.filter((l) => l !== null && l !== undefined && l !== '').join('\n'));
 
@@ -34,7 +36,9 @@ export function init(argv) {
     if (opt.full) s.full_test_command = opt.full;
     fs.writeFileSync(path.join(board.dir, 'settings.json'), JSON.stringify(s, null, 2) + '\n');
   }
-  say(`${fresh ? 'INIT' : 'EXISTS'} ${board.dir}`, `SETTINGS ${path.join(board.dir, 'settings.json')}`);
+  const settings = B.readSettings(board);
+  const why = B.commitBoard({ ...board, settings }, 'agt init: the agent-tickets board');
+  say(`${fresh ? 'INIT' : 'EXISTS'} ${board.dir}`, `SETTINGS ${path.join(board.dir, 'settings.json')}`, why ? `NOT-COMMITTED ${why}` : `COMMITTED the board on ${settings.main_branch}`);
 }
 
 // ----- new (LIFE-T1, LIFE-T2 when it goes straight to todo) -----
@@ -80,7 +84,7 @@ export function create(argv) {
 // ----- set -----
 
 export function set(argv) {
-  const { pos } = parseArgs(argv);
+  const { pos, opt } = parseArgs(argv, { values: ['words'] });
   const board = B.openBoard();
   B.withLock(board, 'board', () => {
     const t = B.get(board, pos[0]);
@@ -99,6 +103,13 @@ export function set(argv) {
         // the owner takes a reviewer away (DOD-30).
         if (!['true', 'false'].includes(v)) die('light is true or false');
         if (s.seal || !['backlog', 'todo'].includes(t.status)) die('light is set before the DoD is sealed; afterwards only the owner removes a reviewer (agt remove-reviewer)');
+        // DOD-30: once a reviewer is recorded or a DoD proposed, making the
+        // ticket light takes its reviewer away: the owner's alone.
+        if (v === 'true' && !t.fm.light && (s.reviewer || B.readLog(board, t.id).some((e) => e.event === 'propose'))) {
+          if (role()) die(`${t.id} already has ${s.reviewer ? `reviewer ${s.reviewer}` : 'a proposed DoD'}; making it light now takes the reviewer away, which only the owner does (DOD-30): the foreman records agt set ${t.id} light=true --words "<owner's words>"`, 6);
+          if (!T.oneLine(opt.words)) die(`making ${t.id} light now takes its reviewer away (DOD-30): the owner's words are needed, as said: --words "<owner's words>"`);
+          keys.words = T.oneLine(opt.words);
+        }
         t.fm.light = v === 'true';
       } else if (k === 'blocked_by' || k === 'related') {
         t.fm[k] = listArg(v);
@@ -108,10 +119,19 @@ export function set(argv) {
       } else die(`unknown key "${k}"; keys: title, type, light, blocked_by, related, milestone`);
       keys[k] = k === 'milestone' ? t.fm.milestone : v;
     }
+    const said = keys.words;
+    delete keys.words;
     if (!Object.keys(keys).length) die('usage: agt set <id> key=value...');
+    if (said) T.appendTo(t, 'Review', `- ${today()} Owner made it a light ticket, without its reviewer: "${said}"`);
     B.save(board, t);
-    B.log(board, t.id, 'set', { keys });
-    say(`SET ${t.id} ${Object.entries(keys).map(([k, v]) => `${k}=${v}`).join(' ')}`);
+    B.log(board, t.id, 'set', { keys, words: said });
+    const out = [`SET ${t.id} ${Object.entries(keys).map(([k, v]) => `${k}=${v}`).join(' ')}`];
+    // A DoD waiting for a reviewer that is no longer there holds as written (DOD-27).
+    if (said && t.status === 'todo' && s.proposed) {
+      out.push(`SEALED ${t.id} ${seal(board, t, 'owner')}`, `READY ${t.id}`);
+      B.save(board, t);
+    }
+    say(...out);
   });
 }
 
@@ -135,7 +155,9 @@ export function write(argv) {
     // DOD-23: once sealed, the sealed sections change only after the
     // owner's amend.
     if (T.SEALED.includes(name) && s.seal && !s.amendOpen) die(`${name} is sealed (${s.seal}). Only the owner changes it: the foreman brings it to the owner and records \`agt amend ${t.id} --words "<owner's words>"\` first (DOD-23).`);
-    if (r === 'analyst' && !['backlog', 'todo'].includes(t.status)) die(`the analyst writes tickets in backlog and todo; ${t.id} is in ${t.status}`);
+    // TKT-5, AGT-19: the analyst writes Request and How to reproduce; after
+    // the owner's amend also in work, until the ticket lands.
+    if (r === 'analyst' && !['backlog', 'todo'].includes(t.status) && !s.amendOpen) die(`the analyst writes tickets in backlog and todo, or a ticket the owner amended; ${t.id} is in ${t.status}`);
     if (r === 'worker' && ['Done when', 'Out of scope'].includes(name) && t.status === 'todo' && t.fm.ready) die(`${t.id} is ready: its DoD is sealed`);
     if (name === 'Title') t.title = B.cleanTitle(text);
     else t.sections[name] = text;
@@ -251,7 +273,7 @@ export function move(argv) {
 // ----- milestone -----
 
 export function milestone(argv) {
-  const { pos, opt } = parseArgs(argv, { values: ['title', 'words'] });
+  const { pos, opt } = parseArgs(argv, { values: ['title', 'words'], bools: ['accept-debts'] });
   const board = B.openBoard();
   const sub = pos[0] || 'ls';
   if (sub === 'new') {
@@ -266,19 +288,28 @@ export function milestone(argv) {
   }
   const m = B.milestones(board).find((x) => x.id === pos[1]) || die(`no milestone ${pos[1] || ''}; agt milestone ls`);
   const full = B.readBoardLog(board).filter((e) => e.event === 'fulltest' && e.milestone === m.id).at(-1);
+  const gate = gateState(board, m);
   if (sub === 'show') {
     // MIL-14: the gate's three conditions, for the owner.
-    const due = L.check(board.root).debts.filter((d) => d.milestone === m.id);
-    const debts = B.readBoardLog(board).filter((e) => e.event === 'debt' && e.milestone === m.id);
-    const manual = m.tickets.filter((t) => T.section(t, 'Manual checks'));
     return say(
       `MILESTONE ${m.id} ${m.reached ? 'reached' : 'not reached'}${m.passed ? ' gate-passed' : ''} (${m.tickets.length} tickets)`,
       ...m.tickets.filter((t) => t.status !== 'done').map((t) => `OPEN ${lsLine(board, t)}`),
       `FULLTESTS ${full ? `${full.exit === 0 ? 'PASS' : 'FAIL'} ${full.t} at ${full.commit}` : 'not run'}`,
-      ...due.map((d) => `DEBT-DUE ${d.at} ${d.text}`),
-      ...debts.map((d) => `DEBT-ACCEPTED ${d.ticket} Done when ${d.unmet.join(',')}: ${d.words}`),
-      ...manual.map((t) => `MANUAL-CHECKS ${t.id} ${T.oneLine(T.section(t, 'Manual checks'))}`),
+      ...gate.due.map((d) => `DEBT-DUE ${d.at} ${d.text}`),
+      ...gate.accepted.map((d) => `DEBT-ACCEPTED ${d.ticket} Done when ${d.unmet.join(',')}: ${d.words}${gate.unlabelled.includes(d) ? ' (no TechDebt label names it yet)' : ''}`),
+      ...gate.manual.map(({ t, reviewed }) => `MANUAL-CHECKS ${t.id} ${reviewed ? 'reviewed' : 'NOT REVIEWED'} ${T.oneLine(T.section(t, 'Manual checks'))}`),
     );
+  }
+  if (sub === 'checked') {
+    // MIL-14 (c): the owner says the Manual checks were reviewed.
+    if (role()) die('Manual checks are reviewed by the owner, recorded through the foreman', 6);
+    const said = T.oneLine(opt.words) || die('the owner\'s words: --words "<what the owner said about the Manual checks>"');
+    const named = pos.slice(2).map((ref) => B.findTicket(board, ref).id);
+    const which = gate.manual.filter(({ t }) => !named.length || named.includes(t.id));
+    for (const id of named) if (!which.some(({ t }) => t.id === id)) die(`${id} has no Manual checks in ${m.id}`);
+    if (!which.length) return say(`NONE ${m.id} has no Manual checks`);
+    B.boardLog(board, 'manual-reviewed', { milestone: m.id, tickets: which.map(({ t }) => ({ id: t.id, print: manualPrint(t) })), words: said });
+    return say(...which.map(({ t }) => `REVIEWED ${t.id} Manual checks`));
   }
   if (sub === 'pass') {
     if (role()) die('a milestone gate is passed by the owner, through the foreman', 6);
@@ -286,10 +317,30 @@ export function milestone(argv) {
     if (!m.reached) die(`${m.id} is not reached: not all its tickets are done (MIL-12)`);
     const lastLand = B.readBoardLog(board).filter((e) => e.event === 'land' && e.milestone === m.id).at(-1);
     if (!full || full.exit !== 0 || (lastLand && lastLand.t > full.t)) die(`${m.id}: full tests have not passed since its last landing (MIL-14 a). Run agt fulltest ${m.id}`);
-    B.boardLog(board, 'gate-passed', { id: m.id, words: opt.words });
-    return say(`GATE-PASSED ${m.id}`);
+    // MIL-14 (b): debts due here are paid, or the owner accepts them for good
+    // in the words of this pass (KM5Q6A).
+    const owed = [...gate.due.map((d) => `${d.at} ${d.text}`), ...gate.unlabelled.map((d) => `${d.ticket} Done when ${d.unmet.join(',')} (accepted as is, not labelled yet)`)];
+    if (owed.length && !opt['accept-debts']) die(`${m.id}: ${owed.length} debt(s) due at this milestone are not paid (MIL-14 b):\n${owed.map((o) => `  ${o}`).join('\n')}\nPay them through tickets (with the owner's agreement, MIL-16), or record the owner accepting them for good, naming them in their words: agt milestone pass ${m.id} --words "<owner's words>" --accept-debts`);
+    const open = gate.manual.filter((x) => !x.reviewed);
+    if (open.length) die(`${m.id}: Manual checks not reviewed by the owner yet (MIL-14 c): ${open.map(({ t }) => t.id).join(', ')}. When the owner has reviewed them: agt milestone checked ${m.id} --words "<owner's words>"`);
+    B.boardLog(board, 'gate-passed', { id: m.id, words: opt.words, accepted: owed.length ? owed : undefined });
+    return say(`GATE-PASSED ${m.id}`, ...owed.map((o) => `ACCEPTED-FOR-GOOD ${o}: the analyst writes one light ticket turning its label into "TechDebt Planned accepted: <why>"`));
   }
-  die('usage: agt milestone new [--title "..."] | ls | set <ticket> <MS-id|current|next> | show <MS-id> | pass <MS-id> --words "..."');
+  die('usage: agt milestone new [--title "..."] | ls | set <ticket> <MS-id|current|next> | show <MS-id> | checked <MS-id> [<ticket>...] --words "..." | pass <MS-id> --words "..." [--accept-debts]');
+}
+
+// MIL-14: what the gate of a milestone still waits for, besides full tests.
+const manualPrint = (t) => createHash('sha256').update(T.oneLine(T.section(t, 'Manual checks'))).digest('hex').slice(0, 16);
+
+export function gateState(board, m) {
+  const blog = B.readBoardLog(board);
+  const code = L.check(board.root);
+  const due = code.debts.filter((d) => d.milestone === m.id);
+  const accepted = blog.filter((e) => e.event === 'debt' && e.milestone === m.id);
+  const unlabelled = accepted.filter((d) => !code.labels.some((l) => l.kind === 'TechDebt' && l.text.includes(d.ticket)));
+  const seen = new Set(blog.filter((e) => e.event === 'manual-reviewed').flatMap((e) => e.tickets.map((x) => `${x.id}:${x.print}`)));
+  const manual = m.tickets.filter((t) => T.section(t, 'Manual checks')).map((t) => ({ t, reviewed: seen.has(`${t.id}:${manualPrint(t)}`) }));
+  return { due, accepted, unlabelled, manual };
 }
 
 // ----- lessons (REC-5..8) -----

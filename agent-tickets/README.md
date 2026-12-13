@@ -26,7 +26,8 @@ agt init --language "<project language>" --fast "<fast test command>" --full "<f
 This creates `.agent-tickets/`: one folder per status (backlog, todo,
 in_progress, review, done), the ticket logs, `lessons.md` and
 `settings.json` (context limit, sensitive paths, test commands,
-parallel work). Then talk to Claude about what you want built.
+parallel work), and commits it on the main branch; the tool keeps the board
+committed from then on. Then talk to Claude about what you want built.
 
 ## The four agents
 
@@ -47,6 +48,8 @@ parallel work). Then talk to Claude about what you want built.
   and passes or rejects citing the DoD only.
 
 Two hooks hold it together: a PreToolUse guard (`agt guard`) that tells
-`agt` which agent is calling and refuses what is not that agent's to do, and
+`agt` which agent is calling and refuses what is not that agent's to do
+(a subagent's Bash call it allows is approved without a permission prompt;
+your own deny and ask rules still apply), and
 a PostToolUse hook (`agt agent --hook`) that records every agent dispatched
 or resumed.

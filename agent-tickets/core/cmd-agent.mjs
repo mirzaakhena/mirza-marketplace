@@ -103,6 +103,6 @@ export function guard() {
   if (!d) return;
   const out = d.deny
     ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: d.deny } }
-    : { hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput: d.updatedInput } };
+    : { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: d.allow, updatedInput: d.updatedInput } };
   console.log(JSON.stringify(out));
 }

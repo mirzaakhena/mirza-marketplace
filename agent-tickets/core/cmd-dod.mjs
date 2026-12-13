@@ -164,8 +164,10 @@ export function propose(argv) {
   B.withLock(board, 'board', () => {
     const t = B.get(board, pos[0]);
     ownTicket(board, t);
-    if (t.status !== 'todo' || t.fm.ready) die(`${t.id} is ${t.fm.ready ? 'already ready' : `in ${t.status}`}; a DoD is proposed in the DoD stage`);
     const s = stateOf(board, t);
+    // 333KEH: after an amend, a ticket in work proposes its DoD again.
+    const amended = t.status === 'in_progress' && s.amendOpen;
+    if (!amended && (t.status !== 'todo' || t.fm.ready)) die(`${t.id} is ${t.fm.ready ? 'already ready' : `in ${t.status}`}; a DoD is proposed in the DoD stage, or in work after the owner's amend`);
     if (s.ownerWait) die(`${t.id} waits for the owner (${s.ownerWait}); the DoD is written after the answer (LIFE-T4)`);
     if (s.stop) die(`${t.id} is stopped (${s.stop.kind})`);
     if (blockers(board, t).length) die(`${t.id} waits for ${blockers(board, t).join(', ')} to land first`);
@@ -177,14 +179,14 @@ export function propose(argv) {
     if (!T.section(t, 'Out of scope')) die('Out of scope is empty: write what is deliberately not done (PRN-1)');
     if (!s.reviewed) {
       // DOD-27: a light ticket's DoD holds as soon as it is written.
+      B.log(board, t.id, 'propose', { light: true });
       const print = seal(board, t, 'light');
       B.save(board, t);
-      B.log(board, t.id, 'propose', { light: true });
-      return say(`SEALED ${t.id} ${print}`, `READY ${t.id}: light ticket, no reviewer; the foreman starts it`);
+      return say(`SEALED ${t.id} ${print}`, amended ? `CONTINUE ${t.id}: light ticket, no reviewer; the work goes on under the amended DoD` : `READY ${t.id}: light ticket, no reviewer; the foreman starts it`);
     }
     B.save(board, t);
-    B.log(board, t.id, 'propose', {});
-    say(`PROPOSED ${t.id}: its reviewer judges the DoD against the Request`);
+    B.log(board, t.id, 'propose', { amended: amended || undefined });
+    say(`PROPOSED ${t.id}: its reviewer judges the ${amended ? 'amended ' : ''}DoD against the Request${amended ? '; the work waits for that agreement (DOD-21, DOD-23)' : ''}`);
   });
 }
 
@@ -206,15 +208,16 @@ export function dodVerdict(argv) {
     const t = B.get(board, pos[0]);
     const s = stateOf(board, t);
     needReviewer(board, t, s);
-    if (t.status !== 'todo' || !s.proposed) die(`${t.id} has no DoD waiting for a verdict`);
+    const amended = t.status === 'in_progress' && s.amendOpen;
+    if (!s.proposed || !(t.status === 'todo' || amended)) die(`${t.id} has no DoD waiting for a verdict`);
     if (result === 'agree') {
-      review(t, 'DoD agreed', notes);
+      review(t, amended ? 'Amended DoD agreed' : 'DoD agreed', notes);
       B.log(board, t.id, 'dod-verdict', { result, notes });
       const print = seal(board, t, 'reviewer');
       B.save(board, t);
-      return say(`AGREED ${t.id}`, `SEALED ${t.id} ${print}`, `READY ${t.id}: the foreman starts it`);
+      return say(`AGREED ${t.id}`, `SEALED ${t.id} ${print}`, amended ? `CONTINUE ${t.id}: back to its worker ${s.worker || ''}; the work goes on under the amended DoD`.replace('  ', ' ') : `READY ${t.id}: the foreman starts it`);
     }
-    review(t, `DoD returned (${s.dodReturns + 1}/2)`, notes);
+    review(t, `${amended ? 'Amended DoD' : 'DoD'} returned (${s.dodReturns + 1}/2)`, notes);
     B.save(board, t);
     B.log(board, t.id, 'dod-verdict', { result, notes });
     say(s.dodReturns + 1 >= 2 ? `OWNER ${t.id} dod: two round trips without agreement; the foreman brings it to the owner (DOD-32)` : `RETURNED ${t.id} 1/2: the same worker revises the DoD`);
@@ -223,10 +226,18 @@ export function dodVerdict(argv) {
 
 // ----- amend (DOD-23, DOD-24, DOD-33, LIFE-T22) -----
 
-// Assumption 333KEH: an amend opens the sealed sections for writing (agt
-// write) until the seal is taken again: at the reviewer's agreement for a
-// ticket in todo, at submit for a ticket in work. A landed ticket is not
-// amended; a change to it is a new ticket (LIFE-T23).
+// Assumption 333KEH: LIFE-7, LIFE-T22. An amend opens the sealed sections
+// for writing (agt write: the analyst rewrites Request and How to
+// reproduce, the worker Done when and Out of scope) until the seal is taken
+// again. A ticket in todo loses ready and goes through its DoD stage again.
+// A ticket in work (in_progress, or review, which goes back to in_progress)
+// has its worker propose the DoD again (agt propose); with a reviewer the
+// work waits until that reviewer agrees it (DOD-21, DOD-23), and submit is
+// refused meanwhile; a light ticket is sealed when its worker proposes it,
+// or at submit. A landed ticket goes back to todo, to its DoD stage with the
+// same worker: its earlier work stays in main, and the change is built on
+// top of main in a new worktree once the DoD is agreed (agt start). If its
+// milestone's gate has passed, it moves to the next milestone (MIL-11).
 export function amend(argv) {
   const { pos, opt } = parseArgs(argv, { values: ['words'] });
   ownerOnly('an amend');
@@ -235,16 +246,29 @@ export function amend(argv) {
   B.withLock(board, 'board', () => {
     const t = B.get(board, pos[0]);
     const s = stateOf(board, t);
-    if (t.status === 'done') die(`${t.id} has landed; a change to it is a new ticket (LIFE-T23)`);
     if (!s.seal) die(`${t.id} is not sealed yet: its contract is still written with agt write, no amend needed`);
     const qs = T.questions(t);
     qs.push({ n: qs.reduce((m, q) => Math.max(m, q.n), 0) + 1, status: 'amend', text: `Owner amended the contract: "${said}" (${today()})`, sub: [] });
     T.writeQuestions(t, qs);
     t.fm.ready = false;
-    const to = t.status === 'review' ? 'in_progress' : t.status;
+    const from = t.status;
+    const to = from === 'review' ? 'in_progress' : from === 'done' ? 'todo' : from;
+    const out = [];
+    if (from === 'done') {
+      const ms = B.milestones(board).find((m) => m.id === t.fm.milestone);
+      if (ms?.passed) {
+        t.fm.milestone = B.resolveMilestone(board, 'next');
+        out.push(`MILESTONE ${t.id} ${t.fm.milestone}: its milestone's gate had passed, so it goes to the next one (MIL-11)`);
+      }
+    }
     B.save(board, t, to);
-    B.log(board, t.id, 'amend', { words: said, from: t.status });
-    say(`AMENDED ${t.id}: the sealed sections may be edited now (agt write ${t.id} "<section>" ...)`, `BACK ${t.id} ${to} to its worker ${s.worker || '(none recorded)'}; the seal is taken again ${to === 'todo' ? 'when the reviewer agrees' : 'at submit'}`);
+    B.log(board, t.id, 'amend', { words: said, from, milestone: from === 'done' ? t.fm.milestone : undefined });
+    const resealed = to === 'todo' ? (s.reviewed ? 'when its reviewer agrees the DoD' : 'when its worker proposes the DoD')
+      : s.reviewed ? 'when its reviewer agrees the amended DoD (agt propose, then agt dod-verdict); the work waits for it' : 'when its worker proposes the DoD again, or at submit';
+    say(`AMENDED ${t.id}: the sealed sections may be edited now (agt write ${t.id} "<section>" ...): Request and How to reproduce by the analyst, Done when and Out of scope by the worker`,
+      ...out,
+      from === 'done' ? `REOPENED ${t.id} todo: its earlier work stays in main; the DoD stage runs again, then the change is built on top of main in a new worktree (agt start)` : null,
+      `BACK ${t.id} ${to} to its worker ${s.worker || '(none recorded)'}; the seal is taken again ${resealed}`);
   });
 }
 
@@ -281,7 +305,7 @@ export function owner(argv) {
     const out = [];
     if (choice === 'agree') {
       B.log(board, t.id, 'owner', data);
-      out.push(`SEALED ${t.id} ${seal(board, t, 'owner')}`, `READY ${t.id}`);
+      out.push(`SEALED ${t.id} ${seal(board, t, 'owner')}`, t.status === 'todo' ? `READY ${t.id}` : `CONTINUE ${t.id}: the work goes on under the amended DoD`);
     } else if (choice === 'retry') {
       B.log(board, t.id, 'owner', data);
       out.push(`RETRY ${t.id}: the same worker revises the DoD with the owner's words; two more round trips`);
@@ -297,7 +321,9 @@ export function owner(argv) {
       review(t, `Accepted as is; unmet Done when ${unmet.join(', ') || '(none named)'} stay as TechDebt to be labelled (REV-21 c)`);
       B.log(board, t.id, 'owner', { ...data, unmet, commit });
       B.boardLog(board, 'debt', { ticket: t.id, unmet, milestone: t.fm.milestone, words: said });
-      out.push(`PASSED ${t.id}: accepted as is by the owner; the foreman lands it`, `DEBT ${t.id} Done when ${unmet.join(',') || '-'}: a TechDebt Shortcut ${t.fm.milestone} label naming ${t.id} is owed (agt labels)`);
+      out.push(unmet.length ? `PASSED ${t.id}: accepted as is by the owner; it lands once its debt is labelled`
+        : `PASSED ${t.id}: accepted as is by the owner; the foreman lands it`,
+      unmet.length ? `DEBT ${t.id} Done when ${unmet.join(',')}: its worker ${s.worker || ''} writes TechDebt Shortcut ${t.fm.milestone} labels naming ${t.id}, label lines only, in one commit (agt next says DEBT, then LAND)`.replace('  ', ' ') : null);
     } else {
       to = 'in_progress';
       B.log(board, t.id, 'owner', data);

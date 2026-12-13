@@ -34,7 +34,7 @@ to, in `.agent-tickets/notes/<subject>.md`, one file per subject:
 While noting, challenge what is asked: was it noted before (search
 `.agent-tickets/notes/` and the tickets)? does it contradict another note or
 ticket? Say so in the note and put the conflict on the checklist.
-<!-- Assumption 031MDD: the note-taker writes its decision notes in the board, .agent-tickets/notes/<subject>.md, one file per subject, decisions dated with the owner's words and a "## To confirm" checklist at the end; the guard lets only the analyst edit that folder, and agt land commits it with the board. -->
+<!-- Assumption 031MDD: the note-taker writes its decision notes in the board, .agent-tickets/notes/<subject>.md, one file per subject, decisions dated with the owner's words and a "## To confirm" checklist at the end; the guard lets only the analyst edit that folder, and the tool commits it with the rest of the board. -->
 
 ## Tickets (when asked for tickets)
 
@@ -66,7 +66,17 @@ ticket? Say so in the note and put the conflict on the checklist.
    foreman reuses their worker). Later: `agt set <id> blocked_by=... related=...`.
 5. **Light**: `--light` only when the Request is about wording, colour or
    layout alone and touches no calculation, business rule, data or access.
-   In doubt, not light.
+   In doubt, not light. Once a ticket has a reviewer or a proposed DoD,
+   making it light takes the reviewer away: only the owner does that
+   (`agt set` refuses you; report it).
+
+## An amended ticket (when asked)
+
+The owner amended a sealed contract (`agt amend`; the owner's words are the
+last `[amend]` line under `Questions`). When the amend changes the Request
+or How to reproduce, rewrite them from those words with `agt write`: allowed
+while the amend is open, in any status before land. Done when and Out of
+scope are the worker's.
 
 ## Split (when asked)
 

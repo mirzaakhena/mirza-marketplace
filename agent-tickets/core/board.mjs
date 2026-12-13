@@ -200,12 +200,15 @@ export function cleanTitle(title) {
 
 // ----- logs (REC-1, REC-2): append-only JSON lines, written by the tool -----
 
+// Who runs agt, as written in the logs: "worker:<agent>", ..., or "foreman".
+export const caller = () => (process.env.AGT_ROLE ? `${process.env.AGT_ROLE}${process.env.AGT_AGENT ? ':' + process.env.AGT_AGENT : ''}` : 'foreman');
+
 export function log(board, id, event, data = {}) {
   fs.mkdirSync(board.logDir, { recursive: true });
   const rec = { t: now(), event, ...data };
   const session = process.env.CLAUDE_SESSION_ID || process.env.CLAUDE_CODE_SESSION_ID;
   if (session && !rec.session) rec.session = session;
-  rec.by = process.env.AGT_ROLE ? `${process.env.AGT_ROLE}${process.env.AGT_AGENT ? ':' + process.env.AGT_AGENT : ''}` : 'foreman';
+  rec.by = caller();
   fs.appendFileSync(path.join(board.logDir, `${id}.jsonl`), JSON.stringify(rec) + '\n');
   return rec;
 }
@@ -227,14 +230,25 @@ export const readBoardLog = (board) => readLog(board, 'board');
 
 // ----- milestones (MIL rules) -----
 
+// Assumption GNGNJW: MIL-6. A milestone's name is MS- and the minute it was
+// created (yymmddHHMM); a second milestone made in the same minute gets
+// "-2", "-3", ... after it, so a name never runs ahead of the clock.
+export const MS_ID = /^MS-\d{10}(?:-\d+)?$/;
+const msKey = (id) => {
+  const m = String(id).match(/^MS-(\d{10})(?:-(\d+))?$/);
+  return m ? [m[1], Number(m[2] || 1)] : [String(id), 0];
+};
+export const msCompare = (a, b) => {
+  const x = msKey(a);
+  const y = msKey(b);
+  return x[0].localeCompare(y[0]) || x[1] - y[1];
+};
+
 export const newMilestoneId = (board) => {
   const used = new Set(milestones(board).map((m) => m.id));
-  const d = new Date();
-  for (;;) {
-    const id = `MS-${stamp(d, false)}`;
-    if (!used.has(id)) return id;
-    d.setMinutes(d.getMinutes() + 1);
-  }
+  const base = `MS-${stamp(new Date(), false)}`;
+  if (!used.has(base)) return base;
+  for (let n = 2; ; n++) if (!used.has(`${base}-${n}`)) return `${base}-${n}`;
 };
 
 // Every milestone named anywhere: created on the board log or named by a
@@ -250,13 +264,20 @@ export function milestones(board, tickets = loadAll(board)) {
     const own = tickets.filter((t) => t.fm.milestone === m.id);
     m.tickets = own;
     m.reached = own.length > 0 && own.every((t) => t.status === 'done'); // MIL-12
+    m.started = own.some((t) => ['in_progress', 'review', 'done'].includes(t.status));
   }
-  return [...map.values()].sort((a, b) => a.id.localeCompare(b.id));
+  return [...map.values()].sort((a, b) => msCompare(a.id, b.id));
 }
 
 // Assumption 2MEK4B: OPEN-22. The milestone in progress is the oldest one
-// that holds a ticket not yet done. The next milestone is the newest one
-// created after it; when there is none, the tool creates one (MIL-8).
+// that holds a ticket not yet done. The next milestone, where a ticket goes
+// when the owner names none (MIL-8), is the newest open milestone (gate not
+// passed, not reached) on which no work has started yet (no ticket of it in
+// in_progress, review or done) and that is not older than the one in
+// progress. So a milestone the tool just created keeps receiving the
+// tickets of the same request until work on it starts, or until the owner
+// names another (agt milestone new); only when there is none does the tool
+// create one.
 export function currentMilestone(board, all = milestones(board)) {
   return all.find((m) => m.tickets.some((t) => t.status !== 'done')) || null;
 }
@@ -264,7 +285,7 @@ export function currentMilestone(board, all = milestones(board)) {
 export function resolveMilestone(board, want) {
   const all = milestones(board);
   if (want && want !== 'next' && want !== 'current') {
-    if (!/^MS-\d{10}$/.test(want)) die(`"${want}" is not a milestone id (MS-yymmddHHMM), "current" or "next"`);
+    if (!MS_ID.test(want)) die(`"${want}" is not a milestone id (MS-yymmddHHMM), "current" or "next"`);
     if (!all.some((m) => m.id === want)) boardLog(board, 'milestone', { id: want });
     return want;
   }
@@ -273,12 +294,35 @@ export function resolveMilestone(board, want) {
     if (cur) return cur.id;
     if (all.length) return all.at(-1).id;
   } else {
-    const later = all.filter((m) => !m.passed && (!cur || m.id > cur.id) && !m.reached);
-    if (later.length) return later.at(-1).id;
+    const open = all.filter((m) => !m.passed && !m.reached && !m.started && (!cur || msCompare(m.id, cur.id) >= 0));
+    if (open.length) return open.at(-1).id;
   }
   const id = newMilestoneId(board);
   boardLog(board, 'milestone', { id });
   return id;
+}
+
+// Assumption AQ1K08: the board is kept in git on the main branch by the tool
+// itself: agt init commits it, every land commit carries it, and after any
+// other agt command the foreman runs (no AGT_ROLE) that changed it, the tool
+// commits .agent-tickets/ alone ("agt <command> ..."), without the repo's
+// commit hooks. What subagents' agt commands change rides along with the
+// foreman's next commit. Nothing is committed while the main tree is off the
+// main branch, in the middle of a merge, or while a land runs (land commits
+// the board itself). worktrees/ and runs/ stay ignored.
+export function commitBoard(board, message) {
+  if (!fs.existsSync(path.join(board.dir, 'settings.json'))) return null;
+  const main = (board.settings && board.settings.main_branch) || readSettings(board).main_branch;
+  if (gitTry(board.root, 'symbolic-ref', '--short', 'HEAD').out !== main) return `the main tree is not on ${main}`;
+  if (fs.existsSync(path.join(board.dir, '.land.lock'))) return null;
+  return withLock(board, 'board', () => {
+    if (gitTry(board.root, 'rev-parse', '-q', '--verify', 'MERGE_HEAD').code === 0) return 'the main tree is in the middle of a merge';
+    if (!gitTry(board.root, 'status', '--porcelain', '--', BOARD_DIR).out) return null;
+    const a = gitTry(board.root, 'add', '-A', '--', BOARD_DIR);
+    if (a.code !== 0) return a.err || a.out;
+    const c = gitTry(board.root, 'commit', '-q', '--no-verify', '-m', message, '--', BOARD_DIR);
+    return c.code !== 0 ? c.err || c.out : null;
+  }, 30 * 1000);
 }
 
 // ----- git facts -----

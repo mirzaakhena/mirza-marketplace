@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as B from './board.mjs';
 import { stateOf } from './state.mjs';
+import { shellEffects } from './shell.mjs';
 import { run, die } from './util.mjs';
 
 const READ = ['help', 'show', 'ls', 'status', 'history', 'questions', 'labels', 'label-id', 'next', 'milestone', 'lessons', 'context'];
@@ -27,8 +28,10 @@ export const WRITES = {
   reviewer: [],
 };
 
-// TechDebt Planned role-from-ancestors: a subagent that unsets AGT_ROLE in its
-// own shell runs agt as the foreman; the guard's prefix is the only carrier.
+// TechDebt Planned role-from-ancestors: the guard's prefix is the only carrier
+// of AGT_ROLE. The guard denies a Bash line that unsets or reassigns it
+// (unset, export, env -i/-u, NAME=...), but a script or program that runs
+// agt with a cleaned environment still runs it as the foreman.
 export const role = () => process.env.AGT_ROLE || null;
 
 // Why the current role may not run this command, or null.
@@ -39,6 +42,7 @@ export function refusal(cmd, pos) {
   if (!MAY[r].includes(cmd)) return `\`agt ${cmd}\` is not the ${r}'s to run`;
   if (cmd === 'milestone' && pos[0] && pos[0] !== 'ls' && pos[0] !== 'show' && r !== 'analyst') return `\`agt milestone ${pos[0]}\` is not the ${r}'s to run`;
   if (cmd === 'milestone' && pos[0] === 'pass') return 'a milestone gate is passed by the owner, through the foreman';
+  if (cmd === 'milestone' && pos[0] === 'checked') return 'Manual checks are reviewed by the owner, recorded through the foreman';
   if (cmd === 'lessons' && pos[0] === 'add' && r === 'reviewer') return 'lessons come from workers (REC-5)';
   return null;
 }
@@ -113,8 +117,55 @@ function ticketOfAgent(board, r, agent) {
   return null;
 }
 
-// Input: the hook's JSON. Output: null (allow, nothing to say), or
-// { deny: reason }, or { updatedInput }.
+// Where a path lies for a subagent: outside the project, in its own
+// ticket's worktree, in another worktree, in the board, or in the main tree.
+function placeOf(ctx, p) {
+  const q = real(p);
+  if (!inside(ctx.root, q)) return 'outside';
+  const wt = ctx.ownWt();
+  if (wt && inside(real(wt), q)) return 'own';
+  if (inside(ctx.wtRoot, q)) return 'worktree';
+  if (inside(ctx.boardDir, q)) return ctx.r === 'analyst' && (q === path.join(ctx.boardDir, 'lessons.md') || inside(path.join(ctx.boardDir, 'notes'), q)) ? 'notes' : 'board';
+  return 'main';
+}
+
+// Assumption 3Z424S: AGT-27, AGT-28, AGT-30, AGT-33, REC-2. The guard reads
+// a subagent's Bash line (core/shell.mjs) and denies: a change to AGT_ROLE
+// or AGT_AGENT; a file written into the board (redirection, tee, sed -i,
+// cp, mv, rm, touch, mkdir, ...), except the analyst's notes/ and
+// lessons.md; a file written into another ticket's worktree; for a worker
+// or reviewer, a file written into the main tree; and a git command that
+// changes a tree (merge, commit, add, stash, checkout, ...) run in the main
+// tree, the board or another worktree (for the analyst, anywhere in the
+// project). Writes outside the project (scratch copies) are left alone.
+// TechDebt Planned bash-guard: the line is read, not run: files written by
+// programs (scripts, node -e, npm scripts, make, find -exec/-delete,
+// xargs), paths built from variables or command substitution, and git
+// aliases are not seen. agt's own refusals, submit's and verdict's checks
+// of the branch, and land's checks of the main tree stand behind it.
+function bashRefusal(ctx, command) {
+  const bad = gitRefusal(command);
+  if (bad) return `agent-tickets: ${bad} is not the ${ctx.r}'s to do (AGT-30). Land and the board do that; say what you need in your report.`;
+  for (const e of shellEffects(command, ctx.cwd)) {
+    if (e.kind === 'env') return `agent-tickets: AGT_ROLE and AGT_AGENT are set by the guard; a ${ctx.r} does not change or drop them (AGT-33).`;
+    if (!ctx.root) continue;
+    if (e.kind === 'write' && e.path) {
+      const at = placeOf(ctx, e.path);
+      if (at === 'board') return `agent-tickets: ${e.path} is in the board, which changes only through agt (AGT-28).`;
+      if (at === 'worktree') return `agent-tickets: ${e.path} is in another ticket's worktree (AGT-27).`;
+      if (at === 'main' && ctx.r !== 'analyst') return `agent-tickets: ${e.path} is in the main tree; a ${ctx.r} writes only ${ctx.ownWt() ? `inside its ticket's worktree ${ctx.ownWt()}` : 'in a scratch copy outside the project'} (AGT-27${ctx.r === 'reviewer' ? ', REV-12' : ''}).`;
+    }
+    if (e.kind === 'git' && e.dir) {
+      const at = placeOf(ctx, e.dir);
+      if (at === 'outside' || (at === 'own' && ctx.r !== 'analyst')) continue;
+      return `agent-tickets: git ${e.sub} in ${e.dir} is not the ${ctx.r}'s to run: ${ctx.r === 'analyst' ? 'the analyst changes no code' : `a ${ctx.r} changes only its own ticket's worktree`}; main changes only through land (AGT-27, AGT-30, LIFE-5).`;
+    }
+  }
+  return null;
+}
+
+// Input: the hook's JSON. Output: null (no decision: the normal permission
+// flow), or { deny: reason }, or { allow: reason, updatedInput }.
 export function guardDecision(inp, env = process.env) {
   const r = env.AGT_ROLE || String(inp.agent_type || '').match(ROLE_OF_TYPE)?.[1];
   if (!r || !inp.agent_id && !env.AGT_ROLE) return null; // the main session: the foreman
@@ -123,9 +174,32 @@ export function guardDecision(inp, env = process.env) {
   const cwd = inp.cwd || process.cwd();
   if (inp.tool_name === 'Bash') {
     if (typeof ti.command !== 'string') return null;
-    const bad = gitRefusal(ti.command);
-    if (bad) return { deny: `agent-tickets: ${bad} is not the ${r}'s to do (AGT-30). Land and the board do that; say what you need in your report.` };
-    return { updatedInput: { ...ti, command: `export AGT_ROLE=${r} AGT_AGENT=${agent}; ${ti.command}` } };
+    const rr = run('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd });
+    const root = rr.code === 0 ? real(path.dirname(rr.out)) : null;
+    const boardDir = root && path.join(root, B.BOARD_DIR);
+    let own;
+    const ctx = {
+      r, cwd, root, boardDir, wtRoot: boardDir && path.join(boardDir, 'worktrees'),
+      ownWt: () => {
+        if (own === undefined) {
+          own = null;
+          try {
+            const t = r === 'analyst' ? null : ticketOfAgent(B.openBoard({ cwd: root }), r, agent);
+            own = t ? path.join(boardDir, 'worktrees', t.id) : null;
+          } catch {}
+        }
+        return own;
+      },
+    };
+    const why = bashRefusal(ctx, ti.command);
+    if (why) return { deny: why };
+    // Assumption 65VFRV: a Bash call the guard has checked and allowed for
+    // the subagent's role is answered "allow" together with its rewritten
+    // command, because Claude Code applies a hook's updatedInput reliably
+    // only with a decision (without one, auto mode may refuse the changed
+    // call). This approves those subagent calls without a permission
+    // prompt; the user's own deny and ask rules are still applied.
+    return { allow: `agent-tickets guard: allowed for the ${r}`, updatedInput: { ...ti, command: `export AGT_ROLE=${r} AGT_AGENT=${agent}; ${ti.command}` } };
   }
   const file = ti.file_path || ti.notebook_path;
   if (!['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(inp.tool_name) || !file) return null;

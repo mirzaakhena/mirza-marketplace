@@ -118,16 +118,40 @@ test('LIFE-T1/T2: backlog needs only a title; todo needs Request and gets the ne
   // a bug needs How to reproduce
   o = r.k('new', 'Bug', '--type', 'bug', '--todo', '--request', 'x', { role: 'analyst' });
   assert.match(o.out, /How to reproduce/);
-  // MIL-8: without the owner naming one, the next milestone (created when none)
-  const id2 = todo(r, 'Kedua');
-  const ms2 = fs.readFileSync(ticketFile(r, id2), 'utf8').match(/milestone: (\S+)/)[1];
-  assert.notEqual(ms2, ms1);
   // MIL-7: the current one only when named
   const id3 = todo(r, 'Ketiga', ['--milestone', 'current']);
   assert.match(fs.readFileSync(ticketFile(r, id3), 'utf8'), new RegExp(`milestone: ${ms1}`));
   // MIL-11: moved any time
+  const ms2 = r.k('milestone', 'new', { role: 'analyst' }).out.match(/MS-[\d-]+/)[0];
   assert.match(r.k('milestone', 'set', id3, ms2, { role: 'analyst' }).out, new RegExp(`SET ${id3} milestone=${ms2}`));
   assert.match(r.k('status').out, new RegExp(`MILESTONE ${ms1} current`));
+});
+
+test('MIL-6/MIL-8: the tickets of one request share the new milestone until work starts on it; names never run ahead of the clock', () => {
+  const r = repo();
+  const msOf = (id) => fs.readFileSync(ticketFile(r, id), 'utf8').match(/milestone: (\S+)/)[1];
+  const before = new Date();
+  const [a, b, c2] = ['Satu', 'Dua', 'Tiga'].map((x) => todo(r, x));
+  assert.equal(msOf(b), msOf(a));
+  assert.equal(msOf(c2), msOf(a));
+  const ms1 = msOf(a);
+  // work starts on it: the next ticket opens a new milestone, named by the
+  // same minute with a suffix rather than a later minute
+  started(r, a);
+  const d = todo(r, 'Empat');
+  const ms2 = msOf(d);
+  assert.notEqual(ms2, ms1);
+  const minute = (dt) => `${String(dt.getFullYear() % 100).padStart(2, '0')}${String(dt.getMonth() + 1).padStart(2, '0')}${String(dt.getDate()).padStart(2, '0')}${String(dt.getHours()).padStart(2, '0')}${String(dt.getMinutes()).padStart(2, '0')}`;
+  const allowed = new Set([minute(before), minute(new Date())]);
+  for (const m of [ms1, ms2]) assert.ok(allowed.has(m.slice(3, 13)), `${m} is not the creation minute`);
+  if (ms1.slice(0, 13) === ms2.slice(0, 13)) assert.equal(ms2, `${ms1.slice(0, 13)}-2`);
+  assert.equal(msOf(todo(r, 'Lima')), ms2);
+  // the owner names another: it receives the following tickets
+  const ms3 = r.k('milestone', 'new', { role: 'analyst' }).out.match(/MILESTONE-CREATED (\S+)/)[1];
+  assert.equal(msOf(todo(r, 'Enam')), ms3);
+  // a Shortcut label may name a suffixed milestone
+  fs.writeFileSync(path.join(r.dir, 'x.js'), c(`TechDebt Shortcut MS-2612131200-2: belum dioptimasi`) + '\n');
+  assert.match(r.k('labels').out, /^DUE MS-2612131200-2 x\.js:1/m);
 });
 
 // ----- LIFE-T3, LIFE-T4, OWN numbering -----
@@ -360,9 +384,35 @@ test('REV-21 b/c: retry-new asks for a new worker; accept passes it and records 
   r.k('submit', id, { role: 'worker', agent: 'w9' });
   rej('done-when:2');
   const o = r.k('owner', id, 'accept', '--words', 'terima saja');
-  assert.match(o.out, /PASSED \S+: accepted as is[\s\S]*DEBT \S+ Done when 2/);
+  assert.match(o.out, /PASSED \S+: accepted as is[\s\S]*DEBT \S+ Done when 2: its worker w9 writes TechDebt Shortcut/);
   assert.match(r.k('labels').out, new RegExp(`DEBT-UNLABELLED ${id} Done when 2`));
+  // the worker labels the debt before it lands; land waits for it
+  assert.match(r.k('next').out, new RegExp(`^DEBT ${id} resume w9: accepted as is`, 'm'));
+  assert.doesNotMatch(r.k('next').out, /^LAND/m);
+  assert.equal(r.k('land', id).code, 4);
+  r.k('agent', id, 'worker', 'w9');
+  assert.match(r.k('next').out, new RegExp(`WAIT ${id} worker w9`));
+  const ms = fs.readFileSync(ticketFile(r, id), 'utf8').match(/milestone: (\S+)/)[1];
+  commit(wt, 'app.txt', `one\nfour\nseven\n${c(`TechDebt Shortcut ${ms}: baris dua belum ada (${id})`, '#')}\n`);
+  assert.match(r.k('next').out, new RegExp(`^LAND ${id}`, 'm'));
   assert.match(r.k('land').out, /LANDED/);
+  assert.doesNotMatch(r.k('labels').out, /DEBT-UNLABELLED/);
+});
+
+test('REV-21 c: a commit after accept that is more than labels sends the ticket back at land', () => {
+  const r = repo();
+  const id = todo(r);
+  const wt = submitted(r, id);
+  r.k('verdict', id, 'reject', '--note', 'kurang', '--grounds', 'done-when:1', R);
+  commit(wt, 'app.txt', 'one\nfour\nfive\n');
+  r.k('submit', id, W);
+  r.k('verdict', id, 'reject', '--note', 'kurang', '--grounds', 'done-when:2', R);
+  r.k('owner', id, 'accept', '--words', 'terima');
+  const ms = fs.readFileSync(ticketFile(r, id), 'utf8').match(/milestone: (\S+)/)[1];
+  commit(wt, 'app.txt', `one\nCHANGED\n${c(`TechDebt Shortcut ${ms}: kurang (${id})`, '#')}\n`);
+  const o = r.k('land');
+  assert.equal(o.code, 3);
+  assert.match(o.out, /BACK \S+: its branch changed after it passed/);
 });
 
 test('REV-13: a reviewer commit may add label comments only', () => {
@@ -392,7 +442,7 @@ test('LIFE-T17/T19: pass then land; the board goes into the land commit; land fo
   assert.ok(!fs.existsSync(wtOf(r, a)));
   assert.equal(r.git('branch', '--list', `agt/${a}`).out.trim(), '');
   assert.equal(r.git('status', '--porcelain').out.trim(), '');
-  assert.match(r.git('show', '--stat', '--format=%s', '-m', '--first-parent', 'HEAD').out, /agt land [\s\S]*\.agent-tickets\/done\//);
+  assert.match(r.git('show', '--stat', '--format=%s', '-m', '--first-parent', 'HEAD').out, /agt land [\s\S]*\.agent-tickets\/(\{review => )?done/);
   // b now lands on top of a: main moved, so the merged content is tested again
   o = r.k('land', b);
   assert.match(o.out, /LANDED[\s\S]*specific green, fast green[\s\S]*MILESTONE-REACHED/);
@@ -428,8 +478,11 @@ test('LIFE-T20: a land conflict or red tests send the ticket back to the same wo
   sh(wtb, 'git', ['merge', 'main']);
   commit(wtb, 'app.txt', 'one\nAAA\nBBB\n');
   assert.match(r.k('submit', b, W).out, /REVIEW/);
+  assert.match(r.k('next').out, new RegExp(`REVIEW ${b} land-back round 2: judge only the merge since [0-9a-f]{7} resume r1`));
+  assert.equal(phase(r, b), 'review land-back-review');
   r.k('verdict', b, 'pass', '--note', 'ok', R);
   assert.match(r.k('land').out, /LANDED/);
+  assert.doesNotMatch(r.k('next').out, /land-back/);
   // red on the merged content
   const c = todo(r, 'C');
   const d = todo(r, 'D', ['--milestone', 'current']);
@@ -460,6 +513,9 @@ test('LIFE-T21: a light ticket over light_max_files or on sensitive paths is rai
   // OPEN-21: the reviewer disputes the DoD; the owner keeps it
   assert.match(r.k('verdict', id, 'reject', '--note', 'DoD terlalu kosong', '--grounds', 'dod', R).out, /OWNER \S+ raised-dod/);
   assert.match(r.k('owner', id, 'keep', '--words', 'cukup').out, /KEEP/);
+  // after keep the reviewer judges the result only
+  assert.match(r.k('next').out, new RegExp(`REVIEW ${id} work round 2 resume r1`));
+  assert.match(r.k('verdict', id, 'reject', '--note', 'x', '--grounds', 'dod', R).out, /dod is grounds only/);
   assert.match(r.k('verdict', id, 'pass', '--note', 'ok', R).out, /PASSED/);
   o = r.k('land');
   assert.match(o.out, /LANDED/);
@@ -475,15 +531,36 @@ test('LIFE-T22: sealed sections are refused until the owner amends; the ticket g
   assert.match(r.k('write', id, 'Done when', '- [ ] lain', W).out, /is sealed/);
   assert.equal(r.k('amend', id, '--words', 'tambah baris lima', W).code, 6);
   let o = r.k('amend', id, '--words', 'tambah baris lima juga');
-  assert.match(o.out, /AMENDED[\s\S]*BACK \S+ in_progress to its worker w1; the seal is taken again at submit/);
+  assert.match(o.out, /AMENDED[\s\S]*BACK \S+ in_progress to its worker w1; the seal is taken again when its reviewer agrees the amended DoD/);
   assert.match(fs.readFileSync(ticketFile(r, id), 'utf8'), /\[amend\] Owner amended the contract: "tambah baris lima juga"/);
-  assert.match(r.k('next').out, new RegExp(`WORK ${id} resume w1 amended by the owner`));
+  assert.match(r.k('next').out, new RegExp(`WORK ${id} resume w1 amended by the owner: revise the DoD and propose it`));
+  // TKT-5, AGT-19: the analyst rewrites the Request of the amended ticket in work
+  assert.match(r.k('write', id, 'Request', 'Baris empat dan lima ada di app.txt.', { role: 'analyst' }).out, /WROTE/);
   assert.match(r.k('write', id, 'Done when', '- [ ] app.txt punya baris lima', W).out, /WROTE/);
   commit(wt, 'app.txt', 'one\nfour\nfive\n');
+  // DOD-21/23: no hand-over before the reviewer agrees the amended DoD
+  assert.match(r.k('submit', id, W).out, /propose the amended DoD first/);
+  assert.match(r.k('propose', id, W).out, /PROPOSED \S+: its reviewer judges the amended DoD/);
+  assert.equal(phase(r, id), 'in_progress amended:dod-proposed');
+  assert.match(r.k('next').out, new RegExp(`REVIEW ${id} dod amended: judge the amended DoD against the Request resume r1`));
+  assert.match(r.k('submit', id, W).out, /propose the amended DoD first/);
+  o = r.k('dod-verdict', id, 'agree', '--note', 'baris lima tercakup', R);
+  assert.match(o.out, /AGREED[\s\S]*SEALED[\s\S]*CONTINUE \S+: back to its worker w1/);
+  assert.match(r.k('next').out, new RegExp(`WORK ${id} resume w1 amended DoD agreed`));
   o = r.k('submit', id, W);
   assert.match(o.out, /SUBMITTED/);
-  assert.match(r.k('history', id).out, /seal print=\S+ via=amend/);
+  assert.match(r.k('history', id).out, /seal print=\S+ via=reviewer/);
   assert.match(r.k('write', id, 'Done when', '- [ ] lagi', W).out, /is sealed/);
+  assert.match(r.k('write', id, 'Request', 'lain lagi', { role: 'analyst' }).out, /is sealed/);
+  // a light ticket in work is sealed again when its worker proposes
+  const lt = todo(r, 'Ringan', ['--light']);
+  const lwt = started(r, lt, { light: true, worker: { role: 'worker', agent: 'w5' } });
+  r.k('amend', lt, '--words', 'warna lain');
+  r.k('write', lt, 'Done when', '- [ ] warnanya hijau', { role: 'worker', agent: 'w5' });
+  assert.match(r.k('propose', lt, { role: 'worker', agent: 'w5' }).out, /SEALED[\s\S]*CONTINUE \S+: light ticket/);
+  commit(lwt, 'l.txt', 'hijau\n');
+  r.k('write', lt, 'Handoff', 'hijau', { role: 'worker', agent: 'w5' });
+  assert.match(r.k('submit', lt, '--tests', 'none', { role: 'worker', agent: 'w5' }).out, /PASSED/);
   // a ticket in todo loses ready, and is sealed again at agreement
   const t2 = todo(r, 'Dua');
   ready(r, t2, { worker: { role: 'worker', agent: 'w2' } });
@@ -499,11 +576,10 @@ test('LIFE-T23..T25: business assumptions reported at land; full tests at the mi
   passed(r, id, { file: 'rule.js', text: c('Assumption P4KM2Z: diskon hanya untuk member.') + '\nmodule.exports = 1;\n' });
   let o = r.k('land');
   assert.match(o.out, /ASSUMPTION P4KM2Z rule.js: Assumption P4KM2Z: diskon hanya untuk member\. — report it to the owner/);
-  const ms = o.out.match(/MILESTONE-REACHED (MS-\d+)/)[1];
-  assert.match(r.k('next').out, new RegExp(`FULLTESTS ${ms}`));
-  assert.match(r.k('milestone', 'pass', ms, '--words', 'lolos').out, /full tests have not passed/);
-  o = r.k('fulltest');
+  const ms = o.out.match(/MILESTONE-REACHED (MS-[\d-]+)/)[1];
+  // TEST-8: the landing that reaches the milestone runs its full tests itself
   assert.match(o.out, new RegExp(`FULLTESTS PASS at [0-9a-f]{7} \\S+s milestone ${ms}\nGATE ${ms}`));
+  assert.match(r.k('history', 'board').out, new RegExp(`fulltest milestone=${ms} commit=\\S+ exit=0`));
   assert.match(r.k('next').out, new RegExp(`GATE ${ms}`));
   assert.match(r.k('milestone', 'show', ms).out, /FULLTESTS PASS/);
   assert.match(r.k('milestone', 'pass', ms, '--words', 'lolos').out, /GATE-PASSED/);
@@ -514,7 +590,7 @@ test('LIFE-T23..T25: business assumptions reported at land; full tests at the mi
   r.k('land');
   fs.writeFileSync(path.join(r.dir, 'app.txt'), 'BROKEN\n');
   r.git('commit', '-qam', 'break main');
-  const ms2 = r.k('milestone', 'ls').out.match(/MILESTONE (MS-\d+) reached(?! gate-passed)/)[1];
+  const ms2 = r.k('milestone', 'ls').out.match(/MILESTONE (MS-[\d-]+) reached(?! gate-passed)/)[1];
   o = r.k('fulltest', ms2);
   assert.equal(o.code, 1);
   assert.match(o.out, /FULLTESTS FAIL[\s\S]*FAILED stays whole — app.txt is broken[\s\S]*BUGS the analyst writes one bug ticket per error/);
@@ -577,7 +653,8 @@ test('guard: subagents get their role in Bash, and are denied git surgery and ed
   for (const c of ['git push origin x', 'git switch main', 'cd x && git checkout main', 'git rebase main', 'git reset --hard HEAD~1', 'git commit --amend -m x', 'git branch -D agt/1', 'git -C /x worktree remove y']) {
     assert.equal(g({ ...worker, tool_name: 'Bash', tool_input: { command: c } })?.permissionDecision, 'deny', c);
   }
-  const ok = g({ ...worker, tool_name: 'Bash', tool_input: { command: 'git merge main && git checkout -- app.txt' } });
+  const ok = g({ ...worker, cwd: wt, tool_name: 'Bash', tool_input: { command: 'git merge main && git checkout -- app.txt' } });
+  assert.equal(ok.permissionDecision, 'allow');
   assert.equal(ok.updatedInput.command, 'export AGT_ROLE=worker AGT_AGENT=w1; git merge main && git checkout -- app.txt');
   const edit = (p, who = worker) => g({ ...who, tool_name: 'Edit', tool_input: { file_path: p } });
   assert.equal(edit(path.join(wt, 'app.txt')), null);
@@ -701,6 +778,184 @@ test('lessons: workers add, the limit is checked, next asks the analyst to tidy'
   assert.equal(r.k('lessons', 'check').code, 1);
   assert.match(r.k('lessons').out, /^1\. Tes yang membuka server harus menutupnya\.$/m);
   assert.match(r.k('next').out, /LESSONS-FULL 2\/1: ask the analyst to tidy/);
+});
+
+// ----- fixes: AGT-44, board in git, TEST-6, REC-3, MIL-14, guard, LIFE-T22, DOD-30 -----
+
+test('AGT-44: repeated failed submits of the same worker show STUCK; a new worker clears it', () => {
+  const r = repo();
+  const id = todo(r);
+  const wt = started(r, id);
+  commit(wt, 'app.txt', 'BROKEN\n');
+  r.k('write', id, 'Handoff', 'x', W);
+  r.k('agent', id, 'worker', 'w1');
+  assert.equal(r.k('submit', id, '--tests', 'node --test t.test.mjs', W).code, 1);
+  assert.match(r.k('next').out, new RegExp(`WAIT ${id} worker w1`));
+  assert.equal(r.k('submit', id, W).code, 1);
+  let o = r.k('next');
+  assert.match(o.out, new RegExp(`^STUCK ${id} worker w1: 2 failed submits in a row on the same failing tests`, 'm'));
+  assert.doesNotMatch(o.out, /WAIT/);
+  r.k('agent', id, 'worker', 'w7');
+  o = r.k('next');
+  assert.doesNotMatch(o.out, /STUCK/);
+  assert.match(o.out, new RegExp(`WAIT ${id} worker w7`));
+});
+
+test('board in git: init commits the board on main; the foreman\'s commands keep it committed', () => {
+  const r = repo();
+  assert.match(r.git('log', '--format=%s', '-1', '--', '.agent-tickets/settings.json').out, /agt init/);
+  assert.equal(r.git('ls-files', '.agent-tickets/todo/.gitkeep', '.agent-tickets/lessons.md').out.trim().split('\n').length, 2);
+  const id = idOf(r.k('new', 'X', '--todo', '--request', 'Y ada.', { role: 'analyst' }).out); // a subagent: not committed yet
+  assert.match(r.git('status', '--porcelain', '--', '.agent-tickets').out, /todo/);
+  r.k('agent', id, 'worker', 'w1'); // the foreman
+  assert.equal(r.git('status', '--porcelain').out.trim(), '');
+  assert.match(r.git('log', '--format=%s', '-1').out, new RegExp(`agt agent ${id}`));
+  const wt = started(r, id);
+  assert.ok(!fs.existsSync(path.join(wt, '.agent-tickets')));
+  assert.equal(r.git('check-ignore', '-q', path.join(r.dir, '.agent-tickets', 'worktrees', 'x')).code, 0);
+});
+
+test('TEST-6, REC-3: --failed narrows only the caller\'s own last failed run; every run carries the content fingerprint', () => {
+  const r = repo();
+  const id = todo(r);
+  const wt = started(r, id);
+  commit(wt, 'app.txt', 'one\nfour\n');
+  r.k('write', id, 'Handoff', 'x', W);
+  r.k('agent', id, 'reviewer', 'r1');
+  assert.match(r.k('test', id, '--failed', W).out, /no failed run of yours \(worker:w1\)/);
+  assert.equal(r.k('submit', id, '--tests', 'node --test t.test.mjs', W).code, 0);
+  // the reviewer's sabotage run in a copy fails on purpose
+  const d = tmpdir('agt-copy-');
+  sh(wt, 'sh', ['-c', `git archive HEAD | tar -x -C ${d}`]);
+  fs.writeFileSync(path.join(d, 'app.txt'), 'BROKEN\n');
+  assert.equal(r.k('test', id, '--dir', d, '--', 'node', '--test', 't.test.mjs', R).code, 1);
+  assert.match(r.k('test', id, '--failed', W).out, /no failed run of yours/);
+  assert.match(r.k('test', id, '--failed', R).out, /rerun-own/);
+  const runs = fs.readFileSync(path.join(r.dir, '.agent-tickets', 'log', `${id}.jsonl`), 'utf8').trim().split('\n').map(JSON.parse).filter((e) => e.event === 'test');
+  assert.ok(runs.every((e) => /^[0-9a-f]{40}$/.test(e.fingerprint)), JSON.stringify(runs.map((e) => e.fingerprint)));
+  const submit = runs.find((e) => e.kind === 'submit');
+  const sabotage = runs.find((e) => e.by === 'reviewer:r1' && e.kind === 'test');
+  assert.notEqual(sabotage.fingerprint, submit.fingerprint);
+  // the same content, in the worktree or in a clean copy, has the submit's fingerprint
+  r.k('test', id, '--fast', W);
+  const d2 = tmpdir('agt-copy-');
+  sh(wt, 'sh', ['-c', `git archive HEAD | tar -x -C ${d2}`]);
+  r.k('test', id, '--dir', d2, '--', 'node', 'check.js', R);
+  const later = fs.readFileSync(path.join(r.dir, '.agent-tickets', 'log', `${id}.jsonl`), 'utf8').trim().split('\n').map(JSON.parse).filter((e) => e.event === 'test').slice(-2);
+  for (const e of later) assert.equal(e.fingerprint, submit.fingerprint);
+});
+
+test('MIL-14: the gate waits for unpaid Shortcut debts (or the owner accepting them) and for Manual checks reviewed', () => {
+  const r = repo();
+  const id = todo(r);
+  const wt = started(r, id);
+  const ms = fs.readFileSync(ticketFile(r, id), 'utf8').match(/milestone: (\S+)/)[1];
+  commit(wt, 'slow.js', c(`TechDebt Shortcut ${ms}: query belum diindeks.`) + '\nmodule.exports = 1;\n');
+  r.k('write', id, 'Handoff', 'x', W);
+  r.k('write', id, 'Manual checks', '- [ ] tampilan di ponsel', W);
+  r.k('submit', id, '--tests', 'none', W);
+  r.k('verdict', id, 'pass', '--note', 'ok', R);
+  assert.match(r.k('land').out, /LANDED[\s\S]*FULLTESTS PASS/);
+  let o = r.k('milestone', 'show', ms);
+  assert.match(o.out, /DEBT-DUE slow\.js:1/);
+  assert.match(o.out, new RegExp(`MANUAL-CHECKS ${id} NOT REVIEWED`));
+  o = r.k('milestone', 'pass', ms, '--words', 'lolos');
+  assert.equal(o.code, 1);
+  assert.match(o.out, /1 debt\(s\) due at this milestone are not paid \(MIL-14 b\)[\s\S]*slow\.js:1/);
+  o = r.k('milestone', 'pass', ms, '--words', 'lolos, utang query diterima', '--accept-debts');
+  assert.match(o.out, /Manual checks not reviewed by the owner yet \(MIL-14 c\)/);
+  assert.equal(r.k('milestone', 'checked', ms, '--words', 'sudah saya cek', { role: 'analyst' }).code, 6);
+  assert.match(r.k('milestone', 'checked', ms, '--words', 'sudah saya cek di ponsel').out, new RegExp(`REVIEWED ${id} Manual checks`));
+  assert.match(r.k('milestone', 'show', ms).out, new RegExp(`MANUAL-CHECKS ${id} reviewed`));
+  o = r.k('milestone', 'pass', ms, '--words', 'lolos, utang query diterima', '--accept-debts');
+  assert.match(o.out, /GATE-PASSED[\s\S]*ACCEPTED-FOR-GOOD slow\.js:1/);
+});
+
+test('guard: Bash writes into the board, the main tree, other worktrees, git in the main tree and AGT_ROLE changes are denied', () => {
+  const r = repo();
+  const id = todo(r);
+  const wt = started(r, id);
+  const g = (inp) => {
+    const o = sh(r.dir, AGT, ['guard'], { input: JSON.stringify({ cwd: r.dir, ...inp }) });
+    return o.out.trim() ? JSON.parse(o.out).hookSpecificOutput : null;
+  };
+  const as = (who, command, cwd = r.dir) => g({ ...who, cwd, tool_name: 'Bash', tool_input: { command } })?.permissionDecision;
+  const worker = { agent_id: 'w1', agent_type: 'agent-tickets:worker' };
+  const reviewer = { agent_id: 'r1', agent_type: 'agent-tickets:reviewer' };
+  const analyst = { agent_id: 'a1', agent_type: 'agent-tickets:analyst' };
+  const B = '.agent-tickets';
+  for (const cmd of [
+    `echo x > ${B}/todo/t.md`, `echo x >> ${r.dir}/${B}/log/${id}.jsonl`, `printf x | tee -a ${B}/lessons.md`,
+    `sed -i '' 's/a/b/' ${B}/settings.json`, `cp /tmp/x ${B}/done/`, `mv ${B}/review/x.md ${B}/done/`, `rm -rf ${B}/todo`,
+    `cd ${B} && touch todo/x.md`, `bash -c "echo hi > ${B}/todo/y.md"`,
+    'echo hi > app.txt', `cd ${wt} && cp app.txt ${r.dir}/app.txt`, `sed -i.bak -e s/one/1/ app.txt`, 'rm app.txt',
+    'git merge agt/x', `git -C ${r.dir} commit -am x`, 'git stash', 'git add app.txt',
+    'unset AGT_ROLE; agt land', 'AGT_ROLE= agt land', 'export AGT_ROLE=analyst', 'env -i agt land', 'env -u AGT_ROLE agt land',
+  ]) assert.equal(as(worker, cmd), 'deny', cmd);
+  // allowed: its own worktree, scratch copies outside the project, reads in the main tree
+  for (const [cmd, cwd] of [
+    ['echo four >> app.txt && git commit -qam x', wt], [`cd ${wt} && git merge main`, r.dir], ['npm test > /tmp/out.log 2>&1', r.dir],
+    [`d=$(mktemp -d) && git -C ${r.dir} archive HEAD | tar -x -C "$d"`, r.dir], ['grep -n "a > b" app.txt', r.dir], ['cat app.txt >/dev/null', r.dir],
+    ['cat <<EOF > /tmp/agt-note.txt\necho > app.txt\nEOF', r.dir], ['agt show 1 2>&1 | head', r.dir],
+  ]) assert.equal(as(worker, cmd, cwd), 'allow', cmd);
+  // another worker may not touch this ticket's worktree
+  assert.equal(as({ agent_id: 'w2', agent_type: 'agent-tickets:worker' }, `echo x > ${wt}/app.txt`), 'deny');
+  // the reviewer: labels in its ticket's worktree yes, the main tree no
+  r.k('agent', id, 'reviewer', 'r1');
+  assert.equal(as(reviewer, 'git commit -qam labels', wt), 'allow');
+  assert.equal(as(reviewer, 'echo x > app.txt'), 'deny');
+  // the analyst: its notes and lessons.md yes, the rest of the board and git no
+  assert.equal(as(analyst, `echo x > ${B}/notes/n.md`), 'allow');
+  assert.equal(as(analyst, `echo x >> ${B}/lessons.md`), 'allow');
+  assert.equal(as(analyst, `echo x > ${B}/todo/t.md`), 'deny');
+  assert.equal(as(analyst, `echo x > ${wt}/app.txt`), 'deny');
+  assert.equal(as(analyst, 'git commit -am x'), 'deny');
+});
+
+test('LIFE-T22 on a landed ticket: the amend reopens it to its DoD stage; the change lands on top of main', () => {
+  const r = repo();
+  const id = todo(r);
+  passed(r, id);
+  assert.match(r.k('land').out, /LANDED/);
+  const ms = fs.readFileSync(ticketFile(r, id), 'utf8').match(/milestone: (\S+)/)[1];
+  assert.match(r.k('milestone', 'pass', ms, '--words', 'lolos').out, /GATE-PASSED/);
+  let o = r.k('amend', id, '--words', 'baris lima juga');
+  assert.match(o.out, /AMENDED[\s\S]*MILESTONE \S+ MS-[\d-]+: its milestone's gate had passed[\s\S]*REOPENED \S+ todo[\s\S]*BACK \S+ todo to its worker w1/);
+  assert.equal(phase(r, id), 'todo dod-stage');
+  assert.notEqual(fs.readFileSync(ticketFile(r, id), 'utf8').match(/milestone: (\S+)/)[1], ms);
+  assert.match(r.k('next').out, new RegExp(`DOD ${id} resume w1`));
+  assert.match(r.k('write', id, 'Request', 'Baris empat dan lima ada.', { role: 'analyst' }).out, /WROTE/);
+  r.k('propose', id, '--done-when', '- [ ] app.txt punya baris lima', '--out-of-scope', 'Tidak mengubah check.js', W);
+  assert.match(r.k('dod-verdict', id, 'agree', '--note', 'pas', R).out, /READY/);
+  o = r.k('start', id);
+  assert.match(o.out, /STARTED/);
+  const wt = wtOf(r, id);
+  assert.equal(fs.readFileSync(path.join(wt, 'app.txt'), 'utf8'), 'one\ntwo\nthree\nfour\n');
+  commit(wt, 'app.txt', 'one\ntwo\nthree\nfour\nfive\n');
+  r.k('write', id, 'Handoff', 'baris lima', W);
+  assert.match(r.k('submit', id, W).out, /SUBMITTED/);
+  r.k('verdict', id, 'pass', '--note', 'ok', R);
+  assert.match(r.k('land').out, /LANDED \S+ at \S+ \(1 files/);
+  assert.equal(fs.readFileSync(path.join(r.dir, 'app.txt'), 'utf8'), 'one\ntwo\nthree\nfour\nfive\n');
+});
+
+test('DOD-30: once a reviewer is recorded or a DoD proposed, only the owner makes a ticket light', () => {
+  const r = repo();
+  const a = todo(r, 'A');
+  assert.match(r.k('set', a, 'light=true', { role: 'analyst' }).out, /SET \S+ light=true/);
+  r.k('set', a, 'light=false', { role: 'analyst' });
+  r.k('agent', a, 'worker', 'w1');
+  r.k('propose', a, '--done-when', '- [ ] x', '--out-of-scope', 'y', W);
+  let o = r.k('set', a, 'light=true', { role: 'analyst' });
+  assert.equal(o.code, 6);
+  assert.match(o.out, /only the owner does \(DOD-30\)/);
+  assert.match(r.k('set', a, 'light=true').out, /owner's words are needed/);
+  o = r.k('set', a, 'light=true', '--words', 'tidak perlu reviewer');
+  assert.match(o.out, /SET \S+ light=true[\s\S]*SEALED[\s\S]*READY/);
+  assert.match(fs.readFileSync(ticketFile(r, a), 'utf8'), /Owner made it a light ticket, without its reviewer: "tidak perlu reviewer"/);
+  const b = todo(r, 'B');
+  r.k('agent', b, 'reviewer', 'r1');
+  assert.equal(r.k('set', b, 'light=true', { role: 'analyst' }).code, 6);
 });
 
 test('help: every command explains itself', () => {

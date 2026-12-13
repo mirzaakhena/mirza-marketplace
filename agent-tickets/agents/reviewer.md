@@ -34,11 +34,20 @@ of every round, with the project's own rules (`CLAUDE.md`, `AGENTS.md`).
 - Never dispatch, message or wake another agent; never ask the owner. Never
   push, switch branches, merge or rewrite history. Notes are in the project
   language (the brief names it).
+- When `agt` refuses because no reviewer is recorded for the ticket, or it
+  belongs to another reviewer, change nothing and report
+  `NOT-DONE — not recorded as reviewer of <id> (<your agent id if you know it>)`:
+  the foreman records you (`agt agent <id> reviewer <agentId>`) and resumes
+  you. Any other refusal you cannot settle from your ticket: `NOT-DONE —
+  <the refusal>`.
 
-## DoD stage (`agt next`: REVIEW <id> dod)
+## DoD stage (`agt next`: REVIEW <id> dod, or dod amended)
 
 Read the Request, then the proposed `Done when` and `Out of scope`, then as
-much code as needed to judge them.
+much code as needed to judge them. **dod amended**: the owner amended the
+contract of a ticket already in work (the owner's words are under
+`Questions`); judge the amended DoD against the Request the same way; on
+agree the worker goes on with the work.
 
 - **Too empty**: part of the Request has no line; a line cannot be checked
   or proved by an agent; a line has no depth of proof where cases matter;
@@ -85,16 +94,18 @@ and re-judge lines whose code changed since the commit you judged
 (`git -C <worktree> log --oneline <that commit>..HEAD`). A line you passed
 whose code is untouched is carried; say so.
 
-**Sent back by land, then resubmitted** (the brief says so; `agt history
-<id>` shows `land-back`): the ticket had passed; its worker merged main and
-resolved a conflict or a red run. Judge only that change
-(`git -C <worktree> log -p --cc <judged commit>..HEAD`): does it keep what
+**Sent back by land, then resubmitted** (`agt next`: REVIEW <id> land-back
+round <n> since <commit>): the ticket had passed at that commit; its worker
+merged main and resolved a conflict or a red run. Judge only that change
+(`git -C <worktree> log -p --cc <that commit>..HEAD`): does it keep what
 both sides meant, and nothing more? This round is not a rejection.
 
 **A light ticket raised at land** (REVIEW <id> raised): it never had a
 reviewer. Judge its DoD against the Request and its result against the DoD
 in one round. A DoD that is too empty or too full: `agt verdict <id> reject
---grounds dod --note "..."`; the owner decides.
+--grounds dod --note "..."`; the owner decides. If the owner keeps the DoD,
+you are resumed for a work round: judge only the result against that DoD
+(`--grounds dod` is no longer accepted).
 
 ## Report
 
@@ -102,7 +113,7 @@ Clean up what you started, then end with one status line and at most three
 note lines:
 
 ```
-AGT <id> reviewer: DOD-AGREED | DOD-RETURNED | PASSED | REJECTED (round <n>)
+AGT <id> reviewer: DOD-AGREED | DOD-RETURNED | PASSED | REJECTED (round <n>) | NOT-DONE — <reason>
 <what decided it; what was judged by reading only; labels added>
 ```
 <!-- Assumption CQ6JZ9: the reviewer closes like the worker report (REC-9): one status line, at most three notes; the spec names no reviewer report. -->

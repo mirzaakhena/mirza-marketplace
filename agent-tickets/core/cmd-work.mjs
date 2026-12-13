@@ -1,10 +1,11 @@
 // The work stage: start, test, redproof, submit, verdict, land, fulltest.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import * as B from './board.mjs';
 import * as T from './ticket.mjs';
 import * as L from './labels.mjs';
-import { stateOf, blockers, active, landQueue } from './state.mjs';
+import { stateOf, blockers, active, landQueue, debtOwed } from './state.mjs';
 import { ownTicket } from './roles.mjs';
 import { review, seal, needReviewer } from './cmd-dod.mjs';
 import { sinceGreen } from './cmd-board.mjs';
@@ -17,11 +18,41 @@ const EXCLUDE_BOARD = `:(exclude)${B.BOARD_DIR}`;
 // ----- git helpers -----
 
 // The content under test, as git sees it, with the board left out.
-export function fingerprint(cwd, rev = 'HEAD') {
-  const tree = git(cwd, 'ls-tree', rev).split('\n').filter((l) => l && !l.endsWith(`\t${B.BOARD_DIR}`));
-  const r = run('git', ['mktree'], { cwd, input: tree.join('\n') + '\n' });
+export function fingerprint(cwd, rev = 'HEAD', env) {
+  const ls = run('git', ['ls-tree', rev], { cwd, env });
+  if (ls.code !== 0) die(`could not fingerprint ${rev}: ${ls.err}`);
+  const tree = ls.out.split('\n').filter((l) => l && !l.endsWith(`\t${B.BOARD_DIR}`));
+  const r = run('git', ['mktree'], { cwd, env, input: tree.join('\n') + '\n' });
   if (r.code !== 0) die(`could not fingerprint ${rev}: ${r.err}`);
   return r.out;
+}
+
+// REC-3: the content a run saw, as the same kind of fingerprint: the files
+// in dir as they are now (uncommitted changes included; ignored files and
+// the board left out), through a throwaway index. A directory that is not
+// the top of a git work tree (a reviewer's copy) is read on its own. Clean,
+// it gives the fingerprint of its HEAD; a changed file gives another.
+export function contentPrint(dir) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'agt-print-'));
+  try {
+    const top = gitTry(dir, 'rev-parse', '--show-toplevel');
+    let env;
+    if (top.code === 0 && fs.realpathSync(top.out) === fs.realpathSync(dir)) {
+      env = { ...process.env, GIT_INDEX_FILE: path.join(tmp, 'index') };
+      const idx = gitTry(dir, 'rev-parse', '--path-format=absolute', '--git-path', 'index').out;
+      if (idx && fs.existsSync(idx)) fs.copyFileSync(idx, env.GIT_INDEX_FILE);
+    } else {
+      env = { ...process.env, GIT_DIR: path.join(tmp, 'git'), GIT_WORK_TREE: dir };
+      if (run('git', ['init', '-q'], { cwd: dir, env }).code !== 0) return null;
+    }
+    if (run('git', ['add', '-A', '--', '.', `:(exclude)${B.BOARD_DIR}`], { cwd: dir, env }).code !== 0) return null;
+    const tree = run('git', ['write-tree'], { cwd: dir, env });
+    return tree.code === 0 ? fingerprint(dir, tree.out, env) : null;
+  } catch {
+    return null;
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 }
 
 const dirt = (wt) => gitTry(wt, 'status', '--porcelain').out;
@@ -131,7 +162,10 @@ export function test(argv) {
   let kind = 'test';
   if (pos.length > 1) parts = [{ kind: 'own', command: pos.length === 2 ? pos[1] : pos.slice(1).map(shellQuote).join(' ') }];
   else if (opt.failed) {
-    const last = B.readLog(board, t.id).filter((e) => e.event === 'test' && e.exit !== 0).at(-1) || die(`${t.id} has no failed run to narrow`);
+    // TEST-6: the caller's own last failed run, never another agent's
+    // (a reviewer's sabotage run fails on purpose).
+    const me = B.caller();
+    const last = B.readLog(board, t.id).filter((e) => e.event === 'test' && e.exit !== 0 && e.by === me).at(-1) || die(`${t.id} has no failed run of yours (${me}) to narrow`);
     const p = last.parts.find((x) => x.exit !== 0);
     parts = [{ kind: `rerun-${p.kind}`, command: rerunCommand(board, p.command, p.failed) }];
     kind = 'rerun';
@@ -142,7 +176,7 @@ export function test(argv) {
   }
   if (!parts.length) die('nothing to run: no specific tests named (--tests) and no fast_test_command in settings.json');
   const results = runParts(board, t, cwd, parts, kind);
-  logRun(board, t, kind, false, results, null);
+  logRun(board, t, kind, false, results, contentPrint(cwd));
   say(...report(board, results), `NOT COUNTED: only the run at submit counts (TEST-7)`);
   if (results.some((r) => r.exit !== 0)) process.exitCode = 1;
 }
@@ -186,6 +220,8 @@ export function submit(argv) {
   const print = T.sealPrint(t);
   if (!s.seal) die(`${t.id} has no seal on record; its DoD was never agreed`);
   if (print !== s.seal && !s.amendOpen) die(`REFUSED ${t.id}: the ticket contract changed after the seal (${s.seal} → ${print}) without the owner's amend. Restore it, or the foreman brings the change to the owner (agt amend) (DOD-25)`);
+  // 333KEH: an amended DoD is agreed by the reviewer before the work goes on.
+  if (s.amendOpen && s.reviewed) die(`${t.id} was amended by the owner: propose the amended DoD first (agt propose ${t.id}); its reviewer agrees it before the work is handed over (DOD-21, DOD-23)`);
   if (!T.section(t, 'Handoff')) die(`no Handoff: agt write ${t.id} Handoff "<what changed, and what must not break>" (TKT-11)`);
   // Assumption R2JQ0V: the worker names the ticket's specific tests at submit
   // (--tests "<command>", or none); the command is kept in the ticket log and
@@ -307,11 +343,14 @@ export function land(argv) {
   const { pos } = parseArgs(argv);
   const board = B.openBoard();
   const main = board.settings.main_branch;
+  let reached = null;
   B.withLock(board, 'land', () => {
     const q = landQueue(board);
+    const named = pos[0] ? B.get(board, pos[0]) : null;
+    if (named && named.status === 'review' && named.fm.passed && debtOwed(board, named, stateOf(board, named))) return hold(`${named.id}: accepted as is, its TechDebt Shortcut labels are not on its branch yet; its worker writes them first (agt next: DEBT)`);
     if (!q.length) return say('NOTHING to land');
     const front = q[0].t;
-    const t = pos[0] ? B.get(board, pos[0]) : front;
+    const t = named || front;
     if (t.status === 'done') return say(`${t.id} has already landed`);
     if (t.status !== 'review' || !t.fm.passed) die(`${t.id} is in ${t.status}${t.status === 'review' ? ', not passed' : ''}; only a passed ticket lands (TKT-16)`);
     if (t.id !== front.id) {
@@ -327,14 +366,16 @@ export function land(argv) {
     if (mainDirt) return hold(`the main tree has changes outside the board; commit or stash them first:\n${tail(mainDirt, 6)}`);
     const branch = B.branchOf(t.id);
     const tip = gitTry(board.root, 'rev-parse', '--verify', '--quiet', branch).out || die(`${t.id} has no branch ${branch}`);
-    if (s.judged && tip !== s.judged) {
+    // TNRCT4: after an accept, the worker's commit of debt labels lands too.
+    const labelsOnly = s.accepted && s.judged && tip !== s.judged && !L.nonLabelChanges(board.root, s.judged, tip).length;
+    if (s.judged && tip !== s.judged && !labelsOnly) {
       landBack(board, t, `its branch changed after it passed (${s.judged.slice(0, 7)} → ${tip.slice(0, 7)})`);
       return say(`BACK ${t.id}: its branch changed after it passed; nothing lands that was not judged. Its worker submits again`);
     }
     // DOD-29, LIFE-T21: the files really changed decide whether a light ticket gets a reviewer.
     const files = changedFiles(board, tip);
     const hot = sensitive(board, files);
-    if (t.fm.light && !s.raised && !s.removed && (files.length > board.settings.light_max_files || hot.length)) {
+    if (t.fm.light && !s.everRaised && !s.removed && (files.length > board.settings.light_max_files || hot.length)) {
       const why = hot.length ? `it touches sensitive paths (${hot.slice(0, 3).join(', ')})` : `it changes ${files.length} files, over light_max_files ${board.settings.light_max_files}`;
       B.withLock(board, 'board', () => {
         const fresh = B.get(board, t.id);
@@ -369,8 +410,15 @@ export function land(argv) {
       tested = fingerprint(tmp);
       const counted = B.readLog(board, t.id).filter((e) => e.event === 'test' && e.counts).at(-1);
       const parts = partsOf(board, s.specific);
+      // Assumption 3D3MCS: LIFE-9, TEST-4. Land does not run the specific and
+      // fast tests again when the last counted run (at submit, or an earlier
+      // land) passed the same commands on content with the same fingerprint:
+      // the git tree of every tracked file but the board, so the merged
+      // content is byte for byte the content that run tested. Untracked and
+      // ignored files (installed dependencies) are not part of it. Any other
+      // difference (main moved, a reviewer's label commit) runs them.
       const same = counted && counted.exit === 0 && counted.fingerprint === tested && JSON.stringify(counted.parts.map((p) => p.command)) === JSON.stringify(parts.map((p) => p.command));
-      if (same) ran = 'tests carried from the counted run on exactly this content';
+      if (same) ran = 'tests carried from the counted run on byte-identical content';
       else if (parts.length) {
         const results = runParts(board, t, tmp, parts, 'land');
         logRun(board, t, 'land', true, results, tested);
@@ -427,9 +475,22 @@ export function land(argv) {
       }
     }
     const ms = B.milestones(board).find((x) => x.id === t.fm.milestone);
-    if (ms?.reached) out.push(`MILESTONE-REACHED ${ms.id}: full tests run now (agt fulltest ${ms.id}), then the milestone gate (MIL-12, TEST-8)`);
+    if (ms?.reached) {
+      reached = ms.id;
+      out.push(`MILESTONE-REACHED ${ms.id}: every ticket is done; full tests run now, then the milestone gate (MIL-12, TEST-8)`);
+    }
     say(...out);
   }, 3 * 3600 * 1000);
+  // D5MVSJ, TEST-8: the landing that reaches a milestone runs its full tests,
+  // after the land lock is let go so other landings need not wait for them.
+  if (reached) {
+    if (!board.settings.full_test_command) return say(`FULLTESTS ${reached}: settings.json has no full_test_command; set it, then agt fulltest ${reached}`);
+    try {
+      say(...runFull(board, reached).lines);
+    } catch (e) {
+      say(`FULLTESTS ${reached}: not run (${String(e.message).split('\n')[0]}); run agt fulltest ${reached}`);
+    }
+  }
 }
 
 // ----- fulltest (TEST-8..13, LIFE-T24) -----
@@ -441,8 +502,17 @@ export function fulltest(argv) {
     const since = sinceGreen(board);
     return say(...since.map((e) => `LANDED ${e.id} ${e.t} ${(e.files || []).join(' ')}`), `SINCE-GREEN ${since.length}`);
   }
-  const cmd = board.settings.full_test_command || die('settings.json has no full_test_command');
+  if (!board.settings.full_test_command) die('settings.json has no full_test_command');
   const ms = pos[0] || B.milestones(board).find((m) => m.reached && !m.passed)?.id || null;
+  const r = runFull(board, ms);
+  say(...r.lines);
+  if (r.exit !== 0) process.exitCode = 1;
+}
+
+// One full run on the head of main, in a temporary copy, recorded on the
+// board log (TEST-8, TEST-13); the lines say what follows.
+export function runFull(board, ms) {
+  const cmd = board.settings.full_test_command;
   const head = B.mainHead(board) || die(`no branch ${board.settings.main_branch}`);
   const tmp = path.join(board.runs, 'fulltest');
   const failed = addWorktree(board, tmp, ['--detach', head]);
@@ -458,9 +528,7 @@ export function fulltest(argv) {
   }
   B.boardLog(board, 'fulltest', { milestone: ms || undefined, commit: head.slice(0, 12), exit: r.exit, seconds: r.seconds, log: r.log });
   const out = [`FULLTESTS ${r.exit === 0 ? 'PASS' : 'FAIL'} at ${head.slice(0, 7)} ${r.seconds}s${ms ? ` milestone ${ms}` : ''}`];
-  if (r.exit !== 0) {
-    out.push(failureText(r, 30), `BUGS the analyst writes one bug ticket per error, with the failing command and its output as How to reproduce${ms ? `, in milestone ${ms}` : ''} (TEST-10, MIL-10)`);
-    process.exitCode = 1;
-  } else if (ms) out.push(`GATE ${ms}: the foreman opens the milestone gate with the owner (agt milestone show ${ms})`);
-  say(...out);
+  if (r.exit !== 0) out.push(failureText(r, 30), `BUGS the analyst writes one bug ticket per error, with the failing command and its output as How to reproduce${ms ? `, in milestone ${ms}` : ''} (TEST-10, MIL-10)`);
+  else if (ms) out.push(`GATE ${ms}: the foreman opens the milestone gate with the owner (agt milestone show ${ms})`);
+  return { lines: out, exit: r.exit };
 }
