@@ -73,8 +73,9 @@ export function ask(argv) {
 // so "nomor 3" means the same item until it is answered; a number is never
 // used again. The list holds the open ticket questions, the owner's
 // choices (DoD after two round trips, two rejections, a raised light
-// ticket's DoD) and the open owner queue in the code.
-export function ownerItems(board) {
+// ticket's DoD) and the open owner queue in the code. c: a label check
+// already made (the viewer passes its cached scan).
+export function ownerItems(board, c = L.check(board.root, { answered: labelAnswers(board) })) {
   const items = [];
   for (const t of B.loadAll(board, ['backlog', 'todo', 'in_progress', 'review'])) {
     const s = stateOf(board, t);
@@ -84,13 +85,15 @@ export function ownerItems(board) {
     if (s.owner === 'stopped') items.push({ ref: `O:${t.id}:stopped:${s.stopped.at}`, choice: true, text: `${t.id} stopped [${t.status === 'todo' ? 'DoD stage' : t.status === 'review' ? 'review' : 'work stage'}]: ${s.stopped.why}: agt owner ${t.id} retry-same|retry-new --words "..." (or agt amend)` });
     if (s.owner === 'raised-dod') items.push({ ref: `O:${t.id}:raised-dod:${s.need}`, choice: true, text: `${t.id} the reviewer of this raised light ticket finds its DoD wrong: agt owner ${t.id} keep --words "..." or agt amend` });
   }
-  const c = L.check(board.root, { answered: labelAnswers(board) });
   for (const l of c.queue) items.push({ ref: `L:${l.id}`, text: `${l.kind} ${l.id} ${l.at} ${l.text}` });
   return items;
 }
 
+// The numbers given so far: ref -> n (read only; the viewer shows them).
+export const questionNumbers = (board, blog = B.readBoardLog(board)) => new Map(blog.filter((e) => e.event === 'qnum').map((e) => [e.ref, e.n]));
+
 function numbered(board, items) {
-  const known = new Map(B.readBoardLog(board).filter((e) => e.event === 'qnum').map((e) => [e.ref, e.n]));
+  const known = questionNumbers(board);
   let max = Math.max(0, ...known.values());
   for (const it of items) {
     if (!known.has(it.ref)) {

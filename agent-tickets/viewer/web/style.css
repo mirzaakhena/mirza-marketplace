@@ -32,14 +32,17 @@ main.fill { flex: 1; min-height: 0; display: flex; flex-direction: column }
 .mono { font-family: var(--mono) }
 
 /* ----- top bar ----- */
-.top { display: flex; align-items: center; gap: 14px; padding: 0 16px; min-height: 52px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap }
+.top { flex-shrink: 0; display: flex; align-items: center; gap: 14px; padding: 0 16px; min-height: 52px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap }
 .crumb { display: flex; align-items: center; gap: 8px; font-size: 16px }
 .crumb a.brand { color: var(--muted); text-decoration: none; font-weight: 600 }
 .crumb .sep { color: var(--faint) }
 .crumb .here { font-weight: 650 }
-.tabs { display: flex; gap: 4px }
-.tabs a { padding: 6px 12px; border-radius: 8px; color: var(--muted); text-decoration: none; font-weight: 550 }
+.tabs { display: flex; gap: 2px; min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: thin }
+.tabs a { padding: 6px 10px; border-radius: 8px; color: var(--muted); text-decoration: none; font-weight: 550; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px }
 .tabs a[aria-current="page"] { background: var(--sunk); color: var(--ink) }
+.tabs a .n { font-size: 11px; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--muted); background: var(--sunk); border-radius: 999px; padding: 0 6px; min-width: 18px; text-align: center }
+.tabs a[aria-current="page"] .n { background: var(--panel) }
+.tabs a .n.hot { background: var(--need-bg); color: var(--need-ink) }
 .spacer { flex: 1 }
 .conn { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px }
 .conn i { width: 9px; height: 9px; border-radius: 50%; background: var(--faint); display: inline-block }
@@ -208,6 +211,58 @@ dl.details dd { margin: 0 }
 .tl .ev .d { color: var(--muted); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere }
 .tl .ev .by { color: var(--faint); font-size: 12px; font-family: var(--mono) }
 
+/* ----- table tabs (the look of skeleto explorer's queue) ----- */
+.subtabs { display: flex; gap: 2px; overflow-x: auto; overflow-y: hidden; max-width: 100%; border-bottom: 1px solid var(--line); scrollbar-width: thin }
+.subtabs a { padding: 7px 11px; color: var(--muted); text-decoration: none; font-weight: 550; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; border-bottom: 2px solid transparent; margin-bottom: -1px }
+.subtabs a[aria-current="page"] { color: var(--ink); border-bottom-color: var(--ink) }
+.subtabs a .n { font-size: 11px; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--muted); background: var(--sunk); border-radius: 999px; padding: 0 6px; min-width: 18px; text-align: center }
+.subtabs a .n.hot { background: var(--need-bg); color: var(--need-ink) }
+.tabpage { padding: 12px 16px 24px; max-width: 1400px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; min-width: 0 }
+.tabpage .count { color: var(--muted); font-size: 12.5px }
+.tabpage .lead { margin: 0; color: var(--muted); font-size: 13px }
+.tabpage .err { color: var(--bad) }
+.tablewrap { overflow-x: auto; max-width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 10px }
+table.grid { border-collapse: collapse; width: 100%; font-size: 13.5px }
+table.grid th, table.grid td { border-bottom: 1px solid var(--line); padding: 7px 10px; text-align: left; vertical-align: top }
+table.grid th { color: var(--muted); font-weight: 600; font-size: 11.5px; letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; background: var(--panel) }
+table.grid tbody tr:last-child td { border-bottom: 0 }
+table.grid tbody tr:hover td { background: color-mix(in srgb, var(--sunk) 60%, transparent) }
+table.grid tr.day td { background: var(--sunk); font-family: var(--mono); font-size: 12px; font-weight: 650 }
+table.grid tr.open td { background: color-mix(in srgb, var(--need) 7%, transparent) }
+table.grid tr.dim td { color: var(--muted) }
+table.grid tr:target td { background: color-mix(in srgb, var(--accent) 14%, transparent) }
+table.grid .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums }
+table.grid .c-id { white-space: nowrap; width: 1% }
+table.grid .c-where { min-width: 15em; width: 1% }
+table.grid .c-text { min-width: 16em }
+table.grid .nowrap { white-space: nowrap }
+table.grid td.bad { color: var(--bad); font-weight: 650 }
+table.grid td.warn { color: var(--warn); font-weight: 650 }
+table.grid code.path { background: none; border: 0; padding: 0; color: var(--muted); overflow-wrap: normal; word-break: normal }
+.linkish { background: none; border: 0; padding: 0; color: var(--ink); cursor: pointer; text-align: left; font-weight: 550 }
+.linkish:hover { color: var(--accent); text-decoration: underline }
+.muted { color: var(--muted) }
+.small { font-size: 12px }
+.qn { font-size: 15px; font-variant-numeric: tabular-nums }
+.st { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-size: 12px; font-weight: 650; border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; color: var(--muted) }
+.st-open, .st-queue, .st-due { border-color: var(--need); color: var(--need) }
+.st-overdue { background: var(--bad); border-color: var(--bad); color: #fff }
+.st-answered { border-color: var(--accent); color: var(--accent) }
+.st-decided { border-color: var(--ok); color: var(--ok) }
+.ag-working { background: var(--work-bg); border-color: transparent; color: var(--work) }
+.step { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere }
+details.refs summary { cursor: pointer; color: var(--muted); font-size: 12px }
+.ctx { display: inline-flex; align-items: center; gap: 6px; justify-content: flex-end }
+.ctx .meter { width: 56px; height: 6px; border-radius: 3px; background: var(--sunk); overflow: hidden; display: inline-block }
+.ctx .meter i { display: block; height: 100%; background: var(--ok) }
+.ctx.over { color: var(--bad); font-weight: 700 }
+.ctx.over .meter i { background: var(--bad) }
+.lbls { list-style: none; padding: 0 }
+.lbls li { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; margin: 0 0 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center }
+.lbls li > div { flex-basis: 100% }
+.lbls .kind { font-weight: 700; font-size: 12px }
+.lbls .where code.path { background: none; border: 0; padding: 0; color: var(--muted) }
+
 /* ----- narrow screens (F97) ----- */
 @media (max-width: 720px) {
   .top { padding: 6px 10px; gap: 8px }
@@ -223,6 +278,10 @@ dl.details dd { margin: 0 }
   .pane { padding: 12px 14px 40px }
   .tiles b { font-size: 19px }
   .tl .ev { grid-template-columns: 56px 14px 1fr }
+  .tabs { order: 3; flex-basis: 100% }
+  .tabpage { padding: 10px }
+  table.grid .c-text { min-width: 13em }
+  table.grid .c-where { min-width: 11em }
 }
 .crumb { min-width: 0 }
 .crumb .here, .picker > button { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55vw }

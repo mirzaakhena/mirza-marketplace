@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, run, AgtError } from '../core/util.mjs';
 import { scanProjects, isBoard, MAX_DEPTH, boardSignature, boardState, liveSteps, ticketDetail, projectCard } from './snapshot.mjs';
+import { history, labelRows, questionRows, agentRows, hasScan } from './tabs.mjs';
 
 // kerjaan2's viewer answers on 4322; this one on its own port, so both can run.
 export const DEFAULT_PORT = 4380;
@@ -48,6 +49,17 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1 } = {}) {
     return st;
   }
   const withLive = (st) => ({ ...st, now: Date.now(), steps: liveSteps(st) });
+  // History, too, is computed again only when a board file changed.
+  const histCache = new Map();
+  function historyOf(p) {
+    const sig = boardSignature(p);
+    const hit = histCache.get(p.name);
+    if (hit && hit.sig === sig) return hit.rows;
+    const rows = history(p);
+    histCache.set(p.name, { sig, rows });
+    return rows;
+  }
+  const wantAgents = new Set(); // boards whose Agents tab was asked for
 
   // F88: one watch per board, however many pages follow it. Once a second it
   // looks and tells every page when the board, or what an agent does, changed.
@@ -70,6 +82,25 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1 } = {}) {
       if (w.board !== undefined) say(`event: board\ndata: ${JSON.stringify({ error })}\n\n`);
       w.board = sig;
     }
+    // Code labels change without the board changing: once a page asked for
+    // them, the kept scan (5 s) is compared; Agents likewise (10 s).
+    try {
+      const p = project(name);
+      if (p && hasScan(p)) {
+        const l = hash(JSON.stringify(labelRows(p)));
+        if (l !== w.labels) {
+          if (w.labels !== undefined) say(`event: labels\ndata: {}\n\n`);
+          w.labels = l;
+        }
+      }
+      if (p && wantAgents.has(name) && w.beat % 5 === 0) {
+        const a = hash(JSON.stringify(agentRows(p, state(p)).map((x) => ({ ...x, step: x.status === 'working' ? null : x.step }))));
+        if (a !== w.agents) {
+          if (w.agents !== undefined) say(`event: agents\ndata: {}\n\n`);
+          w.agents = a;
+        }
+      }
+    } catch {}
     if (steps) {
       const s = hash(JSON.stringify(steps));
       if (s !== w.live) {
@@ -85,7 +116,7 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1 } = {}) {
     res.write('retry: 2000\n\nevent: hello\ndata: {}\n\n');
     let w = watches.get(name);
     if (!w) {
-      w = { pages: new Set(), board: undefined, live: undefined, beat: 0 };
+      w = { pages: new Set(), board: undefined, live: undefined, labels: undefined, agents: undefined, beat: 0 };
       look(name, w); // where things stand now; only what changes after is said
       w.timer = setInterval(() => look(name, w), 1000);
       watches.set(name, w);
@@ -133,7 +164,24 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1 } = {}) {
           if (parts[3] === 'events' && parts.length === 4) return events(req, res, p.name);
           if (parts[3] === 'ticket' && parts.length === 5) {
             const t = ticketDetail(p, parts[4]);
-            return t ? json(res, t) : json(res, { error: `no ticket ${parts[4]}` }, 404);
+            if (!t) return json(res, { error: `no ticket ${parts[4]}` }, 404);
+            // The code labels that name this ticket (the same scan as the label tabs).
+            let labels = [];
+            try {
+              labels = labelRows(p).filter((l) => l.tickets.includes(t.id));
+            } catch {}
+            return json(res, { ...t, labels });
+          }
+          if (parts.length === 4 && ['history', 'labels', 'questions', 'agents'].includes(parts[3])) {
+            try {
+              if (parts[3] === 'history') return json(res, { rows: historyOf(p) });
+              if (parts[3] === 'labels') return json(res, { rows: labelRows(p) });
+              if (parts[3] === 'questions') return json(res, { rows: questionRows(p) });
+              wantAgents.add(p.name);
+              return json(res, { rows: agentRows(p, state(p)), now: Date.now() });
+            } catch (e) {
+              return json(res, { error: String(e.message || e) });
+            }
           }
         }
         return json(res, { error: 'no such address' }, 404);

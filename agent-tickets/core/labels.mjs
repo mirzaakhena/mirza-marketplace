@@ -72,8 +72,9 @@ export function scan(root, files = projectFiles(root)) {
   return { labels, refs };
 }
 
-export function check(root, { answered = new Map() } = {}) {
-  const { labels, refs } = scan(root);
+// scanned: a scan already made (the viewer keeps one for a few seconds).
+export function check(root, { answered = new Map(), scanned = scan(root) } = {}) {
+  const { labels, refs } = scanned;
   const ok = labels.filter((l) => !l.malformed);
   const byId = new Map();
   for (const l of ok.filter((x) => x.id)) (byId.get(l.id) || byId.set(l.id, []).get(l.id)).push(l);
@@ -82,6 +83,7 @@ export function check(root, { answered = new Map() } = {}) {
   const queue = ok.filter((l) => ['Gap', 'Assumption', 'Recommendation'].includes(l.kind) && !decided.has(l.id));
   return {
     labels: ok,
+    refs,
     malformed: labels.filter((l) => l.malformed),
     duplicates,
     dangling: refs.filter((r) => !byId.has(r.id)),

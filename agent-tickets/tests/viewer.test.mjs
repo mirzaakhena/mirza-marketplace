@@ -246,3 +246,139 @@ test('VIEW: agt view is refused to no role and checks its options', () => {
   o = sh(r.dir, AGT, ['view', '--root', path.join(root, 'none')]);
   assert.match(o.out, /is not a folder/);
 });
+
+// Label fixtures are written as c('...') so this file itself holds no label.
+const c = (text) => `// ${text}`;
+
+test('VIEW: the tabs: history with durations, label rows per kind, questions numbered as agt questions, agents', async () => {
+  const root3 = tmpdir('agt-view3-');
+  const q = repo(root3, 'tabs');
+  const WX = { role: 'worker', agent: 'wx1' };
+  const RX = { role: 'reviewer', agent: 'rx1' };
+  // a ticket that lands after a DoD return and one rejection
+  const id = todo(q, 'Mendarat');
+  q.k('agent', id, 'worker', 'wx1');
+  const dw = '- [ ] app.txt punya baris baru\n- [ ] check tetap hijau';
+  assert.equal(q.k('propose', id, '--done-when', dw, '--out-of-scope', 'Tidak ada', WX).code, 0);
+  q.k('agent', id, 'reviewer', 'rx1');
+  assert.equal(q.k('dod-verdict', id, 'return', '--note', 'kurang jelas', RX).code, 0);
+  q.k('agent', id, 'worker', 'wx1');
+  assert.equal(q.k('propose', id, '--done-when', dw, '--out-of-scope', 'Tidak ada', WX).code, 0);
+  q.k('agent', id, 'reviewer', 'rx1');
+  assert.match(q.k('dod-verdict', id, 'agree', '--note', 'pas', RX).out, /READY/);
+  assert.equal(q.k('start', id).code, 0);
+  const wt = path.join(q.dir, '.agent-tickets', 'worktrees', id);
+  const commitWt = (text) => {
+    fs.writeFileSync(path.join(wt, 'app.txt'), text);
+    sh(wt, 'git', ['add', '-A']);
+    sh(wt, 'git', ['commit', '-qm', 'edit']);
+  };
+  q.k('agent', id, 'worker', 'wx1');
+  commitWt('one\ntwo\n');
+  q.k('write', id, 'Handoff', 'Baris dua ditambah.', WX);
+  let o = q.k('submit', id, '--tests', 'true', WX);
+  assert.equal(o.code, 0, o.out);
+  q.k('agent', id, 'reviewer', 'rx1');
+  assert.match(q.k('verdict', id, 'reject', '--note', 'baris salah', '--grounds', 'done-when:1', RX).out, /REJECTED/);
+  q.k('agent', id, 'worker', 'wx1');
+  commitWt('one\ntwo\nthree\n');
+  assert.equal(q.k('submit', id, WX).code, 0);
+  q.k('agent', id, 'reviewer', 'rx1');
+  assert.match(q.k('verdict', id, 'pass', '--note', '1: ok', '--note', '2: ok', RX).out, /PASSED/);
+  o = q.k('land', id);
+  assert.match(o.out, /LANDED/, o.out);
+  // a ticket at work with an open question, and one more in its DoD stage
+  const busy = todo(q, 'Sedang ditanya');
+  q.k('agent', busy, 'worker', 'wx2');
+  assert.equal(q.k('ask', busy, 'Pakai koma atau titik?', { role: 'worker', agent: 'wx2' }).code, 0);
+  assert.equal(q.k('ask', busy, 'Boleh kosong?', { role: 'worker', agent: 'wx2' }).code, 0);
+  const ms = q.k('show', busy).out.match(/MS-\d{10}(?:-\d+)?/)[0];
+  // labels in the main tree, one naming the landed ticket
+  const ids6 = Array.from({ length: 4 }, () => q.k('label-id').out.trim());
+  assert.equal(new Set(ids6).size, 4);
+  const [g, a, rc, d] = ids6;
+  fs.writeFileSync(path.join(q.dir, 'src.js'), [
+    c(`Gap ${g}: apa yang terjadi bila jumlah nol? (${id})`),
+    c(`Assumption ${a}: kategori diurutkan menurut kemunculan.`),
+    c(`Recommendation ${rc}: pakai satu berkas data saja (:${a}).`),
+    c(`Decision ${d} (Gap): mata uang apa? => Rupiah saja. owner, 2026-12-13`),
+    c('TechDebt Planned database: data masih di berkas JSON.'),
+    c(`TechDebt Shortcut ${ms}: tanpa validasi tanggal (${busy}).`),
+    'module.exports = 1;', ''].join('\n'));
+  // agt questions numbers the items; the owner answers one
+  const listed = q.k('questions').out;
+  const num = (text) => Number(listed.split('\n').find((l) => l.includes(text)).split('.')[0]);
+  assert.match(q.k('answer', String(num('Boleh kosong?')), 'boleh').out, /ANSWERED/);
+  assert.match(q.k('answer', String(num(`Recommendation ${rc}`)), 'setuju').out, /ANSWERED/);
+  // a transcript for wx2 so its context is measured (100000 of 200000 tokens)
+  const tdir = path.join(CLAUDE, 'projects', 'p', 's', 'subagents');
+  fs.mkdirSync(tdir, { recursive: true });
+  fs.writeFileSync(path.join(tdir, 'agent-wx2.jsonl'), `${JSON.stringify({ type: 'assistant', timestamp: new Date().toISOString(), message: { content: [{ type: 'tool_use', name: 'Bash', input: { description: 'Run the tests' } }], usage: { input_tokens: 10, cache_creation_input_tokens: 99990, cache_read_input_tokens: 0 } } })}\n`);
+
+  const s3 = await startServer({ root: root3, port: 0, depth: 1 });
+  try {
+    const before_ = files(path.join(q.dir, '.agent-tickets'));
+    // History
+    const h = (await getJson(s3.port, '/api/b/tabs/history')).body.rows;
+    assert.equal(h.length, 1);
+    assert.equal(h[0].id, id);
+    assert.ok(h[0].took >= 0 && h[0].landed >= h[0].started, JSON.stringify(h[0]));
+    assert.equal(h[0].rejected, 1);
+    assert.equal(h[0].landBacks, 0);
+    assert.equal(h[0].dodReturned, 1);
+    assert.match(h[0].milestone, /^MS-\d{10}/);
+    // Labels, one row per label with kind, file:line, status, tickets
+    const L = (await getJson(s3.port, '/api/b/tabs/labels')).body.rows;
+    const by = (k) => L.filter((l) => l.kind === k);
+    assert.deepEqual(['TechDebt', 'Gap', 'Decision', 'Assumption', 'Recommendation'].map((k) => by(k).length), [2, 1, 1, 1, 1]);
+    assert.equal(by('Gap')[0].at, 'src.js:1');
+    assert.equal(by('Gap')[0].id, g);
+    assert.deepEqual(by('Gap')[0].tickets, [id]);
+    assert.equal(by('Gap')[0].status, 'queue');
+    assert.equal(by('Gap')[0].n, num(`Gap ${g}`));
+    assert.deepEqual(by('Assumption')[0].refs, ['src.js:3']);
+    assert.equal(by('Recommendation')[0].status, 'answered');
+    assert.equal(by('Recommendation')[0].words, 'setuju');
+    assert.equal(by('Decision')[0].origin, 'Gap');
+    assert.equal(by('Decision')[0].question, 'mata uang apa?');
+    assert.match(by('Decision')[0].decision, /^Rupiah saja/);
+    const planned = by('TechDebt').find((l) => l.debt === 'Planned');
+    const shortcut = by('TechDebt').find((l) => l.debt === 'Shortcut');
+    assert.equal(planned.layer, 'database');
+    assert.equal(shortcut.milestone, ms);
+    assert.equal(shortcut.status, 'due');
+    assert.deepEqual(shortcut.tickets, [busy]);
+    // the drawer lists the labels that name the ticket
+    const t = (await getJson(s3.port, `/api/b/tabs/ticket/${id}`)).body;
+    assert.deepEqual(t.labels.map((l) => `${l.kind} ${l.at}`), ['Gap src.js:1']);
+    // Question: the open items with the numbers agt questions gave, then the answered
+    const Q = (await getJson(s3.port, '/api/b/tabs/questions')).body.rows;
+    const open = Q.filter((x) => x.status === 'open');
+    const stillListed = q.k('questions').out.split('\n').filter((l) => /^\d+\. /.test(l));
+    assert.deepEqual(open.map((x) => `${x.n}. ${x.text}`), stillListed);
+    assert.ok(open.some((x) => x.kind === 'question' && x.ticket === busy && x.text.includes('Pakai koma')));
+    assert.ok(open.some((x) => x.kind === 'label' && x.label === a));
+    const ans = Q.find((x) => x.text.includes('Boleh kosong?'));
+    assert.equal(ans.status, 'answered');
+    assert.equal(ans.n, num('Boleh kosong?'));
+    assert.match(ans.answer, /boleh/);
+    assert.ok(Q.some((x) => x.kind === 'label' && x.label === rc && x.status === 'answered'));
+    // Agents: role, ticket, status, context
+    const A = (await getJson(s3.port, '/api/b/tabs/agents')).body.rows;
+    const ag = (x) => A.find((r) => r.agent === x);
+    assert.equal(ag('wx1').role, 'worker');
+    assert.equal(ag('wx1').ticket, id);
+    assert.equal(ag('wx1').status, 'idle');
+    assert.equal(ag('rx1').role, 'reviewer');
+    assert.equal(ag('rx1').status, 'retired'); // its only ticket landed
+    assert.equal(ag('wx2').ticket, busy);
+    assert.equal(ag('wx2').status, 'idle'); // its ticket waits for the owner's answer
+    assert.equal(ag('wx2').context.pct, 50);
+    assert.equal(ag('wx2').context.retire, false);
+    assert.equal(ag('wx2').step.step, 'Run the tests');
+    // read-only: nothing on the board changed
+    assert.equal(files(path.join(q.dir, '.agent-tickets')), before_);
+  } finally {
+    await s3.close();
+  }
+});

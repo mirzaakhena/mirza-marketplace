@@ -1,21 +1,38 @@
 // The agent-tickets viewer page. Read-only: it asks /api/... and draws.
-// Everything open is in the address (F94): /b/<board>?tab=board&t=<ticket>
+// Everything open is in the address (F94): /b/<board>?tab=<tab>&t=<ticket>
 // &pane=contract&q=<search>&hide=<statuses>&all=1 (hide=- shows every
-// column; without hide, cancel is hidden); Home is /?tab=archived.
+// column; without hide, cancel is hidden); Home is /?tab=archived. tab is
+// one of BOARD_TABS (none: Board); with tab=control, sub=<one of SUB_TABS>
+// (none: Question); q searches the open table.
 'use strict';
 
 const STATUSES = ['backlog', 'todo', 'in_progress', 'review', 'done', 'cancel'];
 const LABEL = { backlog: 'Backlog', todo: 'Todo', in_progress: 'In progress', review: 'Review', done: 'Done', cancel: 'Cancel' };
 // Cancelled tickets stay out of sight until asked for, as in kerjaan2's viewer.
 const HIDDEN_BY_DEFAULT = ['cancel'];
-// Board tabs: only Board now; label tabs, agents and tests come later.
-const BOARD_TABS = [{ id: 'board', label: 'Board' }];
+// Board tabs (§112): Board, History (F58), and Control, whose sub-tabs are
+// Question, one per label kind, and Agents.
+const KINDS = ['TechDebt', 'Gap', 'Decision', 'Assumption', 'Recommendation'];
+// The owner may rename the tab that holds the sub-tabs: its label is here only.
+const CONTROL_LABEL = 'Control';
+const SUB_TABS = [{ id: 'question', label: 'Question' }, ...KINDS.map((k) => ({ id: k.toLowerCase(), label: k, kind: k })), { id: 'agents', label: 'Agents' }];
+const BOARD_TABS = [{ id: 'board', label: 'Board' }, { id: 'history', label: 'History' }, { id: 'control', label: CONTROL_LABEL }];
+const VIEWS = [...BOARD_TABS, ...SUB_TABS];
+// The view open: board, history, or the sub-tab of Control.
+const tabOf = () => {
+  const tab = S.route.q.get('tab');
+  if (tab === 'history') return 'history';
+  if (tab !== 'control') return 'board';
+  const sub = S.route.q.get('sub');
+  return SUB_TABS.some((t) => t.id === sub) ? sub : 'question';
+};
+const topOf = () => (SUB_TABS.some((t) => t.id === tabOf()) ? 'control' : tabOf());
 const DONE_CAP = 60;
 const ARCHIVE_KEY = 'agt-view:archived';
 const ID_RE = /\b\d{12}(?:-\d+)?\b/g;
 
 const $ = (sel, root = document) => root.querySelector(sel);
-const S = { route: null, boards: null, boardsKey: '', board: null, steps: {}, ticket: null, es: null, conn: null, error: null, down: false, pickerOpen: false };
+const S = { route: null, boards: null, boardsKey: '', board: null, steps: {}, ticket: null, es: null, conn: null, error: null, down: false, pickerOpen: false, tabs: {} };
 
 // ----- tiny DOM builder: text is always text, never HTML -----
 function h(tag, attrs, ...kids) {
@@ -171,8 +188,11 @@ function topBar() {
   add(top, crumb);
   if (S.route.page !== 'board') return;
   add(crumb, h('span', { class: 'sep' }, '/'), picker());
-  const tab = S.route.q.get('tab') || 'board';
-  add(top, h('nav', { class: 'tabs', 'aria-label': 'Board views' }, BOARD_TABS.map((t) => h('a', { href: href('board', S.route.name, { tab: t.id === 'board' ? null : t.id }), 'data-nav': '', 'aria-current': t.id === tab ? 'page' : null }, t.label))));
+  const tab = topOf();
+  add(top, h('nav', { class: 'tabs', 'aria-label': 'Board views' }, BOARD_TABS.map((t) => {
+    const n = tabCount(t);
+    return h('a', { href: href('board', S.route.name, { tab: t.id === 'board' ? null : t.id }), 'data-nav': '', 'aria-current': t.id === tab ? 'page' : null }, t.label, n === null ? null : h('span', { class: `n${(t.id === 'question' || t.id === 'control') && n ? ' hot' : ''}` }, n));
+  })));
   add(top, h('span', { class: 'spacer' }));
   const c = S.conn === true ? 'on' : S.conn === false ? 'off' : '';
   add(top, h('span', { class: `conn ${c}`, title: c === 'on' ? 'Live: changes appear as they happen' : 'Not connected: changes do not appear until the stream is back' }, h('i'), c === 'on' ? 'live' : c === 'off' ? 'offline' : 'connecting'));
@@ -190,7 +210,8 @@ function picker() {
   add(wrap, btn);
   if (S.pickerOpen) {
     const tab = S.route.q.get('tab');
-    add(wrap, h('div', { class: 'menu', role: 'menu' }, others.map((b) => h('a', { role: 'menuitem', href: href('board', b.name, { tab }), 'data-nav': '', onclick: () => { S.pickerOpen = false; } }, h('span', { class: 'name' }, b.name), workBadge(b.atWork, true), needBadge(b.needYou, true)))));
+    const sub = S.route.q.get('sub');
+    add(wrap, h('div', { class: 'menu', role: 'menu' }, others.map((b) => h('a', { role: 'menuitem', href: href('board', b.name, { tab, sub }), 'data-nav': '', onclick: () => { S.pickerOpen = false; } }, h('span', { class: 'name' }, b.name), workBadge(b.atWork, true), needBadge(b.needYou, true)))));
   }
   return wrap;
 }
@@ -261,6 +282,8 @@ const hidden = () => new Set(S.route.q.has('hide') ? S.route.q.get('hide').split
 
 function boardPage() {
   const view = $('#view');
+  const tab = tabOf();
+  if (tab !== 'board') return tabPage(tab);
   view.className = 'fill';
   if (!S.board) return fill(view, h('p', { class: 'note' }, S.error ? '' : 'Loading…'));
   if (!$('.boardpage', view)) {
@@ -271,6 +294,7 @@ function boardPage() {
 }
 
 function columns() {
+  if (!$('#columns')) return;
   const hide = hidden();
   const ts = filtered();
   const by = Object.fromEntries(STATUSES.map((s) => [s, ts.filter((t) => t.status === s)]));
@@ -512,8 +536,10 @@ function record(t) {
     sec('Manual checks', ICON.eye, md(t.sections['Manual checks'])),
     sec('Review', ICON.review, md(t.sections.Review)),
     sec('Handoff', ICON.hand, md(t.sections.Handoff)),
-    // TODO(labels): the code labels that name this ticket come in a later step.
-    sec('Labels', ICON.tag, h('p', { class: 'todo-note' }, 'Code labels for this ticket come in a later step.')),
+    // The code labels that name this ticket id (the same scan as the label tabs).
+    sec('Labels', ICON.tag, (t.labels || []).length ? h('ul', { class: 'lbls' }, t.labels.map((l) => h('li', {},
+      h('span', { class: `kind k-${l.kind}` }, l.kind === 'TechDebt' ? `TechDebt ${l.debt}` : l.kind), l.id ? h('code', {}, l.id) : null,
+      h('span', { class: 'where' }, where(l.at)), labelStatus(l), h('div', {}, inline(l.text))))) : h('p', { class: 'empty-s' }, 'No code label names this ticket.')),
   ];
 }
 
@@ -580,6 +606,208 @@ function timeline(t) {
   ])) }];
 }
 
+// ----- the table tabs: History, Question, label kinds, Agents -----
+// Their look is skeleto explorer's queue: plain tables in a box that
+// scrolls sideways on its own, a search box that keeps the rows holding
+// the text and counts "n of all", a file path that breaks only after a
+// slash, and "referred to n×" under a label.
+const DATA_OF = { history: 'history', question: 'questions', agents: 'agents' };
+const dataOf = (tab) => DATA_OF[tab] || 'labels';
+function tabCount(t) {
+  if (t.id === 'board') return null;
+  if (t.id === 'control') return tabCount(SUB_TABS[0]); // what waits for the owner
+  if (t.id === 'history') return S.board ? S.board.tickets.filter((x) => x.status === 'done').length : null;
+  if (t.id === 'question') return S.tabs.questions?.rows ? S.tabs.questions.rows.filter((r) => r.status === 'open').length : null;
+  if (t.id === 'agents') return S.tabs.agents?.rows ? S.tabs.agents.rows.filter((r) => r.status === 'working').length || null : null;
+  return S.tabs.labels?.rows ? S.tabs.labels.rows.filter((r) => r.kind === t.kind).length : null;
+}
+async function loadTabs(which) {
+  const name = S.route.name;
+  await Promise.all([...new Set(which)].map(async (k) => {
+    try {
+      const d = await api(`/api/b/${encodeURIComponent(name)}/${k}`);
+      if (S.route.name === name) S.tabs[k] = d;
+    } catch (e) {
+      if (S.route.name === name) S.tabs[k] = { error: e.message };
+    }
+  }));
+  if (S.route.page !== 'board' || S.route.name !== name) return;
+  topBar();
+  subTabs();
+  if (tabOf() !== 'board' && which.includes(dataOf(tabOf()))) tabBody();
+}
+
+function tabPage(tab) {
+  const view = $('#view');
+  view.className = '';
+  if ($('.tabpage', view)?.dataset.tab !== tab) {
+    const status = h('span', { class: 'count', role: 'status' });
+    const search = h('input', { type: 'search', placeholder: `Search ${VIEWS.find((t) => t.id === tab).label}…`, 'aria-label': 'Search the rows', autocomplete: 'off', value: S.route.q.get('q') || '', oninput: (e) => { setParams({ q: e.target.value.trim() }); tabBody(); } });
+    fill(view, h('div', { class: 'tabpage', 'data-tab': tab }, topOf() === 'control' ? h('nav', { class: 'subtabs', id: 'subtabs', 'aria-label': `${CONTROL_LABEL} views` }) : null, h('div', { class: 'toolbar' }, search, status), h('p', { class: 'lead', id: 'lead' }), h('div', { id: 'tabbody' })));
+  }
+  const fresh = !$('#tabbody').childElementCount;
+  if (!S.tabs[dataOf(tab)]) loadTabs([dataOf(tab)]);
+  tabBody();
+  // On a narrow screen the open sub-tab is scrolled into sight once.
+  const cur = fresh && $('#subtabs [aria-current]');
+  if (cur) $('#subtabs').scrollLeft = cur.offsetLeft - 8;
+}
+
+const LEADS = {
+  history: 'Every landed ticket, newest first, from its ticket log: time from its first start to landing, rejections, land-backs, DoD returned.',
+  question: 'Everything agt questions lists, by the number the owner uses ("nomor 3"), then what was answered. An item agt questions has not listed yet has no number.',
+  TechDebt: 'Debts in the code: Planned (a skeleton waiting for its layer) and Shortcut (a short cut due at its milestone gate).',
+  Gap: 'Business gaps the owner has not decided yet. Open ones are in the owner queue.',
+  Decision: 'The owner\'s answers, written where they take effect, with what they decide.',
+  Assumption: 'Choices a worker made without the owner\'s answer; the code depends on them. Open ones are in the owner queue.',
+  Recommendation: 'Proposals waiting for the owner\'s decision; the code does not depend on them yet.',
+  agents: 'Every agent recorded on this board. Context is measured from its transcript, as agt context does.',
+};
+
+// What a reader sees of a cell, for the search.
+const textOf = (el) => el.textContent.replace(/\s+/g, ' ').toLowerCase();
+function tabBody() {
+  const body = $('#tabbody');
+  if (!body) return;
+  const tab = tabOf();
+  const def = VIEWS.find((t) => t.id === tab);
+  subTabs();
+  const d = S.tabs[dataOf(tab)];
+  fill($('#lead'), LEADS[def.kind || tab]);
+  const keepX = $('.tablewrap', body)?.scrollLeft || 0;
+  if (!d) return fill(body, h('p', { class: 'note' }, 'Loading…'));
+  if (d.error) return fill(body, h('p', { class: 'note err' }, d.error));
+  const built = tab === 'history' ? historyTable(d.rows) : tab === 'question' ? questionTable(d.rows) : tab === 'agents' ? agentsTable(d.rows) : labelTable(def.kind, d.rows.filter((r) => r.kind === def.kind));
+  fill(body, built);
+  // The search: rows without the text are hidden; a day row stays while a row under it shows.
+  const q = (S.route.q.get('q') || '').trim().toLowerCase();
+  const rows = [...body.querySelectorAll('tbody tr:not(.day)')];
+  let found = 0;
+  for (const r of rows) {
+    r.hidden = !!q && !textOf(r).includes(q);
+    if (!r.hidden) found++;
+  }
+  for (const day of body.querySelectorAll('tbody tr.day')) {
+    let n = day.nextElementSibling;
+    let any = false;
+    while (n && !n.classList.contains('day')) { if (!n.hidden) any = true; n = n.nextElementSibling; }
+    day.hidden = !any;
+  }
+  const count = $('.tabpage .count');
+  if (count) count.textContent = rows.length ? (q ? `${found} of ${rows.length}` : `${rows.length} row${rows.length > 1 ? 's' : ''}`) : '';
+  if (q && rows.length && !found) add(body, h('p', { class: 'note' }, `No row matches "${q}".`));
+  const w = $('.tablewrap', body);
+  if (w) w.scrollLeft = keepX;
+}
+
+// The sub-tabs of Control, each with its count; the one open is in the address.
+function subTabs() {
+  const nav = $('#subtabs');
+  if (!nav) return;
+  const open = tabOf();
+  fill(nav, SUB_TABS.map((t) => {
+    const n = tabCount(t);
+    return h('a', { href: href('board', S.route.name, { tab: 'control', sub: t.id === 'question' ? null : t.id }), 'data-nav': '', 'aria-current': t.id === open ? 'page' : null },
+      t.label, n === null ? null : h('span', { class: `n${t.id === 'question' && n ? ' hot' : ''}` }, n));
+  }));
+}
+
+function table(heads, rows) {
+  return h('div', { class: 'tablewrap' }, h('table', { class: 'grid' },
+    h('thead', {}, h('tr', {}, heads.map(([label, cls]) => h('th', { class: cls || null }, label)))),
+    h('tbody', {}, rows)));
+}
+const tr = (cells, attrs = {}) => h('tr', attrs, cells.map(([v, cls]) => h('td', { class: cls || null }, v)));
+const none = (text) => h('p', { class: 'empty' }, text);
+// A path breaks only after a slash.
+const where = (at) => h('code', { class: 'path' }, String(at).split('/').flatMap((part, i, all) => (i < all.length - 1 ? [`${part}/`, h('wbr')] : [part])));
+const ticketLinks = (ids) => (ids && ids.length ? ids.flatMap((id, i) => [i ? ' ' : null, h('button', { class: 'idlink', title: `Open ticket ${id}`, onclick: () => openTicket(id) }, id)]) : '—');
+const STATUS_WORDS = { queue: 'in owner queue', answered: 'answered', decided: 'decided', planned: 'planned', due: 'due now', overdue: 'overdue', later: 'later', open: 'open', gone: 'gone' };
+const labelStatus = (l) => h('span', { class: `st st-${l.status}`, title: l.words ? `Owner said: "${l.words}"` : null }, STATUS_WORDS[l.status] || l.status, l.n ? ` · nomor ${l.n}` : null);
+function referrers(l) {
+  if (!l.id) return null;
+  if (!l.refs.length) return h('div', { class: 'muted small' }, 'not referred to');
+  return h('details', { class: 'refs' }, h('summary', {}, `referred to ${l.refs.length}×`), l.refs.map((r) => h('div', {}, where(r))));
+}
+
+function historyTable(rows) {
+  if (!rows.length) return none('Nothing has landed on main yet.');
+  const days = new Map();
+  for (const r of rows) {
+    const d = r.landed ? new Date(r.landed) : null;
+    const day = d ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` : 'undated';
+    (days.get(day) || days.set(day, []).get(day)).push(r);
+  }
+  const heads = [['Landed'], ['Ticket', 'c-text'], ['ID', 'c-id'], ['Type'], ['Light'], ['Milestone', 'c-id'], ['Start to landed', 'num'], ['Rejected', 'num'], ['Land-backs', 'num'], ['DoD returned', 'num']];
+  return table(heads, [...days.entries()].map(([day, list]) => [
+    h('tr', { class: 'day' }, h('td', { colspan: heads.length }, day, h('span', { class: 'muted' }, ` · ${list.length} landed`))),
+    list.map((r) => tr([
+      [r.landed ? `${pad(new Date(r.landed).getHours())}:${pad(new Date(r.landed).getMinutes())}` : '–', 'mono'],
+      [h('button', { class: 'linkish', onclick: () => openTicket(r.id) }, r.title), 'c-text'],
+      [shortId(r.id), 'c-id'], [r.type], [r.light ? 'light' : '–'], [r.milestone ? h('span', { class: 'mono small', title: msName(r.milestone) }, r.milestone) : '–', 'c-id'],
+      [r.took !== null ? span(r.took) : '–', 'num'], [r.rejected || '–', `num${r.rejected ? ' bad' : ''}`], [r.landBacks || '–', `num${r.landBacks ? ' bad' : ''}`],
+      [r.dodReturned ? (r.dodReturned > 1 ? `yes, ${r.dodReturned}×` : 'yes') : '–', `num${r.dodReturned ? ' warn' : ''}`],
+    ])),
+  ]));
+}
+
+const Q_KIND = { question: 'ticket question', choice: 'owner choice', label: 'code label' };
+function questionTable(rows) {
+  if (!rows.length) return none('Nothing waits for the owner, and nothing was answered yet.');
+  return table([['No.', 'num'], ['Status'], ['Kind'], ['Item', 'c-text'], ['Answer', 'c-text']], rows.map((r) => tr([
+    [r.n ? h('b', { class: 'qn', title: `nomor ${r.n}` }, r.n) : h('span', { class: 'muted', title: 'not listed by agt questions yet' }, '–'), 'num'],
+    [h('span', { class: `st st-${r.status}` }, STATUS_WORDS[r.status] || r.status)],
+    [Q_KIND[r.kind] || r.kind, 'nowrap'],
+    [inline(r.text), 'c-text'],
+    [r.answer ? inline(r.answer) : '–', 'c-text'],
+  ], { class: r.status === 'open' ? 'open' : null })));
+}
+
+function labelTable(kind, rows) {
+  if (!rows.length) return none(`No ${kind} label in the code.`);
+  const ORDER = { overdue: 0, due: 1, later: 2, planned: 3, queue: 0, answered: 1, decided: 2 };
+  const sorted = [...rows].sort((a, b) => (ORDER[a.status] ?? 9) - (ORDER[b.status] ?? 9) || a.at.localeCompare(b.at, undefined, { numeric: true }));
+  const whereCell = (l) => [h('div', {}, where(l.at)), referrers(l)];
+  if (kind === 'TechDebt') {
+    return table([['Debt'], ['Layer or deadline', 'c-id'], ['Status'], ['Reason', 'c-text'], ['Where', 'c-where'], ['Tickets', 'c-id']], sorted.map((l) => tr([
+      [l.debt],
+      [l.debt === 'Planned' ? l.layer : h('span', { class: 'mono small', title: l.milestoneTitle || null }, l.milestone), 'c-id'],
+      [labelStatus(l)], [inline(l.text), 'c-text'], [whereCell(l), 'c-where'], [ticketLinks(l.tickets), 'c-id'],
+    ])));
+  }
+  if (kind === 'Decision') {
+    // A decision reads `<id> (<origin>): <question> => <decision>`: the origin says what was asked.
+    return table([['Id', 'c-id'], ['Decides', 'c-id'], ['Question', 'c-text'], ['Decision', 'c-text'], ['Where', 'c-where'], ['Tickets', 'c-id']], sorted.map((l) => tr([
+      [h('code', {}, l.id), 'c-id'], [`${l.origin} ${l.id}`, 'c-id'], [inline(l.question), 'c-text'],
+      [l.decision === null ? h('span', { class: 'warn' }, 'no decision written') : inline(l.decision), 'c-text'],
+      [whereCell(l), 'c-where'], [ticketLinks(l.tickets), 'c-id'],
+    ], { id: `l-${l.id}` })));
+  }
+  const head = kind === 'Gap' ? 'Question' : kind;
+  return table([['Id', 'c-id'], [head, 'c-text'], ['Status'], ['Where', 'c-where'], ['Tickets', 'c-id']], sorted.map((l) => tr([
+    [h('code', {}, l.id), 'c-id'], [[h('div', {}, inline(l.text)), l.words ? h('div', { class: 'muted small' }, `owner said "${l.words}"`) : null], 'c-text'],
+    [labelStatus(l)], [whereCell(l), 'c-where'], [ticketLinks(l.tickets), 'c-id'],
+  ], { id: `l-${l.id}` })));
+}
+
+const AGENT_WORDS = { working: 'at work', idle: 'idle', retired: 'retired' };
+function agentsTable(rows) {
+  if (!rows.length) return none('No agent recorded on this board yet (agt agent records every dispatch).');
+  return table([['Role'], ['Agent', 'c-id'], ['Ticket', 'c-text'], ['Status'], ['Doing now', 'c-text'], ['Since'], ['Context', 'num']], rows.map((a) => {
+    const step = a.status === 'working' ? (S.steps[a.ticket] || a.step) : a.step;
+    const c = a.context;
+    return tr([
+      [a.role],
+      [h('code', { title: a.agent }, a.agent.slice(0, 8)), 'c-id'],
+      [a.ticket ? [h('button', { class: 'idlink', onclick: () => openTicket(a.ticket) }, a.ticket), a.ticketTitle ? h('div', { class: 'muted small' }, a.ticketTitle) : null, a.tickets.length > 1 ? h('div', { class: 'muted small' }, `served ${a.tickets.length} tickets`) : null] : '—', 'c-text'],
+      [h('span', { class: `st ag-${a.status}` }, a.status === 'working' ? h('i', { class: 'pulse' }) : null, AGENT_WORDS[a.status])],
+      [step ? h('span', { class: a.status === 'working' ? 'step' : 'muted small', title: step.step }, a.status === 'working' ? step.step : `last: ${step.step}`) : '—', 'c-text'],
+      [a.since ? (a.status === 'working' ? since(a.since) : ago(a.since)) : '–', 'nowrap'],
+      [c ? h('span', { class: `ctx${c.retire ? ' over' : ''}`, title: `${c.tokens} of ${c.window} tokens; limit ${c.limit}%` }, h('span', { class: 'meter' }, h('i', { style: `width:${Math.min(100, c.pct)}%` })), `${c.pct}%`, c.retire ? h('b', {}, ' RETIRE') : null) : '—', 'num'],
+    ], { class: a.status === 'retired' ? 'dim' : null });
+  }));
+}
+
 // ----- live stream (F88, F16) -----
 function connect(name) {
   if (S.es && S.es.name === name) return;
@@ -595,11 +823,18 @@ function connect(name) {
     try { d = JSON.parse(ev.data); } catch {}
     S.error = d.error || null;
     await loadBoard();
+    loadTabs(['questions', ...(tabOf() === 'history' || S.tabs.history ? ['history'] : []), ...(tabOf() === 'agents' ? ['agents'] : [])]);
     if (S.route.q.get('t')) loadTicket();
   });
+  es.addEventListener('labels', () => {
+    loadTabs(['labels', 'questions']);
+    if (S.route.q.get('t')) loadTicket();
+  });
+  es.addEventListener('agents', () => { if (tabOf() === 'agents') loadTabs(['agents']); });
   es.addEventListener('live', (ev) => {
     try { S.steps = JSON.parse(ev.data); } catch {}
     if (S.board) columns();
+    if (tabOf() === 'agents' && S.tabs.agents) tabBody();
     if (S.ticket && !S.ticket.error) drawer();
   });
 }
@@ -645,6 +880,7 @@ async function route() {
     if (!same) {
       S.board = null;
       S.error = null;
+      S.tabs = {};
       fill($('#view'));
     }
     document.title = `${S.route.name} · agent-tickets`;
@@ -655,6 +891,8 @@ async function route() {
     topBar();
     if (!same) await loadBoard();
     else boardPage();
+    // The label tabs and Question show their counts on every tab.
+    loadTabs(['labels', 'questions', ...(tabOf() === 'history' ? ['history'] : []), ...(tabOf() === 'agents' ? ['agents'] : [])]);
     loadTicket();
   } else {
     disconnect();

@@ -1,6 +1,7 @@
 // What the viewer shows, computed from the board with the same code agt uses
 // (board.mjs, state.mjs, ticket.mjs). Nothing here writes: no lock is taken,
-// no log line is appended, no file is changed, git is never run.
+// no log line is appended, no file is changed, git is never run (the label
+// scan of tabs.mjs runs only `git ls-files`, which reads).
 import fs from 'node:fs';
 import path from 'node:path';
 import * as B from '../core/board.mjs';
