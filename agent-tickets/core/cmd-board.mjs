@@ -352,10 +352,14 @@ export function split(argv) {
 
 export const labelAnswers = (board) => new Map(B.readBoardLog(board).filter((e) => e.event === 'label-answer').map((e) => [e.id, e.words]));
 
+// The code a label command reads: the working tree it runs in (a ticket's
+// worktree sees its own new labels), else the main tree.
+const codeRoot = (board) => gitTry(process.cwd(), 'rev-parse', '--show-toplevel').out || board.root;
+
 export function labels(argv) {
   const { opt } = parseArgs(argv, { values: ['due'] });
   const board = B.openBoard({ mustExist: false });
-  const c = L.check(board.root, { answered: labelAnswers(board) });
+  const c = L.check(codeRoot(board), { answered: labelAnswers(board) });
   const count = (k) => c.labels.filter((l) => l.kind === k).length;
   const lines = [`LABELS ${c.labels.length} (TechDebt ${count('TechDebt')}, Gap ${count('Gap')}, Assumption ${count('Assumption')}, Recommendation ${count('Recommendation')}, Decision ${count('Decision')})`];
   for (const l of c.malformed) lines.push(`MALFORMED ${l.at} ${l.text}`);
@@ -374,5 +378,5 @@ export function labels(argv) {
 
 export function labelId() {
   const board = B.openBoard({ mustExist: false });
-  say(L.freshId(board.root));
+  say(L.freshId(codeRoot(board)));
 }

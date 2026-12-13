@@ -100,7 +100,11 @@ export function gitRefusal(command) {
   return null;
 }
 
-const ROLE_OF_TYPE = /(?:^|:)(worker|reviewer|analyst)$/;
+// Assumption RW58DB: a subagent is one of agent-tickets' own agents: agent_type
+// "agent-tickets:worker" (the plugin's name space) or a bare "worker",
+// "reviewer" or "analyst" (the same agent copied into a project). Agents of
+// another plugin with the same name (e.g. "kerjaan2:worker") are left alone.
+export const ROLE_OF_TYPE = /^(?:agent-tickets:)?(worker|reviewer|analyst)$/;
 
 // The agent's ticket in work: the in_progress or review ticket whose
 // recorded agent for this role is this agent.
@@ -133,7 +137,9 @@ export function guardDecision(inp, env = process.env) {
   const boardDir = path.join(root, B.BOARD_DIR);
   const wtRoot = path.join(boardDir, 'worktrees');
   if (inside(boardDir, p) && !inside(wtRoot, p)) {
-    if (r === 'analyst' && p === path.join(boardDir, 'lessons.md')) return null; // REC-8
+    // REC-8: the analyst tidies lessons.md; AGT-16: it keeps its notes in
+    // the board's notes/ folder (:031MDD).
+    if (r === 'analyst' && (p === path.join(boardDir, 'lessons.md') || inside(path.join(boardDir, 'notes'), p))) return null;
     return { deny: `agent-tickets: the board changes only through agt (AGT-28). Use agt write / agt ask / agt propose and the like.` };
   }
   // Assumption 9YP51N: OPEN-11. In the DoD stage the worker reads the code in

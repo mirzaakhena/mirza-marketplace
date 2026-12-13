@@ -1,0 +1,52 @@
+# agent-tickets
+
+A Claude Code plugin where software is built by agents working tickets, each
+ticket in its own git worktree, bounded by a Definition of Done agreed before
+any code is written. The spec is [`docs/komponen.md`](docs/komponen.md).
+
+## Install
+
+```
+/plugin marketplace add <path or GitHub owner/repo of mirza-marketplace>
+/plugin install agent-tickets@mirza-marketplace
+```
+
+Needs Node.js 20 or later and git. While the plugin is enabled, `agt` is on
+PATH (`agt help` lists every command).
+
+## Start a board
+
+In a git repo with at least one commit, ask Claude to set up agent-tickets,
+or run:
+
+```
+agt init --language "<project language>" --fast "<fast test command>" --full "<full test command>"
+```
+
+This creates `.agent-tickets/`: one folder per status (backlog, todo,
+in_progress, review, done), the ticket logs, `lessons.md` and
+`settings.json` (context limit, sensitive paths, test commands,
+parallel work). Then talk to Claude about what you want built.
+
+## The four agents
+
+- **Foreman** (your Claude session, skill `agent-tickets`): the only one who
+  talks to you. It passes your words to the analyst, drives the board with
+  `agt next`, dispatches and resumes the other agents, triggers land, and
+  brings you questions one at a time.
+- **Analyst** (`agent-tickets:analyst`): takes notes of decisions and writes
+  every ticket (Title, Background, How to reproduce for bugs, Request),
+  checking duplicates and contradictions, setting order, milestone and the
+  light mark.
+- **Worker** (`agent-tickets:worker`): in the DoD stage writes Done when and
+  Out of scope; in the work stage builds the ticket in its own worktree,
+  leaves code labels (`Assumption`, `Gap`, `TechDebt`, `Decision`) and
+  hands it over with `agt submit`, which runs the tests.
+- **Reviewer** (`agent-tickets:reviewer`): one per ticket. Agrees the DoD
+  against the Request, then proves each Done when line by running things,
+  and passes or rejects citing the DoD only.
+
+Two hooks hold it together: a PreToolUse guard (`agt guard`) that tells
+`agt` which agent is calling and refuses what is not that agent's to do, and
+a PostToolUse hook (`agt agent --hook`) that records every agent dispatched
+or resumed.

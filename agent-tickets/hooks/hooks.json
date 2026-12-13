@@ -1,0 +1,29 @@
+{
+  "description": "agent-tickets: tell agt which agent is calling it and refuse what is not that agent's to do (agt guard), and record every worker, reviewer and analyst the moment it is dispatched or resumed (agt agent --hook)",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/agt\" guard",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Agent|Task|SendMessage",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/agt\" agent --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

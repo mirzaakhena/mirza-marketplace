@@ -2,4 +2,14 @@
 # The agent-tickets CLI. Plain sh so it runs the same on any Node version;
 # the plugin puts this folder on PATH while it is enabled.
 # Assumption 5JW6QY: the command is named agt and launched by this file.
+# `agt guard` runs before every tool call of the session (PreToolUse hook),
+# so it stays cheap: node starts only for a call made inside a subagent,
+# whose hook JSON names an agent_id.
+if [ "$1" = guard ] && [ $# -eq 1 ]; then
+  input=$(cat)
+  case "$input" in
+    *'"agent_id"'*) printf '%s' "$input" | exec node "$(dirname "$0")/../core/run.mjs" guard ;;
+  esac
+  exit 0
+fi
 exec node "$(dirname "$0")/../core/run.mjs" "$@"

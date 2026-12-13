@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import * as B from './board.mjs';
 import { stateOf } from './state.mjs';
 import { measure, findTranscript } from './context.mjs';
-import { guardDecision } from './roles.mjs';
+import { guardDecision, ROLE_OF_TYPE } from './roles.mjs';
 import { die, parseArgs } from './util.mjs';
 
 // Assumption 133F4Y: OPEN-3. The foreman records every agent it dispatches or
@@ -34,8 +34,8 @@ export function agent(argv) {
 
 // `agt agent --hook`: the same record, from a PostToolUse hook on the Agent
 // and SendMessage tools (JSON on stdin). The role comes from subagent_type
-// (…worker, …reviewer, …analyst), the agent id from the tool's answer, the
-// ticket from "Ticket <id>" in the prompt or the only ticket id in it; a
+// (agent-tickets:worker, :reviewer, :analyst), the agent id from the tool's
+// answer, the ticket from "Ticket <id>" in the prompt or the only ticket id in it; a
 // SendMessage resumes the agent already recorded under that id. Prints
 // RECORDED, or nothing when the call was not about a ticket; never fails.
 function fromHook() {
@@ -62,7 +62,7 @@ function fromHook() {
       ticket = found.t.id;
       role = found.s.worker === id ? 'worker' : 'reviewer';
     } else {
-      role = String(ti.subagent_type || '').match(/(?:^|:)(worker|reviewer|analyst)$/)?.[1];
+      role = String(ti.subagent_type || '').match(ROLE_OF_TYPE)?.[1];
       id = (resp && typeof resp === 'object' ? resp.agentId || resp.agent_id : null) || String(resp ?? '').match(/\bagentId: ([A-Za-z0-9_-]{6,})/)?.[1];
     }
     if (!role || !id || !/^[A-Za-z0-9_-]+$/.test(id)) return;

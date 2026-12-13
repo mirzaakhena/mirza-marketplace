@@ -588,6 +588,10 @@ test('guard: subagents get their role in Bash, and are denied git surgery and ed
   assert.equal(edit(path.join(r.dir, '.agent-tickets', 'lessons.md'), { agent_id: 'a1', agent_type: 'agent-tickets:analyst' }), null);
   assert.equal(edit(path.join(r.dir, 'docs.md'), { agent_id: 'a1', agent_type: 'agent-tickets:analyst' }), null);
   assert.equal(edit(path.join(wt, 'app.txt'), { agent_id: 'a1', agent_type: 'agent-tickets:analyst' }).permissionDecision, 'deny');
+  assert.equal(edit(path.join(r.dir, '.agent-tickets', 'notes', 'checkout.md'), { agent_id: 'a1', agent_type: 'agent-tickets:analyst' }), null);
+  assert.equal(edit(path.join(r.dir, '.agent-tickets', 'notes', 'checkout.md')).permissionDecision, 'deny');
+  // Another plugin's agent of the same name is not ours to guard.
+  assert.equal(g({ agent_id: 'k1', agent_type: 'kerjaan2:worker', tool_name: 'Bash', tool_input: { command: 'git push' } }), null);
 });
 
 test('agent --hook: an Agent call naming a ticket is recorded; a SendMessage resumes the same agent', () => {
@@ -604,6 +608,15 @@ test('agent --hook: an Agent call naming a ticket is recorded; a SendMessage res
   assert.match(o.out, /RECORDED worker aw1/);
   assert.match(r.k('next').out, new RegExp(`WAIT ${id} worker aw1`));
   assert.equal(hook({ tool_name: 'Agent', tool_input: { subagent_type: 'general-purpose', prompt: 'x' }, tool_response: 'agentId: zz9999' }).out, '');
+});
+
+test('labels read the working tree they run in: a ticket worktree sees its own labels', () => {
+  const r = repo();
+  const id = todo(r);
+  const wt = started(r, id);
+  fs.writeFileSync(path.join(wt, 'x.js'), c('Gap K7M2QX siapa yang boleh menghapus?') + '\n');
+  assert.match(r.k('labels', { cwd: wt }).out, /MALFORMED x\.js:1/);
+  assert.doesNotMatch(r.k('labels').out, /MALFORMED/);
 });
 
 test('labels and label-id work in a repo without a board', () => {
