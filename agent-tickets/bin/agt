@@ -1,0 +1,4 @@
+#!/bin/sh
+# The agent-tickets CLI. Plain sh so it runs the same on any Node version;
+# the plugin puts this folder on PATH while it is enabled.
+exec node "$(dirname "$0")/../core/run.mjs" "$@"

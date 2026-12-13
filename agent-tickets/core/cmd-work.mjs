@@ -1,0 +1,455 @@
+// The work stage: start, test, redproof, submit, verdict, land, fulltest.
+import fs from 'node:fs';
+import path from 'node:path';
+import * as B from './board.mjs';
+import * as T from './ticket.mjs';
+import * as L from './labels.mjs';
+import { stateOf, blockers, active, landQueue } from './state.mjs';
+import { ownTicket } from './roles.mjs';
+import { review, seal, needReviewer } from './cmd-dod.mjs';
+import { sinceGreen } from './cmd-board.mjs';
+import { runCommand, failureText, failingTests, rerunCommand, testEnv } from './testrun.mjs';
+import { die, git, gitTry, run, parseArgs, tail, globHit, shellQuote } from './util.mjs';
+
+const say = (...lines) => console.log(lines.filter((l) => l !== null && l !== undefined && l !== '').join('\n'));
+const EXCLUDE_BOARD = `:(exclude)${B.BOARD_DIR}`;
+
+// ----- git helpers -----
+
+// The content under test, as git sees it, with the board left out.
+export function fingerprint(cwd, rev = 'HEAD') {
+  const tree = git(cwd, 'ls-tree', rev).split('\n').filter((l) => l && !l.endsWith(`\t${B.BOARD_DIR}`));
+  const r = run('git', ['mktree'], { cwd, input: tree.join('\n') + '\n' });
+  if (r.code !== 0) die(`could not fingerprint ${rev}: ${r.err}`);
+  return r.out;
+}
+
+const dirt = (wt) => gitTry(wt, 'status', '--porcelain').out;
+
+function changedFiles(board, rev) {
+  return gitTry(board.root, 'diff', '--name-only', '--no-renames', `${board.settings.main_branch}...${rev}`, '--', '.', EXCLUDE_BOARD).out.split('\n').filter(Boolean);
+}
+
+const sensitive = (board, files) => files.filter((f) => board.settings.sensitive_paths.some((g) => globHit(g, f)));
+
+// A worktree that leaves the board out: the board lives in the main tree only.
+function addWorktree(board, dir, args, ticketId) {
+  fs.mkdirSync(path.dirname(dir), { recursive: true });
+  if (fs.existsSync(dir)) removeWorktree(board, dir);
+  git(board.root, 'worktree', 'add', '-q', ...args.slice(0, -1), dir, args.at(-1));
+  if (gitTry(dir, 'sparse-checkout', 'set', '--no-cone', '/*', `!/${B.BOARD_DIR}/`).code !== 0) fs.rmSync(path.join(dir, B.BOARD_DIR), { recursive: true, force: true });
+  const setup = board.settings.worktree_setup;
+  if (setup) {
+    const r = run('sh', ['-c', setup], { cwd: dir, env: testEnv(board, { AGT_TICKET: ticketId || '', AGT_WORKTREE: dir }) });
+    if (r.code !== 0) return `worktree_setup failed (exit ${r.code}): ${tail(r.out + '\n' + r.err, 8)}`;
+  }
+  return null;
+}
+
+function removeWorktree(board, dir) {
+  if (gitTry(board.root, 'worktree', 'remove', '--force', dir).code !== 0) fs.rmSync(dir, { recursive: true, force: true });
+  gitTry(board.root, 'worktree', 'prune');
+}
+
+// ----- start (LIFE-T12) -----
+
+export function start(argv) {
+  const { pos } = parseArgs(argv);
+  const board = B.openBoard();
+  const main = board.settings.main_branch;
+  B.withLock(board, 'board', () => {
+    const t = B.get(board, pos[0]);
+    if (t.status !== 'todo' || !t.fm.ready) die(`${t.id} is ${t.status === 'todo' ? 'not ready: its DoD is not agreed yet' : `in ${t.status}`}; only a ready ticket starts (LIFE-T12)`);
+    const waits = blockers(board, t);
+    if (waits.length) die(`${t.id} waits for ${waits.join(', ')} to land first (blocked_by, AGT-10)`);
+    const busy = active(board).filter((x) => x.id !== t.id).length;
+    if (busy >= board.settings.max_parallel) die(`${busy} pieces of work are running and max_parallel is ${board.settings.max_parallel} (AGT-11); start it when one ends`);
+    if (!B.mainHead(board)) die(`the main branch "${main}" does not exist; set main_branch in settings.json`);
+    const wt = path.join(board.wtRoot, t.id);
+    const branch = B.branchOf(t.id);
+    const exists = gitTry(board.root, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`).code === 0;
+    const failed = addWorktree(board, wt, exists ? [branch] : ['-b', branch, main], t.id);
+    if (failed) {
+      removeWorktree(board, wt);
+      if (!exists) gitTry(board.root, 'branch', '-D', branch);
+      die(`${failed}. The worktree was removed; ${t.id} stays ready in todo.`);
+    }
+    B.save(board, t, 'in_progress');
+    B.log(board, t.id, 'start', { branch, base: git(board.root, 'rev-parse', '--short', main) });
+    say(`STARTED ${t.id}`, `WORKTREE ${wt}`, `BRANCH ${branch}`);
+  });
+}
+
+// ----- running the ticket's tests -----
+
+// Specific tests (named at submit, TEST-1) then fast tests, each a part.
+function runParts(board, t, cwd, parts, label) {
+  const results = [];
+  for (const p of parts) {
+    const r = runCommand(board, { cmd: p.command, cwd, name: `${t.id}-${label}-${p.kind}`, env: testEnv(board, { AGT_TICKET: t.id, AGT_WORKTREE: cwd }) });
+    results.push({ ...p, ...r, failed: failingTests(r.output).map((f) => f.name) });
+    if (r.exit !== 0) break;
+  }
+  return results;
+}
+
+function partsOf(board, specific, { only } = {}) {
+  const parts = [];
+  if (only !== 'fast' && specific && specific !== 'none') parts.push({ kind: 'specific', command: specific });
+  if (only !== 'specific' && board.settings.fast_test_command) parts.push({ kind: 'fast', command: board.settings.fast_test_command });
+  return parts;
+}
+
+function report(board, results) {
+  const out = [];
+  for (const r of results) {
+    out.push(`${r.exit === 0 ? 'PASS' : 'FAIL'} ${r.kind} \`${r.command}\` ${r.seconds}s${r.exit === 0 ? '' : ` exit ${r.exit}`}`);
+    if (r.exit !== 0) out.push(failureText(r));
+    // SET-5: fast tests stay under the project's time threshold.
+    if (r.kind === 'fast' && r.seconds > board.settings.fast_test_threshold_seconds) out.push(`SLOW fast tests took ${r.seconds}s, over fast_test_threshold_seconds ${board.settings.fast_test_threshold_seconds} (SET-5): tell the foreman`);
+  }
+  return out;
+}
+
+const logRun = (board, t, kind, counts, results, fp) => B.log(board, t.id, 'test', {
+  kind, counts, fingerprint: fp || null, exit: results.find((r) => r.exit !== 0)?.exit ?? 0,
+  parts: results.map((r) => ({ kind: r.kind, command: r.command, exit: r.exit, seconds: r.seconds, failed: r.failed.slice(0, 50), log: r.log })),
+});
+
+// Assumption EQ6TEW: OPEN-28. Every test run is written in the ticket log;
+// only the full run at submit and the run at land have counts:true, and only
+// those are trusted (TEST-7, REV-14).
+export function test(argv) {
+  const { pos, opt } = parseArgs(argv, { values: ['tests', 'dir'], bools: ['specific', 'fast', 'failed'] });
+  const board = B.openBoard();
+  const t = B.get(board, pos[0]);
+  const s = stateOf(board, t);
+  const cwd = opt.dir ? path.resolve(opt.dir) : B.worktreeOf(board, t.id) || die(`${t.id} has no worktree; give --dir <path>`);
+  let parts;
+  let kind = 'test';
+  if (pos.length > 1) parts = [{ kind: 'own', command: pos.length === 2 ? pos[1] : pos.slice(1).map(shellQuote).join(' ') }];
+  else if (opt.failed) {
+    const last = B.readLog(board, t.id).filter((e) => e.event === 'test' && e.exit !== 0).at(-1) || die(`${t.id} has no failed run to narrow`);
+    const p = last.parts.find((x) => x.exit !== 0);
+    parts = [{ kind: `rerun-${p.kind}`, command: rerunCommand(board, p.command, p.failed) }];
+    kind = 'rerun';
+  } else {
+    const specific = opt.tests || s.specific;
+    if (opt.specific && !specific) die('no specific tests are named yet: --tests "<command>"');
+    parts = partsOf(board, specific, { only: opt.specific ? 'specific' : opt.fast ? 'fast' : null });
+  }
+  if (!parts.length) die('nothing to run: no specific tests named (--tests) and no fast_test_command in settings.json');
+  const results = runParts(board, t, cwd, parts, kind);
+  logRun(board, t, kind, false, results, null);
+  say(...report(board, results), `NOT COUNTED: only the run at submit counts (TEST-7)`);
+  if (results.some((r) => r.exit !== 0)) process.exitCode = 1;
+}
+
+// ----- red-proof (REV-18) -----
+
+export function redproof(argv) {
+  const { pos } = parseArgs(argv);
+  const board = B.openBoard();
+  const text = T.oneLine(pos.slice(1).join(' ')) || die('usage: agt redproof <id> "<each guard broken on purpose, and the test that went red>"');
+  B.withLock(board, 'board', () => {
+    const t = B.get(board, pos[0]);
+    ownTicket(board, t);
+    if (t.status !== 'in_progress') die(`${t.id} is in ${t.status}; red-proof is given before submit`);
+    B.log(board, t.id, 'redproof', { text });
+    say(`REDPROOF ${t.id} recorded`);
+  });
+}
+
+// ----- submit (LIFE-T14, LIFE-T18, DOD-25, TEST-3) -----
+
+export function submit(argv) {
+  const { pos, opt } = parseArgs(argv, { values: ['tests'] });
+  const board = B.openBoard();
+  let t = B.get(board, pos[0]);
+  ownTicket(board, t);
+  let s = stateOf(board, t);
+  if (t.status !== 'in_progress') die(`${t.id} is in ${t.status}; submit hands over a ticket in in_progress`);
+  if (s.ownerWait) die(`${t.id} waits for the owner (${s.ownerWait}); it is handed over after the answer (DOD-18)`);
+  const wt = B.worktreeOf(board, t.id) || die(`${t.id} has no worktree`);
+  const d = dirt(wt);
+  if (d) die(`the worktree holds uncommitted or untracked files; commit them on the branch, or add run output to .gitignore:\n${tail(d, 12)}`);
+  const head = git(wt, 'rev-parse', 'HEAD');
+  if (head === git(board.root, 'merge-base', board.settings.main_branch, head)) die(`${t.id}: nothing is committed on its branch yet`);
+  // DOD-25: the tool refuses a hand-over whose contract changed without
+  // the owner's amend.
+  const print = T.sealPrint(t);
+  if (!s.seal) die(`${t.id} has no seal on record; its DoD was never agreed`);
+  if (print !== s.seal && !s.amendOpen) die(`REFUSED ${t.id}: the ticket contract changed after the seal (${s.seal} → ${print}) without the owner's amend. Restore it, or the foreman brings the change to the owner (agt amend) (DOD-25)`);
+  if (!T.section(t, 'Handoff')) die(`no Handoff: agt write ${t.id} Handoff "<what changed, and what must not break>" (TKT-11)`);
+  const specific = opt.tests || s.specific || die('name the specific tests of this ticket: --tests "<command>" (or --tests none) (TEST-1)');
+  if (opt.tests && opt.tests !== s.specific) B.log(board, t.id, 'tests', { command: opt.tests });
+  // REV-18, REV-20: the change itself decides whether red-proof is due.
+  const files = changedFiles(board, head);
+  const hot = sensitive(board, files);
+  if (hot.length && s.redproofAt < s.startAt) die(`${t.id} touches sensitive paths (${hot.slice(0, 5).join(', ')}): prove each guard can go red first, then agt redproof ${t.id} "<guards broken, tests red>" (REV-18)`);
+  const parts = partsOf(board, specific);
+  const results = parts.length ? runParts(board, t, wt, parts, 'submit') : [];
+  const fp = fingerprint(wt);
+  logRun(board, t, 'submit', true, results, fp);
+  const out = report(board, results);
+  if (results.some((r) => r.exit !== 0)) {
+    say(...out, `NOT SUBMITTED ${t.id}: fix, commit, and submit again; rerun only the failing tests meanwhile (agt test ${t.id} --failed)`);
+    process.exitCode = 1;
+    return;
+  }
+  B.withLock(board, 'board', () => {
+    t = B.get(board, t.id);
+    s = stateOf(board, t);
+    if (s.amendOpen) seal(board, t, 'amend');
+    if (!s.reviewed) {
+      // LIFE-T18, DOD-28: without a reviewer the tests decide, and the ticket is passed at once.
+      t.fm.passed = true;
+      review(t, `Passed on its tests, no reviewer, at ${head.slice(0, 7)}`, results.map((r) => `${r.kind}: \`${r.command}\` green`));
+      B.save(board, t, 'review');
+      B.log(board, t.id, 'submit', { commit: head, files: files.length, passed: true });
+      return say(...out, `SUBMITTED ${t.id} at ${head.slice(0, 7)}`, `PASSED ${t.id}: no reviewer, its tests decide (DOD-28); the foreman lands it`);
+    }
+    B.save(board, t, 'review');
+    B.log(board, t.id, 'submit', { commit: head, files: files.length });
+    say(...out, `SUBMITTED ${t.id} at ${head.slice(0, 7)}`, `REVIEW ${t.id}: waits for its reviewer${hot.length ? ` (sensitive paths: sabotage check, REV-19)` : ''}`);
+  });
+}
+
+// ----- verdict (LIFE-T15, LIFE-T16, LIFE-T17, REV-1, REV-13) -----
+
+const GROUNDS = /^(done-when:\d+|out-of-scope|regression|claude-md|dod)$/;
+
+export function verdict(argv) {
+  const { pos, all, opt } = parseArgs(argv, { values: ['note', 'grounds'] });
+  const board = B.openBoard();
+  const result = pos[1];
+  if (!['pass', 'reject'].includes(result)) die('usage: agt verdict <id> pass|reject --note "<evidence>" [--note ...] [--grounds done-when:2,out-of-scope,regression,claude-md]');
+  const notes = (all.note || []).map(T.oneLine).filter(Boolean);
+  if (!notes.length) die('a verdict carries its evidence: --note "<what you ran and saw>" (REV-8)');
+  const grounds = String(opt.grounds || '').split(',').map((g) => g.trim()).filter(Boolean);
+  B.withLock(board, 'board', () => {
+    const t = B.get(board, pos[0]);
+    const s = stateOf(board, t);
+    needReviewer(board, t, s);
+    if (t.status !== 'review' || t.fm.passed || s.ownerWait) die(`${t.id} waits for no verdict (${t.status}${t.fm.passed ? ', passed' : ''}${s.ownerWait ? `, owner:${s.ownerWait}` : ''})`);
+    if (result === 'reject') {
+      // REV-1: only the DoD is grounds for rejection.
+      if (!grounds.length || grounds.some((g) => !GROUNDS.test(g))) die('a rejection cites the DoD (REV-1): --grounds with one or more of done-when:<n>, out-of-scope, regression, claude-md (and dod, for a raised light ticket)');
+      const n = (T.section(t, 'Done when').match(/^\s*[-*] \[[ xX]\]/gm) || []).length;
+      for (const g of grounds) if (/^done-when:/.test(g) && (Number(g.split(':')[1]) < 1 || Number(g.split(':')[1]) > n)) die(`Done when has ${n} lines; ${g} is not one of them`);
+      if (grounds.includes('dod') && !s.raised) die('dod is grounds only for a light ticket raised at land (its DoD was never agreed by a reviewer)');
+    }
+    const wt = B.worktreeOf(board, t.id) || die(`${t.id} has no worktree`);
+    // REV-12: the review changes nothing; REV-13: its own commits add labels only.
+    const d = dirt(wt);
+    if (d) die(`the worktree changed during the review; restore it, or commit only label comments:\n${tail(d, 8)}`);
+    const head = git(wt, 'rev-parse', 'HEAD');
+    if (s.submitted && head !== s.submitted) {
+      const bad = L.nonLabelChanges(wt, s.submitted, head);
+      if (bad.length) die(`REFUSED: the branch changed after it was handed over beyond label comments (REV-13):\n${bad.slice(0, 8).join('\n')}`);
+    }
+    const round = s.rounds + 1;
+    if (result === 'pass') {
+      t.fm.passed = true;
+      review(t, `Round ${round} at ${head.slice(0, 7)}: passed`, notes);
+      B.save(board, t);
+      B.log(board, t.id, 'verdict', { result, round, commit: head, notes });
+      return say(`PASSED ${t.id} round ${round}: the foreman lands it`);
+    }
+    review(t, `Round ${round} at ${head.slice(0, 7)}: rejected (${grounds.join(', ')})`, notes);
+    B.log(board, t.id, 'verdict', { result, round, commit: head, grounds, notes });
+    const after = stateOf(board, t);
+    if (after.ownerWait) {
+      B.save(board, t);
+      return say(after.owner === 'raised-dod'
+        ? `OWNER ${t.id} raised-dod: the DoD of this raised light ticket is disputed; the owner keeps it or amends it`
+        : `OWNER ${t.id} rejections: rejected twice; the owner chooses retry-same, retry-new or accept (REV-4, REV-21)`);
+    }
+    B.save(board, t, 'in_progress');
+    say(`REJECTED ${t.id} round ${round} (${after.rejections}/2): back in in_progress for its worker ${s.worker || ''}`.trim());
+  });
+}
+
+// ----- land (LIFE-T19, LIFE-T20, LIFE-T21, LIFE-8, LIFE-9) -----
+
+function landBack(board, t, why, extra = {}) {
+  B.withLock(board, 'board', () => {
+    const fresh = B.get(board, t.id);
+    B.save(board, fresh, 'in_progress');
+    B.log(board, t.id, 'land-back', { why, ...extra });
+  });
+  process.exitCode = 3;
+}
+
+const hold = (msg) => {
+  say(`HOLD ${msg}`);
+  process.exitCode = 4;
+};
+
+// Assumption YQDTWG: land tests the merged content in a temporary worktree
+// (main merged into the ticket's branch, detached), then merges the branch
+// into main in the main tree only when git's merge there gives exactly the
+// content that was tested. The board's changes go into the same commit.
+// A ticket sent back by land is resubmitted, and a reviewed ticket then
+// gets a new review round, which is not a rejection.
+export function land(argv) {
+  const { pos } = parseArgs(argv);
+  const board = B.openBoard();
+  const main = board.settings.main_branch;
+  B.withLock(board, 'land', () => {
+    const q = landQueue(board);
+    if (!q.length) return say('NOTHING to land');
+    const front = q[0].t;
+    const t = pos[0] ? B.get(board, pos[0]) : front;
+    if (t.status === 'done') return say(`${t.id} has already landed`);
+    if (t.status !== 'review' || !t.fm.passed) die(`${t.id} is in ${t.status}${t.status === 'review' ? ', not passed' : ''}; only a passed ticket lands (TKT-16)`);
+    if (t.id !== front.id) {
+      say(`WAITING ${t.id}: ${front.id} is first in the land queue (LIFE-8)`);
+      process.exitCode = 5;
+      return;
+    }
+    const s = stateOf(board, t);
+    if (!s.sealOk && !s.amendOpen) return hold(`${t.id}: its contract changed after the seal without the owner's amend (DOD-25)`);
+    if (gitTry(board.root, 'symbolic-ref', '--short', 'HEAD').out !== main) return hold(`the main tree is not on ${main}`);
+    if (gitTry(board.root, 'rev-parse', '-q', '--verify', 'MERGE_HEAD').code === 0) return hold('the main tree is in the middle of a merge');
+    const mainDirt = gitTry(board.root, 'status', '--porcelain', '--', '.', EXCLUDE_BOARD).out;
+    if (mainDirt) return hold(`the main tree has changes outside the board; commit or stash them first:\n${tail(mainDirt, 6)}`);
+    const branch = B.branchOf(t.id);
+    const tip = gitTry(board.root, 'rev-parse', '--verify', '--quiet', branch).out || die(`${t.id} has no branch ${branch}`);
+    if (s.judged && tip !== s.judged) {
+      landBack(board, t, `its branch changed after it passed (${s.judged.slice(0, 7)} → ${tip.slice(0, 7)})`);
+      return say(`BACK ${t.id}: its branch changed after it passed; nothing lands that was not judged. Its worker submits again`);
+    }
+    // DOD-29, LIFE-T21: the files really changed decide whether a light ticket gets a reviewer.
+    const files = changedFiles(board, tip);
+    const hot = sensitive(board, files);
+    if (t.fm.light && !s.raised && !s.removed && (files.length > board.settings.light_max_files || hot.length)) {
+      const why = hot.length ? `it touches sensitive paths (${hot.slice(0, 3).join(', ')})` : `it changes ${files.length} files, over light_max_files ${board.settings.light_max_files}`;
+      B.withLock(board, 'board', () => {
+        const fresh = B.get(board, t.id);
+        fresh.fm.passed = false;
+        review(fresh, `Raised at land: ${why}; a reviewer judges the DoD and the result together (DOD-29)`);
+        B.save(board, fresh);
+        B.log(board, t.id, 'raise', { why, files: files.length });
+      });
+      say(`RAISED ${t.id}: ${why}; it stays in review and gets a reviewer, who judges the DoD and the result together (DOD-29)`);
+      process.exitCode = 3;
+      return;
+    }
+    // LIFE-9: specific and fast tests on exactly the merged content.
+    const tmp = path.join(board.runs, `land-${t.id}`);
+    const setupFailed = addWorktree(board, tmp, ['--detach', tip], t.id);
+    if (setupFailed) {
+      removeWorktree(board, tmp);
+      return hold(`${t.id}: ${setupFailed}`);
+    }
+    let tested;
+    let ran = '';
+    try {
+      if (gitTry(tmp, 'merge-base', '--is-ancestor', main, 'HEAD').code !== 0) {
+        const m = gitTry(tmp, '-c', 'user.name=agent-tickets', '-c', 'user.email=agent-tickets@localhost', 'merge', '--no-edit', '-q', main);
+        if (m.code !== 0) {
+          const conflicts = gitTry(tmp, 'diff', '--name-only', '--diff-filter=U').out.split('\n').filter(Boolean);
+          gitTry(tmp, 'merge', '--abort');
+          landBack(board, t, 'conflict', { conflict: true, files: conflicts });
+          return say(`BACK ${t.id} conflict with ${main} in ${conflicts.join(', ') || '(see git)'}: its worker ${s.worker || ''} merges ${main} into its branch, resolves, and submits again (LIFE-T20)`);
+        }
+      }
+      tested = fingerprint(tmp);
+      const counted = B.readLog(board, t.id).filter((e) => e.event === 'test' && e.counts).at(-1);
+      const parts = partsOf(board, s.specific);
+      const same = counted && counted.exit === 0 && counted.fingerprint === tested && JSON.stringify(counted.parts.map((p) => p.command)) === JSON.stringify(parts.map((p) => p.command));
+      if (same) ran = 'tests carried from the counted run on exactly this content';
+      else if (parts.length) {
+        const results = runParts(board, t, tmp, parts, 'land');
+        logRun(board, t, 'land', true, results, tested);
+        if (results.some((r) => r.exit !== 0)) {
+          landBack(board, t, 'red', { files: [] });
+          return say(...report(board, results), `BACK ${t.id}: the tests are red on the merged content; its worker ${s.worker || ''} fixes it (LIFE-T20)`);
+        }
+        ran = results.map((r) => `${r.kind} green`).join(', ');
+      }
+    } finally {
+      removeWorktree(board, tmp);
+    }
+    const before = git(board.root, 'rev-parse', 'HEAD');
+    const m = gitTry(board.root, 'merge', '--no-ff', '--no-commit', branch);
+    const abort = () => gitTry(board.root, 'merge', '--abort');
+    if (m.code !== 0) {
+      abort();
+      return hold(`git refused the merge into ${main}: ${tail(m.err || m.out, 3)}`);
+    }
+    if (fingerprint(board.root, git(board.root, 'write-tree')) !== tested) {
+      abort();
+      return hold(`the merge into ${main} would not be the content that was tested; run agt land again`);
+    }
+    try {
+      B.withLock(board, 'board', () => {
+        const fresh = B.get(board, t.id);
+        B.save(board, fresh, 'done');
+        B.log(board, t.id, 'land', { files });
+        B.boardLog(board, 'land', { id: t.id, milestone: fresh.fm.milestone, files });
+        git(board.root, 'add', '-A', '--', B.BOARD_DIR);
+        const c = gitTry(board.root, 'commit', '-q', '-m', `agt land ${t.id}: ${t.title}`);
+        if (c.code !== 0) throw new Error(c.err || c.out);
+      });
+    } catch (e) {
+      gitTry(board.root, 'reset', '-q', '--', B.BOARD_DIR);
+      abort();
+      const fresh = B.get(board, t.id);
+      fresh.fm.passed = true;
+      B.save(board, fresh, 'review');
+      return hold(`the land commit failed and was taken back: ${tail(e.message, 3)}`);
+    }
+    const hash = git(board.root, 'rev-parse', '--short', 'HEAD');
+    const wt = B.worktreeOf(board, t.id);
+    if (wt) removeWorktree(board, wt);
+    gitTry(board.root, 'branch', '-D', branch);
+    const out = [`LANDED ${t.id} at ${hash} (${files.length} files${ran ? `; ${ran}` : ''})`];
+    // LBL-23, AGT-F11: business assumptions that entered main are reported.
+    let file = '';
+    for (const line of gitTry(board.root, 'diff', '--unified=0', before, 'HEAD', '--', '.', EXCLUDE_BOARD).out.split('\n')) {
+      if (line.startsWith('+++ ')) file = line.slice(6);
+      else if (line.startsWith('+') && !line.startsWith('+++')) {
+        const l = L.parseLine(line.slice(1), file);
+        if (l?.kind === 'Assumption') out.push(`ASSUMPTION ${l.id} ${file}: ${l.text} — report it to the owner (LBL-23)`);
+      }
+    }
+    const ms = B.milestones(board).find((x) => x.id === t.fm.milestone);
+    if (ms?.reached) out.push(`MILESTONE-REACHED ${ms.id}: full tests run now (agt fulltest ${ms.id}), then the milestone gate (MIL-12, TEST-8)`);
+    say(...out);
+  }, 3 * 3600 * 1000);
+}
+
+// ----- fulltest (TEST-8..13, LIFE-T24) -----
+
+export function fulltest(argv) {
+  const { pos, opt } = parseArgs(argv, { bools: ['since'] });
+  const board = B.openBoard();
+  if (opt.since) {
+    const since = sinceGreen(board);
+    return say(...since.map((e) => `LANDED ${e.id} ${e.t} ${(e.files || []).join(' ')}`), `SINCE-GREEN ${since.length}`);
+  }
+  const cmd = board.settings.full_test_command || die('settings.json has no full_test_command');
+  const ms = pos[0] || B.milestones(board).find((m) => m.reached && !m.passed)?.id || null;
+  const head = B.mainHead(board) || die(`no branch ${board.settings.main_branch}`);
+  const tmp = path.join(board.runs, 'fulltest');
+  const failed = addWorktree(board, tmp, ['--detach', head]);
+  if (failed) {
+    removeWorktree(board, tmp);
+    die(failed);
+  }
+  let r;
+  try {
+    r = runCommand(board, { cmd, cwd: tmp, name: 'fulltest' });
+  } finally {
+    removeWorktree(board, tmp);
+  }
+  B.boardLog(board, 'fulltest', { milestone: ms || undefined, commit: head.slice(0, 12), exit: r.exit, seconds: r.seconds, log: r.log });
+  const out = [`FULLTESTS ${r.exit === 0 ? 'PASS' : 'FAIL'} at ${head.slice(0, 7)} ${r.seconds}s${ms ? ` milestone ${ms}` : ''}`];
+  if (r.exit !== 0) {
+    out.push(failureText(r, 30), `BUGS the analyst writes one bug ticket per error, with the failing command and its output as How to reproduce${ms ? `, in milestone ${ms}` : ''} (TEST-10, MIL-10)`);
+    process.exitCode = 1;
+  } else if (ms) out.push(`GATE ${ms}: the foreman opens the milestone gate with the owner (agt milestone show ${ms})`);
+  say(...out);
+}

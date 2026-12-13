@@ -1,0 +1,332 @@
+// The DoD stage and the owner's words: ask, answer, questions, stop, propose,
+// dod-verdict, amend, owner, remove-reviewer.
+import * as B from './board.mjs';
+import * as T from './ticket.mjs';
+import * as L from './labels.mjs';
+import { stateOf, blockers } from './state.mjs';
+import { role, ownTicket } from './roles.mjs';
+import { labelAnswers, textArg } from './cmd-board.mjs';
+import { die, today, parseArgs, gitTry } from './util.mjs';
+
+const say = (...lines) => console.log(lines.filter((l) => l !== null && l !== undefined && l !== '').join('\n'));
+const ownerOnly = (what) => {
+  if (role()) die(`${what} is the owner's, given through the foreman (DOD-23, OWN-10); not the ${role()}'s`, 6);
+};
+const words = (opt) => T.oneLine(opt.words) || die('the owner\'s words are needed, as said: --words "<owner\'s words>" (OWN-9)');
+
+export function review(t, head, notes = []) {
+  T.appendTo(t, 'Review', [`- ${today()} ${head}`, ...notes.map((n) => `  - ${T.oneLine(n)}`)].join('\n'));
+}
+
+// DOD-21: the seal is the fingerprint of the sealed sections, in the log.
+export function seal(board, t, by) {
+  const print = T.sealPrint(t);
+  B.log(board, t.id, 'seal', { print, by });
+  if (t.status === 'todo') t.fm.ready = true; // DOD-3, OPEN-10
+  return print;
+}
+
+// ----- ask (LIFE-T4, LIFE-T13) -----
+
+export function ask(argv) {
+  const { pos, opt } = parseArgs(argv, { values: ['gap'] });
+  const board = B.openBoard();
+  const text = T.oneLine(pos.slice(1).join(' ')) || die('usage: agt ask <id> "<question>" [--gap <labelId>]');
+  B.withLock(board, 'board', () => {
+    const t = B.get(board, pos[0]);
+    ownTicket(board, t);
+    if (t.status === 'todo') {
+      if (t.fm.ready) die(`${t.id} is ready: its DoD stage is over`);
+    } else if (t.status === 'in_progress') {
+      // DOD-18: in the work stage only a Gap about money, data or access waits for the owner.
+      if (!opt.gap) die('in the work stage a business choice inside the ticket becomes an Assumption label and work goes on (LBL-20); only a Gap about money, data or access waits for the owner: write the Gap label in the code, then agt ask <id> "<question>" --gap <its id> (DOD-18)');
+      if (!new RegExp(`^[${'0123456789ABCDEFGHJKMNPQRSTVWXYZ'}]{6}$`).test(opt.gap)) die(`--gap takes the 6-character id of the Gap label`);
+    } else die(`${t.id} is in ${t.status}; questions are asked in the DoD stage (todo) or, for a Gap, in in_progress`);
+    const qs = T.questions(t);
+    const n = qs.reduce((m, q) => Math.max(m, q.n), 0) + 1;
+    qs.push({ n, status: 'open', text: opt.gap ? `${text} (Gap ${opt.gap})` : text, sub: [] });
+    T.writeQuestions(t, qs);
+    B.save(board, t);
+    B.log(board, t.id, 'question', { n, gap: opt.gap });
+    say(`ASKED ${t.id} Q${n}: the ticket waits for the owner's answer; the foreman brings it (agt questions)`);
+  });
+}
+
+// ----- questions: one numbered list for the owner (OWN-10, OPEN-7) -----
+
+// Assumption 9B6SQ8: the numbers are given once and kept on the board log,
+// so "nomor 3" means the same item until it is answered; a number is never
+// used again. The list holds the open ticket questions, the owner's
+// choices (DoD after two round trips, two rejections, a raised light
+// ticket's DoD) and the open owner queue in the code.
+export function ownerItems(board) {
+  const items = [];
+  for (const t of B.loadAll(board, ['backlog', 'todo', 'in_progress', 'review'])) {
+    const s = stateOf(board, t);
+    for (const q of s.openQuestions) items.push({ ref: `Q:${t.id}:${q.n}`, text: `${t.id} Q${q.n} [${t.status === 'todo' ? 'DoD stage' : 'work stage'}] ${q.text}` });
+    if (s.owner === 'dod') items.push({ ref: `O:${t.id}:dod:${s.need}`, choice: true, text: `${t.id} DoD not agreed after two round trips (DOD-32): agt owner ${t.id} agree|retry --words "..." (or agt amend)` });
+    if (s.owner === 'rejections') items.push({ ref: `O:${t.id}:rejections:${s.need}`, choice: true, text: `${t.id} rejected twice (REV-4): agt owner ${t.id} retry-same|retry-new|accept --words "..."` });
+    if (s.owner === 'raised-dod') items.push({ ref: `O:${t.id}:raised-dod:${s.need}`, choice: true, text: `${t.id} the reviewer of this raised light ticket finds its DoD wrong: agt owner ${t.id} keep --words "..." or agt amend` });
+  }
+  const c = L.check(board.root, { answered: labelAnswers(board) });
+  for (const l of c.queue) items.push({ ref: `L:${l.id}`, text: `${l.kind} ${l.id} ${l.at} ${l.text}` });
+  return items;
+}
+
+function numbered(board, items) {
+  const known = new Map(B.readBoardLog(board).filter((e) => e.event === 'qnum').map((e) => [e.ref, e.n]));
+  let max = Math.max(0, ...known.values());
+  for (const it of items) {
+    if (!known.has(it.ref)) {
+      known.set(it.ref, ++max);
+      B.boardLog(board, 'qnum', { n: max, ref: it.ref });
+    }
+    it.n = known.get(it.ref);
+  }
+  return items.sort((a, b) => a.n - b.n);
+}
+
+export function questions() {
+  const board = B.openBoard();
+  const items = B.withLock(board, 'board', () => numbered(board, ownerItems(board)));
+  say(...items.map((it) => `${it.n}. ${it.text}`), items.length ? `TOTAL ${items.length}` : 'NONE');
+}
+
+// ----- answer (OWN-9, TKT-14) -----
+
+export function answer(argv) {
+  const { pos } = parseArgs(argv);
+  const board = B.openBoard();
+  if (role()) die('answers are the owner\'s, recorded by the foreman', 6);
+  B.withLock(board, 'board', () => {
+    let ref = null;
+    let rest = pos.slice(1);
+    const nums = new Map(B.readBoardLog(board).filter((e) => e.event === 'qnum').map((e) => [String(e.n), e.ref]));
+    if (/^\d+$/.test(pos[0] || '') && nums.has(pos[0])) ref = nums.get(pos[0]);
+    else if (/^Q?\d+$/i.test(pos[1] || '') && /^\d{12}/.test(pos[0] || '')) {
+      ref = `Q:${B.findTicket(board, pos[0]).id}:${pos[1].replace(/^q/i, '')}`;
+      rest = pos.slice(2);
+    } else if (/^[0-9A-Z]{6}$/.test(pos[0] || '')) ref = `L:${pos[0]}`;
+    else die('usage: agt answer <number from agt questions> "<owner\'s words>"  |  agt answer <ticket> Q<n> "<words>"  |  agt answer <labelId> "<words>"');
+    const said = T.oneLine(rest.join(' ')) || die('the owner\'s words are needed, as said (OWN-9)');
+    const [kind, a, b] = ref.split(':');
+    if (kind === 'O') die(`that one is the owner's choice for ticket ${a}: record it with agt owner ${a} <choice> --words "${said}"`);
+    if (kind === 'L') {
+      if (!L.scan(board.root).labels.some((l) => l.id === a)) die(`no label ${a} in the code`);
+      B.boardLog(board, 'label-answer', { id: a, words: said });
+      return say(`ANSWERED label ${a}: a Decision label with the same id replaces it where it stands (LBL-8, LBL-22)`);
+    }
+    const t = B.get(board, a);
+    const qs = T.questions(t);
+    const q = qs.find((x) => x.n === Number(b)) || die(`${t.id} has no Q${b}`);
+    if (q.status !== 'open') die(`${t.id} Q${b} is already ${q.status}`);
+    q.status = 'answered';
+    q.sub.push(`→ "${said}" (owner, ${today()})`);
+    T.writeQuestions(t, qs);
+    B.save(board, t);
+    B.log(board, t.id, 'answer', { n: q.n, words: said });
+    const left = qs.filter((x) => x.status === 'open').length;
+    say(`ANSWERED ${t.id} Q${q.n}${left ? `; ${left} question(s) still open` : `; its worker continues${t.status === 'in_progress' ? ', writing a Decision label where the answer takes effect (TKT-14)' : ''}`}`);
+  });
+}
+
+// ----- stop (LIFE-T5, LIFE-T6) -----
+
+export function stop(argv) {
+  const { pos, opt } = parseArgs(argv, { values: ['prerequisite', 'at', 'split'] });
+  const board = B.openBoard();
+  B.withLock(board, 'board', () => {
+    const t = B.get(board, pos[0]);
+    ownTicket(board, t);
+    if (t.status !== 'todo' || t.fm.ready) die(`${t.id} is not in its DoD stage; a stop is made before the DoD is proposed (DOD-19)`);
+    let data;
+    if (opt.prerequisite) {
+      if (!/\S:\d+/.test(opt.at || '')) die('a prerequisite stop shows its evidence: --at <file:line> (DOD-19)');
+      data = { kind: 'prerequisite', why: T.oneLine(opt.prerequisite), at: opt.at };
+    } else if (opt.split) data = { kind: 'split', why: T.oneLine(opt.split) };
+    else die('usage: agt stop <id> --prerequisite "<what must be in main first>" --at <file:line>  |  agt stop <id> --split "<why it is too big>"');
+    B.log(board, t.id, 'stop', data);
+    say(`STOPPED ${t.id} ${data.kind}: ${data.kind === 'prerequisite' ? 'the foreman puts the prerequisite first (its ticket goes into blocked_by)' : 'the foreman asks the analyst to split it'}`);
+  });
+}
+
+// ----- propose (LIFE-T7, LIFE-T11) -----
+
+export function propose(argv) {
+  const { pos, opt } = parseArgs(argv, { values: ['done-when', 'out-of-scope'] });
+  const board = B.openBoard();
+  B.withLock(board, 'board', () => {
+    const t = B.get(board, pos[0]);
+    ownTicket(board, t);
+    if (t.status !== 'todo' || t.fm.ready) die(`${t.id} is ${t.fm.ready ? 'already ready' : `in ${t.status}`}; a DoD is proposed in the DoD stage`);
+    const s = stateOf(board, t);
+    if (s.ownerWait) die(`${t.id} waits for the owner (${s.ownerWait}); the DoD is written after the answer (LIFE-T4)`);
+    if (s.stop) die(`${t.id} is stopped (${s.stop.kind})`);
+    if (blockers(board, t).length) die(`${t.id} waits for ${blockers(board, t).join(', ')} to land first`);
+    if (s.proposed) die(`${t.id}: a DoD is already proposed and waits for its reviewer`);
+    if (opt['done-when'] !== undefined) t.sections['Done when'] = textArg(opt['done-when']);
+    if (opt['out-of-scope'] !== undefined) t.sections['Out of scope'] = textArg(opt['out-of-scope']);
+    // TKT-5: Done when is lines to tick; Out of scope is the upper bound.
+    if (!/^\s*[-*] \[[ xX]\] \S/m.test(T.section(t, 'Done when'))) die('Done when needs lines to tick: "- [ ] <condition, with its depth of proof>" (TKT-5, DOD-15)');
+    if (!T.section(t, 'Out of scope')) die('Out of scope is empty: write what is deliberately not done (PRN-1)');
+    if (!s.reviewed) {
+      // DOD-27: a light ticket's DoD holds as soon as it is written.
+      const print = seal(board, t, 'light');
+      B.save(board, t);
+      B.log(board, t.id, 'propose', { light: true });
+      return say(`SEALED ${t.id} ${print}`, `READY ${t.id}: light ticket, no reviewer; the foreman starts it`);
+    }
+    B.save(board, t);
+    B.log(board, t.id, 'propose', {});
+    say(`PROPOSED ${t.id}: its reviewer judges the DoD against the Request`);
+  });
+}
+
+// ----- dod-verdict (LIFE-T8, LIFE-T9, LIFE-T10) -----
+
+export function needReviewer(board, t, s) {
+  if (!s.reviewer) die(`no reviewer is recorded for ${t.id}; the foreman records it first: agt agent ${t.id} reviewer <agentId> (AGT-38)`);
+  ownTicket(board, t);
+}
+
+export function dodVerdict(argv) {
+  const { pos, all } = parseArgs(argv, { values: ['note'] });
+  const board = B.openBoard();
+  const result = pos[1];
+  if (!['agree', 'return'].includes(result)) die('usage: agt dod-verdict <id> agree|return --note "<why>"');
+  const notes = (all.note || []).map(T.oneLine).filter(Boolean);
+  if (!notes.length) die('a DoD verdict says why: --note "<too empty / too full against the Request, and where>" (DOD-13)');
+  B.withLock(board, 'board', () => {
+    const t = B.get(board, pos[0]);
+    const s = stateOf(board, t);
+    needReviewer(board, t, s);
+    if (t.status !== 'todo' || !s.proposed) die(`${t.id} has no DoD waiting for a verdict`);
+    if (result === 'agree') {
+      review(t, 'DoD agreed', notes);
+      B.log(board, t.id, 'dod-verdict', { result, notes });
+      const print = seal(board, t, 'reviewer');
+      B.save(board, t);
+      return say(`AGREED ${t.id}`, `SEALED ${t.id} ${print}`, `READY ${t.id}: the foreman starts it`);
+    }
+    review(t, `DoD returned (${s.dodReturns + 1}/2)`, notes);
+    B.save(board, t);
+    B.log(board, t.id, 'dod-verdict', { result, notes });
+    say(s.dodReturns + 1 >= 2 ? `OWNER ${t.id} dod: two round trips without agreement; the foreman brings it to the owner (DOD-32)` : `RETURNED ${t.id} 1/2: the same worker revises the DoD`);
+  });
+}
+
+// ----- amend (DOD-23, DOD-24, DOD-33, LIFE-T22) -----
+
+// Assumption 333KEH: an amend opens the sealed sections for writing (agt
+// write) until the seal is taken again: at the reviewer's agreement for a
+// ticket in todo, at submit for a ticket in work. A landed ticket is not
+// amended; a change to it is a new ticket (LIFE-T23).
+export function amend(argv) {
+  const { pos, opt } = parseArgs(argv, { values: ['words'] });
+  ownerOnly('an amend');
+  const board = B.openBoard();
+  const said = words(opt);
+  B.withLock(board, 'board', () => {
+    const t = B.get(board, pos[0]);
+    const s = stateOf(board, t);
+    if (t.status === 'done') die(`${t.id} has landed; a change to it is a new ticket (LIFE-T23)`);
+    if (!s.seal) die(`${t.id} is not sealed yet: its contract is still written with agt write, no amend needed`);
+    const qs = T.questions(t);
+    qs.push({ n: qs.reduce((m, q) => Math.max(m, q.n), 0) + 1, status: 'amend', text: `Owner amended the contract: "${said}" (${today()})`, sub: [] });
+    T.writeQuestions(t, qs);
+    t.fm.ready = false;
+    const to = t.status === 'review' ? 'in_progress' : t.status;
+    B.save(board, t, to);
+    B.log(board, t.id, 'amend', { words: said, from: t.status });
+    say(`AMENDED ${t.id}: the sealed sections may be edited now (agt write ${t.id} "<section>" ...)`, `BACK ${t.id} ${to} to its worker ${s.worker || '(none recorded)'}; the seal is taken again ${to === 'todo' ? 'when the reviewer agrees' : 'at submit'}`);
+  });
+}
+
+// ----- owner choices (REV-21, DOD-32, OPEN-21, OPEN-25, OPEN-26) -----
+
+// Assumption HA43B4: OPEN-26. After two DoD round trips the owner chooses
+// agree (the DoD as written is sealed) or retry (two more round trips, with
+// the owner's words for the worker); after two rejections retry-same,
+// retry-new or accept (REV-21). OPEN-21: when the reviewer of a raised light
+// ticket finds its DoD wrong, the owner chooses keep (judge it as sealed)
+// or amends it.
+// Assumption KM5469: OPEN-25 and OPEN-24. Accepted as is means passed: the
+// ticket lands. The unmet Done when lines are written in its Review and on
+// the board log as accepted debt, reported by agt labels and at the
+// milestone gate until a `TechDebt Shortcut <milestone>: ...` label naming
+// the ticket stands where the gap is.
+const CHOICES = { dod: ['agree', 'retry'], rejections: ['retry-same', 'retry-new', 'accept'], 'raised-dod': ['keep'] };
+
+export function owner(argv) {
+  const { pos, opt } = parseArgs(argv, { values: ['words', 'unmet'] });
+  ownerOnly('this choice');
+  const board = B.openBoard();
+  const said = words(opt);
+  const choice = pos[1];
+  B.withLock(board, 'board', () => {
+    const t = B.get(board, pos[0]);
+    const s = stateOf(board, t);
+    const allowed = CHOICES[s.owner];
+    if (!allowed) die(`${t.id} waits for no owner's choice${s.ownerWait === 'question' ? ' (its open questions are answered with agt answer)' : ''}`);
+    if (!allowed.includes(choice)) die(`${t.id} waits for the owner on ${s.owner}: choose ${allowed.join(' | ')}`);
+    review(t, `Owner chose ${choice}: "${said}"`);
+    const data = { choice, words: said };
+    let to = t.status;
+    const out = [];
+    if (choice === 'agree') {
+      B.log(board, t.id, 'owner', data);
+      out.push(`SEALED ${t.id} ${seal(board, t, 'owner')}`, `READY ${t.id}`);
+    } else if (choice === 'retry') {
+      B.log(board, t.id, 'owner', data);
+      out.push(`RETRY ${t.id}: the same worker revises the DoD with the owner's words; two more round trips`);
+    } else if (choice === 'keep') {
+      B.log(board, t.id, 'owner', data);
+      out.push(`KEEP ${t.id}: its reviewer judges against the sealed DoD`);
+    } else if (choice === 'accept') {
+      const unmet = opt.unmet ? opt.unmet.split(',').map(Number).filter(Boolean)
+        : (s.lastReject?.grounds || []).map((g) => g.match(/^done-when:(\d+)$/)?.[1]).filter(Boolean).map(Number);
+      const wt = B.worktreeOf(board, t.id);
+      const commit = wt ? gitTry(wt, 'rev-parse', 'HEAD').out : null;
+      t.fm.passed = true;
+      review(t, `Accepted as is; unmet Done when ${unmet.join(', ') || '(none named)'} stay as TechDebt to be labelled (REV-21 c)`);
+      B.log(board, t.id, 'owner', { ...data, unmet, commit });
+      B.boardLog(board, 'debt', { ticket: t.id, unmet, milestone: t.fm.milestone, words: said });
+      out.push(`PASSED ${t.id}: accepted as is by the owner; the foreman lands it`, `DEBT ${t.id} Done when ${unmet.join(',') || '-'}: a TechDebt Shortcut ${t.fm.milestone} label naming ${t.id} is owed (agt labels)`);
+    } else {
+      to = 'in_progress';
+      B.log(board, t.id, 'owner', data);
+      out.push(`BACK ${t.id} in_progress: ${choice === 'retry-same' ? `the same worker ${s.worker || ''} fixes it` : 'a new worker fixes it (agt next says so)'}`);
+    }
+    B.save(board, t, to);
+    say(...out);
+  });
+}
+
+// ----- remove-reviewer (DOD-30) -----
+
+export function removeReviewer(argv) {
+  const { pos, opt } = parseArgs(argv, { values: ['words'] });
+  ownerOnly('removing a reviewer');
+  const board = B.openBoard();
+  const said = words(opt);
+  B.withLock(board, 'board', () => {
+    const t = B.get(board, pos[0]);
+    const s = stateOf(board, t);
+    if (!s.reviewed) return say(`${t.id} has no reviewer`);
+    if (t.status === 'done') die(`${t.id} has landed`);
+    review(t, `Owner removed the reviewer: "${said}"`);
+    B.log(board, t.id, 'remove-reviewer', { words: said });
+    const out = [`REVIEWER-REMOVED ${t.id}`];
+    // Without a reviewer the ticket goes the way of a light one: its DoD
+    // holds as written, and its tests decide (DOD-27, DOD-28).
+    if (t.status === 'todo' && s.proposed) {
+      out.push(`SEALED ${t.id} ${seal(board, t, 'owner')}`, `READY ${t.id}`);
+    } else if (t.status === 'review' && !t.fm.passed && B.readLog(board, t.id).filter((e) => e.event === 'test' && e.kind === 'submit').at(-1)?.exit === 0) {
+      t.fm.passed = true;
+      B.log(board, t.id, 'submit', { commit: gitTry(B.worktreeOf(board, t.id) || board.root, 'rev-parse', 'HEAD').out, passed: true, note: 'reviewer removed' });
+      out.push(`PASSED ${t.id}: its submit tests passed; the foreman lands it`);
+    }
+    B.save(board, t);
+    say(...out);
+  });
+}

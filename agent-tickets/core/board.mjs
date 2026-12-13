@@ -1,0 +1,294 @@
+// The board: where it lives, its settings, its tickets, its logs, its lock.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { die, run, gitTry, now, stamp, sleep } from './util.mjs';
+import * as T from './ticket.mjs';
+
+// Assumption PXST04: the board lives in the project repo at `.agent-tickets/`,
+// one folder per status (TKT-15; there is no cancel status), plus
+// `log/<id>.jsonl` (the ticket log, REC-1), `log/board.jsonl` (milestones,
+// full test runs, landings, question numbers), `lessons.md` (REC-7) and
+// `settings.json` (chapter 10). Worktrees and test output sit in
+// `worktrees/` and `runs/`, which the board's own .gitignore leaves out.
+export const BOARD_DIR = '.agent-tickets';
+export const STATUSES = ['backlog', 'todo', 'in_progress', 'review', 'done'];
+export const BRANCH_PREFIX = 'agt/';
+export const PLUGIN_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+
+// Assumption N3S1C4: project settings and their defaults. SET-1 context_limit
+// is a percentage of context_window tokens; SET-2 lessons_limit counts lines;
+// SET-3 language; SET-4 sensitive_paths are .gitignore-style globs; SET-5
+// fast_test_threshold_seconds. light_max_files answers OPEN-17 and
+// max_parallel OPEN-16. main_branch, worktree_setup and test_timeout_minutes
+// are the tool's own needs: where land merges, what a fresh worktree runs
+// first (e.g. `npm ci`), and the limit after which a test run is stopped.
+export const DEFAULTS = {
+  language: 'Bahasa Indonesia',
+  main_branch: 'main',
+  context_limit: 60,
+  context_window: 200000,
+  lessons_limit: 30,
+  fast_test_command: '',
+  full_test_command: '',
+  rerun_failed_command: '',
+  fast_test_threshold_seconds: 60,
+  test_timeout_minutes: 15,
+  sensitive_paths: [],
+  light_max_files: 8,
+  max_parallel: 3,
+  worktree_setup: '',
+};
+
+export function findRoot(cwd = process.cwd()) {
+  const r = run('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd });
+  if (r.code !== 0) die('not inside a git repository: agent-tickets works on git branches. Run agt from the project repo or one of its worktrees.');
+  return path.dirname(r.out);
+}
+
+export function openBoard({ mustExist = true, cwd } = {}) {
+  const root = findRoot(cwd);
+  const dir = path.join(root, BOARD_DIR);
+  const board = { root, dir, wtRoot: path.join(dir, 'worktrees'), runs: path.join(dir, 'runs'), logDir: path.join(dir, 'log') };
+  if (mustExist && !fs.existsSync(path.join(dir, 'settings.json'))) die(`no board here: ${dir}/settings.json is missing. Start one with \`agt init\`.`);
+  board.settings = mustExist ? readSettings(board) : { ...DEFAULTS };
+  return board;
+}
+
+export function readSettings(board) {
+  let raw;
+  try {
+    raw = JSON.parse(fs.readFileSync(path.join(board.dir, 'settings.json'), 'utf8'));
+  } catch (e) {
+    die(`${board.dir}/settings.json cannot be read: ${e.message}`);
+  }
+  const s = { ...DEFAULTS };
+  const bad = [];
+  for (const [k, v] of Object.entries(raw)) {
+    if (!(k in DEFAULTS)) bad.push(`unknown setting "${k}"`);
+    else if (typeof v !== typeof DEFAULTS[k] || Array.isArray(v) !== Array.isArray(DEFAULTS[k])) bad.push(`${k} must be ${Array.isArray(DEFAULTS[k]) ? 'a list' : typeof DEFAULTS[k]}`);
+    else s[k] = v;
+  }
+  if (s.max_parallel < 1) bad.push('max_parallel must be at least 1');
+  if (bad.length) die(`${board.dir}/settings.json: ${bad.join('; ')}`);
+  return s;
+}
+
+// ----- lock: a folder, held while its holder lives -----
+
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+export function withLock(board, name, fn, waitMs = 10 * 60 * 1000) {
+  fs.mkdirSync(board.dir, { recursive: true });
+  const dir = path.join(board.dir, `.${name}.lock`);
+  const start = Date.now();
+  for (;;) {
+    try {
+      fs.mkdirSync(dir);
+      fs.writeFileSync(path.join(dir, 'pid'), String(process.pid));
+      break;
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+      let pid = 0;
+      try {
+        pid = Number(fs.readFileSync(path.join(dir, 'pid'), 'utf8'));
+      } catch {}
+      let age = 0;
+      try {
+        age = Date.now() - fs.statSync(dir).mtimeMs;
+      } catch {}
+      if ((pid && !alive(pid)) || (!pid && age > 3000)) {
+        fs.rmSync(dir, { recursive: true, force: true });
+        continue;
+      }
+      if (Date.now() - start > waitMs) die(`the ${name} lock is held by process ${pid}`);
+      sleep(100);
+    }
+  }
+  try {
+    return fn();
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// ----- tickets -----
+
+const FILE = /^(\d{12}(?:-\d+)?) (.+)\.md$/;
+
+export function listTickets(board, statuses = STATUSES) {
+  const out = [];
+  for (const status of statuses) {
+    const d = path.join(board.dir, status);
+    if (!fs.existsSync(d)) continue;
+    for (const name of fs.readdirSync(d).sort()) {
+      const m = name.match(FILE);
+      if (m) out.push({ id: m[1], status, file: path.join(d, name) });
+    }
+  }
+  return out;
+}
+
+export function findTicket(board, ref) {
+  if (!ref) die('which ticket? give its id');
+  const want = String(ref).trim();
+  const all = listTickets(board);
+  let hits = all.filter((t) => t.id === want);
+  if (!hits.length) hits = all.filter((t) => t.id.endsWith(want));
+  if (!hits.length) die(`no ticket ${want} on this board`);
+  if (hits.length > 1) die(`${want} matches ${hits.length} tickets: ${hits.map((t) => t.id).join(', ')}`);
+  return hits[0];
+}
+
+export function load(raw) {
+  try {
+    return { ...raw, ...T.parse(fs.readFileSync(raw.file, 'utf8')) };
+  } catch (e) {
+    die(`cannot read ${raw.file}: ${e.message}`);
+  }
+}
+
+export const get = (board, ref) => load(findTicket(board, ref));
+
+export function loadAll(board, statuses = STATUSES) {
+  const out = [];
+  for (const raw of listTickets(board, statuses)) {
+    try {
+      out.push({ ...raw, ...T.parse(fs.readFileSync(raw.file, 'utf8')) });
+    } catch {}
+  }
+  return out;
+}
+
+const fileName = (t) => `${t.id} ${cleanTitle(t.title).slice(0, 80)}.md`;
+
+// Writes the ticket into its status folder, renaming the file when the
+// status or the title changed.
+export function save(board, t, status = t.status) {
+  const dest = path.join(board.dir, status, fileName(t));
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  if (status !== 'todo') t.fm.ready = false;
+  if (status !== 'review') t.fm.passed = false;
+  fs.writeFileSync(dest, T.serialize(t));
+  if (t.file && t.file !== dest && fs.existsSync(t.file)) fs.rmSync(t.file);
+  t.file = dest;
+  t.status = status;
+  return t;
+}
+
+// Assumption Q8PWP0: a ticket id is yymmddHHMMSS of its creation; a second
+// ticket in the same second gets "-2", "-3", ... after it.
+export function newId(board) {
+  const base = stamp();
+  const used = new Set(listTickets(board).map((t) => t.id));
+  if (!used.has(base)) return base;
+  for (let n = 2; ; n++) if (!used.has(`${base}-${n}`)) return `${base}-${n}`;
+}
+
+export function cleanTitle(title) {
+  const t = String(title || '').replace(/[\/\\:*?"<>|\n\r]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/\.+$/, '');
+  if (!t) die('a ticket needs a title');
+  return t;
+}
+
+// ----- logs (REC-1, REC-2): append-only JSON lines, written by the tool -----
+
+export function log(board, id, event, data = {}) {
+  fs.mkdirSync(board.logDir, { recursive: true });
+  const rec = { t: now(), event, ...data };
+  const session = process.env.CLAUDE_SESSION_ID || process.env.CLAUDE_CODE_SESSION_ID;
+  if (session && !rec.session) rec.session = session;
+  rec.by = process.env.AGT_ROLE ? `${process.env.AGT_ROLE}${process.env.AGT_AGENT ? ':' + process.env.AGT_AGENT : ''}` : 'foreman';
+  fs.appendFileSync(path.join(board.logDir, `${id}.jsonl`), JSON.stringify(rec) + '\n');
+  return rec;
+}
+
+export function readLog(board, id) {
+  const f = path.join(board.logDir, `${id}.jsonl`);
+  if (!fs.existsSync(f)) return [];
+  return fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => {
+    try {
+      return JSON.parse(l);
+    } catch {
+      return null;
+    }
+  }).filter(Boolean);
+}
+
+export const boardLog = (board, event, data) => log(board, 'board', event, data);
+export const readBoardLog = (board) => readLog(board, 'board');
+
+// ----- milestones (MIL rules) -----
+
+export const newMilestoneId = (board) => {
+  const used = new Set(milestones(board).map((m) => m.id));
+  const d = new Date();
+  for (;;) {
+    const id = `MS-${stamp(d, false)}`;
+    if (!used.has(id)) return id;
+    d.setMinutes(d.getMinutes() + 1);
+  }
+};
+
+// Every milestone named anywhere: created on the board log or named by a
+// ticket. Oldest first: the id is its creation time (MIL-6).
+export function milestones(board, tickets = loadAll(board)) {
+  const map = new Map();
+  for (const e of readBoardLog(board)) {
+    if (e.event === 'milestone') map.set(e.id, { id: e.id, title: e.title || '', passed: false });
+    if (e.event === 'gate-passed' && map.has(e.id)) map.get(e.id).passed = true;
+  }
+  for (const t of tickets) if (t.fm.milestone && !map.has(t.fm.milestone)) map.set(t.fm.milestone, { id: t.fm.milestone, title: '', passed: false });
+  for (const m of map.values()) {
+    const own = tickets.filter((t) => t.fm.milestone === m.id);
+    m.tickets = own;
+    m.reached = own.length > 0 && own.every((t) => t.status === 'done'); // MIL-12
+  }
+  return [...map.values()].sort((a, b) => a.id.localeCompare(b.id));
+}
+
+// Assumption 2MEK4B: OPEN-22. The milestone in progress is the oldest one
+// that holds a ticket not yet done. The next milestone is the newest one
+// created after it; when there is none, the tool creates one (MIL-8).
+export function currentMilestone(board, all = milestones(board)) {
+  return all.find((m) => m.tickets.some((t) => t.status !== 'done')) || null;
+}
+
+export function resolveMilestone(board, want) {
+  const all = milestones(board);
+  if (want && want !== 'next' && want !== 'current') {
+    if (!/^MS-\d{10}$/.test(want)) die(`"${want}" is not a milestone id (MS-yymmddHHMM), "current" or "next"`);
+    if (!all.some((m) => m.id === want)) boardLog(board, 'milestone', { id: want });
+    return want;
+  }
+  const cur = currentMilestone(board, all);
+  if (want === 'current') {
+    if (cur) return cur.id;
+    if (all.length) return all.at(-1).id;
+  } else {
+    const later = all.filter((m) => !m.passed && (!cur || m.id > cur.id) && !m.reached);
+    if (later.length) return later.at(-1).id;
+  }
+  const id = newMilestoneId(board);
+  boardLog(board, 'milestone', { id });
+  return id;
+}
+
+// ----- git facts -----
+
+export const branchOf = (id) => `${BRANCH_PREFIX}${id}`;
+export const worktreeOf = (board, id) => {
+  const p = path.join(board.wtRoot, id);
+  return fs.existsSync(p) ? p : null;
+};
+
+export function mainHead(board) {
+  return gitTry(board.root, 'rev-parse', '--verify', '--quiet', `refs/heads/${board.settings.main_branch}`).out || null;
+}

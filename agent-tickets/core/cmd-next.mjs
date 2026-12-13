@@ -1,0 +1,110 @@
+// `agt next`: the foreman's driver. One action per line, the rows of the
+// foreman's reaction table (AGT-F*) the tool can see on the board.
+import * as B from './board.mjs';
+import { stateOf, active, landQueue, blockers } from './state.mjs';
+import { measure } from './context.mjs';
+import { lessonLines, sinceGreen } from './cmd-board.mjs';
+
+const REASONS = { start: 'started', verdict: 'rejected', 'land-back': 'land sent it back', amend: 'amended by the owner', answer: 'owner answered', owner: 'owner chose' };
+
+export function next() {
+  const board = B.openBoard();
+  const lim = board.settings.max_parallel;
+  const tickets = B.loadAll(board, ['todo', 'in_progress', 'review']);
+  const st = new Map(tickets.map((t) => [t.id, stateOf(board, t)]));
+  const lines = [];
+  const waits = [];
+  const measured = new Map();
+  // AGT-45, AGT-47: an agent about to be used again is measured first.
+  const assign = (agent, role) => {
+    if (!agent) return 'new';
+    if (!measured.has(agent)) measured.set(agent, measure(board, agent));
+    const m = measured.get(agent);
+    if (m?.retire) {
+      lines.push(`RETIRE ${role} ${agent}: context ${m.pct}% is over context_limit ${m.limit}% (AGT-45); send a new agent`);
+      return `new (retired ${agent})`;
+    }
+    return `resume ${agent}${m ? ` (context ${m.pct}%)` : ''}`;
+  };
+  const blocking = (t) => tickets.filter((o) => o.fm.blocked_by.includes(t.id)).length;
+  const order = (a, b) => blocking(b) - blocking(a) || String(a.fm.milestone).localeCompare(String(b.fm.milestone)) || a.id.localeCompare(b.id);
+  const sorted = [...tickets].sort(order);
+
+  // AGT-F7..F10: owner items first; the blocking ones lead (OWN-8).
+  for (const t of sorted) {
+    const s = st.get(t.id);
+    if (s.actor !== 'owner') continue;
+    const what = {
+      question: `${s.openQuestions.length} open question(s): ${s.openQuestions.map((q) => `Q${q.n}`).join(' ')}`,
+      dod: 'DoD not agreed after two round trips (DOD-32): agree | retry, or amend',
+      rejections: 'rejected twice (REV-4): retry-same | retry-new | accept',
+      'raised-dod': 'reviewer disputes the DoD of this raised light ticket: keep, or amend',
+    }[s.ownerWait];
+    lines.push(`OWNER ${t.id} ${s.ownerWait}: ${what} (agt questions)`);
+  }
+  // AGT-F13: land, in queue order (LIFE-8).
+  const q = landQueue(board);
+  if (q.length) lines.push(`LAND ${q[0].t.id}${q.length > 1 ? ` (then ${q.slice(1).map((x) => x.t.id).join(' ')})` : ''}`);
+  for (const t of sorted) {
+    const s = st.get(t.id);
+    if (s.working) {
+      waits.push(`WAIT ${t.id} ${s.actor} ${s[s.actor]}`);
+      continue;
+    }
+    if (s.actor === 'reviewer') {
+      // AGT-38: one reviewer per ticket, the same one every round.
+      const stage = t.status === 'todo' ? 'dod' : s.raised ? 'raised: judge DoD and result together' : `work round ${s.rounds + 1}`;
+      lines.push(`REVIEW ${t.id} ${stage} ${assign(s.reviewer, 'reviewer')}`);
+    } else if (s.actor === 'worker' && t.status === 'in_progress') {
+      const ev = B.readLog(board, t.id)[s.need]?.event;
+      lines.push(`WORK ${t.id} ${assign(s.worker, 'worker')} ${REASONS[ev] || ''}`.trim());
+      // AGT-44: a worker going round the same failure is replaced.
+      if (s.failedSubmits >= 3) lines.push(`STUCK ${t.id}: ${s.failedSubmits} failed submits in a row; consider a new worker (AGT-44)`);
+    } else if (s.actor === 'foreman' && s.stop) {
+      lines.push(s.stop.kind === 'prerequisite'
+        ? `PREREQ ${t.id}: ${s.stop.why} (${s.stop.at}); put its ticket first, or ask the analyst to write it, then agt set ${t.id} blocked_by=<id> (AGT-F5)`
+        : `SPLIT ${t.id}: ${s.stop.why}; ask the analyst to split it (agt split) (AGT-F6)`);
+    }
+  }
+  // AGT-F4, AGT-F3 within max_parallel (AGT-11, LIFE-2).
+  let cap = lim - active(board, tickets).length;
+  for (const t of sorted.filter((x) => st.get(x.id).actor === 'start' && !blockers(board, x).length)) {
+    if (cap <= 0) break;
+    lines.push(`START ${t.id}`);
+    cap--;
+  }
+  const workingAgents = new Map([...st.entries()].filter(([, s]) => s.working).map(([id, s]) => [s[s.actor], id]));
+  for (const t of sorted.filter((x) => x.status === 'todo' && st.get(x.id).actor === 'worker' && !st.get(x.id).working)) {
+    if (cap <= 0) break;
+    const s = st.get(t.id);
+    let how;
+    if (s.worker) how = assign(s.worker, 'worker');
+    else {
+      // AGT-40, AGT-42: the worker of a related ticket is used again.
+      const rel = B.loadAll(board).filter((o) => o.id !== t.id && (t.fm.related.includes(o.id) || o.fm.related.includes(t.id)))
+        .map((o) => ({ o, w: stateOf(board, o).worker })).filter((x) => x.w).at(-1);
+      if (rel && workingAgents.has(rel.w)) how = `new (related worker ${rel.w} is busy on ${workingAgents.get(rel.w)}; or wait for it, AGT-43)`;
+      else if (rel) how = `${assign(rel.w, 'worker').replace(/^resume/, 'reuse')} from ${rel.o.id}`;
+      else how = 'new';
+    }
+    lines.push(`DOD ${t.id} ${how}`);
+    cap--;
+  }
+  // AGT-F15..F17: milestones reached, full tests, the gate.
+  let gateLine = false;
+  for (const m of B.milestones(board).filter((x) => x.reached && !x.passed)) {
+    const blog = B.readBoardLog(board);
+    const lastLand = blog.filter((e) => e.event === 'land' && e.milestone === m.id).at(-1);
+    const full = blog.filter((e) => e.event === 'fulltest' && e.milestone === m.id && (!lastLand || e.t >= lastLand.t)).at(-1);
+    gateLine = true;
+    if (!full) lines.push(`FULLTESTS ${m.id}: all its tickets are done; run agt fulltest ${m.id} (TEST-8)`);
+    else if (full.exit === 0) lines.push(`GATE ${m.id}: full tests passed; open the milestone gate with the owner (agt milestone show ${m.id}) (MIL-12, MIL-14)`);
+    else lines.push(`BUGS ${m.id}: full tests failed (${full.log}); ask the analyst for one bug ticket per error in ${m.id} (TEST-10)`);
+  }
+  const since = sinceGreen(board).length;
+  if (!gateLine && since && board.settings.full_test_command) lines.push(`OFFER-FULLTESTS ${since} ticket(s) landed since the last green full run (TEST-9)`);
+  const nLessons = lessonLines(board).length;
+  if (nLessons > board.settings.lessons_limit) lines.push(`LESSONS-FULL ${nLessons}/${board.settings.lessons_limit}: ask the analyst to tidy lessons.md (AGT-A5)`);
+  const acting = lines.filter((l) => !/^(OFFER-FULLTESTS|LESSONS-FULL)/.test(l));
+  console.log([...lines, ...waits, acting.length ? null : waits.length ? 'BUSY' : 'IDLE'].filter(Boolean).join('\n'));
+}

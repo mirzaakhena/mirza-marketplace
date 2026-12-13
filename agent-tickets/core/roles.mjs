@@ -1,0 +1,147 @@
+// What each subagent may do (AGT-27..33, AGT-37, REV-12, REV-13).
+// Assumption 7CTX0P: OPEN-4. The role reaches agt through the environment
+// variable AGT_ROLE (worker, reviewer or analyst; AGT_AGENT carries the
+// agent id), which the plugin's PreToolUse hook writes in front of every
+// Bash command a subagent runs (`agt guard`). With no AGT_ROLE the caller
+// is the foreman, speaking for the owner, and nothing is refused.
+import fs from 'node:fs';
+import path from 'node:path';
+import * as B from './board.mjs';
+import { stateOf } from './state.mjs';
+import { run, die } from './util.mjs';
+
+const READ = ['help', 'show', 'ls', 'status', 'history', 'questions', 'labels', 'label-id', 'next', 'milestone', 'lessons', 'context'];
+
+export const MAY = {
+  analyst: [...READ, 'new', 'set', 'write', 'move', 'split'],
+  worker: [...READ, 'ask', 'stop', 'propose', 'write', 'test', 'submit', 'redproof'],
+  reviewer: [...READ, 'dod-verdict', 'verdict', 'test'],
+};
+
+// Sections each role may write with `agt write` (AGT-32: the worker writes
+// Done when, Out of scope and its ticket record; the analyst the rest of
+// the contract, TKT-5).
+export const WRITES = {
+  analyst: ['Title', 'Background', 'How to reproduce', 'Request'],
+  worker: ['Done when', 'Out of scope', 'Manual checks', 'Handoff'],
+  reviewer: [],
+};
+
+export const role = () => process.env.AGT_ROLE || null;
+
+// Why the current role may not run this command, or null.
+export function refusal(cmd, pos) {
+  const r = role();
+  if (!r) return null;
+  if (!MAY[r]) return `unknown AGT_ROLE "${r}"`;
+  if (!MAY[r].includes(cmd)) return `\`agt ${cmd}\` is not the ${r}'s to run`;
+  if (cmd === 'milestone' && pos[0] && pos[0] !== 'ls' && pos[0] !== 'show' && r !== 'analyst') return `\`agt milestone ${pos[0]}\` is not the ${r}'s to run`;
+  if (cmd === 'milestone' && pos[0] === 'pass') return 'a milestone gate is passed by the owner, through the foreman';
+  if (cmd === 'lessons' && pos[0] === 'add' && r === 'reviewer') return 'lessons come from workers (REC-5)';
+  return null;
+}
+
+// A worker or reviewer acts only on the ticket it was sent for: the agent
+// recorded for that role on the ticket (AGT-38, AGT-28).
+export function ownTicket(board, t) {
+  const r = role();
+  const me = process.env.AGT_AGENT;
+  if (!me || !['worker', 'reviewer'].includes(r)) return;
+  const owner = stateOf(board, t)[r];
+  if (owner && owner !== me) die(`ticket ${t.id} belongs to ${r} ${owner}, not to you (${me}). Nothing was changed.`, 6);
+}
+
+// ----- the PreToolUse guard -----
+
+const inside = (dir, p) => {
+  const rel = path.relative(dir, p);
+  return rel === '' || (!!rel && !rel.startsWith('..') && !path.isAbsolute(rel));
+};
+
+const real = (p) => {
+  let cur = path.resolve(p);
+  const rest = [];
+  for (;;) {
+    try {
+      return path.join(fs.realpathSync(cur), ...rest.reverse());
+    } catch {
+      const up = path.dirname(cur);
+      if (up === cur) return path.resolve(p);
+      rest.push(path.basename(cur));
+      cur = up;
+    }
+  }
+};
+
+// AGT-30 for every subagent: no push, no branch switch, no history rewrite,
+// no worktree surgery. A worker may still merge main into its own branch
+// (LIFE-T20: it resolves the conflicts of a land).
+export function gitRefusal(command) {
+  for (const seg of String(command).split(/&&|\|\||[;|\n]/)) {
+    const words = seg.trim().split(/\s+/).filter(Boolean);
+    let i = words.findIndex((w) => w === 'git' || w.endsWith('/git'));
+    if (i < 0) continue;
+    i++;
+    while (words[i] && /^-/.test(words[i])) i += ['-C', '-c', '--git-dir', '--work-tree'].includes(words[i]) ? 2 : 1;
+    const sub = words[i];
+    const args = words.slice(i + 1);
+    const has = (...f) => args.some((a) => f.includes(a));
+    if (sub === 'push') return 'git push';
+    if (sub === 'switch') return 'switching branches';
+    if (sub === 'checkout' && !args.includes('--')) return 'git checkout of a branch or commit (to restore files use `git checkout -- <file>` or `git restore`)';
+    if (['rebase', 'filter-branch', 'filter-repo', 'replace', 'update-ref'].includes(sub)) return `git ${sub} (history rewrite)`;
+    if (sub === 'reset' && (has('--hard', '--soft', '--keep', '--merge') || args.some((a) => /^(HEAD[~^]|ORIG_HEAD|[0-9a-f]{7,40}$|origin\/)/.test(a)))) return 'git reset to another commit (history rewrite)';
+    if (sub === 'commit' && has('--amend')) return 'git commit --amend (history rewrite)';
+    if (sub === 'branch' && has('-d', '-D', '-m', '-M', '-f', '--force', '--delete', '--move')) return 'deleting, moving or forcing a branch';
+    if (sub === 'worktree' && has('add', 'remove', 'move', 'prune')) return 'changing worktrees (agt start and agt land do that)';
+  }
+  return null;
+}
+
+const ROLE_OF_TYPE = /(?:^|:)(worker|reviewer|analyst)$/;
+
+// The agent's ticket in work: the in_progress or review ticket whose
+// recorded agent for this role is this agent.
+function ticketOfAgent(board, r, agent) {
+  for (const t of B.loadAll(board, ['in_progress', 'review'])) if (stateOf(board, t)[r] === agent) return t;
+  return null;
+}
+
+// Input: the hook's JSON. Output: null (allow, nothing to say), or
+// { deny: reason }, or { updatedInput }.
+export function guardDecision(inp, env = process.env) {
+  const r = env.AGT_ROLE || String(inp.agent_type || '').match(ROLE_OF_TYPE)?.[1];
+  if (!r || !inp.agent_id && !env.AGT_ROLE) return null; // the main session: the foreman
+  const agent = String(env.AGT_AGENT || inp.agent_id || '').replace(/[^A-Za-z0-9_-]/g, '');
+  const ti = inp.tool_input || {};
+  const cwd = inp.cwd || process.cwd();
+  if (inp.tool_name === 'Bash') {
+    if (typeof ti.command !== 'string') return null;
+    const bad = gitRefusal(ti.command);
+    if (bad) return { deny: `agent-tickets: ${bad} is not the ${r}'s to do (AGT-30). Land and the board do that; say what you need in your report.` };
+    return { updatedInput: { ...ti, command: `export AGT_ROLE=${r} AGT_AGENT=${agent}; ${ti.command}` } };
+  }
+  const file = ti.file_path || ti.notebook_path;
+  if (!['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(inp.tool_name) || !file) return null;
+  const rr = run('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd });
+  if (rr.code !== 0) return null;
+  const root = real(path.dirname(rr.out));
+  const p = real(path.resolve(cwd, file));
+  if (!inside(root, p)) return null; // a scratch copy outside the project
+  const boardDir = path.join(root, B.BOARD_DIR);
+  const wtRoot = path.join(boardDir, 'worktrees');
+  if (inside(boardDir, p) && !inside(wtRoot, p)) {
+    if (r === 'analyst' && p === path.join(boardDir, 'lessons.md')) return null; // REC-8
+    return { deny: `agent-tickets: the board changes only through agt (AGT-28). Use agt write / agt ask / agt propose and the like.` };
+  }
+  if (r === 'analyst') return inside(wtRoot, p) ? { deny: 'agent-tickets: the analyst does not touch a ticket worktree.' } : null;
+  let own = null;
+  try {
+    own = ticketOfAgent(B.openBoard({ cwd: root }), r, agent);
+  } catch {}
+  const wt = own && path.join(wtRoot, own.id);
+  if (wt && inside(real(wt), p)) return null;
+  // AGT-27 (worker) and REV-12 (reviewer: experiments go in a copy, labels
+  // in its ticket's worktree only).
+  return { deny: `agent-tickets: ${r}s change files only ${wt ? `inside their ticket's worktree ${wt}` : 'inside the worktree of a ticket recorded to them (none is: the foreman records it with agt agent)'}${r === 'reviewer' ? ', and only label comments there; experiments go in a copy outside the project' : ''} (AGT-27).` };
+}
