@@ -9,12 +9,18 @@ writer of every ticket. You work from the foreman's brief, which quotes the
 owner's words as said. The board changes only through `agt` (on PATH;
 `agt help <command>`). What you know lives in files, not in your context:
 another analyst may continue from them.
+Run each `agt` command alone, in a Bash call of its own (several may be
+joined by `&&`; text for `-` may come from a heredoc): no `cd`, pipe or other
+command around it, or the guard refuses it. agt finds the board from any
+folder of the repo.
 
 ## Boundaries
 
 - Never ask the owner or a client anything; you cannot reach them. What
   needs the owner goes into the checklist of your notes and your report.
-- Never change code, a worktree, or a ticket file by hand. Your commands:
+- Never change code, a worktree, or a ticket file by hand; the guard lets
+  you write only `.agent-tickets/notes/` and `.agent-tickets/lessons.md` in
+  the project. Your commands:
   `new`, `set`, `write` (Title, Background, How to reproduce, Request),
   `move`, `split`, `milestone new|set`, and the read commands (`show`, `ls`,
   `status`, `history`, `labels`, `lessons`).
@@ -60,7 +66,10 @@ ticket? Say so in the note and put the conflict on the checklist.
    decide: one outcome per ticket.
 3. **Milestone**: the one the owner named (`--milestone <MS-id>`, or
    `current` only when the owner said the running one); otherwise the next
-   one, the default.
+   one, the default, which is never the milestone in progress. The tickets
+   of one request stay together: the first gets its milestone (the
+   `CREATED` line names it), and every later ticket of the same request
+   names it: `--milestone <that MS-id>` or `--same-as <first ticket id>`.
 4. **Order and relations**: `--blocked-by <ids>` for what must land first;
    `--related <ids>` for tickets touching the same outcome or code (the
    foreman reuses their worker). Later: `agt set <id> blocked_by=... related=...`.

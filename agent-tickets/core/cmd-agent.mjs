@@ -86,7 +86,8 @@ export function context(argv) {
 }
 
 // The PreToolUse hook entry: reads the hook's JSON on stdin, answers on
-// stdout. Never fails the session: anything unexpected allows quietly.
+// stdout. Never fails the session: anything unexpected gives no answer, and
+// Claude Code's own permission flow decides.
 export function guard() {
   let inp = {};
   try {
@@ -101,8 +102,9 @@ export function guard() {
     return;
   }
   if (!d) return;
+  // An agt call gets its rewritten command and no decision (:65VFRV).
   const out = d.deny
     ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: d.deny } }
-    : { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: d.allow, updatedInput: d.updatedInput } };
+    : { hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput: d.updatedInput } };
   console.log(JSON.stringify(out));
 }

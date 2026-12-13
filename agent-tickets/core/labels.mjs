@@ -43,6 +43,10 @@ export function parseLine(line, file) {
   return label;
 }
 
+// The label of a debt accepted as is (TNRCT4): a well-formed
+// `TechDebt Shortcut <milestone>: ... (<ticket>)` due at that milestone.
+export const namesDebt = (l, ticket, milestone) => !l.malformed && l.kind === 'TechDebt' && l.debt === 'Shortcut' && l.milestone === milestone && l.text.includes(`(${ticket})`);
+
 export function scan(root, files = projectFiles(root)) {
   const labels = [];
   const refs = [];

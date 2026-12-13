@@ -49,7 +49,8 @@ committed from then on. Then talk to Claude about what you want built.
 
 Two hooks hold it together: a PreToolUse guard (`agt guard`) that tells
 `agt` which agent is calling and refuses what is not that agent's to do
-(a subagent's Bash call it allows is approved without a permission prompt;
-your own deny and ask rules still apply), and
+(only for agent-tickets' own agents in a repo with a board; it approves
+nothing: a subagent's `agt` call is rewritten to carry its role, and every
+call goes through your usual permission prompts and rules), and
 a PostToolUse hook (`agt agent --hook`) that records every agent dispatched
 or resumed.

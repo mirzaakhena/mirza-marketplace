@@ -361,7 +361,8 @@ export function land(argv) {
     const s = stateOf(board, t);
     if (!s.sealOk && !s.amendOpen) return hold(`${t.id}: its contract changed after the seal without the owner's amend (DOD-25)`);
     if (gitTry(board.root, 'symbolic-ref', '--short', 'HEAD').out !== main) return hold(`the main tree is not on ${main}`);
-    if (gitTry(board.root, 'rev-parse', '-q', '--verify', 'MERGE_HEAD').code === 0) return hold('the main tree is in the middle of a merge');
+    const busy = B.gitBusy(board.root);
+    if (busy) return hold(busy);
     const mainDirt = gitTry(board.root, 'status', '--porcelain', '--untracked-files=no', '--', '.', EXCLUDE_BOARD).out;
     if (mainDirt) return hold(`the main tree has changes outside the board; commit or stash them first:\n${tail(mainDirt, 6)}`);
     const branch = B.branchOf(t.id);
@@ -369,7 +370,7 @@ export function land(argv) {
     // TNRCT4: after an accept, the worker's commit of debt labels lands too.
     const labelsOnly = s.accepted && s.judged && tip !== s.judged && !L.nonLabelChanges(board.root, s.judged, tip).length;
     if (s.judged && tip !== s.judged && !labelsOnly) {
-      landBack(board, t, `its branch changed after it passed (${s.judged.slice(0, 7)} → ${tip.slice(0, 7)})`);
+      landBack(board, t, `its branch changed after it ${s.accepted ? 'was accepted' : 'passed'} (${s.judged.slice(0, 7)} → ${tip.slice(0, 7)})`, { kind: s.accepted ? 'changed-after-accept' : 'changed', since: s.judged });
       return say(`BACK ${t.id}: its branch changed after it passed; nothing lands that was not judged. Its worker submits again`);
     }
     // DOD-29, LIFE-T21: the files really changed decide whether a light ticket gets a reviewer.
@@ -403,7 +404,7 @@ export function land(argv) {
         if (m.code !== 0) {
           const conflicts = gitTry(tmp, 'diff', '--name-only', '--diff-filter=U').out.split('\n').filter(Boolean);
           gitTry(tmp, 'merge', '--abort');
-          landBack(board, t, 'conflict', { conflict: true, files: conflicts });
+          landBack(board, t, 'conflict', { kind: 'conflict', conflict: true, files: conflicts, since: s.judged });
           return say(`BACK ${t.id} conflict with ${main} in ${conflicts.join(', ') || '(see git)'}: its worker ${s.worker || ''} merges ${main} into its branch, resolves, and submits again (LIFE-T20)`);
         }
       }
@@ -423,7 +424,7 @@ export function land(argv) {
         const results = runParts(board, t, tmp, parts, 'land');
         logRun(board, t, 'land', true, results, tested);
         if (results.some((r) => r.exit !== 0)) {
-          landBack(board, t, 'red', { files: [] });
+          landBack(board, t, 'red', { kind: 'red', files: [], since: s.judged });
           return say(...report(board, results), `BACK ${t.id}: the tests are red on the merged content; its worker ${s.worker || ''} fixes it (LIFE-T20)`);
         }
         ran = results.map((r) => `${r.kind} green`).join(', ');
@@ -431,19 +432,22 @@ export function land(argv) {
     } finally {
       removeWorktree(board, tmp);
     }
-    const before = git(board.root, 'rev-parse', 'HEAD');
-    const m = gitTry(board.root, 'merge', '--no-ff', '--no-commit', branch);
-    const abort = () => gitTry(board.root, 'merge', '--abort');
-    if (m.code !== 0) {
-      abort();
-      return hold(`git refused the merge into ${main}: ${tail(m.err || m.out, 3)}`);
-    }
-    if (fingerprint(board.root, git(board.root, 'write-tree')) !== tested) {
-      abort();
-      return hold(`the merge into ${main} would not be the content that was tested; run agt land again`);
-    }
-    try {
-      B.withLock(board, 'board', () => {
+    // AQ1K08: the merge into main and its commit run under the board lock,
+    // so no board commit runs in the main tree meanwhile.
+    let before;
+    const refused = B.withLock(board, 'board', () => {
+      before = git(board.root, 'rev-parse', 'HEAD');
+      const m = gitTry(board.root, 'merge', '--no-ff', '--no-commit', branch);
+      const abort = () => gitTry(board.root, 'merge', '--abort');
+      if (m.code !== 0) {
+        abort();
+        return `git refused the merge into ${main}: ${tail(m.err || m.out, 3)}`;
+      }
+      if (fingerprint(board.root, git(board.root, 'write-tree')) !== tested) {
+        abort();
+        return `the merge into ${main} would not be the content that was tested; run agt land again`;
+      }
+      try {
         const fresh = B.get(board, t.id);
         B.save(board, fresh, 'done');
         B.log(board, t.id, 'land', { files });
@@ -451,15 +455,17 @@ export function land(argv) {
         git(board.root, 'add', '-A', '--', B.BOARD_DIR);
         const c = gitTry(board.root, 'commit', '-q', '-m', `agt land ${t.id}: ${t.title}`);
         if (c.code !== 0) throw new Error(c.err || c.out);
-      });
-    } catch (e) {
-      gitTry(board.root, 'reset', '-q', '--', B.BOARD_DIR);
-      abort();
-      const fresh = B.get(board, t.id);
-      fresh.fm.passed = true;
-      B.save(board, fresh, 'review');
-      return hold(`the land commit failed and was taken back: ${tail(e.message, 3)}`);
-    }
+      } catch (e) {
+        gitTry(board.root, 'reset', '-q', '--', B.BOARD_DIR);
+        abort();
+        const fresh = B.get(board, t.id);
+        fresh.fm.passed = true;
+        B.save(board, fresh, 'review');
+        return `the land commit failed and was taken back: ${tail(e.message, 3)}`;
+      }
+      return null;
+    });
+    if (refused) return hold(refused);
     const hash = git(board.root, 'rev-parse', '--short', 'HEAD');
     const wt = B.worktreeOf(board, t.id);
     if (wt) removeWorktree(board, wt);

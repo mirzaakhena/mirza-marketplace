@@ -37,8 +37,11 @@ technical, so you decide them. Then fill in `.agent-tickets/settings.json`:
 settings to the owner. `agt init` commits the board on the main branch;
 from then on the tool keeps it committed: every land commit carries it, and
 each other `agt` command you run commits `.agent-tickets/` alone when it
-changed (never while the main tree is off main or mid-merge). Never commit
-or edit the board yourself.
+changed, except `agt agent` (its record rides with the next commit). The
+repo's commit hooks run; when one fails, the board stays uncommitted and a
+`NOTE` says why: tell the owner if it repeats. Nothing is committed while
+the main tree is off main or in a merge, rebase, `git am`, cherry-pick or
+revert. Never commit or edit the board yourself.
 
 ## The loop
 
@@ -51,7 +54,7 @@ memory.
 | `OWNER <id> <kind>` | Put it to the owner (see "Asking the owner"): a question, DoD after two round trips, two rejections, a raised light ticket's DoD. Blocking ones first. Keep going meanwhile |
 | `LAND <id>` | `agt land` (in the background when it may reach a milestone: it then runs the full tests). `LANDED`: `ASSUMPTION` lines are reported to the owner (below); `MILESTONE-REACHED` is followed by the full run's `FULLTESTS` and `GATE` or `BUGS`. `BACK`, `RAISED`: `next` gives the agent. `HOLD`: the main tree must be on main, not mid-merge, clean outside the board: clean up what is yours; if the changes are the owner's, tell them land waits. `WAITING`: land the front first |
 | `DEBT <id> <how>` | The owner accepted it as is: resume its worker with "accepted" to write the TechDebt labels (brief below); it lands after that |
-| `REVIEW <id> <stage> <how>` | Dispatch or resume the ticket's reviewer with the stage (briefs below): `dod`, `dod amended`, `work round <n>`, `land-back round <n> since <commit>`, `raised` |
+| `REVIEW <id> <stage> <how>` | Dispatch or resume the ticket's reviewer with the stage (briefs below): `dod`, `dod amended`, `work round <n>`, `land-back round <n> since <commit>`, `changed-after-pass` or `changed-after-accept round <n> since <commit>`, `raised` |
 | `WORK <id> <how> <reason>` | Resume the worker (or a new one) for the work stage, with the reason |
 | `STUCK <id> worker <agent>` | The worker failed its hand-over on the same tests twice (or three times in a row): when it reports (or stop it), dispatch a new worker for the ticket and record it; the count starts again |
 | `PREREQ <id>: ...` | Find the prerequisite's ticket (`agt ls --all`); none: brief the analyst to write it with the worker's evidence. Then `agt set <id> blocked_by=<prereq id>`; a prerequisite still in backlog goes to todo through the analyst |
@@ -105,7 +108,8 @@ project language. The ticket holds the rest; add only what it does not:
   TechDebt labels for the unmet lines).
 - Reviewer: `Ticket <id>. Review the DoD.` | `... Review the amended DoD.`
   | `Ticket <id>. Review round <n>.`
-  | `... It passed at <commit>, land sent it back, its worker merged main: judge only the change since <commit>.`
+  | `... It passed at <commit>, land sent it back, its worker merged main: judge only the change since <commit>.` (`land-back`)
+  | `... Its branch changed after it passed (or after the owner accepted it) at <commit>: judge every commit since <commit> against the DoD.` (`changed-after-pass`, `changed-after-accept`)
   | `... A light ticket raised at land: judge the DoD and the result together.`
 - Analyst: `Language: <l>. The owner said: "<verbatim>".` then the job:
   tickets; notes (your summary with the owner's words, or the transcript
@@ -237,15 +241,17 @@ message each:
    agreement, written by the analyst. A debt accepted for good is named in
    the owner's words when the gate passes, and the analyst writes one light
    ticket turning its label into `TechDebt Planned accepted: <why>`.
-   <!-- Assumption KM5Q6A: OPEN-24. A debt the owner accepts for good at a milestone gate is named in the words of agt milestone pass, recorded with --accept-debts, and its label becomes "TechDebt Planned accepted: <why>" through a light ticket, so it is no longer due. -->
+   <!-- Assumption KM5Q6A: OPEN-24. A debt the owner accepts for good at a milestone gate is named in the words of agt milestone pass and one by one in its --accept-debts list (a debt due and not named is refused), and its label becomes "TechDebt Planned accepted: <why>" through a light ticket, so it is no longer due. -->
 3. Manual checks were reviewed by the owner (the list is in the output).
    When the owner says they did: `agt milestone checked <ms> --words
    "<owner's words>"` (or name the tickets checked).
 
 Then `agt milestone pass <ms> --words "<owner's words>"`, adding
-`--accept-debts` when debts still due are the ones the owner accepted for
-good in those words. It refuses while full tests are not green, a debt is
-due and not accepted, or a Manual check is not reviewed.
+`--accept-debts <debt>,...` naming each debt the owner accepted for good in
+those words, as the refusal lists them (a label by its `file:line`, a debt
+accepted as is by its ticket id). It refuses while full tests are not
+green, a debt is due and not named, a name hits no debt, or a Manual check
+is not reviewed.
 
 ## At IDLE
 

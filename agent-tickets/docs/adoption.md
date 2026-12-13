@@ -1,0 +1,111 @@
+# Adoption: agent-tickets, kerjaan2, skeleto
+
+Pengingat apakah sebuah fitur kerjaan2 atau skeleto sudah diadopsi, diganti,
+digugurkan, atau belum dibangun. Dasar: inventaris per commit `98b19bb`
+(13 Desember 2026). Nomor § merujuk catatan keputusan pemilik
+(`development-process/proses-development.md`).
+
+Aturan kerja (§108): untuk setiap masalah di agent-tickets, cek dulu apakah
+kerjaan2 pernah mengalaminya dan bagaimana menanganinya. Perbarui berkas ini
+setiap kali sebuah baris berubah status.
+
+Status: **diadopsi** (sama), **diubah** (diadopsi dengan perubahan),
+**diganti**, **gugur** (dibuang atas keputusan pemilik), **belum** (belum
+dibangun), **ditanya** (menunggu keputusan pemilik).
+
+## kerjaan2
+
+| Fitur kerjaan2 | Status | Di agent-tickets / alasan |
+|---|---|---|
+| Papan per folder status, `k2 init` | diubah | `.agent-tickets/`, `agt init`; tanpa `cancel` |
+| Status `cancel` | ditanya | Belum diputuskan pemilik |
+| Id tiket | diadopsi | `yymmddHHMMSS`, lalu `-2` |
+| Bagian tiket | diubah | Assumptions/Decisions ke code labels, Follow-ups gugur (§44) |
+| Frontmatter priority, lane, solo, touches | gugur | Lane gugur (§76); area bukan konsep (§62) |
+| `k2 new` | diubah | `agt new` oleh analyst (§62) |
+| `k2 quick` | gugur | Semua tiket ditulis analyst; diganti light ticket |
+| `k2 set`, `rename`, `move` | diubah | `agt set`, `agt write`, `agt move` (backlog↔todo) |
+| `show`, `ls`, `status`, `history` | diadopsi | `agt show/ls/status/history` |
+| `settings.yml` | diubah | `settings.json` dengan setting baru (§64, §66, §78, §92) |
+| `k2 commit-board` | diganti | Commit papan otomatis |
+| Planner, queue, goal, pause, together, `k2 go` | gugur | §57, §75 |
+| `k2 ready` | diganti | Tanda `ready` saat seal (§62) |
+| Survei dan `flag --order` | diubah | `agt stop --prerequisite` di DoD stage (§54) |
+| `flag --conflict` | gugur | §54 |
+| `k2 ask --blocking` | diubah | `agt ask` di DoD stage, `--gap` di work stage (§62, §67) |
+| How to reproduce | diubah | Wajib untuk bug (§77) |
+| Out of scope opsional | diubah | Wajib, tembok (§45, §67) |
+| Seal saat start | diubah | Seal saat DoD disepakati, mencakup seluruh contract (§80, §81) |
+| `k2 amend --why` | diubah | `agt amend --words`; tiket done kembali ke todo |
+| 3 lane, `strict_paths` | diganti | Light ticket + sensitive_paths + red-proof (§76, §78) |
+| Lane naik otomatis | diadopsi | RAISED saat land |
+| `k2 start` | diadopsi | `agt start`, branch `agt/<id>` |
+| `max_parallel` | diadopsi | Tanpa queue.yml |
+| `k2 submit` | diubah | Tanpa merge main saat submit |
+| `k2 verdict --fail` | diubah | `agt verdict --grounds` merujuk DoD (§49) |
+| Reviewer "break the code" | diubah | Sabotage check hanya bila tes satu-satunya bukti atau sensitif (§74, §78) |
+| Tes yang lulus tidak diulang reviewer (`00ca835`) | diadopsi | COUNTED-RUN (§74) |
+| `k2 retry`, `k2 accept` | diubah | `agt owner retry-same|retry-new|accept` (§65) |
+| `k2 land` | diadopsi | Bentrok kembali ke worker yang sama (§72) |
+| Auto-integration, integration reviewer | gugur | §72 |
+| `assume --business` dilaporkan saat land | diubah | Baris ASSUMPTION dari code labels (§51) |
+| `assume`, `overturn`, `decide` | diganti | Code labels (§44) |
+| `check`, `uncheck`, `void` | diganti | Centang bukan bukti; void lewat amend |
+| Item `(owner)` di Done when | gugur | §79 |
+| `followup` | gugur | Reviewer tidak membuat tiket (§44–§49) |
+| `k2 inbox` | diganti | `agt questions` bernomor (§86) |
+| STUCK berbasis waktu | diganti | STUCK berbasis kegagalan berulang (AGT-44) |
+| `k2 release`, `doctor --fix`, `test --last` | belum | |
+| `k2 brief` per lane/mode, `roles/*.md` | diadopsi (dikerjakan) | `roles/` + `agt brief` (§108) |
+| Test command, `--tests`, full-test | diubah | Specific/fast/full (§64) |
+| Rerun hanya yang gagal (`daa5963`) | diubah | `agt test --failed` (§85) |
+| Tes gagal disebut namanya | diadopsi | |
+| Batas waktu tes | diadopsi | 15 menit |
+| Dua kali timeout menghentikan tiket | belum | Calon kuat |
+| Tes paralel, K2_SLOT, giliran tes | belum | OPEN-5 |
+| Full test tiap 5 tiket atas izin | diganti | Otomatis saat milestone tercapai (§89, §91) |
+| Live test events, `testing/test.ts` | belum | OPEN-6 |
+| `log/<id>.jsonl`, `k2 history` | diadopsi | + board log |
+| `k2 learn`, audit lessons | diubah | `agt lessons`, batas jumlah, dirapikan analyst (§92) |
+| Worker report 6 baris | diubah | Satu baris + ≤3 catatan (§83) |
+| `k2 handoff`, Review oleh alat | diadopsi | |
+| `k2 manual` | diubah | Manual checks ditinjau di milestone gate (§79) |
+| SKILL foreman, `k2 next` | diubah | SKILL agent-tickets, `agt next` |
+| Cara bertanya ke pemilik | diadopsi | + reminder dan nomor (§86) |
+| `language` | diadopsi | §84 |
+| `roles.mjs` (hak perintah) | diadopsi | |
+| `k2-guard` (role prefix tanpa allow) | diubah | `agt guard` juga memeriksa tulisan file |
+| `ancestorRole` (peran dari proses induk) | belum | Calon kuat; menutup celah `unset AGT_ROLE` |
+| Hang guard (`sleep`, `tail -f`, `watch`) | belum | Calon kuat |
+| Hook `agent-sent` | diadopsi | `agt agent --hook` |
+| Hook SessionStart | belum | Calon kuat |
+| Hook SubagentStop | belum | |
+| Model per peran, owner settings | belum | OPEN-8 |
+| Anggaran kata teks agent dijaga tes | belum | |
+| `/kerjaan2:backlog` | belum | |
+| Viewer | belum | OPEN-7 |
+
+## skeleto
+
+| Fitur skeleto | Status | Di agent-tickets / alasan |
+|---|---|---|
+| `TechDebt Planned <lapis>` | diadopsi | |
+| `TechDebt Shortcut` | diubah | + milestone sebagai tenggat (§88) |
+| Celah `TechDebt <id>` | diganti | Label `Gap` (§61) |
+| `Assumption`, `Recommendation` | diadopsi | |
+| `Decision <id> (<asal>)` | diadopsi | |
+| Id 6 karakter buatan alat | diadopsi | `agt label-id` |
+| Rujukan `(:<id>)` | diadopsi | |
+| Explorer `check` | diubah | `agt labels`, semua bahasa |
+| Aturan hapus label | diubah | Aturan teks, tidak dicek mesin |
+| Larangan nomor tiket di label | gugur | Boleh sebagai rujukan tambahan (§87) |
+| `BusinessError tech_debt`, kerangka Planned, explorer read/build, Entity/UseCase/Gateway | tetap di skeleto | agent-tickets independen (§62) |
+
+## Baru di agent-tickets
+
+DoD stage sebelum kode; kedalaman pembuktian; Out of scope sebagai tembok;
+milestone dengan gate dan full tests otomatis; label `Gap` dan Shortcut
+bertenggat; commit label-only reviewer; Gap uang/data/akses yang menahan
+tiket; analyst sebagai notulen dan penulis semua tiket; worker reuse; context
+limit terukur; tiga pilihan owner setelah dua penolakan; ambang fast tests;
+`agt questions` bernomor; reminder.

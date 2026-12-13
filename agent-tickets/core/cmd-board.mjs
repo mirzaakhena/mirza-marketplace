@@ -43,7 +43,7 @@ export function init(argv) {
 
 // ----- new (LIFE-T1, LIFE-T2 when it goes straight to todo) -----
 
-const NEW_OPTS = { values: ['type', 'background', 'request', 'repro', 'milestone', 'blocked-by', 'related'], bools: ['todo', 'light'] };
+const NEW_OPTS = { values: ['type', 'background', 'request', 'repro', 'milestone', 'same-as', 'blocked-by', 'related'], bools: ['todo', 'light'] };
 
 // TKT-8, MIL-5: a ticket in todo has a Request, How to reproduce for a bug,
 // and a milestone.
@@ -72,7 +72,13 @@ export function create(argv) {
       const gaps = todoGaps(t);
       if (gaps.length) die(`not created: a ticket in todo needs its Request (TKT-8): ${gaps.join('; ')}`);
     }
-    if (status === 'todo' || opt.milestone) t.fm.milestone = B.resolveMilestone(board, opt.milestone || 'next'); // MIL-8
+    // MIL-7, MIL-8 (2MEK4B): the later tickets of one request name the
+    // milestone the first got, by its id or by that ticket.
+    if (opt['same-as'] && opt.milestone) die('--milestone or --same-as, not both');
+    if (opt['same-as']) {
+      const first = B.get(board, opt['same-as']);
+      t.fm.milestone = first.fm.milestone || die(`${first.id} has no milestone to share (it is in backlog)`);
+    } else if (status === 'todo' || opt.milestone) t.fm.milestone = B.resolveMilestone(board, opt.milestone || 'next');
     B.save(board, t, status);
     B.log(board, t.id, 'created', { status, milestone: t.fm.milestone || undefined });
     if (status === 'todo') B.log(board, t.id, 'moved', { from: null, to: 'todo' });
@@ -273,7 +279,7 @@ export function move(argv) {
 // ----- milestone -----
 
 export function milestone(argv) {
-  const { pos, opt } = parseArgs(argv, { values: ['title', 'words'], bools: ['accept-debts'] });
+  const { pos, opt } = parseArgs(argv, { values: ['title', 'words', 'accept-debts'] });
   const board = B.openBoard();
   const sub = pos[0] || 'ls';
   if (sub === 'new') {
@@ -318,15 +324,29 @@ export function milestone(argv) {
     const lastLand = B.readBoardLog(board).filter((e) => e.event === 'land' && e.milestone === m.id).at(-1);
     if (!full || full.exit !== 0 || (lastLand && lastLand.t > full.t)) die(`${m.id}: full tests have not passed since its last landing (MIL-14 a). Run agt fulltest ${m.id}`);
     // MIL-14 (b): debts due here are paid, or the owner accepts them for good
-    // in the words of this pass (KM5Q6A).
-    const owed = [...gate.due.map((d) => `${d.at} ${d.text}`), ...gate.unlabelled.map((d) => `${d.ticket} Done when ${d.unmet.join(',')} (accepted as is, not labelled yet)`)];
-    if (owed.length && !opt['accept-debts']) die(`${m.id}: ${owed.length} debt(s) due at this milestone are not paid (MIL-14 b):\n${owed.map((o) => `  ${o}`).join('\n')}\nPay them through tickets (with the owner's agreement, MIL-16), or record the owner accepting them for good, naming them in their words: agt milestone pass ${m.id} --words "<owner's words>" --accept-debts`);
+    // in the words of this pass, each named (KM5Q6A).
+    // Assumption NVT8J4: a TechDebt label carries no id of its own (LBL-4),
+    // so --accept-debts names a debt due by the label's file:line as the
+    // refusal prints it, or by a ticket id or label id the label names in
+    // parentheses, and a debt accepted as is but not labelled yet by its
+    // ticket id. Every debt due must be named, and every name must hit one.
+    const owedDebts = [
+      ...gate.due.map((d) => ({ name: d.at, line: `${d.at} ${d.text}`, names: (x) => x === d.at || d.text.includes(`(${x})`) || d.text.includes(`(:${x})`) })),
+      ...gate.unlabelled.map((d) => ({ name: d.ticket, line: `${d.ticket} Done when ${d.unmet.join(',')} (accepted as is, not labelled yet)`, names: (x) => x === d.ticket })),
+    ];
+    const owed = owedDebts.map((d) => d.line);
+    const named = listArg(opt['accept-debts']);
+    const howTo = `agt milestone pass ${m.id} --words "<owner's words>" --accept-debts ${owedDebts.map((d) => d.name).join(',') || '<debt>,...'}`;
+    for (const x of named) if (!owedDebts.some((d) => d.names(x))) die(`${m.id}: --accept-debts names "${x}", which is no debt due at this milestone. The debts due:\n${owed.map((o) => `  ${o}`).join('\n') || '  (none)'}`);
+    const unnamed = owedDebts.filter((d) => !named.some((x) => d.names(x)));
+    if (unnamed.length && opt['accept-debts'] !== undefined) die(`${m.id}: --accept-debts does not name every debt due at this milestone (MIL-14 b); not named:\n${unnamed.map((d) => `  ${d.line}`).join('\n')}\nPay them through tickets (MIL-16), or name each one the owner accepts for good: ${howTo}`);
+    if (unnamed.length) die(`${m.id}: ${owed.length} debt(s) due at this milestone are not paid (MIL-14 b):\n${owed.map((o) => `  ${o}`).join('\n')}\nPay them through tickets (with the owner's agreement, MIL-16), or record the owner accepting them for good, naming each in their words and here: ${howTo}`);
     const open = gate.manual.filter((x) => !x.reviewed);
     if (open.length) die(`${m.id}: Manual checks not reviewed by the owner yet (MIL-14 c): ${open.map(({ t }) => t.id).join(', ')}. When the owner has reviewed them: agt milestone checked ${m.id} --words "<owner's words>"`);
-    B.boardLog(board, 'gate-passed', { id: m.id, words: opt.words, accepted: owed.length ? owed : undefined });
+    B.boardLog(board, 'gate-passed', { id: m.id, words: opt.words, accepted: owed.length ? owed : undefined, named: named.length ? named : undefined });
     return say(`GATE-PASSED ${m.id}`, ...owed.map((o) => `ACCEPTED-FOR-GOOD ${o}: the analyst writes one light ticket turning its label into "TechDebt Planned accepted: <why>"`));
   }
-  die('usage: agt milestone new [--title "..."] | ls | set <ticket> <MS-id|current|next> | show <MS-id> | checked <MS-id> [<ticket>...] --words "..." | pass <MS-id> --words "..." [--accept-debts]');
+  die('usage: agt milestone new [--title "..."] | ls | set <ticket> <MS-id|current|next> | show <MS-id> | checked <MS-id> [<ticket>...] --words "..." | pass <MS-id> --words "..." [--accept-debts <debt>,...]');
 }
 
 // MIL-14: what the gate of a milestone still waits for, besides full tests.
@@ -337,7 +357,7 @@ export function gateState(board, m) {
   const code = L.check(board.root);
   const due = code.debts.filter((d) => d.milestone === m.id);
   const accepted = blog.filter((e) => e.event === 'debt' && e.milestone === m.id);
-  const unlabelled = accepted.filter((d) => !code.labels.some((l) => l.kind === 'TechDebt' && l.text.includes(d.ticket)));
+  const unlabelled = accepted.filter((d) => !code.labels.some((l) => L.namesDebt(l, d.ticket, d.milestone)));
   const seen = new Set(blog.filter((e) => e.event === 'manual-reviewed').flatMap((e) => e.tickets.map((x) => `${x.id}:${x.print}`)));
   const manual = m.tickets.filter((t) => T.section(t, 'Manual checks')).map((t) => ({ t, reviewed: seen.has(`${t.id}:${manualPrint(t)}`) }));
   return { due, accepted, unlabelled, manual };
@@ -421,7 +441,7 @@ export function labels(argv) {
   for (const d of c.debts.filter((x) => !opt.due || x.milestone === opt.due)) lines.push(`DUE ${d.milestone} ${d.at} ${d.text}`);
   // OPEN-24/25: debts the owner accepted, until a TechDebt label names the ticket (LBL-13 allows ticket numbers).
   for (const d of B.readBoardLog(board).filter((e) => e.event === 'debt')) {
-    if (!c.labels.some((l) => l.kind === 'TechDebt' && l.text.includes(d.ticket))) lines.push(`DEBT-UNLABELLED ${d.ticket} Done when ${d.unmet.join(',')} accepted as is (${d.milestone}); a TechDebt Shortcut label naming ${d.ticket} goes where the gap is`);
+    if (!c.labels.some((l) => L.namesDebt(l, d.ticket, d.milestone))) lines.push(`DEBT-UNLABELLED ${d.ticket} Done when ${d.unmet.join(',')} accepted as is (${d.milestone}); a TechDebt Shortcut label naming ${d.ticket} goes where the gap is`);
   }
   say(...lines);
   if (c.malformed.length || c.duplicates.length || c.dangling.length) process.exitCode = 1;

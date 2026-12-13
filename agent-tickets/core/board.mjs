@@ -269,15 +269,16 @@ export function milestones(board, tickets = loadAll(board)) {
   return [...map.values()].sort((a, b) => msCompare(a.id, b.id));
 }
 
-// Assumption 2MEK4B: OPEN-22. The milestone in progress is the oldest one
-// that holds a ticket not yet done. The next milestone, where a ticket goes
-// when the owner names none (MIL-8), is the newest open milestone (gate not
-// passed, not reached) on which no work has started yet (no ticket of it in
-// in_progress, review or done) and that is not older than the one in
-// progress. So a milestone the tool just created keeps receiving the
-// tickets of the same request until work on it starts, or until the owner
-// names another (agt milestone new); only when there is none does the tool
-// create one.
+// Assumption 2MEK4B: OPEN-22, MIL-7, MIL-8. The milestone in progress is
+// the oldest one that holds a ticket not yet done. The next milestone,
+// where a ticket goes when the owner names none, is never the one in
+// progress: it is the newest open milestone (gate not passed, not reached)
+// newer than the one in progress on which no work has started yet (no
+// ticket of it in in_progress, review or done); when there is none, the
+// tool creates one. The first ticket of a request may so open a milestone
+// that at once becomes the one in progress; the later tickets of that
+// request join it only by name: the analyst passes the id the first got
+// (--milestone <MS-id>, or --same-as <first ticket>).
 export function currentMilestone(board, all = milestones(board)) {
   return all.find((m) => m.tickets.some((t) => t.status !== 'done')) || null;
 }
@@ -294,7 +295,7 @@ export function resolveMilestone(board, want) {
     if (cur) return cur.id;
     if (all.length) return all.at(-1).id;
   } else {
-    const open = all.filter((m) => !m.passed && !m.reached && !m.started && (!cur || msCompare(m.id, cur.id) >= 0));
+    const open = all.filter((m) => !m.passed && !m.reached && !m.started && (!cur || msCompare(m.id, cur.id) > 0));
     if (open.length) return open.at(-1).id;
   }
   const id = newMilestoneId(board);
@@ -305,24 +306,43 @@ export function resolveMilestone(board, want) {
 // Assumption AQ1K08: the board is kept in git on the main branch by the tool
 // itself: agt init commits it, every land commit carries it, and after any
 // other agt command the foreman runs (no AGT_ROLE) that changed it, the tool
-// commits .agent-tickets/ alone ("agt <command> ..."), without the repo's
-// commit hooks. What subagents' agt commands change rides along with the
-// foreman's next commit. Nothing is committed while the main tree is off the
-// main branch, in the middle of a merge, or while a land runs (land commits
-// the board itself). worktrees/ and runs/ stay ignored.
+// commits .agent-tickets/ alone ("agt <command> ..."), except after agt
+// agent (a dispatch recorded is not worth a commit of its own). The repo's
+// commit hooks run; when one fails, the board is left uncommitted (and
+// unstaged) with a NOTE, and the command itself is not failed. What
+// subagents' agt commands and agt agent change rides along with the next
+// commit. Nothing is committed while the main tree is off the main branch,
+// in the middle of a merge, rebase, git am, cherry-pick or revert, or while
+// a land runs (land commits the board itself): the land lock is looked at
+// under the board lock, and land merges into main under the board lock, so
+// the two never commit in the main tree at once. worktrees/ and runs/ stay
+// ignored.
 export function commitBoard(board, message) {
   if (!fs.existsSync(path.join(board.dir, 'settings.json'))) return null;
   const main = (board.settings && board.settings.main_branch) || readSettings(board).main_branch;
-  if (gitTry(board.root, 'symbolic-ref', '--short', 'HEAD').out !== main) return `the main tree is not on ${main}`;
-  if (fs.existsSync(path.join(board.dir, '.land.lock'))) return null;
   return withLock(board, 'board', () => {
-    if (gitTry(board.root, 'rev-parse', '-q', '--verify', 'MERGE_HEAD').code === 0) return 'the main tree is in the middle of a merge';
+    if (fs.existsSync(path.join(board.dir, '.land.lock'))) return null;
+    if (gitTry(board.root, 'symbolic-ref', '--short', 'HEAD').out !== main) return `the main tree is not on ${main}`;
+    const busy = gitBusy(board.root);
+    if (busy) return busy;
     if (!gitTry(board.root, 'status', '--porcelain', '--', BOARD_DIR).out) return null;
     const a = gitTry(board.root, 'add', '-A', '--', BOARD_DIR);
     if (a.code !== 0) return a.err || a.out;
-    const c = gitTry(board.root, 'commit', '-q', '--no-verify', '-m', message, '--', BOARD_DIR);
-    return c.code !== 0 ? c.err || c.out : null;
+    const c = gitTry(board.root, 'commit', '-q', '-m', message, '--', BOARD_DIR);
+    if (c.code === 0) return null;
+    gitTry(board.root, 'reset', '-q', '--', BOARD_DIR);
+    return `the commit failed (a commit hook?): ${String(c.err || c.out).split('\n').find((l) => l.trim()) || `exit ${c.code}`}`;
   }, 30 * 1000);
+}
+
+// What git operation the main tree is in the middle of, or null.
+export function gitBusy(root) {
+  const g = gitTry(root, 'rev-parse', '--absolute-git-dir').out;
+  if (!g) return null;
+  for (const [f, what] of [['MERGE_HEAD', 'a merge'], ['rebase-merge', 'a rebase'], ['rebase-apply', 'a rebase or git am'], ['CHERRY_PICK_HEAD', 'a cherry-pick'], ['REVERT_HEAD', 'a revert']]) {
+    if (fs.existsSync(path.join(g, f))) return `the main tree is in the middle of ${what}`;
+  }
+  return null;
 }
 
 // ----- git facts -----

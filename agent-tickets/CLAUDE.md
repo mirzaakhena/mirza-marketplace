@@ -16,6 +16,11 @@ ticket in its own git worktree.
 
 ## Standing rules
 
+- For every problem met in agent-tickets, first find out whether kerjaan2 had
+  the same problem and how it handled it (code, git log, the nukitu audit)
+  before changing anything (§108). `docs/adoption.md` tracks which kerjaan2 and
+  skeleto features are adopted, changed, replaced, dropped or not built yet;
+  update it when a row changes.
 - Open items of the spec are decided while building, as `Assumption` code
   labels at the place they take effect (spec chapter Code labels), and
   reported to the owner.

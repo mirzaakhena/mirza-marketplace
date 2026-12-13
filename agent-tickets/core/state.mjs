@@ -6,7 +6,7 @@
 // for the owner) is computed here from the log, the same way every time.
 import * as B from './board.mjs';
 import * as T from './ticket.mjs';
-import { parseLine } from './labels.mjs';
+import { parseLine, namesDebt } from './labels.mjs';
 import { gitTry } from './util.mjs';
 
 export function stateOf(board, t, log = B.readLog(board, t.id)) {
@@ -15,7 +15,7 @@ export function stateOf(board, t, log = B.readLog(board, t.id)) {
     dodReturns: 0, proposed: false, rejections: 0, owner: null, stop: null,
     seal: null, sealAt: -1, amendAt: -1, raised: false, everRaised: false, removed: false,
     passedAt: null, judged: null, submitted: null, redproofAt: -1, startAt: -1,
-    specific: null, accepted: null, landBack: null, afterLandBack: false, fails: [], rounds: 0, lastReject: null,
+    specific: null, accepted: null, landBack: null, afterLandBack: false, backKind: null, backSince: null, fails: [], rounds: 0, lastReject: null,
   };
   log.forEach((e, i) => {
     switch (e.event) {
@@ -51,6 +51,8 @@ export function stateOf(board, t, log = B.readLog(board, t.id)) {
         break;
       case 'amend':
         Object.assign(s, { amendAt: i, need: i, owner: null, passedAt: null, dodReturns: 0, proposed: false, rejections: 0, afterLandBack: false, accepted: null });
+        // A landed ticket reopened starts its review rounds again.
+        if (e.from === 'done') Object.assign(s, { rounds: 0, judged: null, lastReject: null });
         break;
       case 'owner':
         Object.assign(s, { owner: null, need: i });
@@ -103,17 +105,21 @@ export function stateOf(board, t, log = B.readLog(board, t.id)) {
         Object.assign(s, { raised: true, everRaised: true, passedAt: null, need: i });
         break;
       case 'land-back':
-        Object.assign(s, { need: i, passedAt: null, landBack: e, afterLandBack: true });
+        // Why land sent it back (conflict, red, changed, changed-after-accept;
+        // older logs: from the conflict mark) and the commit it had passed at.
+        Object.assign(s, { need: i, passedAt: null, landBack: e, afterLandBack: true, backKind: e.kind || (e.conflict ? 'conflict' : /changed/.test(e.why || '') ? 'changed' : 'red'), backSince: e.since || s.judged });
         break;
     }
   });
   // Assumption 932FJ2: AGT-44. A worker goes round the same failure when
-  // its hand-over (agt submit) failed on the same failing tests twice in a
-  // row, or failed three times in a row whatever the failure; a new worker
-  // recorded on the ticket starts the count again. Rejections never count:
-  // after two of them the owner chooses (REV-4, REV-21).
+  // its hand-over (agt submit) failed on the same named failing tests twice
+  // in a row, or failed three times in a row whatever the failure (a failure
+  // that names no test counts only this way); a new worker recorded on the
+  // ticket starts the count again. Rejections never count: after two of
+  // them the owner chooses (REV-4, REV-21).
   s.failedSubmits = s.fails.length;
-  s.stuck = s.fails.length >= 3 || (s.fails.length >= 2 && s.fails.at(-1) === s.fails.at(-2));
+  s.sameFailure = s.fails.length >= 2 && !!s.fails.at(-1) && s.fails.at(-1) === s.fails.at(-2);
+  s.stuck = s.fails.length >= 3 || s.sameFailure;
   s.openQuestions = T.questions(t).filter((q) => q.status === 'open');
   s.ownerWait = s.owner || (s.openQuestions.length ? 'question' : null);
   s.reviewed = reviewed(t, s);
@@ -128,8 +134,13 @@ export function stateOf(board, t, log = B.readLog(board, t.id)) {
 // land; only the owner removes a reviewer.
 export const reviewed = (t, s) => (s.removed ? false : t.fm.light ? s.everRaised : true);
 
-// What failed in a submit run, to tell the same failure from another.
-const failSign = (e) => (e.parts || []).filter((p) => p.exit !== 0).map((p) => `${p.kind}:${p.exit}:${[...(p.failed || [])].sort().join('|')}`).join(';');
+// What failed in a submit run, to tell the same failure from another; null
+// when no failing test is named (two such failures are not known the same).
+const failSign = (e) => {
+  const bad = (e.parts || []).filter((p) => p.exit !== 0);
+  if (!bad.some((p) => (p.failed || []).length)) return null;
+  return bad.map((p) => `${p.kind}:${p.exit}:${[...(p.failed || [])].sort().join('|')}`).join(';');
+};
 
 export const blockers = (board, t) => t.fm.blocked_by.filter((id) => {
   try {
@@ -189,22 +200,24 @@ export function active(board, tickets = B.loadAll(board, ['todo', 'in_progress',
 }
 
 // Assumption TNRCT4: REV-21 (c), OPEN-25. A ticket the owner accepted as
-// is lands once its worker has written, in a commit of label lines only on
-// its branch, at least one `TechDebt Shortcut <milestone>: ... (<ticket>)`
-// label naming it for the unmet Done when lines; until then it waits out
-// of the land queue and agt next says DEBT. With no unmet line named,
-// nothing is owed.
+// is lands once its worker has added, after the accept (in commits on its
+// branch after the commit accepted), at least one
+// `TechDebt Shortcut <milestone>: ... (<ticket>)` label whose milestone is
+// the ticket's and which names the ticket in parentheses, for the unmet
+// Done when lines; until then it waits out of the land queue and agt next
+// says DEBT. With no unmet line named, nothing is owed.
 export function debtOwed(board, t, s) {
   if (!s.accepted || !(s.accepted.unmet || []).length) return false;
   const tip = gitTry(board.root, 'rev-parse', '--verify', '--quiet', B.branchOf(t.id)).out;
   if (!tip) return false;
-  const diff = gitTry(board.root, 'diff', '--unified=0', '--no-color', `${board.settings.main_branch}...${tip}`, '--', '.', `:(exclude)${B.BOARD_DIR}`).out;
+  const from = s.accepted.commit ? `${s.accepted.commit}..${tip}` : `${board.settings.main_branch}...${tip}`;
+  const diff = gitTry(board.root, 'diff', '--unified=0', '--no-color', from, '--', '.', `:(exclude)${B.BOARD_DIR}`).out;
   let file = '';
   for (const line of diff.split('\n')) {
     if (line.startsWith('+++ ')) file = line.slice(6);
     else if (line.startsWith('+')) {
       const l = parseLine(line.slice(1), file);
-      if (l && !l.malformed && l.kind === 'TechDebt' && l.debt === 'Shortcut' && l.text.includes(t.id)) return false;
+      if (l && namesDebt(l, t.id, t.fm.milestone)) return false;
     }
   }
   return true;

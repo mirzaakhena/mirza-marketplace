@@ -10,6 +10,10 @@ another ticket, change nothing and report that you serve only your ticket.
 The board changes only through `agt` (on PATH; `agt help <command>`).
 `agt show <id>` prints the ticket and where it stands; read it at the start
 of every round, with the project's own rules (`CLAUDE.md`, `AGENTS.md`).
+Run each `agt` command alone, in a Bash call of its own (several may be
+joined by `&&`; text for `-` may come from a heredoc): no `cd`, pipe or other
+command around it, or the guard refuses it. agt finds the board from any
+folder of the repo.
 
 ## Boundaries
 
@@ -99,6 +103,12 @@ round <n> since <commit>): the ticket had passed at that commit; its worker
 merged main and resolved a conflict or a red run. Judge only that change
 (`git -C <worktree> log -p --cc <that commit>..HEAD`): does it keep what
 both sides meant, and nothing more? This round is not a rejection.
+
+**Changed after it passed or was accepted** (`agt next`: REVIEW <id>
+changed-after-pass or changed-after-accept round <n> since <commit>): its
+branch got commits after that commit that were more than label lines, so
+land sent it back. Judge every commit since then against the DoD, as in a
+work round (`git -C <worktree> log -p <that commit>..HEAD`).
 
 **A light ticket raised at land** (REVIEW <id> raised): it never had a
 reviewer. Judge its DoD against the Request and its result against the DoD

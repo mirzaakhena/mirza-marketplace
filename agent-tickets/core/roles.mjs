@@ -2,13 +2,15 @@
 // Assumption 7CTX0P: OPEN-4. The role reaches agt through the environment
 // variable AGT_ROLE (worker, reviewer or analyst; AGT_AGENT carries the
 // agent id), which the plugin's PreToolUse hook writes in front of every
-// Bash command a subagent runs (`agt guard`). With no AGT_ROLE the caller
+// agt call a subagent makes (`agt guard`). With no AGT_ROLE the caller
 // is the foreman, speaking for the owner, and nothing is refused.
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import * as B from './board.mjs';
 import { stateOf } from './state.mjs';
-import { shellEffects } from './shell.mjs';
+import { shellEffects, agtCall } from './shell.mjs';
 import { run, die } from './util.mjs';
 
 const READ = ['help', 'show', 'ls', 'status', 'history', 'questions', 'labels', 'label-id', 'next', 'milestone', 'lessons', 'context'];
@@ -28,11 +30,55 @@ export const WRITES = {
   reviewer: [],
 };
 
-// TechDebt Planned role-from-ancestors: the guard's prefix is the only carrier
-// of AGT_ROLE. The guard denies a Bash line that unsets or reassigns it
-// (unset, export, env -i/-u, NAME=...), but a script or program that runs
-// agt with a cleaned environment still runs it as the foreman.
 export const role = () => process.env.AGT_ROLE || null;
+
+// Assumption SRZV7G: AGT-33. A process an agent started is that agent's,
+// whatever its environment says now: the tests agt submit runs (which drop
+// AGT_ROLE) or a script that empties the environment. The guard's prefix
+// names the board too (AGT_BOARD, a hash of its root), and the prefix stays
+// in the command line of the agent's shell, which no process below it can
+// change. So before anything runs, agt walks up its ancestor processes
+// (ps) and takes the role of the outermost one whose prefix names this
+// board; a test suite's throwaway boards have other names and stay free.
+// TechDebt Planned role-from-ancestors: with no ps (Windows) nothing is
+// found; and a Bash call that is not an agt call carries no prefix (the
+// guard does not rewrite it), so agt started inside it (a script, bash -c,
+// a cwd outside the board's repo) runs as the foreman. Such a call goes
+// through the user's own permission flow, never approved by the guard.
+export const boardMark = (root) => createHash('sha1').update(real(root)).digest('hex').slice(0, 12);
+
+const PREFIX = /export AGT_ROLE=(worker|reviewer|analyst) AGT_AGENT=([A-Za-z0-9_-]*) AGT_BOARD=([0-9a-f]{12})/;
+
+export function ancestorRole(mark) {
+  if (process.platform === 'win32') return null;
+  const r = spawnSync('ps', ['-A', '-ww', '-o', 'pid=,ppid=,args='], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+  if (r.status !== 0 || !r.stdout) return null;
+  const procs = new Map();
+  for (const line of r.stdout.split('\n')) {
+    const m = line.match(/^\s*(\d+)\s+(\d+)\s(.*)$/);
+    if (m) procs.set(Number(m[1]), { ppid: Number(m[2]), args: m[3] });
+  }
+  let found = null;
+  const seen = new Set();
+  for (let pid = process.ppid; pid > 1 && procs.has(pid) && !seen.has(pid); pid = procs.get(pid).ppid) {
+    seen.add(pid);
+    const m = procs.get(pid).args.match(PREFIX);
+    if (m && m[3] === mark) found = { role: m[1], agent: m[2] };
+  }
+  return found;
+}
+
+// Puts the role of an ancestor agent back into the environment (SRZV7G).
+export function adoptAncestorRole(cwd = process.cwd()) {
+  const r = run('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd });
+  if (r.code !== 0) return;
+  const root = path.dirname(r.out);
+  if (!fs.existsSync(path.join(root, B.BOARD_DIR, 'settings.json'))) return;
+  const a = ancestorRole(boardMark(root));
+  if (!a) return;
+  process.env.AGT_ROLE = a.role;
+  if (a.agent) process.env.AGT_AGENT = a.agent;
+}
 
 // Why the current role may not run this command, or null.
 export function refusal(cmd, pos) {
@@ -104,17 +150,30 @@ export function gitRefusal(command) {
   return null;
 }
 
-// Assumption RW58DB: a subagent is one of agent-tickets' own agents: agent_type
-// "agent-tickets:worker" (the plugin's name space) or a bare "worker",
-// "reviewer" or "analyst" (the same agent copied into a project). Agents of
-// another plugin with the same name (e.g. "kerjaan2:worker") are left alone.
-export const ROLE_OF_TYPE = /^(?:agent-tickets:)?(worker|reviewer|analyst)$/;
+// Assumption RW58DB: the guard and the dispatch record act only for
+// agent-tickets' own agents, agent_type exactly "agent-tickets:worker",
+// "agent-tickets:reviewer" or "agent-tickets:analyst", and the guard only
+// inside a git repo whose root holds a board (.agent-tickets/settings.json).
+// Any other agent (a bare "worker" of the user's, another plugin's
+// "kerjaan2:worker") and any other repo get no answer from it at all.
+export const ROLE_OF_TYPE = /^agent-tickets:(worker|reviewer|analyst)$/;
 
 // The agent's ticket in work: the in_progress or review ticket whose
 // recorded agent for this role is this agent.
 function ticketOfAgent(board, r, agent) {
   for (const t of B.loadAll(board, ['in_progress', 'review'])) if (stateOf(board, t)[r] === agent) return t;
   return null;
+}
+
+// The work tree a git directory belongs to: <common>/worktrees/<name> is
+// the linked worktree of that name, the common git directory itself the
+// main tree; any other folder stands for itself.
+function treeOfGitDir(ctx, g) {
+  const q = real(g);
+  const linked = path.join(ctx.gitCommon, 'worktrees');
+  if (inside(linked, q) && q !== linked) return path.join(ctx.wtRoot, path.relative(linked, q).split(path.sep)[0]);
+  if (inside(ctx.gitCommon, q)) return ctx.root;
+  return q;
 }
 
 // Where a path lies for a subagent: outside the project, in its own
@@ -133,53 +192,66 @@ function placeOf(ctx, p) {
 // a subagent's Bash line (core/shell.mjs) and denies: a change to AGT_ROLE
 // or AGT_AGENT; a file written into the board (redirection, tee, sed -i,
 // cp, mv, rm, touch, mkdir, ...), except the analyst's notes/ and
-// lessons.md; a file written into another ticket's worktree; for a worker
-// or reviewer, a file written into the main tree; and a git command that
-// changes a tree (merge, commit, add, stash, checkout, ...) run in the main
-// tree, the board or another worktree (for the analyst, anywhere in the
-// project). Writes outside the project (scratch copies) are left alone.
+// lessons.md; a file written into another ticket's worktree; a file
+// written into the main tree (for the analyst, who never touches code,
+// anywhere in the project but notes/ and lessons.md); and a git command
+// that changes a tree (merge, commit, add, stash, checkout, ...) whose work
+// tree or repository (the folder it runs in, -C, --work-tree, --git-dir,
+// GIT_WORK_TREE, GIT_DIR) is the main tree, the board or another worktree
+// (for the analyst, anywhere in the project). Writes outside the project
+// (scratch copies) are left alone.
 // TechDebt Planned bash-guard: the line is read, not run: files written by
-// programs (scripts, node -e, npm scripts, make, find -exec/-delete,
-// xargs), paths built from variables or command substitution, and git
-// aliases are not seen. agt's own refusals, submit's and verdict's checks
-// of the branch, and land's checks of the main tree stand behind it.
+// programs (scripts, node -e, python -c, npm scripts, make, find
+// -exec/-delete, xargs), paths built from variables or command
+// substitution (a git -C "$d" or --work-tree "$d" included), and git
+// aliases are not seen. Since only agt calls are rewritten by the guard
+// (:65VFRV), what it misses goes through the user's own permission flow;
+// agt's own refusals, submit's and verdict's checks of the branch, and
+// land's checks of the main tree stand behind it.
 function bashRefusal(ctx, command) {
   const bad = gitRefusal(command);
   if (bad) return `agent-tickets: ${bad} is not the ${ctx.r}'s to do (AGT-30). Land and the board do that; say what you need in your report.`;
   for (const e of shellEffects(command, ctx.cwd)) {
     if (e.kind === 'env') return `agent-tickets: AGT_ROLE and AGT_AGENT are set by the guard; a ${ctx.r} does not change or drop them (AGT-33).`;
-    if (!ctx.root) continue;
     if (e.kind === 'write' && e.path) {
       const at = placeOf(ctx, e.path);
       if (at === 'board') return `agent-tickets: ${e.path} is in the board, which changes only through agt (AGT-28).`;
       if (at === 'worktree') return `agent-tickets: ${e.path} is in another ticket's worktree (AGT-27).`;
-      if (at === 'main' && ctx.r !== 'analyst') return `agent-tickets: ${e.path} is in the main tree; a ${ctx.r} writes only ${ctx.ownWt() ? `inside its ticket's worktree ${ctx.ownWt()}` : 'in a scratch copy outside the project'} (AGT-27${ctx.r === 'reviewer' ? ', REV-12' : ''}).`;
+      if (at === 'main' && ctx.r === 'analyst') return `agent-tickets: ${e.path} is in the project; the analyst changes no code and writes only .agent-tickets/notes/ and .agent-tickets/lessons.md (AGT-28).`;
+      if (at === 'main') return `agent-tickets: ${e.path} is in the main tree; a ${ctx.r} writes only ${ctx.ownWt() ? `inside its ticket's worktree ${ctx.ownWt()}` : 'in a scratch copy outside the project'} (AGT-27${ctx.r === 'reviewer' ? ', REV-12' : ''}).`;
     }
-    if (e.kind === 'git' && e.dir) {
-      const at = placeOf(ctx, e.dir);
-      if (at === 'outside' || (at === 'own' && ctx.r !== 'analyst')) continue;
-      return `agent-tickets: git ${e.sub} in ${e.dir} is not the ${ctx.r}'s to run: ${ctx.r === 'analyst' ? 'the analyst changes no code' : `a ${ctx.r} changes only its own ticket's worktree`}; main changes only through land (AGT-27, AGT-30, LIFE-5).`;
+    if (e.kind === 'git') {
+      const targets = [e.dir, e.gitDir && treeOfGitDir(ctx, e.gitDir)].filter(Boolean);
+      for (const target of targets) {
+        const at = placeOf(ctx, target);
+        if (at === 'outside' || (at === 'own' && ctx.r !== 'analyst')) continue;
+        return `agent-tickets: git ${e.sub} on ${target} is not the ${ctx.r}'s to run: ${ctx.r === 'analyst' ? 'the analyst changes no code' : `a ${ctx.r} changes only its own ticket's worktree`}; main changes only through land (AGT-27, AGT-30, LIFE-5).`;
+      }
     }
   }
   return null;
 }
 
-// Input: the hook's JSON. Output: null (no decision: the normal permission
-// flow), or { deny: reason }, or { allow: reason, updatedInput }.
-export function guardDecision(inp, env = process.env) {
-  const r = env.AGT_ROLE || String(inp.agent_type || '').match(ROLE_OF_TYPE)?.[1];
-  if (!r || !inp.agent_id && !env.AGT_ROLE) return null; // the main session: the foreman
-  const agent = String(env.AGT_AGENT || inp.agent_id || '').replace(/[^A-Za-z0-9_-]/g, '');
+// Input: the hook's JSON. Output: null (no answer at all: Claude Code's
+// normal permission flow, as without the plugin), { deny: reason }, or
+// { updatedInput } for an agt call.
+export function guardDecision(inp) {
+  const r = String(inp.agent_type || '').match(ROLE_OF_TYPE)?.[1];
+  if (!r || !inp.agent_id) return null; // the main session (the foreman), or not our agent
+  const agent = String(inp.agent_id).replace(/[^A-Za-z0-9_-]/g, '');
   const ti = inp.tool_input || {};
   const cwd = inp.cwd || process.cwd();
+  const rr = run('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd });
+  if (rr.code !== 0) return null; // not in a git repo
+  const root = real(path.dirname(rr.out));
+  const boardDir = path.join(root, B.BOARD_DIR);
+  if (!fs.existsSync(path.join(boardDir, 'settings.json'))) return null; // a repo without a board
+  const wtRoot = path.join(boardDir, 'worktrees');
   if (inp.tool_name === 'Bash') {
     if (typeof ti.command !== 'string') return null;
-    const rr = run('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd });
-    const root = rr.code === 0 ? real(path.dirname(rr.out)) : null;
-    const boardDir = root && path.join(root, B.BOARD_DIR);
     let own;
     const ctx = {
-      r, cwd, root, boardDir, wtRoot: boardDir && path.join(boardDir, 'worktrees'),
+      r, cwd, root, boardDir, wtRoot, gitCommon: real(rr.out),
       ownWt: () => {
         if (own === undefined) {
           own = null;
@@ -193,33 +265,33 @@ export function guardDecision(inp, env = process.env) {
     };
     const why = bashRefusal(ctx, ti.command);
     if (why) return { deny: why };
-    // Assumption 65VFRV: a Bash call the guard has checked and allowed for
-    // the subagent's role is answered "allow" together with its rewritten
-    // command, because Claude Code applies a hook's updatedInput reliably
-    // only with a decision (without one, auto mode may refuse the changed
-    // call). This approves those subagent calls without a permission
-    // prompt; the user's own deny and ask rules are still applied.
-    return { allow: `agent-tickets guard: allowed for the ${r}`, updatedInput: { ...ti, command: `export AGT_ROLE=${r} AGT_AGENT=${agent}; ${ti.command}` } };
+    const call = agtCall(ti.command);
+    // agt among other commands would run without the prefix, as the foreman.
+    if (call === 'mixed') return { deny: `agent-tickets: run agt alone, in a Bash call of its own (several agt commands may be joined by && or ;): no cd, pipe, substitution or other command around it; agt finds the board from any folder of the repo. Otherwise the guard cannot tell agt that a ${r} is calling (AGT-33).` };
+    // Assumption 65VFRV: OPEN-4. Only an agt call is rewritten: it gets the
+    // prefix (export AGT_ROLE=<role> AGT_AGENT=<id> AGT_BOARD=<board>;) as
+    // updatedInput, with no permission decision, so the user's permission
+    // flow (prompts, their allow, ask and deny rules) applies to it as to
+    // any call; kerjaan2's guard did the same, and its role refusals in real
+    // use show the rewritten command ran. Every other Bash call gets no
+    // answer, or a deny.
+    if (call === 'pure') return { updatedInput: { ...ti, command: `export AGT_ROLE=${r} AGT_AGENT=${agent} AGT_BOARD=${boardMark(root)}; ${ti.command}` } };
+    return null;
   }
   const file = ti.file_path || ti.notebook_path;
   if (!['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(inp.tool_name) || !file) return null;
-  const rr = run('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd });
-  if (rr.code !== 0) return null;
-  const root = real(path.dirname(rr.out));
   const p = real(path.resolve(cwd, file));
   if (!inside(root, p)) return null; // a scratch copy outside the project
-  const boardDir = path.join(root, B.BOARD_DIR);
-  const wtRoot = path.join(boardDir, 'worktrees');
+  // REC-8: the analyst tidies lessons.md; AGT-16: it keeps its notes in
+  // the board's notes/ folder (:031MDD).
+  if (r === 'analyst' && (p === path.join(boardDir, 'lessons.md') || inside(path.join(boardDir, 'notes'), p))) return null;
   if (inside(boardDir, p) && !inside(wtRoot, p)) {
-    // REC-8: the analyst tidies lessons.md; AGT-16: it keeps its notes in
-    // the board's notes/ folder (:031MDD).
-    if (r === 'analyst' && (p === path.join(boardDir, 'lessons.md') || inside(path.join(boardDir, 'notes'), p))) return null;
     return { deny: `agent-tickets: the board changes only through agt (AGT-28). Use agt write / agt ask / agt propose and the like.` };
   }
+  if (r === 'analyst') return { deny: 'agent-tickets: the analyst changes no code; it writes only .agent-tickets/notes/ and .agent-tickets/lessons.md (AGT-28).' };
   // Assumption 9YP51N: OPEN-11. In the DoD stage the worker reads the code in
   // the main tree and has no worktree; it may edit files only in the worktree
   // of a ticket in work recorded to it (LIFE-2: the DoD stage changes no code).
-  if (r === 'analyst') return inside(wtRoot, p) ? { deny: 'agent-tickets: the analyst does not touch a ticket worktree.' } : null;
   let own = null;
   try {
     own = ticketOfAgent(B.openBoard({ cwd: root }), r, agent);

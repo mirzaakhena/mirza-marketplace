@@ -56,7 +56,7 @@ export function next() {
     // AGT-44: a worker going round the same failure is replaced, even while
     // it is still at work on it.
     if (t.status === 'in_progress' && s.stuck && !s.ownerWait) {
-      lines.push(`STUCK ${t.id} worker ${s.worker || '-'}: ${s.failedSubmits} failed submits in a row${s.failedSubmits < 3 ? ' on the same failing tests' : ''}; when it reports (or stop it), dispatch a new worker and record it (AGT-44)`);
+      lines.push(`STUCK ${t.id} worker ${s.worker || '-'}: ${s.failedSubmits} failed submits in a row${s.sameFailure ? ' on the same failing tests' : ''}; when it reports (or stop it), dispatch a new worker and record it (AGT-44)`);
       continue;
     }
     if (s.working) {
@@ -68,12 +68,13 @@ export function next() {
       const stage = t.status === 'todo' ? 'dod'
         : t.status === 'in_progress' ? 'dod amended: judge the amended DoD against the Request'
           : s.raised ? 'raised: judge DoD and result together'
-            : s.afterLandBack ? `land-back round ${s.rounds + 1}: judge only the merge since ${String(s.judged || '').slice(0, 7) || 'the passed commit'}`
+            : s.afterLandBack ? backStage(s)
               : `work round ${s.rounds + 1}`;
       lines.push(`REVIEW ${t.id} ${stage} ${assign(s.reviewer, 'reviewer')}`);
     } else if (s.actor === 'worker' && t.status === 'in_progress') {
       const e = B.readLog(board, t.id)[s.need];
       let why = REASONS[e?.event] || '';
+      if (e?.event === 'land-back' && /^changed/.test(s.backKind)) why = s.backKind === 'changed-after-accept' ? 'land sent it back: after the owner\'s accept its branch changed more than label lines' : 'land sent it back: its branch changed after it passed';
       if (e?.event === 'dod-verdict' && e.result === 'return') why = 'amended DoD returned';
       if (s.amendOpen && s.reviewed) why += ': revise the DoD and propose it (agt propose); its reviewer agrees it before the work goes on';
       lines.push(`WORK ${t.id} ${assign(s.worker, 'worker')} ${why}`.trim());
@@ -130,4 +131,15 @@ export function next() {
   if (nLessons > board.settings.lessons_limit) lines.push(`LESSONS-FULL ${nLessons}/${board.settings.lessons_limit}: ask the analyst to tidy lessons.md (AGT-A5)`);
   const acting = lines.filter((l) => !/^(OFFER-FULLTESTS|LESSONS-FULL)/.test(l));
   console.log([...lines, ...waits, acting.length ? null : waits.length ? 'BUSY' : 'IDLE'].filter(Boolean).join('\n'));
+}
+
+// The review round after land sent a ticket back and it was resubmitted:
+// what changed since the commit it had passed (or was accepted) at.
+function backStage(s) {
+  const since = String(s.backSince || s.judged || '').slice(0, 7) || 'the passed commit';
+  const round = s.rounds + 1;
+  if (s.backKind === 'changed-after-accept') return `changed-after-accept round ${round} since ${since}: accepted as is there, its branch then changed more than label lines; judge every commit since then against the DoD`;
+  if (s.backKind === 'changed') return `changed-after-pass round ${round} since ${since}: its branch changed after it passed; judge every commit since then against the DoD`;
+  if (s.backKind === 'red') return `land-back round ${round} since ${since}: the tests were red with main merged in; judge only the fix since then`;
+  return `land-back round ${round} since ${since}: judge only the merge since then`;
 }

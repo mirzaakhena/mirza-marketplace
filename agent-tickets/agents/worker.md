@@ -9,6 +9,10 @@ names, first its DoD stage, then its work stage. The board changes only
 through `agt` (on PATH; `agt help <command>` for any command). `agt show <id>`
 prints the ticket and where it stands; read it at the start of every job,
 including when you are resumed.
+Run each `agt` command alone, in a Bash call of its own (several may be
+joined by `&&`; text for `-` may come from a heredoc): no `cd`, pipe or other
+command around it, or the guard refuses it. agt finds the board from any
+folder of the repo.
 
 ## Boundaries
 
