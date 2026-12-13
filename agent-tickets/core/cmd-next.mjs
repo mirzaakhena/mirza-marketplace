@@ -6,7 +6,11 @@ import { measure } from './context.mjs';
 import { lessonLines, sinceGreen } from './cmd-board.mjs';
 
 export function next() {
-  const board = B.openBoard();
+  console.log(nextLines(B.openBoard()).join('\n'));
+}
+
+// The lines of agt next, for the command and the SessionStart hook.
+export function nextLines(board) {
   const lim = board.settings.max_parallel;
   const tickets = B.loadAll(board, ['todo', 'in_progress', 'review']);
   const st = new Map(tickets.map((t) => [t.id, stateOf(board, t)]));
@@ -124,7 +128,7 @@ export function next() {
   const nLessons = lessonLines(board).length;
   if (nLessons > board.settings.lessons_limit) lines.push(`LESSONS-FULL ${nLessons}/${board.settings.lessons_limit}: ask the analyst to tidy lessons.md (AGT-A5)`);
   const acting = lines.filter((l) => !/^(OFFER-FULLTESTS|LESSONS-FULL)/.test(l));
-  console.log([...lines, ...waits, acting.length ? null : waits.length ? 'BUSY' : 'IDLE'].filter(Boolean).join('\n'));
+  return [...lines, ...waits, acting.length ? null : waits.length ? 'BUSY' : 'IDLE'].filter(Boolean);
 }
 
 // The review round after land sent a ticket back and it was resubmitted:

@@ -1125,7 +1125,7 @@ test('TNRCT4: only a debt label added after the accept, due at the ticket\'s mil
 test('help: every command explains itself', () => {
   const r = repo();
   const list = r.k('help').out;
-  for (const c of ['init', 'new', 'next', 'land', 'guard', 'context', 'questions', 'propose', 'dod-verdict', 'verdict', 'owner', 'amend']) {
+  for (const c of ['init', 'new', 'next', 'land', 'guard', 'context', 'questions', 'propose', 'dod-verdict', 'verdict', 'owner', 'amend', 'doctor', 'session-start', 'subagent-stop']) {
     assert.match(list, new RegExp(`^${c} `, 'm'));
     assert.match(r.k(c, '--help').out, /^agt .*\nWho: /);
   }
@@ -1256,4 +1256,152 @@ test('brief: every tag in roles/*.md is selectable, and every brief agt can prin
     noVar(text);
     assert.doesNotMatch(text, /<!--/);
   }
+});
+
+// ----- from kerjaan2: hang guard, SessionStart, SubagentStop, doctor -----
+
+test('hang guard: commands that never end are denied to our agents in any repo; normal ones are not', () => {
+  const r = repo();
+  const id = todo(r);
+  const wt = started(r, id);
+  const plain = tmpdir('agt-plain-');
+  sh(plain, 'git', ['init', '-q']);
+  const worker = { agent_id: 'w1', agent_type: 'agent-tickets:worker' };
+  const g = (cwd, command, who = worker) => {
+    const o = sh(cwd, AGT, ['guard'], { input: JSON.stringify({ cwd, ...who, tool_name: 'Bash', tool_input: { command } }) });
+    return o.out.trim() ? JSON.parse(o.out).hookSpecificOutput : null;
+  };
+  const hangs = ['tail -f run.log', 'tail --follow=name x.log', 'cat > /tmp/x', 'echo a && tee out.txt', 'watch -n 5 agt next', 'until [ -s out ]; do sleep 5; done', 'while true; do agt show 1; sleep 30; done'];
+  for (const cwd of [wt, plain]) {
+    for (const c of hangs) {
+      const d = g(cwd, c);
+      assert.equal(d?.permissionDecision, 'deny', c);
+      assert.match(d.permissionDecisionReason, /^agent-tickets: this command was refused before it ran/, c);
+    }
+  }
+  assert.equal(g(wt, 'tail -f run.log', { agent_id: 'r1', agent_type: 'agent-tickets:reviewer' }).permissionDecision, 'deny');
+  // the foreman and agents that are not ours are left alone
+  assert.equal(g(wt, 'tail -f run.log', {}), null);
+  assert.equal(g(wt, 'tail -f run.log', { agent_id: 'k1', agent_type: 'kerjaan2:worker' }), null);
+  const fine = ['for i in 1 2 3; do sleep 1; done', 'i=0; while [ $i -lt 5 ]; do sleep 1; i=$((i+1)); done', 'tail -n 50 run.log', "cat > notes.txt <<'EOF'\nhalo\nEOF", 'cat app.txt | tee copy.txt', 'git commit -m "tail -f is gone"'];
+  for (const c of fine) {
+    assert.notEqual(g(wt, c)?.permissionDecision, 'deny', c);
+    assert.equal(g(plain, c), null, c);
+  }
+});
+
+test('session-start: a board with work in flight tells the session it is the foreman; nothing in flight says nothing', () => {
+  const r = repo();
+  const ss = (cwd = r.dir) => {
+    const o = sh(cwd, AGT, ['session-start'], { input: JSON.stringify({ cwd, hook_event_name: 'SessionStart', source: 'startup' }) });
+    assert.equal(o.code, 0, o.out);
+    return o.out.trim() ? JSON.parse(o.out).hookSpecificOutput : null;
+  };
+  assert.equal(ss(), null); // IDLE
+  const id = todo(r);
+  r.k('agent', id, 'worker', 'w1');
+  let h = ss();
+  assert.equal(h.hookEventName, 'SessionStart');
+  assert.match(h.additionalContext, /You are the foreman \(skill agent-tickets\)/);
+  assert.match(h.additionalContext, new RegExp(`WAIT ${id} worker w1`));
+  assert.match(h.additionalContext, /agt status/);
+  assert.doesNotMatch(h.additionalContext, /wait for the owner: run/);
+  r.k('ask', id, 'Warna apa?', W);
+  h = ss();
+  assert.match(h.additionalContext, /1 item\(s\) wait for the owner: run `agt questions`/);
+  assert.doesNotMatch(h.additionalContext, /^(OWNER|IDLE|BUSY)/m);
+  // a ready ticket alone: START is the foreman's choice, not work in flight
+  const r2 = repo();
+  ready(r2, todo(r2, 'Ringan', ['--light']), { light: true });
+  assert.match(r2.k('next').out, /^START /m);
+  assert.equal(sh(r2.dir, AGT, ['session-start'], { input: JSON.stringify({ cwd: r2.dir }) }).out, '');
+  // no board, not a repo: nothing; settings that cannot be read: said briefly
+  const plain = tmpdir('agt-plain-');
+  assert.equal(ss(plain), null);
+  sh(plain, 'git', ['init', '-q']);
+  assert.equal(ss(plain), null);
+  fs.writeFileSync(path.join(r.dir, '.agent-tickets', 'settings.json'), '{ broken');
+  assert.match(ss().additionalContext, /^agent-tickets: the board here cannot be read\. .*settings\.json/);
+  // even with a role in the environment it is never refused
+  const o = sh(r2.dir, AGT, ['session-start'], { input: '{}', env: { AGT_ROLE: 'worker', AGT_AGENT: 'w1' } });
+  assert.equal(o.code, 0, o.out);
+});
+
+test('subagent-stop: a worker that stops before handing over is told once to end its job', () => {
+  const r = repo();
+  const id = todo(r);
+  const stop = (inp) => {
+    const o = sh(r.dir, AGT, ['subagent-stop'], { input: JSON.stringify({ cwd: r.dir, hook_event_name: 'SubagentStop', agent_type: 'agent-tickets:worker', stop_hook_active: false, ...inp }) });
+    assert.equal(o.code, 0, o.out);
+    return o.out.trim() ? JSON.parse(o.out) : null;
+  };
+  assert.equal(stop({ agent_id: 'w1' }), null); // not recorded yet
+  r.k('agent', id, 'worker', 'w1');
+  let d = stop({ agent_id: 'w1' });
+  assert.equal(d.decision, 'block');
+  assert.match(d.reason, new RegExp(`Ticket ${id} is still yours`));
+  assert.match(d.reason, /agt propose .*agt ask .*agt stop/);
+  assert.match(d.reason, /NOT-DONE — <reason>/);
+  assert.equal(stop({ agent_id: 'w1', stop_hook_active: true }), null);
+  assert.equal(stop({ agent_id: 'w2' }), null);
+  assert.equal(stop({ agent_id: 'w1', agent_type: 'kerjaan2:worker' }), null);
+  // it asked: the board moved, it may stop
+  r.k('ask', id, 'Warna apa?', W);
+  assert.equal(stop({ agent_id: 'w1' }), null);
+  r.k('answer', id, 'Q1', 'biru');
+  assert.equal(stop({ agent_id: 'w1' }), null); // not resumed yet
+  // work stage: resumed and stopping without submit
+  const id2 = todo(r, 'Kedua');
+  started(r, id2);
+  r.k('agent', id2, 'worker', 'w1');
+  d = stop({ agent_id: 'w1' });
+  assert.match(d.reason, new RegExp(`Ticket ${id2} .*agt submit ${id2}.*--gap`));
+  // no board: nothing, and never a failure
+  const plain = tmpdir('agt-plain-');
+  assert.equal(sh(plain, AGT, ['subagent-stop'], { input: JSON.stringify({ cwd: plain, agent_id: 'w1', agent_type: 'agent-tickets:worker' }) }).out, '');
+  assert.equal(sh(plain, AGT, ['subagent-stop'], { input: 'not json' }).code, 0);
+});
+
+test('doctor: stray worktrees, done or orphan branches and stale locks are found, and --fix removes the clean ones', () => {
+  const r = repo();
+  assert.equal(r.k('doctor').out.trim(), 'OK nothing to clean');
+  const id = todo(r);
+  const wt = started(r, id);
+  assert.equal(r.k('doctor').out.trim(), 'OK nothing to clean'); // in flight
+  const wtRoot = path.join(r.dir, '.agent-tickets', 'worktrees');
+  // a clean stray worktree on an orphan branch, and a dirty one
+  r.git('worktree', 'add', '-q', '-b', 'agt/999999999999', path.join(wtRoot, '999999999999'), 'main');
+  r.git('worktree', 'add', '-q', '--detach', path.join(wtRoot, 'old'), 'main');
+  fs.writeFileSync(path.join(wtRoot, 'old', 'wip.txt'), 'x');
+  // a merged orphan branch, an unmerged one
+  r.git('branch', 'agt/888888888888', 'main');
+  r.git('branch', 'agt/777777777777', 'main');
+  r.git('-C', wt, 'commit', '-q', '--allow-empty', '-m', 'w');
+  r.git('branch', '-f', 'agt/777777777777', `agt/${id}`);
+  // a stale lock
+  const lock = path.join(r.dir, '.agent-tickets', '.land.lock');
+  fs.mkdirSync(lock);
+  fs.writeFileSync(path.join(lock, 'pid'), '999999');
+  let o = r.k('doctor');
+  assert.equal(o.code, 1, o.out);
+  assert.match(o.out, /^FOUND worktree \S+999999999999 belongs to no ticket in flight \(--fix removes it\)$/m);
+  assert.match(o.out, /^FOUND worktree \S+old belongs to no ticket in flight; it holds uncommitted changes, kept$/m);
+  assert.match(o.out, /^FOUND branch agt\/888888888888: no ticket 888888888888 exists; main holds it \(--fix removes it\)$/m);
+  assert.match(o.out, /^FOUND branch agt\/777777777777: .*kept$/m);
+  assert.match(o.out, /^FOUND stale lock \S+\.land\.lock \(process 999999 is gone\)/m);
+  assert.doesNotMatch(o.out, new RegExp(`agt/${id}|worktrees/${id}`));
+  o = r.k('doctor', '--fix');
+  assert.equal(o.code, 0, o.out);
+  assert.match(o.out, /^FIXED worktree \S+999999999999/m);
+  assert.match(o.out, /^FIXED stale lock/m);
+  assert.match(o.out, /^FIXED branch agt\/888888888888/m);
+  assert.match(o.out, /^FIXED branch agt\/999999999999/m); // its worktree went first
+  assert.ok(!fs.existsSync(path.join(wtRoot, '999999999999')) && fs.existsSync(path.join(wtRoot, 'old', 'wip.txt')) && !fs.existsSync(lock));
+  assert.ok(fs.existsSync(wt));
+  const left = r.git('branch', '--list', 'agt/*').out;
+  assert.match(left, /777777777777/);
+  assert.match(left, new RegExp(id));
+  assert.doesNotMatch(left, /888888888888|999999999999/);
+  // a reviewer may not run it
+  assert.match(r.k('doctor', R).out, /REFUSED `agt doctor` is not the reviewer's to run/);
 });

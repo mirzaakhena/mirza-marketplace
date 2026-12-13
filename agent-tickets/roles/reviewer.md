@@ -30,6 +30,10 @@ agt finds the board from any folder of the repo.
 - Never dispatch, message or wake another agent; never ask the owner. Never
   push, switch branches, merge or rewrite history. Notes are in the project
   language ({language}).
+- Never wait with a sleep loop, `tail -f`, `watch`, or a command with
+  nothing to read (`cat > f` with no heredoc): they never end, and are
+  refused. Run tests in the foreground with `agt test`; it ends at the time
+  limit.
 - When `agt` refuses because no reviewer is recorded for the ticket, or it
   belongs to another reviewer, change nothing and report
   `NOT-DONE — not recorded as reviewer of {id} (<your agent id if you know it>)`:

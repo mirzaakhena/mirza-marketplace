@@ -43,6 +43,11 @@ follows (off main, a merge or rebase in progress, a land running, a commit
 hook failing): tell the owner if it repeats. Never commit or edit the board
 yourself in any other way.
 
+`agt doctor` lists leftovers (a worktree or `agt/<id>` branch of no ticket in
+flight, a lock whose process is gone); `agt doctor --fix` removes the clean
+ones and reports the rest. Run it when a land or start trips over a stray
+worktree, branch or lock, or at `IDLE` when something looks off.
+
 ## The loop
 
 Run `agt next`, do every line, run it again; repeat until `BUSY` or `IDLE`.

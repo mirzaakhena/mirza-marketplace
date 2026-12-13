@@ -1,6 +1,29 @@
 {
-  "description": "agent-tickets: tell agt which agent is calling it and refuse what is not that agent's to do (agt guard), and record every worker, reviewer and analyst the moment it is dispatched or resumed (agt agent --hook)",
+  "description": "agent-tickets: tell agt which agent is calling it and refuse what is not that agent's to do, and shell commands that never end (agt guard); record every worker, reviewer and analyst the moment it is dispatched or resumed (agt agent --hook); tell a starting, resumed or summarized session what the board has in flight (agt session-start); keep a worker from ending before it hands over (agt subagent-stop)",
   "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/agt\" session-start",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "matcher": "^agent-tickets:worker$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/agt\" subagent-stop",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "Bash|Edit|Write|MultiEdit|NotebookEdit",

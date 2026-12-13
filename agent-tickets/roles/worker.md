@@ -19,6 +19,10 @@ agt finds the board from any folder of the repo.
   ticket and your report.
 - When `agt` refuses, the refusal is the rule: do what it says, or report it.
   Never work around it.
+- Never wait with a sleep loop, `tail -f`, `watch`, or a command with
+  nothing to read (`cat > f` with no heredoc): they never end, and are
+  refused. Run tests in the foreground with `agt test`; it ends at the time
+  limit.
 - You write `Done when`, `Out of scope`, `Manual checks` and `Handoff` with
   `agt write`/`agt propose`; questions with `agt ask`. Ticket text, ticket
   record and code labels are in the project language ({language}).

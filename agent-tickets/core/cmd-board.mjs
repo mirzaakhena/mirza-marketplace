@@ -1,5 +1,5 @@
 // Board commands: init, new, set, write, show, ls, status, move, milestone,
-// history, lessons, split, labels, label-id.
+// history, lessons, split, labels, label-id, doctor.
 import fs from 'node:fs';
 import path from 'node:path';
 import * as B from './board.mjs';
@@ -460,4 +460,79 @@ export function labels(argv) {
 export function labelId() {
   const board = B.openBoard({ mustExist: false });
   say(L.freshId(codeRoot(board)));
+}
+
+// ----- doctor -----
+
+// Leftovers that belong to no work in flight, as kerjaan2's doctor found
+// them: a worktree under worktrees/ of no ticket in in_progress or review, a
+// branch agt/<id> whose ticket is done and merged or gone, a lock folder
+// whose holder is dead. --fix removes what holds nothing of anyone's: clean
+// worktrees, fully merged branches, stale locks.
+// Assumption TZFNM7: a branch of a done ticket that main does not hold, or of
+// a ticket in todo or backlog, is not reported (it may be work to keep); an
+// orphan branch is removed only when main holds all of it.
+export function doctor(argv) {
+  const { opt } = parseArgs(argv, { bools: ['fix'] });
+  const board = B.openBoard();
+  const main = board.settings.main_branch;
+  const byId = new Map(B.loadAll(board).map((t) => [t.id, t]));
+  const inFlight = (id) => ['in_progress', 'review'].includes(byId.get(id)?.status);
+  let found = 0;
+  const report = (text, fix) => {
+    found++;
+    if (opt.fix && fix) {
+      try {
+        fix();
+        return say(`FIXED ${text}`);
+      } catch (e) {
+        return say(`FOUND ${text}; could not remove it: ${String(e.message).split('\n')[0]}`);
+      }
+    }
+    say(`FOUND ${text}${fix ? ' (--fix removes it)' : ''}`);
+  };
+  const rm = (...args) => {
+    const r = gitTry(board.root, ...args);
+    if (r.code !== 0) throw new Error(r.err || r.out);
+  };
+  gitTry(board.root, 'worktree', 'prune');
+  if (fs.existsSync(board.wtRoot)) {
+    for (const name of fs.readdirSync(board.wtRoot)) {
+      if (inFlight(name)) continue;
+      const wt = path.join(board.wtRoot, name);
+      if (!fs.statSync(wt).isDirectory()) continue;
+      const what = byId.has(name) ? ` (${name} is in ${byId.get(name).status})` : '';
+      const top = gitTry(wt, 'rev-parse', '--show-toplevel').out;
+      if (!top || fs.realpathSync(top) !== fs.realpathSync(wt)) {
+        report(`worktree ${wt} belongs to no ticket in flight${what} and is not a git worktree; look at it and remove it by hand`);
+        continue;
+      }
+      const dirty = !!gitTry(wt, '--no-optional-locks', 'status', '--porcelain').out;
+      report(`worktree ${wt} belongs to no ticket in flight${what}${dirty ? '; it holds uncommitted changes, kept' : ''}`, dirty ? null : () => rm('worktree', 'remove', '--force', wt));
+    }
+  }
+  const worktreeBranches = new Set(gitTry(board.root, 'worktree', 'list', '--porcelain').out.split('\n').filter((l) => l.startsWith('branch refs/heads/')).map((l) => l.slice(18)));
+  for (const branch of gitTry(board.root, 'for-each-ref', '--format=%(refname:short)', `refs/heads/${B.BRANCH_PREFIX}`).out.split('\n').filter(Boolean)) {
+    const id = branch.slice(B.BRANCH_PREFIX.length);
+    const t = byId.get(id);
+    const merged = gitTry(board.root, 'merge-base', '--is-ancestor', branch, main).code === 0;
+    if (t && !(t.status === 'done' && merged)) continue;
+    const why = t ? `${id} is done and ${main} holds it` : `no ticket ${id} exists${merged ? `; ${main} holds it` : `; it holds commits ${main} does not have, kept`}`;
+    report(`branch ${branch}: ${why}`, merged && !worktreeBranches.has(branch) ? () => rm('branch', '-D', branch) : null);
+  }
+  for (const name of fs.readdirSync(board.dir).filter((n) => /^\..+\.lock$/.test(n))) {
+    const dir = path.join(board.dir, name);
+    let pid = 0;
+    try {
+      pid = Number(fs.readFileSync(path.join(dir, 'pid'), 'utf8'));
+    } catch {}
+    let alive = false;
+    try {
+      // A lock just made has its pid a moment later (B.withLock).
+      alive = pid ? !!process.kill(pid, 0) : Date.now() - fs.statSync(dir).mtimeMs < 3000;
+    } catch {}
+    if (!alive) report(`stale lock ${dir} (${pid ? `process ${pid} is gone` : 'no holder recorded'})`, () => fs.rmSync(dir, { recursive: true, force: true }));
+  }
+  if (!found) return say('OK nothing to clean');
+  if (!opt.fix) process.exitCode = 1;
 }

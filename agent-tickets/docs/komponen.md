@@ -172,7 +172,7 @@ ticket log, pemeriksaan label).
 | AGT-F16 | Banyak tiket masuk main sejak full tests terakhir yang hijau | Menawarkan full tests ke owner, dengan menyebut jumlahnya | TEST-9 |
 | AGT-F17 | Error di full tests | Meminta analyst menulis tiket bug | TEST-10 |
 | AGT-F18 | Akan memakai lagi seorang subagent | Memeriksa konteksnya; di atas context limit, subagent itu retire | AGT-45 |
-| AGT-F19 | Worker berputar di kegagalan yang sama dua atau tiga kali | Mengutus worker baru, kecuali setelah dua penolakan, yang diputuskan owner | AGT-44 |
+| AGT-F19 | Worker berputar di kegagalan yang sama dua atau tiga kali | Mengutus worker baru, kecuali setelah dua penolakan atau dua timeout tes, yang diputuskan owner | AGT-44, TEST-15 |
 | AGT-F20 | Ada pertanyaan yang belum dijawab owner | Menutup setiap pesan dengan reminder satu baris | OWN-14 |
 
 ### 2.2 Analyst
@@ -338,7 +338,8 @@ seluruh alur.
   atau worker baru diutus bila kecepatan lebih penting.
 - **AGT-44.** Agent baru diutus bila worker berputar di kegagalan yang sama
   dua atau tiga kali, kecuali setelah dua penolakan reviewer: di situ owner
-  yang memilih (REV-4, REV-21).
+  yang memilih (REV-4, REV-21); dan kecuali dua timeout tes (TEST-15) atau
+  worker yang tidak bisa melanjutkan (LIFE-T26).
 
 **Alasan.** Worker yang sudah membaca kode yang berhubungan tidak perlu
 belajar dari nol.
@@ -526,6 +527,7 @@ yang diputuskan; mesin keadaannya OPEN-2.
 | LIFE-T23 | `done` | (tiket baru) | foreman, analyst | Asumsi bisnis di dalam tiket dilaporkan ke owner; bila owner tidak setuju, analyst menulis tiket baru untuk perbaikannya |
 | LIFE-T24 | semua tiket milestone `done` | milestone gate | alat, foreman | Full tests berjalan secara mekanis; foreman membuka milestone gate ke owner (MIL-12 sampai MIL-14) |
 | LIFE-T25 | milestone gate | (tiket bug baru) | analyst | Setiap error full tests menjadi tiket bug yang masuk milestone itu (TEST-10, MIL-10) |
+| LIFE-T26 | `in_progress` | `in_progress`, menunggu owner | worker, lalu foreman | Worker tidak bisa melanjutkan di tengah work stage (misalnya data dari bagian lain belum ada): foreman mencatatnya dengan `agt release --stopped`, tiket menunggu keputusan owner tanpa memakai tempat (§111) |
 
 ### 4.2 Rules outside the table
 
@@ -796,6 +798,10 @@ pernah terbukti bisa gagal bukan penjaga.
   terakhir yang hijau beserta berkas yang diubahnya.
 - **TEST-14.** Kerusakan yang hanya terlihat di full tests bukan grounds for
   rejection (DOD-6).
+- **TEST-15.** Jalan tes yang mencapai batas waktu dihentikan alat dan dicatat
+  di tiket. Timeout kedua pada tiket yang sama menghentikan tiket itu: tiket
+  menunggu owner tanpa memakai tempat, bukan diserahkan ke worker baru.
+  Hitungan mulai lagi setelah owner memutuskan (§111).
 
 ## 7. Code labels
 

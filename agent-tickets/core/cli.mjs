@@ -4,6 +4,7 @@ import * as board from './cmd-board.mjs';
 import * as dod from './cmd-dod.mjs';
 import * as work from './cmd-work.mjs';
 import * as agents from './cmd-agent.mjs';
+import * as hooks from './cmd-hook.mjs';
 import { next } from './cmd-next.mjs';
 import { brief } from './cmd-brief.mjs';
 import { refusal, role, adoptAncestorRole } from './roles.mjs';
@@ -46,8 +47,13 @@ const C = {
   next: { sum: "the foreman's next actions", fn: next, who: 'foreman', usage: 'agt next', help: 'The foreman\'s next actions, one per line: OWNER, LAND, DEBT, STUCK, REVIEW (stage dod, dod amended, work round, land-back round, raised), WORK, PREREQ, SPLIT, START, DOD (within max_parallel), RETIRE, FULLTESTS, GATE, BUGS, OFFER-FULLTESTS, LESSONS-FULL, WAIT; then BUSY or IDLE when nothing is to be done. "resume <agent>" means the same agent, "reuse <agent> from <ticket>" a related ticket\'s worker (AGT-40), "new" a fresh one. Record each dispatch with agt agent.' },
   agent: { sum: 'record a dispatched or resumed agent', fn: agents.agent, who: 'foreman (or a hook)', usage: 'agt agent <id> worker|reviewer <agentId> [--session <id>] [--retire]  |  agt agent - analyst <agentId>  |  agt agent --hook (PostToolUse JSON on stdin)', help: 'Record a dispatched or resumed agent in the ticket log (REC-3, AGT-41). --hook reads a PostToolUse hook\'s JSON for the Agent or SendMessage tool: role from subagent_type, agent id from the tool\'s answer, ticket from "Ticket <id>" in the prompt. Every dispatch and every resume is recorded: that is how agt next knows an agent is at work. A ticket keeps one reviewer; --retire replaces it past the context limit (AGT-39).' },
   context: { sum: "measure a subagent's context", fn: agents.context, who: 'foreman', usage: 'agt context <agentId> [--transcript <file>]', help: 'Measure a subagent\'s context from its transcript (AGT-46): CONTEXT <id> <pct>% ... OK|RETIRE (exit 3 on RETIRE, over context_limit of context_window).' },
-  guard: { sum: 'PreToolUse hook: role guard', fn: agents.guard, who: 'PreToolUse hook', usage: 'agt guard   (hook JSON on stdin)', help: 'Only for a subagent of agent-tickets (agent_type exactly agent-tickets:worker, :reviewer or :analyst) in a repo with a board; anything else gets no answer. Denies git push, branch switch, history rewrite and worktree changes (AGT-30); edits and Bash writes to the board (AGT-28), to another ticket\'s worktree, to the main tree (AGT-27, REV-12; for the analyst anywhere in the project but .agent-tickets/notes/ and lessons.md); git commands that change the main tree, the board or another worktree (also through -C, --work-tree, --git-dir); changes to AGT_ROLE/AGT_AGENT (AGT-33). Every other Bash call gets export AGT_ROLE=<role> AGT_AGENT=<id> AGT_BOARD=<board> in front, with no permission decision, so agt knows the caller wherever it runs (a script, npm, bash -c); the user\'s permission flow decides as without the plugin.' },
+  guard: { sum: 'PreToolUse hook: role guard', fn: agents.guard, who: 'PreToolUse hook', usage: 'agt guard   (hook JSON on stdin)', help: 'Only for a subagent of agent-tickets (agent_type exactly agent-tickets:worker, :reviewer or :analyst); anything else gets no answer. In any repo it denies a Bash command that can never end (cat or tee with nothing to read, tail -f, watch, a while/until loop waiting with sleep and no limit). In a repo with a board it also denies git push, branch switch, history rewrite and worktree changes (AGT-30); edits and Bash writes to the board (AGT-28), to another ticket\'s worktree, to the main tree (AGT-27, REV-12; for the analyst anywhere in the project but .agent-tickets/notes/ and lessons.md); git commands that change the main tree, the board or another worktree (also through -C, --work-tree, --git-dir); changes to AGT_ROLE/AGT_AGENT (AGT-33). Every other Bash call gets export AGT_ROLE=<role> AGT_AGENT=<id> AGT_BOARD=<board> in front, with no permission decision, so agt knows the caller wherever it runs (a script, npm, bash -c); the user\'s permission flow decides as without the plugin.' },
+  'session-start': { sum: 'SessionStart hook: what is in flight', fn: hooks.sessionStart, who: 'SessionStart hook', usage: 'agt session-start   (hook JSON on stdin)', help: 'In a repo whose board has work in flight or items waiting for the owner, tells the starting, resumed or summarized session that it is the foreman, with the live lines of agt next (START and OWNER lines left out), how many items agt questions holds, and to run agt status before starting anything new. No board or nothing in flight: prints nothing. A board whose settings cannot be read: says so. Never fails the session.' },
+  'subagent-stop': { sum: 'SubagentStop hook: no worker ends unhanded', fn: hooks.subagentStop, who: 'SubagentStop hook (agent-tickets:worker)', usage: 'agt subagent-stop   (hook JSON on stdin)', help: 'When an agent-tickets worker stops while it is the recorded worker of a ticket whose next actor it still is and the board has not moved since it was dispatched or resumed (agt next would say WAIT ... worker), or its debt labels after the owner\'s accept are not on the branch, blocks the stop once and tells it to end with one of its statuses or report NOT-DONE. With stop_hook_active (told once already) it lets the worker stop. Never fails the session.' },
+  doctor: { sum: 'find (and --fix) stray worktrees, branches, locks', fn: board.doctor, who: 'foreman', usage: 'agt doctor [--fix]', help: 'One FOUND line for each leftover: a worktree under .agent-tickets/worktrees/ of no ticket in in_progress or review, a branch agt/<id> whose ticket is done and merged into main or does not exist, a lock folder .agent-tickets/.<name>.lock whose process is gone. --fix removes the clean worktrees, the branches main fully holds (and no worktree has checked out) and the stale locks, printing FIXED; a worktree with uncommitted changes or a branch with commits main lacks is reported, never removed. Nothing found: OK nothing to clean. Exit 1 when something is found without --fix.' },
 };
+
+const HOOKS = ['guard', 'session-start', 'subagent-stop'];
 
 function help(cmd) {
   if (cmd && C[cmd]) return console.log(`${C[cmd].usage}\nWho: ${C[cmd].who}\n${C[cmd].help}`);
@@ -65,10 +71,11 @@ export function main(argv) {
     const c = C[cmd];
     if (!c) throw new AgtError(`unknown command "${cmd}". Run \`agt help\`.`);
     // SRZV7G: a process an agent started is that agent's.
-    if (cmd !== 'guard' && !(cmd === 'agent' && rest.includes('--hook'))) adoptAncestorRole();
+    // A hook is Claude Code's call, never an agent's: no ancestor role, no refusal.
+    if (!HOOKS.includes(cmd) && !(cmd === 'agent' && rest.includes('--hook'))) adoptAncestorRole();
     const pos = rest.filter((a) => !a.startsWith('--'));
     // AGT-33: a subagent's rights, held by the tool itself.
-    const why = refusal(cmd, pos);
+    const why = HOOKS.includes(cmd) && cmd !== 'guard' ? null : refusal(cmd, pos);
     if (why) throw new AgtError(`REFUSED ${why}. Nothing was changed. Say what is needed in your report; the foreman decides.`, 6);
     c.fn(rest);
   } catch (e) {

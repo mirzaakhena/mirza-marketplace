@@ -11,6 +11,7 @@ import { createHash } from 'node:crypto';
 import * as B from './board.mjs';
 import { stateOf } from './state.mjs';
 import { shellEffects } from './shell.mjs';
+import { hangReason, hangMessage } from './hang.mjs';
 import { run, die } from './util.mjs';
 
 const READ = ['help', 'brief', 'show', 'ls', 'status', 'history', 'questions', 'labels', 'label-id', 'next', 'milestone', 'lessons', 'context'];
@@ -239,6 +240,13 @@ export function guardDecision(inp) {
   if (!r || !inp.agent_id) return null; // the main session (the foreman), or not our agent
   const agent = String(inp.agent_id).replace(/[^A-Za-z0-9_-]/g, '');
   const ti = inp.tool_input || {};
+  // A command that can never end in an agent's shell is refused in any repo,
+  // board or not, as kerjaan2 did: it costs the owner hours, a wrong refusal
+  // one rewritten command.
+  if (inp.tool_name === 'Bash' && typeof ti.command === 'string') {
+    const hang = hangReason(ti.command);
+    if (hang) return { deny: hangMessage(hang) };
+  }
   const cwd = inp.cwd || process.cwd();
   const rr = run('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd });
   if (rr.code !== 0) return null; // not in a git repo

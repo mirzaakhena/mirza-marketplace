@@ -55,7 +55,8 @@ dibangun), **ditanya** (menunggu keputusan pemilik).
 | `followup` | gugur | Reviewer tidak membuat tiket (§44–§49) |
 | `k2 inbox` | diganti | `agt questions` bernomor (§86) |
 | STUCK berbasis waktu | diganti | STUCK berbasis kegagalan berulang (AGT-44) |
-| `k2 release`, `doctor --fix`, `test --last` | belum | |
+| `k2 release`, `test --last` | belum | |
+| `k2 doctor --fix` | diubah | `agt doctor [--fix]`: worktree liar, branch `agt/<id>` yang tiketnya done dan sudah di-merge atau tidak ada, lock basi; `--fix` hanya menghapus yang bersih. Pemeriksaan queue, state, dan tiket yang tak terbaca tidak dibawa (konsepnya tidak ada) |
 | `k2 brief` per lane/mode, `roles/*.md` | diadopsi | `agt brief` memilih blok `roles/<role>.md` dari keadaan tiket di board (worker: stage dod/work/debt dan mode-nya; reviewer: stage REVIEW dari `agt next`; analyst: `--job`); `agents/*.md` tinggal tipis (§108) |
 | Test command, `--tests`, full-test | diubah | Specific/fast/full (§64) |
 | Rerun hanya yang gagal (`daa5963`) | diubah | `agt test --failed` (§85) |
@@ -76,10 +77,10 @@ dibangun), **ditanya** (menunggu keputusan pemilik).
 | `roles.mjs` (hak perintah) | diadopsi | |
 | `k2-guard` (role prefix tanpa allow) | diubah | Awalan di setiap Bash agent seperti kerjaan2; `agt guard` juga memeriksa tulisan file |
 | `ancestorRole` (peran dari proses induk) | diadopsi | |
-| Hang guard (`sleep`, `tail -f`, `watch`) | belum | Calon kuat |
+| Hang guard (`sleep`, `tail -f`, `watch`) | diadopsi | `core/hang.mjs` dari kerjaan2; `agt guard` menolaknya untuk worker, reviewer, dan analyst di repo mana pun, sebelum pemeriksaan papan; satu baris di `roles/worker.md` dan `roles/reviewer.md` |
 | Hook `agent-sent` | diadopsi | `agt agent --hook` |
-| Hook SessionStart | belum | Calon kuat |
-| Hook SubagentStop | belum | |
+| Hook SessionStart | diubah | `agt session-start`: baris `agt next` yang hidup (tanpa START dan OWNER), jumlah `agt questions`, ajakan `agt status`; tanpa viewer (ditunda) |
+| Hook SubagentStop | diubah | `agt subagent-stop`, hanya worker: worker yang berhenti padahal papan belum bergerak sejak ia diutus ditahan sekali (`stop_hook_active` lalu dilepas). Tanpa tanda `ended` di papan dan tanpa pengecualian run latar (agent-tickets tidak punya run latar); planner tidak ada |
 | Model per peran, owner settings | belum | OPEN-8 |
 | Anggaran kata teks agent dijaga tes | belum | |
 | `/kerjaan2:backlog` | belum | |

@@ -48,10 +48,14 @@ batch for the rest. Then talk to Claude about what you want built.
   against the Request, then proves each Done when line by running things,
   and passes or rejects citing the DoD only.
 
-Two hooks hold it together: a PreToolUse guard (`agt guard`) that tells
+Four hooks hold it together: a PreToolUse guard (`agt guard`) that tells
 `agt` which agent is calling and refuses what is not that agent's to do
 (only for agent-tickets' own agents in a repo with a board; it approves
 nothing: a subagent's `agt` call is rewritten to carry its role, and every
-call goes through your usual permission prompts and rules), and
-a PostToolUse hook (`agt agent --hook`) that records every agent dispatched
-or resumed.
+call goes through your usual permission prompts and rules), and refuses
+those agents shell commands that never end (`tail -f`, sleep loops) in any
+repo; a PostToolUse hook (`agt agent --hook`) that records every agent
+dispatched or resumed; a SessionStart hook (`agt session-start`) that tells
+a new or summarized session what the board has in flight; and a
+SubagentStop hook (`agt subagent-stop`) that keeps a worker from ending
+before it hands over.
