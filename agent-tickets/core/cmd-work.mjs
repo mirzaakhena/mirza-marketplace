@@ -323,7 +323,7 @@ export function land(argv) {
     if (!s.sealOk && !s.amendOpen) return hold(`${t.id}: its contract changed after the seal without the owner's amend (DOD-25)`);
     if (gitTry(board.root, 'symbolic-ref', '--short', 'HEAD').out !== main) return hold(`the main tree is not on ${main}`);
     if (gitTry(board.root, 'rev-parse', '-q', '--verify', 'MERGE_HEAD').code === 0) return hold('the main tree is in the middle of a merge');
-    const mainDirt = gitTry(board.root, 'status', '--porcelain', '--', '.', EXCLUDE_BOARD).out;
+    const mainDirt = gitTry(board.root, 'status', '--porcelain', '--untracked-files=no', '--', '.', EXCLUDE_BOARD).out;
     if (mainDirt) return hold(`the main tree has changes outside the board; commit or stash them first:\n${tail(mainDirt, 6)}`);
     const branch = B.branchOf(t.id);
     const tip = gitTry(board.root, 'rev-parse', '--verify', '--quiet', branch).out || die(`${t.id} has no branch ${branch}`);
