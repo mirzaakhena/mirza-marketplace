@@ -11,7 +11,8 @@ import { die, parseArgs } from './util.mjs';
 // is how the tool tells a ticket whose agent is at work from one waiting
 // for an agent (agt next), and it is the source for worker reuse (REC-4).
 export function agent(argv) {
-  const { pos, opt } = parseArgs(argv, { values: ['session'], bools: ['retire'] });
+  const { pos, opt } = parseArgs(argv, { values: ['session'], bools: ['retire', 'hook'] });
+  if (opt.hook) return fromHook();
   const [ref, role, id] = pos;
   if (!['worker', 'reviewer', 'analyst'].includes(role) || !/^[A-Za-z0-9_-]+$/.test(id || '')) die('usage: agt agent <ticket> worker|reviewer <agentId> [--session <id>] [--retire]   |   agt agent - analyst <agentId>');
   const board = B.openBoard();
@@ -29,6 +30,48 @@ export function agent(argv) {
     B.log(board, t.id, 'agent', { role, agent: id, session, retired: opt.retire && s[role] && s[role] !== id ? s[role] : undefined });
     console.log(`RECORDED ${role} ${id} on ${t.id}`);
   });
+}
+
+// `agt agent --hook`: the same record, from a PostToolUse hook on the Agent
+// and SendMessage tools (JSON on stdin). The role comes from subagent_type
+// (…worker, …reviewer, …analyst), the agent id from the tool's answer, the
+// ticket from "Ticket <id>" in the prompt or the only ticket id in it; a
+// SendMessage resumes the agent already recorded under that id. Prints
+// RECORDED, or nothing when the call was not about a ticket; never fails.
+function fromHook() {
+  let inp = {};
+  try {
+    inp = JSON.parse(fs.readFileSync(0, 'utf8') || '{}');
+  } catch {
+    return;
+  }
+  try {
+    const board = B.openBoard({ cwd: inp.cwd || process.cwd() });
+    const ti = inp.tool_input || {};
+    const resp = inp.tool_response;
+    const text = String(ti.prompt || ti.message || ti.content || '');
+    const ids = [...new Set(text.match(/\b\d{12}(?:-\d+)?\b/g) || [])];
+    let ticket = text.match(/\bTicket (\d{12}(?:-\d+)?)\b/i)?.[1] || (ids.length === 1 ? ids[0] : null);
+    let role;
+    let id;
+    if (inp.tool_name === 'SendMessage') {
+      id = String(ti.to || ti.recipient || '');
+      const found = B.loadAll(board, ['todo', 'in_progress', 'review']).map((t) => ({ t, s: stateOf(board, t) }))
+        .find(({ t, s }) => (!ticket || t.id === ticket) && (s.worker === id || s.reviewer === id));
+      if (!found) return;
+      ticket = found.t.id;
+      role = found.s.worker === id ? 'worker' : 'reviewer';
+    } else {
+      role = String(ti.subagent_type || '').match(/(?:^|:)(worker|reviewer|analyst)$/)?.[1];
+      id = (resp && typeof resp === 'object' ? resp.agentId || resp.agent_id : null) || String(resp ?? '').match(/\bagentId: ([A-Za-z0-9_-]{6,})/)?.[1];
+    }
+    if (!role || !id || !/^[A-Za-z0-9_-]+$/.test(id)) return;
+    if (role === 'analyst') return agent(['-', 'analyst', id, ...(inp.session_id ? ['--session', inp.session_id] : [])]);
+    if (!ticket) return;
+    agent([ticket, role, id, ...(inp.session_id ? ['--session', inp.session_id] : [])]);
+  } catch {
+    process.exitCode = 0;
+  }
 }
 
 export function context(argv) {

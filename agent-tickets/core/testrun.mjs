@@ -12,7 +12,9 @@ const limitMs = (board) => Math.min(board.settings.test_timeout_minutes * 60000,
 // environment, so a test suite that calls agt itself is not refused.
 export function testEnv(board, extra = {}) {
   const env = { ...process.env, AGT_MAIN_TREE: board.root, ...extra };
-  for (const k of ['AGT_ROLE', 'AGT_AGENT']) delete env[k];
+  // NODE_TEST_CONTEXT would make a project's `node --test` report to a
+  // parent test runner instead of exiting with its own result.
+  for (const k of ['AGT_ROLE', 'AGT_AGENT', 'NODE_TEST_CONTEXT']) delete env[k];
   return env;
 }
 

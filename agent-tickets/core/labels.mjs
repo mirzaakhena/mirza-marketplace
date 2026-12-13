@@ -61,7 +61,8 @@ export function scan(root, files = projectFiles(root)) {
       const at = `${file}:${i + 1}`;
       const l = parseLine(line, file);
       if (l) labels.push({ ...l, at });
-      if (l || /(\/\/|#|\/\*|\*|<!--)/.test(line)) for (const m of line.matchAll(REF)) refs.push({ id: m[1], at });
+      // A reference counts on a label line, or after a comment marker.
+      for (const m of line.matchAll(REF)) if (l || /(\/\/|#|\/\*|<!--|^\s*\*)/.test(line.slice(0, m.index))) refs.push({ id: m[1], at });
     });
   }
   return { labels, refs };

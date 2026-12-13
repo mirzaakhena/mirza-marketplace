@@ -1,4 +1,5 @@
 #!/bin/sh
 # The agent-tickets CLI. Plain sh so it runs the same on any Node version;
 # the plugin puts this folder on PATH while it is enabled.
+# Assumption 5JW6QY: the command is named agt and launched by this file.
 exec node "$(dirname "$0")/../core/run.mjs" "$@"

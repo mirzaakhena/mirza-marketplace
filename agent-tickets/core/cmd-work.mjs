@@ -106,6 +106,8 @@ function report(board, results) {
     out.push(`${r.exit === 0 ? 'PASS' : 'FAIL'} ${r.kind} \`${r.command}\` ${r.seconds}s${r.exit === 0 ? '' : ` exit ${r.exit}`}`);
     if (r.exit !== 0) out.push(failureText(r));
     // SET-5: fast tests stay under the project's time threshold.
+    // Assumption P0FFJH: a fast run over the threshold still runs and counts;
+    // the tool only reports it as SLOW, for the foreman to bring up.
     if (r.kind === 'fast' && r.seconds > board.settings.fast_test_threshold_seconds) out.push(`SLOW fast tests took ${r.seconds}s, over fast_test_threshold_seconds ${board.settings.fast_test_threshold_seconds} (SET-5): tell the foreman`);
   }
   return out;
@@ -147,6 +149,10 @@ export function test(argv) {
 
 // ----- red-proof (REV-18) -----
 
+// Assumption 5Z5MF0: the worker records its red-proof with agt redproof; it is
+// due when the files changed on the branch match sensitive_paths, and one
+// recorded since the ticket started counts.
+
 export function redproof(argv) {
   const { pos } = parseArgs(argv);
   const board = B.openBoard();
@@ -181,6 +187,9 @@ export function submit(argv) {
   if (!s.seal) die(`${t.id} has no seal on record; its DoD was never agreed`);
   if (print !== s.seal && !s.amendOpen) die(`REFUSED ${t.id}: the ticket contract changed after the seal (${s.seal} → ${print}) without the owner's amend. Restore it, or the foreman brings the change to the owner (agt amend) (DOD-25)`);
   if (!T.section(t, 'Handoff')) die(`no Handoff: agt write ${t.id} Handoff "<what changed, and what must not break>" (TKT-11)`);
+  // Assumption R2JQ0V: the worker names the ticket's specific tests at submit
+  // (--tests "<command>", or none); the command is kept in the ticket log and
+  // used again at later submits and at land.
   const specific = opt.tests || s.specific || die('name the specific tests of this ticket: --tests "<command>" (or --tests none) (TEST-1)');
   if (opt.tests && opt.tests !== s.specific) B.log(board, t.id, 'tests', { command: opt.tests });
   // REV-18, REV-20: the change itself decides whether red-proof is due.
@@ -272,6 +281,8 @@ export function verdict(argv) {
 
 // ----- land (LIFE-T19, LIFE-T20, LIFE-T21, LIFE-8, LIFE-9) -----
 
+// Assumption TF14KQ: OPEN-18. Work that goes back to its worker (a rejection,
+// a failed land, an amend) goes back to in_progress, for the same worker.
 function landBack(board, t, why, extra = {}) {
   B.withLock(board, 'board', () => {
     const fresh = B.get(board, t.id);

@@ -20,6 +20,9 @@ export function stateOf(board, t, log = B.readLog(board, t.id)) {
       case 'moved':
         if (e.to === 'todo') Object.assign(s, { need: i, dodReturns: 0, proposed: false });
         break;
+      // Assumption B7H276: a prerequisite stop (DOD-19) ends when the foreman
+      // or the analyst names the prerequisite in blocked_by; the DoD stage
+      // resumes once those tickets are done (DOD-20).
       case 'set':
         if (e.keys && 'blocked_by' in e.keys && s.stop?.kind === 'prerequisite') Object.assign(s, { stop: null, need: i });
         break;
@@ -151,8 +154,10 @@ export function phase(t, s) {
 }
 
 // AGT-11, LIFE-2: work that holds an agent or a worktree counts against
-// max_parallel: tickets in in_progress, in review and not yet passed, and
-// tickets in the DoD stage whose agent is at work.
+// max_parallel.
+// Assumption 8DGS2G: what counts is every ticket in in_progress, every ticket
+// in review not yet passed, and every ticket in its DoD stage whose agent is
+// recorded at work. A passed ticket waiting to land holds no agent.
 export function active(board, tickets = B.loadAll(board, ['todo', 'in_progress', 'review'])) {
   return tickets.filter((t) => {
     if (t.status === 'in_progress') return true;

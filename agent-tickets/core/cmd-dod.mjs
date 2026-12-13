@@ -14,6 +14,9 @@ const ownerOnly = (what) => {
 };
 const words = (opt) => T.oneLine(opt.words) || die('the owner\'s words are needed, as said: --words "<owner\'s words>" (OWN-9)');
 
+// Assumption QG1JHC: OPEN-19. The tool writes the Review section from the
+// reviewer's verdicts and the owner's choices, and the answers in Questions
+// from the foreman's agt answer; no agent edits either by hand.
 export function review(t, head, notes = []) {
   T.appendTo(t, 'Review', [`- ${today()} ${head}`, ...notes.map((n) => `  - ${T.oneLine(n)}`)].join('\n'));
 }
@@ -21,7 +24,7 @@ export function review(t, head, notes = []) {
 // DOD-21: the seal is the fingerprint of the sealed sections, in the log.
 export function seal(board, t, by) {
   const print = T.sealPrint(t);
-  B.log(board, t.id, 'seal', { print, by });
+  B.log(board, t.id, 'seal', { print, via: by });
   if (t.status === 'todo') t.fm.ready = true; // DOD-3, OPEN-10
   return print;
 }
@@ -111,6 +114,9 @@ export function answer(argv) {
     const said = T.oneLine(rest.join(' ')) || die('the owner\'s words are needed, as said (OWN-9)');
     const [kind, a, b] = ref.split(':');
     if (kind === 'O') die(`that one is the owner's choice for ticket ${a}: record it with agt owner ${a} <choice> --words "${said}"`);
+    // Assumption E842B8: an answer to a label in the owner queue is kept on
+    // the board log until a worker writes the Decision label in its place;
+    // agt labels shows it as ANSWERED meanwhile.
     if (kind === 'L') {
       if (!L.scan(board.root).labels.some((l) => l.id === a)) die(`no label ${a} in the code`);
       B.boardLog(board, 'label-answer', { id: a, words: said });

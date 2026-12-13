@@ -27,6 +27,8 @@ export const WRITES = {
   reviewer: [],
 };
 
+// TechDebt Planned role-from-ancestors: a subagent that unsets AGT_ROLE in its
+// own shell runs agt as the foreman; the guard's prefix is the only carrier.
 export const role = () => process.env.AGT_ROLE || null;
 
 // Why the current role may not run this command, or null.
@@ -134,6 +136,9 @@ export function guardDecision(inp, env = process.env) {
     if (r === 'analyst' && p === path.join(boardDir, 'lessons.md')) return null; // REC-8
     return { deny: `agent-tickets: the board changes only through agt (AGT-28). Use agt write / agt ask / agt propose and the like.` };
   }
+  // Assumption 9YP51N: OPEN-11. In the DoD stage the worker reads the code in
+  // the main tree and has no worktree; it may edit files only in the worktree
+  // of a ticket in work recorded to it (LIFE-2: the DoD stage changes no code).
   if (r === 'analyst') return inside(wtRoot, p) ? { deny: 'agent-tickets: the analyst does not touch a ticket worktree.' } : null;
   let own = null;
   try {

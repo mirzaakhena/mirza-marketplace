@@ -91,6 +91,9 @@ export function next() {
     cap--;
   }
   // AGT-F15..F17: milestones reached, full tests, the gate.
+  // Assumption D5MVSJ: the mechanical trigger of TEST-8 is this line: once
+  // every ticket of a milestone is done, next says FULLTESTS until a full
+  // run after its last landing is on record; then GATE (green) or BUGS (red).
   let gateLine = false;
   for (const m of B.milestones(board).filter((x) => x.reached && !x.passed)) {
     const blog = B.readBoardLog(board);

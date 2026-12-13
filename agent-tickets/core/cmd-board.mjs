@@ -354,7 +354,7 @@ export const labelAnswers = (board) => new Map(B.readBoardLog(board).filter((e) 
 
 export function labels(argv) {
   const { opt } = parseArgs(argv, { values: ['due'] });
-  const board = B.openBoard();
+  const board = B.openBoard({ mustExist: false });
   const c = L.check(board.root, { answered: labelAnswers(board) });
   const count = (k) => c.labels.filter((l) => l.kind === k).length;
   const lines = [`LABELS ${c.labels.length} (TechDebt ${count('TechDebt')}, Gap ${count('Gap')}, Assumption ${count('Assumption')}, Recommendation ${count('Recommendation')}, Decision ${count('Decision')})`];
@@ -373,6 +373,6 @@ export function labels(argv) {
 }
 
 export function labelId() {
-  const board = B.openBoard();
+  const board = B.openBoard({ mustExist: false });
   say(L.freshId(board.root));
 }
