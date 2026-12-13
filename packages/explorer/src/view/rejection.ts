@@ -68,7 +68,6 @@ export const rejectionView: View = {
     return [{ href: "rejections.html", label: "Rejections", summary: `${rules.length} rules that refuse · ${rules.filter((r) => !r.worded).length} without business wording yet` }];
   },
   pages: (app, links) => {
-    const ids = new Set(app.markers.flatMap((m) => (m.id === undefined ? [] : [m.id])));
     const rules = rulesOf(app).map((r) => ({ r, f: factsOf(app, r.useCase) }));
     const bare = rules.filter((x) => !x.r.worded).length;
     const distinct = (pick: (x: (typeof rules)[number]) => string[]): string[] => [...new Set(rules.flatMap(pick))].sort();
@@ -77,11 +76,11 @@ export const rejectionView: View = {
     const tr = ({ r, f }: (typeof rules)[number]): string => {
       const where = `${r.useCase.file}:${r.line}`;
       // a click on the rule opens the sequence of its use case with this branch marked (`#<use case>/<line>`)
-      const title = links.has("sequence") ? `<a href="sequence.html#${esc(r.useCase.name)}/${r.line}" title="Open the sequence at this branch">${linkify(r.title, ids)}</a>` : linkify(r.title, ids);
+      const title = links.has("sequence") ? `<a href="sequence.html#${esc(r.useCase.name)}/${r.line}" title="Open the sequence at this branch">${linkify(r.title)}</a>` : linkify(r.title);
       const first = f.entities[0] ?? "";
       return `<tr data-actor="${esc(f.actor)}" data-entities="${esc(f.entities.join("|"))}" data-entity="${esc(first === "" ? "" : entityTitle(first))}" data-use-case="${esc(r.useCase.title)}" data-worded="${r.worded ? "yes" : "no"}" data-text="${esc(`${r.title} ${r.condition} ${r.error} ${r.useCase.title} ${r.useCase.name} ${where}`.toLowerCase())}">`
-        + `<td>${title}${r.worded ? "" : ' <span class="flag">no business wording yet</span>'}</td><td>${linkify(r.condition, ids)}</td><td>${r.error === "" ? "" : `<code>${esc(r.error)}</code>`}</td>`
-        + `<td>${linkify(r.useCase.title, ids)} <span class="muted"><code>${esc(r.useCase.name)}</code></span></td><td><code>${esc(where)}</code></td></tr>`;
+        + `<td>${title}${r.worded ? "" : ' <span class="flag">no business wording yet</span>'}</td><td>${linkify(r.condition)}</td><td>${r.error === "" ? "" : `<code>${esc(r.error)}</code>`}</td>`
+        + `<td>${linkify(r.useCase.title)} <span class="muted"><code>${esc(r.useCase.name)}</code></span></td><td><code>${esc(where)}</code></td></tr>`;
     };
     const warning = bare === 0 ? "" : `<p class="warn">${bare} of ${rules.length} rules have no business wording yet: no <code>// Step:</code> comment sits on the <code>throw</code> or on the <code>if</code> above it, so the page can only show the code.</p>`;
     const filters = `<div class="filters"><input id="q" type="search" placeholder="Search rules" aria-label="Search rules">${select("f-actor", "All actors", distinct((x) => [x.f.actor]).map((a) => [a, a]))}${select("f-entity", "All entities", distinct((x) => x.f.entities).map((e) => [e, entityTitle(e)]))}`

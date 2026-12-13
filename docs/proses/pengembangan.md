@@ -78,7 +78,7 @@ Daftar yang menyalin kode berbeda dari kode begitu kode berubah pertama kali, da
 
 Alur sebuah proses bisnis dibaca dari kode: keadaan dan transisinya (`@State` di [entity.md](../konsep/entity.md), `transitions` di `@UseCase`), langkah di dalam use case (`// Step:` di [use-case.md](../konsep/use-case.md)), dan penolakannya (`BusinessError`). Tidak ada berkas peta di luar kode, dan tidak ada array celah di berkas mana pun (keputusan pemilik, 2026-12-01).
 
-Pertanyaan tentang proses yang belum dijawab pemilik ditulis sebagai celah, di tempat tercapainya: `// TechDebt <id>: <pertanyaan>` dengan id 6 karakter dari alat ([utang-teknis.md](utang-teknis.md), UTG-1, UTG-8). Jawabannya menjadi `// Decision <id> (TechDebt): <pertanyaan> => <keputusan>` di tempat yang sama (UTG-6). Agent tidak boleh mengarang aturan bisnis: kondisi yang hanya diduga ditulis sebagai celah, bukan sebagai cabang.
+Pertanyaan tentang proses yang belum dijawab pemilik ditulis sebagai celah, di tempat tercapainya: label celah dengan id 6 karakter dari alat, dan jawabannya menjadi label `Decision` di tempat yang sama; bentuk dan aturan label milik agent-tickets ([utang-teknis.md](utang-teknis.md), UTG-1). Agent tidak boleh mengarang aturan bisnis: kondisi yang hanya diduga ditulis sebagai celah, bukan sebagai cabang.
 
 Alur yang ditulis sebagai prosa di dokumen menyembunyikan lubangnya dan berbeda dari kode begitu kode berubah. Celah di tempatnya terlihat oleh pembaca kode, terhitung oleh alat, dan tidak bisa basi tanpa kodenya ikut berubah.
 
@@ -114,17 +114,17 @@ Ada dua tingkat (keputusan pemilik, 2026-11-22).
 
 **Core selesai** ketika tujuan utama aplikasi tercapai, yaitu ketika keduanya terpenuhi:
 - setiap langkah jalur utama dan setiap cabang use case Core punya tes yang terbukti bisa gagal (KOM-17);
-- setiap celah punya penanda `TechDebt` di use case yang bersangkutan, atau sudah dijawab dan menjadi `Decision` di tempat yang sama (UTG-6).
+- setiap celah punya penanda `TechDebt` di use case yang bersangkutan, atau sudah dijawab dan menjadi `Decision` di tempat yang sama (UTG-1).
 
 Apakah gateway-nya sudah asli bukan bagian dari syarat ini: selama pengembangan, gateway boleh tetap dummy di memori. Dummy yang menggantikan lapis berikutnya adalah utang Planned dan diberi penanda. Dummy yang hanya ada supaya Core bisa dikembangkan dan dites tidak diberi penanda.
 
 "Selesai" harus bisa diperiksa reviewer terhadap berkas. Tes untuk setiap cabang menunjukkan alurnya berjalan, dan penanda atau keputusan untuk setiap celah menunjukkan setiap pertanyaan terbuka sudah dibiarkan sebagai utang yang terlihat atau sudah dijawab. Mensyaratkan gateway asli akan menghentikan Core pada lapis yang justru dibangun setelahnya.
 
-Explorer membantu membuktikannya: `check` menghitung celah yang masih terbuka dan kerangka `Planned`, dan melaporkan keadaan yang tidak pernah dicapai.
+Alat membantu membuktikannya: `agt labels` milik agent-tickets menampilkan celah yang masih terbuka (UTG-1), halaman Plan viewer explorer menghitung kerangka `Planned`, dan explorer `check` melaporkan keadaan yang tidak pernah dicapai.
 
 ### DEV-19. Kerangka kode ditulis dengan dokumentasi inline, walaupun isinya masih kosong
 
-Sesudah titik jenuh, agent mengidentifikasi **entity dan kandidat use case**, lalu menulis kerangkanya dengan semua dokumentasi inline (JSDoc dan penanda), walaupun isinya masih kosong. Kerangka use case bertanda `Planned` dan terhitung (UTG-5). Celah, asumsi, dan rekomendasi yang muncul ditulis di tempat yang bersangkutan di kode, menurut aturan penanda di [utang-teknis.md](utang-teknis.md), bukan di dokumen. Request dan Response disimpulkan dari kode prototipe dan diputuskan pemilik (DEV-16). Kalau kode prototipe diteruskan menjadi aplikasi (DEV-25), setiap aturan yang dijalankan dummy-nya ditulis di kerangka ini sebagai rekomendasi yang dikonfirmasi pemilik menjadi keputusan, dan tes backend dibuat dari tulisan itu, tidak dari prototipe (DEV-29). Controller REST ikut ditulis sebagai kerangka, satu berkas per area, yang sudah memanggil use case-nya (DEV-17). Use case yang mengubah data diberi `@Transaction` sejak kerangka, dengan bukti dari prototipe (berkas dan baris yang mengubah data), supaya query dan command sudah terbaca dari kerangka pertama (DEV-22); kerangka belum punya gateway, jadi tanda itulah satu-satunya pembeda. Setelah backend ada, tipe di backend menjadi sumber kebenaran untuk kontrak use case, dan prototipe mengikutinya dengan cara bahasanya sendiri; backend menyimpulkan tipenya dari prototipe, bukan sebaliknya.
+Sesudah titik jenuh, agent mengidentifikasi **entity dan kandidat use case**, lalu menulis kerangkanya dengan semua dokumentasi inline (JSDoc dan penanda), walaupun isinya masih kosong. Kerangka use case bertanda `Planned` dan terhitung (UTG-5). Celah, asumsi, dan rekomendasi yang muncul ditulis di tempat yang bersangkutan di kode, sebagai code labels agent-tickets ([utang-teknis.md](utang-teknis.md), UTG-1), bukan di dokumen. Request dan Response disimpulkan dari kode prototipe dan diputuskan pemilik (DEV-16). Kalau kode prototipe diteruskan menjadi aplikasi (DEV-25), setiap aturan yang dijalankan dummy-nya ditulis di kerangka ini sebagai rekomendasi yang dikonfirmasi pemilik menjadi keputusan, dan tes backend dibuat dari tulisan itu, tidak dari prototipe (DEV-29). Controller REST ikut ditulis sebagai kerangka, satu berkas per area, yang sudah memanggil use case-nya (DEV-17). Use case yang mengubah data diberi `@Transaction` sejak kerangka, dengan bukti dari prototipe (berkas dan baris yang mengubah data), supaya query dan command sudah terbaca dari kerangka pertama (DEV-22); kerangka belum punya gateway, jadi tanda itulah satu-satunya pembeda. Setelah backend ada, tipe di backend menjadi sumber kebenaran untuk kontrak use case, dan prototipe mengikutinya dengan cara bahasanya sendiri; backend menyimpulkan tipenya dari prototipe, bukan sebaliknya.
 
 Dokumentasi inline adalah rumah yang tidak basi: ia berubah bersama kodenya. Kerangka yang kosong tetap bisa dibaca, dan dihitung sebagai pekerjaan yang belum selesai.
 
@@ -155,7 +155,7 @@ Why: urutan menurut abjad mengerjakan bagian yang tidak penting lebih dulu dan m
 
 ### DEV-23. Bentuk implementasi gateway ditanyakan sekali kepada pemilik
 
-Keputusan pemilik (2026-12-04). **Sebelum gateway pertama dibangun**, agent menanyakan kepada pemilik, sekali per aplikasi, bentuk implementasi gateway: database sebenarnya atau memori. Jawabannya berlaku untuk semua entity; pemilik boleh menyebut pengecualian untuk entity tertentu, dan agent mencatatnya. Pertanyaan itu ditulis dulu sebagai celah `// TechDebt <id>: Gateway implementation: real database or memory?` di `src/config.ts`, dan setelah pemilik menjawab menjadi `// Decision <id> (TechDebt): Gateway implementation: real database or memory? => <jawaban>` (UTG-6); agent membacanya sebelum membangun gateway dan hanya bertanya bila belum ada.
+Keputusan pemilik (2026-12-04). **Sebelum gateway pertama dibangun**, agent menanyakan kepada pemilik, sekali per aplikasi, bentuk implementasi gateway: database sebenarnya atau memori. Jawabannya berlaku untuk semua entity; pemilik boleh menyebut pengecualian untuk entity tertentu, dan agent mencatatnya. Pertanyaan itu ditulis dulu sebagai celah `// TechDebt <id>: Gateway implementation: real database or memory?` di `src/config.ts`, dan setelah pemilik menjawab menjadi `// Decision <id> (TechDebt): Gateway implementation: real database or memory? => <jawaban>` (label agent-tickets, UTG-1); agent membacanya sebelum membangun gateway dan hanya bertanya bila belum ada.
 
 Yang dibangun:
 - **Gateway memori selalu dibangun** di `src/gateway/memory/<entity snake>.ts` (KOM-8), karena tes use case berjalan di atasnya.

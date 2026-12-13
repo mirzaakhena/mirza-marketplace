@@ -228,9 +228,12 @@ for (const prototype of [typescript, dart]) {
       const run = spawnSync("npx", ["tsx", `${repo}packages/explorer/src/cli.ts`, "check", join(root, "src")], { encoding: "utf8", env, cwd: repo });
       assert.equal(run.status, 0, run.stdout + run.stderr);
       assert.match(run.stdout, /\b0 error\(s\)/);
-      // Planned skeletons are counted, and the open gap waits for the owner (UTG-5).
-      assert.match(run.stdout, /3 planned skeleton\(s\)/);
-      assert.match(run.stdout, /2 gap\(s\)/);
+      // Planned skeletons are read as such, and the open gaps are read from the code (UTG-5); the owner queue itself is agent-tickets' (agt labels).
+      const read = spawnSync("npx", ["tsx", `${repo}packages/explorer/src/cli.ts`, "read", join(root, "src"), "--json"], { encoding: "utf8", env, cwd: repo });
+      assert.equal(read.status, 0, read.stdout + read.stderr);
+      const markers = (JSON.parse(read.stdout) as { markers: { kind: string }[] }).markers;
+      assert.equal(markers.filter((marker) => marker.kind === "Planned").length, 3);
+      assert.equal(markers.filter((marker) => marker.kind === "Gap").length, 2);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -293,10 +296,10 @@ test("the definition states the method: repository first, evidence on every item
 });
 
 test("the definition states the forms that apply, and refers to rules by number instead of copying them", () => {
-  for (const form of ["@UseCase", "@Entity", "@State", "@Ref", "baris pertama", "Planned", `throw new BusinessError("tech_debt"`, "// TechDebt Planned <layer>", "// TechDebt <id>", "// Decision <id> (<asal>): <pertanyaan> => <keputusan>", "(:<id>)", "skeleto-explorer id", "skeleto-explorer check", "@Area", "src/usecase/<area>/<area>.ts", "src/controller/<area>.ts", "// TechDebt Planned Controller", "skeleto-express"]) {
+  for (const form of ["@UseCase", "@Entity", "@State", "@Ref", "baris pertama", "Planned", `throw new BusinessError("tech_debt"`, "// TechDebt Planned <layer>", "(:<id>)", "agt label-id", "agt labels", "agent-tickets", "skeleto-explorer check", "@Area", "src/usecase/<area>/<area>.ts", "src/controller/<area>.ts", "// TechDebt Planned Controller", "skeleto-express"]) {
     assert.ok(definition.includes(form), `the definition must contain: ${form}`);
   }
-  for (const rule of ["UTG-5", "UTG-8", "UC-17", "ENT-10", "ENT-14", "KOM-13", "DEV-5", "DEV-17"]) assert.ok(definition.includes(rule), `the definition must cite ${rule}`);
+  for (const rule of ["UTG-1", "UTG-5", "UC-17", "ENT-10", "ENT-14", "KOM-13", "DEV-5", "DEV-17"]) assert.ok(definition.includes(rule), `the definition must cite ${rule}`);
   // Every rule number it cites exists in docs/.
   const docs = ["konsep/entity.md", "konsep/use-case.md", "konsep/gateway.md", "teknis/komponen.md", "proses/tahap-depan.md", "proses/pengembangan.md", "proses/utang-teknis.md"].map((name) => readFileSync(`${repo}docs/${name}`, "utf8")).join("\n");
   for (const rule of new Set(definition.match(/\b(?:DEV|UTG|UC|ENT|KOM|GW)-\d+\b/g))) {

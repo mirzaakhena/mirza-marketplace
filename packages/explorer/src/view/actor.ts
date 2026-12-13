@@ -17,12 +17,11 @@ export const actorView: View = {
   key: "allstates",
   cards: (app): Card[] => app.states.every((s) => s.members.length === 0) ? [] : [{ href: FILE, label: "State", summary: `Every state map, with a choice of actor to see which moves it can make · ${actorsOf(app).length} actors` }],
   pages: (app): Page[] => {
-    const ids = new Set(app.markers.flatMap((m) => (m.id === undefined ? [] : [m.id])));
     const states = app.states.filter((s) => s.members.length > 0);
     if (states.length === 0) return [];
     const menu = states.map((s) => `<button role="tab" data-state="${esc(s.name)}" aria-selected="false">${esc(s.title || s.name)}</button>`).join("");
     const body = `${pageHead("States", `<p>Pick a state type on the left to see its diagram, its transitions and its states. Pick an actor to light up the moves it can make and fade every other move and every state it cannot reach or leave. Read from the code; Anyone is an actor like the rest, and Time stands for moves the clock makes.</p>${stateLegend}`)}
-<div class="states-layout"><div class="tabs" role="tablist" aria-orientation="vertical">${menu}</div><div class="states-panels">${states.map((s) => sectionOf(app, s, ids)).join("")}</div></div>`;
+<div class="states-layout"><div class="tabs" role="tablist" aria-orientation="vertical">${menu}</div><div class="states-panels">${states.map((s) => sectionOf(app, s)).join("")}</div></div>`;
     const css = `${panZoomCss}${wireCss}${actorCss}${stateCss}
 .states-layout{display:grid;grid-template-columns:minmax(12em,18em) minmax(0,1fr);gap:1.2em;align-items:start}
 .states-layout .tabs{flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:.3em;margin:0;position:sticky;top:.5em;max-height:calc(100vh - 1em);overflow-y:auto}

@@ -28,7 +28,7 @@ Kembali ke langkah sebelumnya kapan saja kalau prototipe membuka celah di draf. 
 
 Usulan terdiri dari tiga hal, dan hanya itu (lihat bagian "Yang diserahkan ke tahap berikutnya" di [docs/proses/tahap-depan.md](docs/proses/tahap-depan.md)):
 
-- **kerangka kode** untuk entity dan use case: penanda JSON, `Planned` pada use case yang belum dibangun, dan id 6 karakter dari `skeleto-explorer id <dir>`;
+- **kerangka kode** untuk entity dan use case: penanda JSON, `Planned` pada use case yang belum dibangun, dan id label dari `agt label-id` (agent-tickets);
 - **berkas area** untuk setiap area, `src/usecase/<area>/<area>.ts`, hanya komentar: klasifikasi, alasannya, dan keputusan pemilik (DEV-5);
 - **kerangka controller** REST untuk setiap area yang punya use case, `src/controller/<area>.ts`, yang sudah memanggil use case-nya; pertanyaan terbuka batas HTTP ada di sana sebagai `TechDebt` (DEV-17).
 

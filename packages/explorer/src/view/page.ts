@@ -28,9 +28,12 @@ export type Links = { has: (key: string) => boolean; cards: Card[]; unproven: Un
 
 const REFERENCE = /\(:([^()\s]+)\)/g;
 
-/** Escapes `text` and shows every `(:<id>)` as the bare id: a link to its marker on the queue page when the id is in `ids`, plain text otherwise. The `(:` and `)` are for the machine in the code. */
-export function linkify(text: string, ids: ReadonlySet<string>): string {
-  return esc(text).replace(REFERENCE, (whole, id: string) => (ids.has(id) ? `<a href="queue.html#${id}">${id}</a>` : id));
+/**
+ * Escapes `text` and shows every `(:<id>)` as the bare id. The `(:` and `)` are for the machine in the code. The labels and their queue belong to
+ * agent-tickets (`agt labels`), so the viewer has no page to link the id to.
+ */
+export function linkify(text: string): string {
+  return esc(text).replace(REFERENCE, (_whole, id: string) => id);
 }
 
 /** The bar that stays at the top of every page. It links to every page, so moving between views never needs the Back button, and marks the open one. */

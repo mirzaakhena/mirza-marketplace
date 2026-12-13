@@ -47,7 +47,6 @@ export const areaView: View = {
     return [{ href: "areas.html", label: "Areas", summary }];
   },
   pages: (app, links) => {
-    const ids = new Set(app.markers.flatMap((m) => (m.id === undefined ? [] : [m.id])));
     const link = (u: UseCase): string => (links.has("sequence") ? `<a href="sequence.html#${esc(u.name)}">${esc(u.title)}</a>` : esc(u.title));
     const item = (u: UseCase): string => `<li>${link(u)}${u.planned ? ' <span class="muted">(not built yet)</span>' : ""}</li>`;
     // Groups are sorted by label like the tabs of the Actors page, so both pages list the actors in one order.
@@ -64,8 +63,8 @@ export const areaView: View = {
       const useCases = app.useCases.filter((u) => areaOf(app, u) === area);
       const decisions = app.markers.filter((m) => m.kind === "Decision" && m.file === area.file);
       return `<details class="area" id="${esc(area.name)}"><summary><h2>${esc(area.title || area.name)} <span class="muted id">${esc(area.name)}</span> <b class="class">${esc(classLabel(area))}</b></h2><span class="muted">${useCases.length} ${useCases.length === 1 ? "use case" : "use cases"}</span></summary>
-${area.file === undefined ? `<p class="warn">This folder has no area file.</p>` : area.description === "" ? `<p class="muted">No reason written.</p>` : `<p class="reason">${linkify(area.description, ids).replace(/\n/g, "<br>")}</p>`}
-${decisions.length === 0 ? "" : `<h3>Decisions</h3><ul class="plain">${decisions.map((m) => `<li><code class="id">${esc(m.id ?? "")}</code> ${linkify(m.text, ids)}${m.decision === undefined ? "" : ` <b>=></b> ${linkify(m.decision, ids)}`}</li>`).join("")}</ul>`}
+${area.file === undefined ? `<p class="warn">This folder has no area file.</p>` : area.description === "" ? `<p class="muted">No reason written.</p>` : `<p class="reason">${linkify(area.description).replace(/\n/g, "<br>")}</p>`}
+${decisions.length === 0 ? "" : `<h3>Decisions</h3><ul class="plain">${decisions.map((m) => `<li><code class="id">${esc(m.id ?? "")}</code> ${linkify(m.text)}${m.decision === undefined ? "" : ` <b>=></b> ${linkify(m.decision)}`}</li>`).join("")}</ul>`}
 <h3>Use cases</h3>${useCases.length === 0 ? `<p class="muted">No use cases yet, assumed to exist.</p>` : byActor(useCases)}</details>`;
     };
     // An area whose class is missing or not one of the three still gets a tab, so it cannot drop out of sight; that tab shows only when it has something.

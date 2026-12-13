@@ -51,7 +51,6 @@ function groupOf(app: App, entity: Entity): string {
 const WORD: Record<Touch, string> = { born: "Creates it", moves: "Moves its state", domain: "Calls a domain function", reads: "Only reads it" };
 
 export function impactPage(app: App): Page {
-  const ids = new Set(app.markers.flatMap((m) => (m.id === undefined ? [] : [m.id])));
   const grouped = new Map<string, Entity[]>();
   for (const e of app.entities) grouped.set(groupOf(app, e), [...(grouped.get(groupOf(app, e)) ?? []), e]);
   const keys = [...grouped.keys()].filter((k) => k !== "").concat(grouped.has("") ? [""] : []);
@@ -65,10 +64,10 @@ export function impactPage(app: App): Page {
   const panels = columns.map((e) => {
     const mine = app.useCases.flatMap((u, r) => { const set = touches[r]?.get(e.name); return set === undefined ? [] : [{ u, kinds: TOUCHES.filter((t) => set.has(t)) }]; });
     const warn = unborn.includes(e) ? `<p class="warn">No use case creates this entity.</p>` : "";
-    const list = mine.length === 0 ? `<p class="muted">No use case touches this entity yet.</p>` : table(mine.map(({ u, kinds }) => `<tr><td class="c-uc">${linkify(u.title, ids)}${note(u)} <a class="go" href="sequence.html#${esc(u.name)}">sequence</a></td><td class="c-rel">${kinds.map((t) => `<span class="t-${t}">${WORD[t]}</span>`).join(" · ")}</td></tr>`), ["Use case", "How it touches the entity"]);
-    return { e, count: mine.length, html: `<section data-tab="e-${esc(e.name)}" id="${esc(e.name)}"><h2>${linkify(e.title || e.name, ids)} <a class="go" href="entity.html#${esc(e.name)}">card</a></h2>${warn}${list}</section>` };
+    const list = mine.length === 0 ? `<p class="muted">No use case touches this entity yet.</p>` : table(mine.map(({ u, kinds }) => `<tr><td class="c-uc">${linkify(u.title)}${note(u)} <a class="go" href="sequence.html#${esc(u.name)}">sequence</a></td><td class="c-rel">${kinds.map((t) => `<span class="t-${t}">${WORD[t]}</span>`).join(" · ")}</td></tr>`), ["Use case", "How it touches the entity"]);
+    return { e, count: mine.length, html: `<section data-tab="e-${esc(e.name)}" id="${esc(e.name)}"><h2>${linkify(e.title || e.name)} <a class="go" href="entity.html#${esc(e.name)}">card</a></h2>${warn}${list}</section>` };
   });
-  const looseHtml = `<section data-tab="none" id="no-entity"><h2>No entity</h2>${loose.length === 0 ? `<p class="muted">Every use case touches at least one entity.</p>` : `<p class="muted">These use cases touch no entity: no transition, no domain function and no gateway type names one.</p>${table(loose.map((u) => `<tr><td class="c-uc">${linkify(u.title, ids)}${note(u)} <a class="go" href="sequence.html#${esc(u.name)}">sequence</a></td></tr>`), ["Use case"])}`}</section>`;
+  const looseHtml = `<section data-tab="none" id="no-entity"><h2>No entity</h2>${loose.length === 0 ? `<p class="muted">Every use case touches at least one entity.</p>` : `<p class="muted">These use cases touch no entity: no transition, no domain function and no gateway type names one.</p>${table(loose.map((u) => `<tr><td class="c-uc">${linkify(u.title)}${note(u)} <a class="go" href="sequence.html#${esc(u.name)}">sequence</a></td></tr>`), ["Use case"])}`}</section>`;
 
   // A state type with one entity is only its button (the button already names the entity, so a label would say it twice); a state type with several keeps its name as a heading.
   const button = (e: Entity, count: number): string => `<button role="tab" data-tab="e-${esc(e.name)}" aria-selected="false"><span class="bt">${esc(e.title || e.name)}</span><span class="n">${count}</span></button>`;

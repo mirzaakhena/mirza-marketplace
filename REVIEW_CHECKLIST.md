@@ -4,7 +4,7 @@ Setiap aturan di [docs/](docs/README.md), dalam satu daftar, untuk siapa pun yan
 
 ## Cara mereview
 
-- Aturan **Mesin** diperiksa Skeleto saat startup, atau perintah `check` di explorer (`skeleto-explorer check src`) yang dijalankan tes aplikasi. Aturan penanda, id, rujukan, judul, dan `Step` termasuk yang kedua; barisnya menyebut apa yang dilaporkan dan tiket pemeriksaannya. Nyalakan aplikasi dan jalankan tesnya; reviewer tidak memeriksanya dengan membaca.
+- Aturan **Mesin** diperiksa Skeleto saat startup, atau perintah `check` di explorer (`skeleto-explorer check src`) yang dijalankan tes aplikasi. Aturan penanda JSDoc, judul, dan `Step` termasuk yang kedua (code labels diperiksa `agt labels` milik agent-tickets, UTG-1); barisnya menyebut apa yang dilaporkan dan tiket pemeriksaannya. Nyalakan aplikasi dan jalankan tesnya; reviewer tidak memeriksanya dengan membaca.
 - Aturan **Reviewer** diperiksa dengan membaca perubahan, atau, untuk aturan proses, berkas di repo. Skeleto dan explorer tidak memeriksanya. Termasuk apakah isi sebuah penanda benar: `check` membaca kunci dan bentuknya, bukan maknanya.
 - Aturan **Proses** diperiksa bersama pemilik, bukan di kode: repo tidak memperlihatkannya, jadi reviewer tidak mencarinya di sana.
 - Perubahan yang melanggar aturan **Wajib** selalu mendapat temuan.
@@ -222,19 +222,13 @@ Aturan di [docs/proses/utang-teknis.md](docs/proses/utang-teknis.md).
 
 | Aturan | Isinya | Tingkat | Diperiksa oleh |
 | --- | --- | --- | --- |
-| UTG-1 | Utang ditandai di kode, di baris tepat di atas yang bersangkutan, dengan salah satu dari tiga bentuk tetap, dan tidak ada penanda yang merujuk nomor tiket | Wajib | Reviewer: explorer `check` menolak komentar penanda yang bentuknya salah, id yang bukan 6 karakter alfabetnya, dan penanda yang menyebut nomor tiket (`tiket`, `ticket`, atau `issue` diikuti angka, id papan tiket 12 angka, atau `#<angka>`; tiket 261208233201); reviewer memeriksa bahwa penanda ada di baris tepat di atas yang bersangkutan dan tidak merujuk hal lain di luar repo |
+| UTG-1 | Utang, celah, asumsi, rekomendasi, dan keputusan ditandai di kode dengan code labels agent-tickets, di tempat yang bersangkutan | Wajib | Reviewer: bentuk, id, dan rujukan label diperiksa `agt labels` milik agent-tickets, bukan explorer `check`; reviewer memeriksa bahwa label ada di tempat yang bersangkutan, di setiap tempat yang diminta aturan Skeleto |
 | UTG-2 | Cabang tempat celah tercapai menolak dengan `tech_debt` yang membawa id celahnya | Wajib | Reviewer: `gap` berisi id celahnya yang 6 karakter |
-| UTG-3 | Setiap id celah, keputusan, asumsi, dan rekomendasi unik, dan setiap rujukan `(:<id>)` menunjuk id yang ada | Wajib | Mesin: explorer `check`, yang juga dijalankan tes celah (di bawah tabel ini); id ganda dan rujukan `(:<id>)` yang menggantung adalah error (tiket 261201211202) |
-| UTG-4 | Kode usang dihapus dalam perubahan yang menggantikannya, bersama penandanya | Wajib | Reviewer: tidak ada kode usang yang tersisa, dan tidak ada penanda yang utangnya sudah lunas |
 | UTG-5 | Kerangka use case boleh ada di area mana pun, asal bertanda `Planned` dan terhitung | Wajib | Mesin: explorer `check`, error kalau use case yang hanya melempar `BusinessError` `tech_debt` tanpa `gap` tidak bertanda `// TechDebt Planned <layer>: <reason>` |
-| UTG-6 | Celah yang dijawab menjadi `// Decision <id> (<asal>): <pertanyaan> => <keputusan>` di tempat yang sama, dan tidak dihapus; `Decision` hanya memuat jawaban pemilik | Wajib | Reviewer: explorer `check` menolak `Decision` yang bentuknya salah (asal, `=>`, pertanyaan atau keputusan kosong); reviewer memeriksa bahwa tidak ada celah yang dijawab lalu dihapus atau dibiarkan terbuka; setiap `Decision` memuat jawaban pemilik dengan tanggalnya, dan pilihan agent yang belum dijawab, juga yang mempersempit permintaan, ditulis `Assumption` atau `Recommendation` |
-| UTG-7 | Asumsi dan rekomendasi ditulis di kode sebagai `// Assumption <id>: ...` dan `// Recommendation <id>: ...` | Wajib | Reviewer: explorer `check` menolak `Assumption` dan `Recommendation` yang bentuknya salah atau idnya ganda; reviewer memeriksa bahwa pilihan agent yang menunggu pemilik ada sebagai penanda di tempatnya, bukan di percakapan |
-| UTG-8 | Id adalah 6 karakter acak dari alfabet 32 karakter, dibuat oleh alat, bukan ditulis tangan, dan unik di kode aplikasi | Wajib | Mesin: explorer `check`, error kalau id tidak berbentuk 6 karakter alfabet itu atau dipakai dua kali (tiket 261201211202); bahwa alat yang membuatnya, bukan tangan, tidak terlihat dari kode |
-| UTG-9 | Rujukan antarbagian ditulis `(:<id>)` di JSDoc, dalam teks biasa | Wajib | Mesin: explorer `check`, error kalau `(:<id>)` tidak bertemu penanda, dan peringatan untuk `(<id>)` tanpa titik dua (tiket 261201211202) |
 
 ### Tes celah
 
-Satu berkas tes di akar proyek (`gaps.test.ts`, bersebelahan dengan `main.test.ts`; bukan di `test/`, karena tes di sana wajib punya berkas sumber pasangannya, KOM-8), disalin apa adanya. Ia hanya menjalankan `skeleto-explorer check src` dan gagal bila `check` melaporkan error; ia tidak menyalakan aplikasi dan tidak memuat pemeriksaan sendiri. Id ganda, rujukan menggantung, penanda yang bentuknya salah, dan kerangka tanpa `Planned` (UTG-3, UTG-5) semuanya diperiksa `check`, di satu tempat.
+Satu berkas tes di akar proyek (`gaps.test.ts`, bersebelahan dengan `main.test.ts`; bukan di `test/`, karena tes di sana wajib punya berkas sumber pasangannya, KOM-8), disalin apa adanya. Ia hanya menjalankan `skeleto-explorer check src` dan gagal bila `check` melaporkan error; ia tidak menyalakan aplikasi dan tidak memuat pemeriksaan sendiri. Kerangka tanpa `Planned` (UTG-5) dan aturan lain yang dilaporkan `check` diperiksa di satu tempat. Bentuk, id, dan rujukan code labels bukan urusan `check`: itu diperiksa `agt labels` milik agent-tickets (UTG-1).
 
 ```ts
 // gaps.test.ts

@@ -41,7 +41,7 @@ test("SKILL.md names the skill and says when to use it", () => {
 test("SKILL.md and README.md point to each other's subject: the skill, the explorer commands, and the install script", () => {
   const readme = readFileSync(`${repo}README.md`, "utf8");
   assert.ok(readme.includes("skills/skeleto/SKILL.md"), "README.md must refer to the skill");
-  for (const command of ["skeleto-explorer id", "skeleto-explorer check", "skeleto-explorer build"]) {
+  for (const command of ["skeleto-explorer check", "skeleto-explorer build"]) {
     assert.ok(text.includes(command), `SKILL.md must name \`${command}\``);
   }
   assert.ok(!text.includes("peta skenario"), "SKILL.md must not mention the retired scenario map");
@@ -90,9 +90,6 @@ test("installing into a fresh application gives a working skeleto-explorer comma
     assert.equal(installed.status, 0, installed.stdout + installed.stderr);
     mkdirSync(`${app}/src`);
     writeFileSync(`${app}/src/a.ts`, "export const x = 1;\n");
-    const id = spawnSync("npx", ["skeleto-explorer", "id", "src"], { cwd: app, encoding: "utf8", env });
-    assert.equal(id.status, 0, id.stdout + id.stderr);
-    assert.match(id.stdout, /^[A-Z0-9]{6}\n$/);
     const checked = spawnSync("npx", ["skeleto-explorer", "check", "src"], { cwd: app, encoding: "utf8", env });
     assert.equal(checked.status, 0, checked.stdout + checked.stderr);
     // The transition test helper must be importable from the installed package (only dist is packed), and what they write must reach the viewer.
@@ -107,7 +104,7 @@ test("installing into a fresh application gives a working skeleto-explorer comma
     assert.deepEqual(results.cases.map((c) => [c.name, c.passed]), [["a transition", true]]);
     const built = spawnSync("npx", ["skeleto-explorer", "build", "src", "out"], { cwd: app, encoding: "utf8", env });
     assert.equal(built.status, 0, built.stdout + built.stderr);
-    assert.match(readFileSync(`${app}/out/queue.html`, "utf8"), /Every risky use case has a passing transition test/);
+    assert.match(readFileSync(`${app}/out/unproven.html`, "utf8"), /Every risky use case has a passing transition test/);
   } finally {
     rmSync(app, { recursive: true, force: true });
   }

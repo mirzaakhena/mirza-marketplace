@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { run } from "../src/command.js";
-import { countQueue } from "../src/check/queue.js";
 import { readApp } from "../src/read.js";
 import { withFixture } from "./check_dir.js";
 import { actionAlias, checkFiles, messages } from "./check_fixture.js";
@@ -19,13 +18,12 @@ test("a skeleton without Planned is an error naming the use case", () => {
   assert.equal(errorsOf(`  return async () => {\n    throw new BusinessError("tech_debt", "later");\n  };`).length, 1);
 });
 
-test("a skeleton with Planned passes and is counted", () => {
+test("a skeleton with Planned passes and is read as a skeleton", () => {
   const body = `  // TechDebt Planned Loans: not built\n${returning('throw new BusinessError("tech_debt", "later");')}`;
   assert.deepEqual(errorsOf(body), []);
   withFixture({ "a.ts": useCaseWith(body) }, (directory) => {
     const app = readApp(directory);
     assert.equal(app.useCases[0]?.skeleton, true);
-    assert.equal(countQueue(app).planned, 1);
   });
 });
 
@@ -47,7 +45,8 @@ test("only the class name and the kind decide: other errors, other kinds and bod
 });
 
 test("the library example has one use case skeleton and one controller skeleton, both marked Planned, and check on it still reports no error", () => {
-  const outcome = run(["check", new URL("../example", import.meta.url).pathname]);
+  const example = new URL("../example", import.meta.url).pathname;
+  const outcome = run(["check", example]);
   assert.equal(outcome.code, 0);
-  assert.match(outcome.out, /2 planned skeleton\(s\)\n$/);
+  assert.equal(readApp(example).markers.filter((marker) => marker.kind === "Planned").length, 2);
 });

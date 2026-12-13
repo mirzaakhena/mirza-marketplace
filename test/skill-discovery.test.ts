@@ -53,7 +53,7 @@ test("the skill does not copy rule text", () => {
 });
 
 test("the skill names the order, the explorer commands and the handed-over files, without requiring a language", () => {
-  for (const word of ["modeler", "skeleto-explorer build", "skeleto-explorer check", "skeleto-explorer id", "src/usecase/<area>/<area>.ts", "src/controller/<area>.ts", "Planned", "skill `skeleto`"]) {
+  for (const word of ["modeler", "skeleto-explorer build", "skeleto-explorer check", "agt label-id", "src/usecase/<area>/<area>.ts", "src/controller/<area>.ts", "Planned", "skill `skeleto`"]) {
     assert.ok(text.includes(word), `SKILL.md must mention ${word}`);
   }
   assert.ok(["Dart", "TypeScript", "Python"].every((l) => text.includes(l)), "examples must cover more than one language");

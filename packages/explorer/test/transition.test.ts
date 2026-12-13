@@ -12,7 +12,7 @@ const marker = (data: string): string => `/**\n * Pay the order\n *\n * @UseCase
 const PAY = `{"actor": "Customer", "risk": true, "transitions": [{"state": "OrderStage", "from": "Open", "to": "Paid", "main": true}]}`;
 
 /** An application of one use case in a temporary folder `app`; the results go next to it, so every case has its own. */
-async function withApp(use: string, body: (root: string, build: () => { index: string; queue: string }) => Promise<void>): Promise<void> {
+async function withApp(use: string, body: (root: string, build: () => { index: string; unproven: string }) => Promise<void>): Promise<void> {
   const base = mkdtempSync(join(tmpdir(), "explorer-transition-"));
   const root = join(base, "app");
   try {
@@ -23,7 +23,7 @@ async function withApp(use: string, body: (root: string, build: () => { index: s
       const out = join(base, "out");
       const outcome = run(["build", root, out]);
       assert.equal(outcome.code, 0, outcome.err);
-      return { index: readFileSync(join(out, "index.html"), "utf8"), queue: readFileSync(join(out, "queue.html"), "utf8") };
+      return { index: readFileSync(join(out, "index.html"), "utf8"), unproven: readFileSync(join(out, "unproven.html"), "utf8") };
     });
   } finally {
     rmSync(base, { recursive: true, force: true });
@@ -39,9 +39,9 @@ function pay(root: string, state: string, from: string | undefined, to: string |
 test("a transition that is the one the marker writes passes, and the viewer then holds the use case as proven", async () => {
   await withApp(marker(PAY), async (root, build) => {
     await pay(root, "OrderStage", "Open", "Paid");
-    const { queue } = build();
-    assert.doesNotMatch(queue, /unproven-implPay/);
-    assert.match(queue, /Every risky use case has a passing transition test/);
+    const { unproven } = build();
+    assert.doesNotMatch(unproven, /unproven-implPay/);
+    assert.match(unproven, /Every risky use case has a passing transition test/);
     assert.ok(existsSync(join(root, "..", ".skeleto", "transitions", "implPay.json")));
   });
 });
@@ -49,18 +49,18 @@ test("a transition that is the one the marker writes passes, and the viewer then
 test("a transition other than the marker writes fails, names the use case and both moves, and the viewer holds the use case as unproven", async () => {
   await withApp(marker(PAY), async (root, build) => {
     await assert.rejects(pay(root, "OrderStage", "Open", "Cancelled"), /implPay: OrderStage moved Open -> Cancelled, but the marker writes Open -> Paid/);
-    const { queue } = build();
-    assert.match(queue, /id="unproven-implPay"/);
-    assert.match(queue, /transition test &quot;a case&quot; failed/);
+    const { unproven } = build();
+    assert.match(unproven, /id="unproven-implPay"/);
+    assert.match(unproven, /transition test &quot;a case&quot; failed/);
   });
 });
 
 test("a risky use case without any test is unproven, and one that is not risky is never listed", async () => {
   await withApp(marker(PAY), async (_root, build) => {
-    assert.match(build().queue, /id="unproven-implPay"[\s\S]*no transition test has run/);
+    assert.match(build().unproven, /id="unproven-implPay"[\s\S]*no transition test has run/);
   });
   await withApp(marker(PAY.replace(`"risk": true`, `"risk": false`)), async (_root, build) => {
-    assert.doesNotMatch(build().queue, /unproven-implPay/);
+    assert.doesNotMatch(build().unproven, /unproven-implPay/);
   });
 });
 
@@ -68,7 +68,7 @@ test("a marker changed after its test ran makes the result stale", async () => {
   await withApp(marker(PAY), async (root, build) => {
     await pay(root, "OrderStage", "Open", "Paid");
     writeFileSync(join(root, "pay.ts"), marker(PAY.replace(`"to": "Paid"`, `"to": "Cancelled"`)));
-    assert.match(build().queue, /the marker changed since its transition test ran/);
+    assert.match(build().unproven, /the marker changed since its transition test ran/);
   });
 });
 
@@ -76,9 +76,9 @@ test("every transition of the marker needs a passing case", async () => {
   const two = `{"actor": "Customer", "risk": true, "transitions": [{"state": "OrderStage", "from": "Open", "to": "Paid"}, {"state": "OrderStage", "from": "Open", "to": "Cancelled"}]}`;
   await withApp(marker(two), async (root, build) => {
     await pay(root, "OrderStage", "Open", "Paid", "pay");
-    assert.match(build().queue, /no test covers transition 2 of the marker/);
+    assert.match(build().unproven, /no test covers transition 2 of the marker/);
     await pay(root, "OrderStage", "Open", "Cancelled", "cancel");
-    assert.doesNotMatch(build().queue, /unproven-implPay/);
+    assert.doesNotMatch(build().unproven, /unproven-implPay/);
   });
 });
 
@@ -88,7 +88,7 @@ test("the same name again replaces the earlier case instead of adding to it", as
     await pay(root, "OrderStage", "Open", "Paid");
     const file = JSON.parse(readFileSync(join(root, "..", ".skeleto", "transitions", "implPay.json"), "utf8"));
     assert.deepEqual(file.cases.map((c: { name: string; passed: boolean }) => [c.name, c.passed]), [["a case", true]]);
-    assert.doesNotMatch(build().queue, /unproven-implPay/);
+    assert.doesNotMatch(build().unproven, /unproven-implPay/);
   });
 });
 
@@ -98,9 +98,9 @@ test("a result file with a key this version does not know, as an earlier version
     const path = join(root, "..", ".skeleto", "transitions", "implPay.json");
     const file = JSON.parse(readFileSync(path, "utf8"));
     writeFileSync(path, JSON.stringify({ ...file, retired: [{ name: "old", passed: false }] }));
-    assert.doesNotMatch(build().queue, /unproven-implPay/);
+    assert.doesNotMatch(build().unproven, /unproven-implPay/);
     await pay(root, "OrderStage", "Open", "Paid", "after the old file");
-    assert.doesNotMatch(build().queue, /unproven-implPay/);
+    assert.doesNotMatch(build().unproven, /unproven-implPay/);
   });
 });
 

@@ -56,7 +56,7 @@ function outcomeOf(useCase: UseCase): string {
   return list.map((t) => `${String(t.state)}: ${t.from === null || t.from === undefined ? "(born)" : ([] as unknown[]).concat(t.from).join("/")} → ${String(t.to)}`).join("; ");
 }
 
-function sequence(app: App, useCase: UseCase, flow: FlowNode[], ids: ReadonlySet<string>, variant: "domain" | "plain", by: Grouping): string {
+function sequence(app: App, useCase: UseCase, flow: FlowNode[], variant: "domain" | "plain", by: Grouping): string {
   const domainOf = (name: string): App["domainFunctions"][number] | undefined => app.domainFunctions.find((d) => d.name === name);
   const keyOf = (call: Extract<FlowNode, { kind: "call" }>): string => (call.domain === true ? `mod:${domainOf(call.method)?.file ?? call.method}` : columnOf(gatewayOf(app, useCase, call.param), call.param, by).key);
   const lives: Life[] = [
@@ -133,18 +133,18 @@ function sequence(app: App, useCase: UseCase, flow: FlowNode[], ids: ReadonlySet
     const l = left + inset(f.depth);
     const r = right - inset(f.depth);
     const tabW = f.kind.length * 7 + 14;
-    return `<g class="frame ${f.kind}"><path d="${box(l, f.top, r - l, f.bottom - f.top, 4)}" class="outline"/><path d="M${l},${f.top}h${tabW}v14l-6,6h${-(tabW - 6)}z" class="tab"/><text x="${l + 7}" y="${f.top + 14}" class="tabtext">${f.kind}</text><text x="${l + tabW + 8}" y="${f.top + 15}" class="cond">[${linkify(f.label, ids)}]</text></g>`;
+    return `<g class="frame ${f.kind}"><path d="${box(l, f.top, r - l, f.bottom - f.top, 4)}" class="outline"/><path d="M${l},${f.top}h${tabW}v14l-6,6h${-(tabW - 6)}z" class="tab"/><text x="${l + 7}" y="${f.top + 14}" class="tabtext">${f.kind}</text><text x="${l + tabW + 8}" y="${f.top + 15}" class="cond">[${linkify(f.label)}]</text></g>`;
   });
-  const sepSvg = seps.map((s) => `<g class="sep"><line x1="${left + inset(s.depth)}" y1="${s.y}" x2="${right - inset(s.depth)}" y2="${s.y}"/><text x="${left + inset(s.depth) + 8}" y="${s.y + 13}" class="cond">[${linkify(s.label, ids)}]</text></g>`);
+  const sepSvg = seps.map((s) => `<g class="sep"><line x1="${left + inset(s.depth)}" y1="${s.y}" x2="${right - inset(s.depth)}" y2="${s.y}"/><text x="${left + inset(s.depth) + 8}" y="${s.y + 13}" class="cond">[${linkify(s.label)}]</text></g>`);
   const noteSvg = notes.map((nt) => {
     const w = Math.min(380, nt.text.length * 6.8 + 24);
     const cx = at("usecase");
-    return `<g class="note${nt.jump === true ? " jump" : ""}"><path d="${box(cx - w / 2, nt.y - 16, w, 24, 6)}"/><text x="${cx}" y="${nt.y}" text-anchor="middle">${linkify(nt.text, ids)}</text></g>`;
+    return `<g class="note${nt.jump === true ? " jump" : ""}"><path d="${box(cx - w / 2, nt.y - 16, w, 24, 6)}"/><text x="${cx}" y="${nt.y}" text-anchor="middle">${linkify(nt.text)}</text></g>`;
   });
   const arrows = msgs.map((m) => {
     const a = at(m.from);
     const b = at(m.to);
-    return `<g class="msg${m.solid ? "" : " ret"}${m.error === true ? " err" : ""}${m.domain === true ? " dom" : ""}"${m.line === undefined ? "" : ` data-line="${m.line}"`}>${m.tip === undefined ? "" : `<title>${esc(m.tip)}</title>`}<path d="M${a},${m.y}L${b + (b > a ? -2 : 2)},${m.y}" marker-end="url(#arrow-${esc(useCase.name)}-${variant}-${by})"/><text x="${(a + b) / 2}" y="${m.y - 7}" text-anchor="middle">${linkify(m.text, ids)}</text></g>`;
+    return `<g class="msg${m.solid ? "" : " ret"}${m.error === true ? " err" : ""}${m.domain === true ? " dom" : ""}"${m.line === undefined ? "" : ` data-line="${m.line}"`}>${m.tip === undefined ? "" : `<title>${esc(m.tip)}</title>`}<path d="M${a},${m.y}L${b + (b > a ? -2 : 2)},${m.y}" marker-end="url(#arrow-${esc(useCase.name)}-${variant}-${by})"/><text x="${(a + b) / 2}" y="${m.y - 7}" text-anchor="middle">${linkify(m.text)}</text></g>`;
   });
   return `<svg viewBox="0 0 ${width} ${height}" data-w="${width}" data-h="${height}" role="img" aria-label="${esc(useCase.title)}"><defs><marker id="arrow-${esc(useCase.name)}-${variant}-${by}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="context-stroke"/></marker></defs>${boxes.join("")}${frameSvg.join("")}${sepSvg.join("")}${noteSvg.join("")}${arrows.join("")}</svg>`;
 }
@@ -257,7 +257,6 @@ export const sequenceView: View = {
     return [card];
   },
   pages: (app) => {
-    const ids = new Set(app.markers.flatMap((m) => (m.id === undefined ? [] : [m.id])));
     const facts = new Map(app.useCases.map((u) => [u.name, factsOf(app, u)]));
     const distinct = (pick: (f: { actor: string; entities: string[]; states: string[]; systems: string[] }) => string[]): string[] =>
       [...new Set(app.useCases.flatMap((u) => pick(facts.get(u.name) as ReturnType<typeof factsOf>)))].sort();
@@ -278,15 +277,15 @@ export const sequenceView: View = {
     const section = (u: UseCase): string => {
       const f = facts.get(u.name) as ReturnType<typeof factsOf>;
       const unbuilt = u.planned || u.skeleton;
-      const reasons = app.markers.filter((m) => m.kind === "Planned" && m.owner === u.name).map((m) => `<p>${linkify(m.text, ids)}</p>`).join("");
+      const reasons = app.markers.filter((m) => m.kind === "Planned" && m.owner === u.name).map((m) => `<p>${linkify(m.text)}</p>`).join("");
       const hasDomain = callsOf(u.flow).some((c) => c.domain === true);
       // a use case that calls no gateway reads the same either way, so it is drawn once
       const groupings: Grouping[] = callsOf(u.flow).some((c) => c.domain !== true) ? ["system", "function"] : ["system"];
       const diagram = unbuilt
         ? `<div class="skeleton"><b>Not built yet.</b> This use case is a skeleton: its code does not do the work, so there is no flow to draw.${reasons}</div>`
-        : `<div class="canvas" data-fill="1" data-maxh="1100"><div class="stage">${groupings.map((by) => `<div class="${by === "system" ? "g-sys" : "g-fn"}"><div class="v-domain">${sequence(app, u, u.flow, ids, "domain", by)}</div>${hasDomain ? `<div class="v-plain">${sequence(app, u, withoutDomain(u.flow), ids, "plain", by)}</div>` : ""}</div>`).join("")}</div></div>`;
+        : `<div class="canvas" data-fill="1" data-maxh="1100"><div class="stage">${groupings.map((by) => `<div class="${by === "system" ? "g-sys" : "g-fn"}"><div class="v-domain">${sequence(app, u, u.flow, "domain", by)}</div>${hasDomain ? `<div class="v-plain">${sequence(app, u, withoutDomain(u.flow), "plain", by)}</div>` : ""}</div>`).join("")}</div></div>`;
       const notes = `${!unbuilt && u.calls.length === 0 ? '<p class="muted">Calls no gateway.</p>' : ""}${u.unusedSteps > 0 ? `<p class="warn">${u.unusedSteps} <code>// Step:</code> comment(s) did not land on a statement; one must sit right above its statement, without a blank line.</p>` : ""}`;
-      return `<section class="seq" id="${esc(u.name)}" hidden data-actor="${esc(f.actor)}" data-entities="${esc(f.entities.join("|"))}" data-states="${esc(f.states.join("|"))}" data-systems="${esc(f.systems.join("|"))}" data-status="${unbuilt ? "planned" : "built"}" data-title="${esc(u.title)}" data-text="${esc(`${u.title} ${u.name} ${u.description}`)}"><div class="head"><h2>${esc(u.title)} <span class="muted id">${esc(u.name)}</span>${unbuilt ? ' <b class="plan">(not built yet)</b>' : ""}</h2><details class="filterbox about"><summary>Details</summary><div class="about">${areaLine(u)}<p class="sub">${linkify(u.description, ids)}</p>${notes}</div></details></div>${diagram}</section>`;
+      return `<section class="seq" id="${esc(u.name)}" hidden data-actor="${esc(f.actor)}" data-entities="${esc(f.entities.join("|"))}" data-states="${esc(f.states.join("|"))}" data-systems="${esc(f.systems.join("|"))}" data-status="${unbuilt ? "planned" : "built"}" data-title="${esc(u.title)}" data-text="${esc(`${u.title} ${u.name} ${u.description}`)}"><div class="head"><h2>${esc(u.title)} <span class="muted id">${esc(u.name)}</span>${unbuilt ? ' <b class="plan">(not built yet)</b>' : ""}</h2><details class="filterbox about"><summary>Details</summary><div class="about">${areaLine(u)}<p class="sub">${linkify(u.description)}</p>${notes}</div></details></div>${diagram}</section>`;
     };
 
     const menuLinks = app.useCases.map((u) => `<a href="#${esc(u.name)}" data-id="${esc(u.name)}" hidden>${esc(u.title)}${u.planned || u.skeleton ? ' <span class="muted">(not built yet)</span>' : ""}</a>`).join("");

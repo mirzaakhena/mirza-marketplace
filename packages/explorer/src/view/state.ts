@@ -152,7 +152,7 @@ export function modelOf(app: App, state: State): { model: WireModel; transitions
 }
 
 /** The content of one state type on the states page: its diagram, its numbered table of transitions and the notes on its states. */
-export function sectionOf(app: App, state: State, ids: ReadonlySet<string>): string {
+export function sectionOf(app: App, state: State): string {
   const { model, transitions, titleOf, numberOf } = modelOf(app, state);
   const drawing = drawWires({ ...model, idPrefix: `${state.name}-` });
   // Births are number 0 and come first, then the wires in their order, then the moves that stay in the same state.
@@ -165,12 +165,12 @@ export function sectionOf(app: App, state: State, ids: ReadonlySet<string>): str
       ...(t.main ? ["main path"] : []),
       ...(t.via === undefined ? [] : [`derived from ${esc(viaTitle(t.via))}`]),
     ];
-    return `<tr data-actor="${esc(t.actor)}"><td>${esc(numberOf(t))}</td><td>${t.from === null ? "(birth)" : esc(titleOf(t.from))}</td><td>${esc(titleOf(t.to))}</td><td>${esc(t.actor)}</td><td>${linkify(t.label, ids)}${marks.length === 0 ? "" : ` <span class="muted">· ${marks.join(" · ")}</span>`}</td></tr>`;
+    return `<tr data-actor="${esc(t.actor)}"><td>${esc(numberOf(t))}</td><td>${t.from === null ? "(birth)" : esc(titleOf(t.from))}</td><td>${esc(titleOf(t.to))}</td><td>${esc(t.actor)}</td><td>${linkify(t.label)}${marks.length === 0 ? "" : ` <span class="muted">· ${marks.join(" · ")}</span>`}</td></tr>`;
   }).join("");
-  const notes = state.members.filter((m) => m.description !== "").map((m) => `<dt>${esc(titleOf(m.name))}</dt><dd>${linkify(m.description, ids)}</dd>`).join("");
+  const notes = state.members.filter((m) => m.description !== "").map((m) => `<dt>${esc(titleOf(m.name))}</dt><dd>${linkify(m.description)}</dd>`).join("");
   const entity = typeof state.data.entity === "string" ? state.data.entity : "?";
   return `<section data-state="${esc(state.name)}" id="${esc(state.name)}"><h2>${esc(state.title || state.name)}</h2>
-<p class="sub">${linkify(state.description, ids)}${state.description === "" ? "" : " · "}of <b>${esc(entity)}</b> · read from <code>${esc(state.file)}</code></p>
+<p class="sub">${linkify(state.description)}${state.description === "" ? "" : " · "}of <b>${esc(entity)}</b> · read from <code>${esc(state.file)}</code></p>
 ${pickerHtml([...new Set(transitions.map((t) => t.actor))].sort())}<div class="canvas"><div class="stage">${drawing.svg}</div></div>
 <h3>Transitions</h3><div class="scroll"><table><thead><tr><th>#</th><th>From</th><th>To</th><th>Actor</th><th>Use case or cause</th></tr></thead><tbody>${rows}</tbody></table></div>
 ${notes === "" ? "" : `<h3>The states</h3><dl>${notes}</dl>`}</section>`;

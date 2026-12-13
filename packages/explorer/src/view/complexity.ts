@@ -49,7 +49,6 @@ export const complexityView: View = {
     return [{ href: "complexity.html", label: "Complexity", summary: `${app.useCases.length} use cases ranked by how much they do · ${over} at or above ${DEFAULT_THRESHOLD}` }];
   },
   pages: (app, links) => {
-    const ids = new Set(app.markers.flatMap((m) => (m.id === undefined ? [] : [m.id])));
     const rows = app.useCases.map((u) => ({ u, c: complexityOf(app, u), f: factsOf(app, u) })).sort((a, b) => b.c.score - a.c.score);
     const max = Math.max(1, ...rows.map((r) => r.c.score));
     const distinct = (pick: (r: (typeof rows)[number]) => string[]): string[] => [...new Set(rows.flatMap(pick))].sort();
@@ -71,7 +70,7 @@ export const complexityView: View = {
       return `<td data-v="${esc(area.name)}">${name} <span class="muted">${esc(classLabel(area))}</span></td>`;
     };
     const tr = ({ u, c, f }: (typeof rows)[number]): string =>
-      `<tr data-actor="${esc(f.actor)}" data-entities="${esc(f.entities.join("|"))}" data-score="${c.score}"><td data-v="${esc(u.title)}">${linkify(u.title, ids)} <span class="muted"><code>${esc(u.name)}</code></span> <span class="flag" hidden>complex</span></td><td data-v="${esc(f.actor)}">${esc(f.actor)}</td>${areaCell(u)}<td class="barcell" data-v="${c.score}">${bar(u, c.score)}</td>${KINDS.map((k) => `<td class="num" data-v="${c.counts[k.kind]}">${c.counts[k.kind]}</td>`).join("")}</tr>`;
+      `<tr data-actor="${esc(f.actor)}" data-entities="${esc(f.entities.join("|"))}" data-score="${c.score}"><td data-v="${esc(u.title)}">${linkify(u.title)} <span class="muted"><code>${esc(u.name)}</code></span> <span class="flag" hidden>complex</span></td><td data-v="${esc(f.actor)}">${esc(f.actor)}</td>${areaCell(u)}<td class="barcell" data-v="${c.score}">${bar(u, c.score)}</td>${KINDS.map((k) => `<td class="num" data-v="${c.counts[k.kind]}">${c.counts[k.kind]}</td>`).join("")}</tr>`;
     const heads = ["Use case", "Actor", "Area", "Score", ...KINDS.map((k) => k.label)];
     const body = `${pageHead("Complexity of use cases", `<p>One row per use case, the most complex first. Read from the code. Open a bar to see the sequence of its use case.</p>${formula}`)}
 <div class="filters"><label>Threshold <input id="limit" type="number" min="0" value="${DEFAULT_THRESHOLD}"></label>${select("f-actor", "All actors", distinct((r) => [r.f.actor]), (v) => v)}${select("f-entity", "All entities", distinct((r) => r.f.entities), entityTitle)}<span id="count" class="muted"></span></div>

@@ -564,7 +564,7 @@ test("docs/ states the decision of 2026-12-07: a prototype whose code is carried
   assert.match(body("DEV-29"), /=> Tidak dipakai\./);
   assert.match(checklist, /\| DEV-31 \|.*belum dijawab pemilik, atau aturan yang dikonfirmasi tanpa tes backend.*tidak dipakai sah/);
   assert.match(front, /`Recommendation` berbukti atau `Decision` jawaban pemilik, dengan tes backend/);
-  assert.match(docs["docs/proses/utang-teknis.md"] ?? "", /\(DEV-29\) tidak dihapus ketika ditolak/);
+  assert.match(body("DEV-29"), /penandanya tidak dihapus \(pengecualian dari aturan agent-tickets/);
   // The rules refer to the data principles instead of repeating them, and name no language or framework of the front end.
   assert.match(body("DEV-26"), /prinsip data di \[README\]\(\.\.\/README\.md\)/);
   assert.doesNotMatch(front, /Nukitu|\bDart\b|Kotlin|Swift|Python|JavaScript/i);
@@ -670,7 +670,7 @@ test("REVIEW_CHECKLIST.md lists every rule of docs/ exactly once, with its headi
   // A machine checks what Skeleto at startup checks and what the explorer `check` reports (entity imports, markers, states, titles, values, ids, steps); everything else is left to the reviewer, or, for the process, to the owner.
   assert.deepEqual(
     rows.filter(({ checker }) => checker === "Mesin").map(({ number }) => number),
-    ["ENT-4", "ENT-11", "ENT-12", "ENT-13", "ENT-15", "UC-1", "UC-4", "UC-16", "UC-17", "UC-18", "UC-20", "UC-21", "UC-22", "GW-1", "GW-12", "GW-17", "KOM-13", "KOM-14", "ACT-4", "WRP-5", "UTG-3", "UTG-5", "UTG-8", "UTG-9"],
+    ["ENT-4", "ENT-11", "ENT-12", "ENT-13", "ENT-15", "UC-1", "UC-4", "UC-16", "UC-17", "UC-18", "UC-20", "UC-21", "UC-22", "GW-1", "GW-12", "GW-17", "KOM-13", "KOM-14", "ACT-4", "WRP-5", "UTG-5"],
   );
   // A Mesin row that the explorer guards says which check does it; a row of Skeleto itself says so.
   for (const { number } of rows.filter(({ checker }) => checker === "Mesin")) {
@@ -775,23 +775,21 @@ test("Skeleto refuses, before the application's code runs, a use case that depen
   });
 });
 
-test("docs/ states the debt, decision, assumption and id rules of 2026-12-01 in code, and no scenario map defines a gap", () => {
+test("docs/ leaves the code labels to agent-tickets: utang-teknis.md refers to its spec and agt labels instead of defining them, and no scenario map defines a gap", () => {
   const rule = (number: string): Rule => allRules.find((candidate) => candidate.number === number) ?? assert.fail(`${number} does not exist`);
   const debt = docs["docs/proses/utang-teknis.md"] ?? "";
   for (const [document, text] of Object.entries({ ...docs, "REVIEW_CHECKLIST.md": checklist })) {
     assert.doesNotMatch(text, /docs\/scenarios|array `gaps`|peta skenario \(DEV-10\)|<gap id>|`decision` di celah/, `${document} still treats a scenario map as the source of gaps`);
   }
-  assert.match(debt, /`\/\/ TechDebt <id>: <question>`/);
-  assert.match(debt, /`\/\/ Decision <id> \(<asal>\): <pertanyaan atau pernyataan asal> => <keputusan>/);
-  assert.match(debt, /`\/\/ Assumption <id>: /);
-  assert.match(debt, /`\/\/ Recommendation <id>: /);
-  assert.match(debt, /6 karakter acak dari alfabet 32 karakter `0123456789ABCDEFGHJKMNPQRSTVWXYZ`/);
-  assert.doesNotMatch(debt, /12 digit|YYMMDDHHMM|zona waktu/);
-  assert.match(debt, /\(:<id>\)/);
-  assert.doesNotMatch(debt, /Decision <id>:|rujukan `\(<id>\)`/);
+  // Decision of 2026-12-13: the labels, their ids, references and owner queue are defined once, by agent-tickets.
+  assert.match(debt, /bab "Code labels"/);
+  assert.match(debt, /`agt labels`/);
+  assert.doesNotMatch(debt, /`\/\/ TechDebt <id>: <question>`|`\/\/ Assumption <id>: |`\/\/ Recommendation <id>: |0123456789ABCDEFGHJKMNPQRSTVWXYZ/, "utang-teknis.md still defines the label forms");
+  for (const number of ["UTG-3", "UTG-4", "UTG-6", "UTG-7", "UTG-8", "UTG-9"]) assert.equal(allRules.some((candidate) => candidate.number === number), false, `${number} was retired on 2026-12-13 and is used again`);
+  assert.match(rule("UTG-1").text, /code labels agent-tickets/);
   assert.match(rule("UTG-2").text, /`tech_debt` yang membawa id celahnya/);
   assert.match(debt.slice(debt.indexOf("### UTG-2.")), /id celah yang 6 karakter/);
-  for (const number of ["UTG-6", "UTG-7", "UTG-8", "UTG-9"]) assert.equal(rule(number).level, "Wajib");
+  for (const number of ["UTG-1", "UTG-2", "UTG-5"]) assert.equal(rule(number).level, "Wajib");
 });
 
 test("docs/ states the rules of markers and concepts of 2026-12-01: one actor, anyone, JSON data, @Entity, @State, @Ref, titles, value types, derivedFrom, Step", () => {
@@ -812,7 +810,6 @@ test("docs/ states the rules of markers and concepts of 2026-12-01: one actor, a
   for (const [document, needles] of [
     ["docs/konsep/entity.md", ["@Entity {", "@State {", "@Ref {", '"derivedFrom"', "export type ClosedAs"]],
     ["docs/konsep/use-case.md", ["// Step: "]],
-    ["docs/proses/utang-teknis.md", ["// TechDebt MHE4PG", "// Recommendation 62R30M", "// Decision N7FR0Z"]],
   ] as const) {
     const shown = readBlocks(document, docs[document] ?? "").excerpts.filter(({ path }) => path.startsWith("packages/explorer/example/")).map(({ body }) => body).join("\n");
     for (const needle of needles) assert.ok(shown.includes(needle), `${document} shows no excerpt of the explorer example with ${needle}`);

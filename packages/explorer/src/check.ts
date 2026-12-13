@@ -5,11 +5,9 @@ import { checkKind } from "./check/kind.js";
 import { checkKeys } from "./check/keys.js";
 import { checkContracts } from "./check/contract.js";
 import { checkEntityImports } from "./check/entity.js";
-import { checkIds } from "./check/id.js";
 import { checkStates } from "./check/state.js";
 import { checkSkeletons } from "./check/skeleton.js";
 import { checkSteps } from "./check/step.js";
-import { checkTickets } from "./check/ticket.js";
 import { checkTitles } from "./check/title.js";
 import { checkValues } from "./check/value.js";
 import type { App } from "./type.js";
@@ -21,7 +19,7 @@ export type Finding = { severity: "error" | "warning"; file: string; message: st
 export type Check = (app: App) => Finding[];
 
 /** The groups, one file each under `check/`. Another ticket adds its groups here; none of them depends on another. */
-const CHECKS: Check[] = [checkKeys, checkActors, checkStates, checkTitles, checkValues, checkIds, checkSteps, checkSkeletons, checkContracts, checkActions, checkKind, checkAreas, checkEntityImports, checkTickets];
+const CHECKS: Check[] = [checkKeys, checkActors, checkStates, checkTitles, checkValues, checkSteps, checkSkeletons, checkContracts, checkActions, checkKind, checkAreas, checkEntityImports];
 
 export function checkApp(app: App): Finding[] {
   return CHECKS.flatMap((check) => check(app));

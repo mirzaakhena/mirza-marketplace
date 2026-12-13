@@ -103,7 +103,7 @@ export function orderOf(entities: DiagramEntity[], relations: Relation[]): strin
   return columns.flat();
 }
 
-function card(app: App, e: Entity, facts: Facts, links: Links, ids: ReadonlySet<string>): string {
+function card(app: App, e: Entity, facts: Facts, links: Links): string {
   const titleOf = (name: string): string => facts.entities.find((x) => x.name === name)?.title || name;
   const used = [...new Set(e.fields.map((f) => f.type))].flatMap((t) => facts.valueTypes.get(t) ?? []);
   const rows = e.fields.map((f) => {
@@ -111,13 +111,13 @@ function card(app: App, e: Entity, facts: Facts, links: Links, ids: ReadonlySet<
     const link = target !== undefined && facts.entities.some((x) => x.name === target) ? ` → <a href="${FILE}#${esc(target)}">${esc(titleOf(target))}</a>` : target === undefined ? "" : ` → ${esc(target)}`;
     const value = facts.valueTypes.get(f.type);
     const type = value === undefined ? esc(f.type) : `<abbr title="${esc(`${value.title || value.name}: ${value.members.map((m) => m.title || m.name).join(", ")}`)}">${esc(f.type)}</abbr>`;
-    return `<tr><td><code>${esc(f.name)}${f.optional ? "?" : ""}</code></td><td><code>${type}</code></td><td>${esc(f.title)}${link}${f.description === "" ? "" : `<br><span class="muted">${linkify(f.description, ids)}</span>`}</td></tr>`;
+    return `<tr><td><code>${esc(f.name)}${f.optional ? "?" : ""}</code></td><td><code>${type}</code></td><td>${esc(f.title)}${link}${f.description === "" ? "" : `<br><span class="muted">${linkify(f.description)}</span>`}</td></tr>`;
   }).join("");
-  const values = used.map((v) => `<tr><td><b>${esc(v.title || v.name)}</b><br><code>${esc(v.name)}</code></td><td>${v.members.map((m) => `<code>${esc(m.name)}</code> ${esc(m.title)}${m.description === "" ? "" : ` <span class="muted">· ${linkify(m.description, ids)}</span>`}`).join("<br>")}</td></tr>`).join("");
-  const rules = textsOf(e.data.invariants).map((rule) => `<li>${linkify(rule, ids)}</li>`).join("");
+  const values = used.map((v) => `<tr><td><b>${esc(v.title || v.name)}</b><br><code>${esc(v.name)}</code></td><td>${v.members.map((m) => `<code>${esc(m.name)}</code> ${esc(m.title)}${m.description === "" ? "" : ` <span class="muted">· ${linkify(m.description)}</span>`}`).join("<br>")}</td></tr>`).join("");
+  const rules = textsOf(e.data.invariants).map((rule) => `<li>${linkify(rule)}</li>`).join("");
   const owned = app.states.filter((s) => s.data.entity === e.name).map((s) => `<li>${links.has("allstates") && s.members.length > 0 ? `<a href="${esc(stateFile(s))}">${esc(s.title || s.name)}</a>` : esc(s.title || s.name)} <span class="muted">(${esc(s.members.map((m) => m.title || m.name).join(", "))})</span></li>`).join("");
   const by = facts.relations.filter((r) => r.to === e.name).map((r) => `<li><a href="${FILE}#${esc(r.from)}">${esc(titleOf(r.from))}</a> through <code>${esc(r.field)}</code></li>`).join("");
-  return `<section class="ent" id="${esc(e.name)}" hidden data-title="${esc(e.title || e.name)}"><h2>${esc(e.title || e.name)} <span class="muted id">${esc(e.name)}</span></h2><p class="sub">${linkify(e.description, ids)}${e.description === "" ? "" : " · "}read from <code>${esc(e.file)}</code></p>
+  return `<section class="ent" id="${esc(e.name)}" hidden data-title="${esc(e.title || e.name)}"><h2>${esc(e.title || e.name)} <span class="muted id">${esc(e.name)}</span></h2><p class="sub">${linkify(e.description)}${e.description === "" ? "" : " · "}read from <code>${esc(e.file)}</code></p>
 <div class="scroll"><table><thead><tr><th>Field</th><th>Type</th><th>Meaning</th></tr></thead><tbody>${rows}</tbody></table></div>
 ${values === "" ? "" : `<h3>Value types</h3><div class="scroll"><table><thead><tr><th>Type</th><th>Values</th></tr></thead><tbody>${values}</tbody></table></div>`}${rules === "" ? "" : `<h3>Rules it keeps</h3><ul>${rules}</ul>`}${owned === "" ? "" : `<h3>States it owns</h3><ul>${owned}</ul>`}${by === "" ? "" : `<h3>Referred by</h3><ul>${by}</ul>`}</section>`;
 }
@@ -191,7 +191,6 @@ export const entityView: View = {
   },
   pages: (app, links): Page[] => {
     if (app.entities.length === 0) return [];
-    const ids = new Set(app.markers.flatMap((m) => (m.id === undefined ? [] : [m.id])));
     const facts = factsOf(app);
     const order = orderOf(facts.diagram, facts.relations);
     const folded = facts.diagram.filter((e) => e.fields.length > FOLD_ABOVE).map((e) => e.name);
@@ -202,7 +201,7 @@ export const entityView: View = {
 <p class="tools"><button data-all="open">Open all</button><button data-all="fold">Fold all</button></p>
 <div class="canvas" id="diagram" data-maxh="900"><div class="stage">${svg}</div></div>
 <div class="filters"><button id="prev" title="Previous entity">←</button><button id="next" title="Next entity">→</button></div>
-${app.entities.map((e) => card(app, e, facts, links, ids)).join("")}</div></div>`;
+${app.entities.map((e) => card(app, e, facts, links)).join("")}</div></div>`;
     return [{ key: "entities", file: FILE, label: "Entity", title: "Entity", body, css: `${panZoomCss}${wireCss}${entityCss}`, script: `${focusScript}${panZoomScript}${scriptOf(facts, order, folded)}` }];
   },
 };

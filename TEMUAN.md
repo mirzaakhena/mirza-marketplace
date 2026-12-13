@@ -543,7 +543,7 @@ Dipindahkan dari `docs/README.md` (keputusan pemilik, 2026-12-06, tiket 26120622
 | B10 | UC-7, UC-16 | | T10 | KOM-10 | | P10 | DEV-10 |
 | B11 | ENT-1 | | T11 | WRP-1 | | P11 | DEV-11, DEV-22 |
 | B12 | ENT-2 | | T12 | WRP-2 | | P12 | DEV-14 |
-| B13 | ENT-3 | | T13 | GW-5, CFG-2 | | P13 | UTG-4 |
+| B13 | ENT-3 | | T13 | GW-5, CFG-2 | | P13 | dicabut 2026-12-13, ke agent-tickets |
 | B14 | UC-8 | | T14 | WRP-3 | | P14 | UTG-5 |
 | B15 | GW-4 | | T15 | WRP-4, GW-10 | | | |
 | B16 | ENT-9 | | T16 | CFG-1 | | | |
@@ -557,7 +557,7 @@ Dipindahkan dari `docs/README.md` (keputusan pemilik, 2026-12-06, tiket 26120622
 | B24 | CTL-2 | | T24 | KOM-15 | | | |
 | B25 | ENT-5, CTL-3, UTG-2 | | T25 | UTG-1 | | | |
 | B26 | CTL-3 | | T26 | dihapus | | | |
-| B27 | CTL-1 | | T27 | UTG-3 | | | |
+| B27 | CTL-1 | | T27 | dicabut 2026-12-13, ke agent-tickets | | | |
 | B28 | UC-12, GW-6 | | | | | | |
 | B29 | GW-6 | | | | | | |
 | B30 | GW-7 | | | | | | |
@@ -631,3 +631,10 @@ Keputusan pemilik 2026-12-08 membalik keputusan 2026-12-02 yang menambahkan tes 
 - **Digabung:** UC-15 ke dalam KOM-15; DEV-15 ke dalam DEV-20.
 - **Tetap:** DEV-20, ENT-9, GW-14, DEV-19.
 - Nomor WRP-6, UC-15, dan DEV-15 tidak dipakai ulang. Penyebutannya di catatan yang lebih lama adalah riwayat.
+
+## 39. Code labels pindah ke agent-tickets, 2026-12-13
+
+- **Keputusan pemilik (2026-12-13, catatan proses pengembangan §112 butir 8):** label yang sudah diadopsi agent-tickets tidak didobel di Skeleto. Aturan dan dokumen label Skeleto diganti rujukan ke spesifikasi agent-tickets, bab "Code labels" (aturan LBL-...), dan alatnya `agt labels`; pemeriksaan label dan tampilan antrean label di explorer dicabut. Komentar label di kode dibiarkan dan dibaca `agt labels`.
+- **Dicabut:** UTG-3, UTG-4, UTG-6, UTG-7, UTG-8, dan UTG-9. UTG-1 kini hanya meminta label agent-tickets di tempat yang bersangkutan. Nomor yang dicabut tidak dipakai ulang; penyebutannya di catatan yang lebih lama adalah riwayat.
+- **Tetap milik Skeleto:** UTG-2 (penolakan `tech_debt` yang membawa id celah), UTG-5 (kerangka `Planned` dan pemeriksaannya di explorer `check`), Entity, UseCase, Gateway, explorer `read` dan `build`.
+- **Explorer:** pemeriksaan bentuk, id, rujukan, dan nomor tiket di label (`check/id.ts`, `check/ticket.ts`), hitungan antrean di keluaran `check` (`check/queue.ts`), perintah `skeleto-explorer id`, dan halaman Queue dihapus. Daftar use case berisiko yang belum terbukti, yang dulu satu tab halaman Queue, kini halaman sendiri, `unproven.html` (Not proven).

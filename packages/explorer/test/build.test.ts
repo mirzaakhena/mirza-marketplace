@@ -44,7 +44,7 @@ function buildTo(dir: string): { out: string; files: Record<string, string>; cle
 
 /** What every page must satisfy, whatever the application: both colour schemes, nothing from outside, nothing of fixed width, a bar that marks the open page. */
 function assertFrame(files: Record<string, string>, pages: string[] = []): void {
-  assert.deepEqual(Object.keys(files).sort(), ["areas.html", "complexity.html", "components.html", "impact.html", "index.html", "plan.html", "queue.html", "rejections.html", "sequence.html", ...pages].sort());
+  assert.deepEqual(Object.keys(files).sort(), ["areas.html", "complexity.html", "components.html", "impact.html", "index.html", "plan.html", "rejections.html", "unproven.html", "sequence.html", ...pages].sort());
   for (const [name, whole] of Object.entries(files)) {
     // the geometry inside a diagram (`<svg>`) is its own drawing, scaled by the frame around it; only the page around it must not have a fixed width.
     // A script may hold the code that draws it again, whose template writes `width="${...}"` on svg parts; only those are set aside, so the rest of a script is still checked.
@@ -66,13 +66,13 @@ function assertFrame(files: Record<string, string>, pages: string[] = []): void 
     assert.doesNotMatch(html, /\swidth="/, name);
     assert.doesNotMatch(html, /details\.menu|menuScript/, `${name} has no drop-down code`);
     assert.match(html, /<nav class="top">/, name);
-    for (const target of ["index.html", "areas.html", "queue.html", "plan.html", "rejections.html", "sequence.html", "impact.html", "components.html", ...(pages.includes("states.html") ? ["states.html"] : [])]) assert.match(html, new RegExp(`<a href="${target}"`), `${name} links to ${target}`);
+    for (const target of ["index.html", "areas.html", "unproven.html", "plan.html", "rejections.html", "sequence.html", "impact.html", "components.html", ...(pages.includes("states.html") ? ["states.html"] : [])]) assert.match(html, new RegExp(`<a href="${target}"`), `${name} links to ${target}`);
     const marked = [...html.matchAll(/<a href="([^"]+)" class="on" aria-current="page"/g)].map((m) => m[1]);
     assert.deepEqual(marked, [name], `${name} marks itself`);
   }
 }
 
-test("build on the example writes the index and the queue, framed alike", () => {
+test("build on the example writes the index, framed alike", () => {
   const { files, cleanup } = buildTo(example);
   try {
     assertFrame(files, STATE_PAGES);
@@ -173,55 +173,6 @@ test("the top bar is plain links: State, Sequence and Entity go straight to thei
   }
 });
 
-test("the queue groups its tabs under labelled counts", () => {
-  const { files, cleanup } = buildTo(example);
-  try {
-    const queue = files["queue.html"] ?? "";
-    const counts = (group: string): number[] => [...(new RegExp(`<div class="tabgroup" role="group" aria-label="${group} · \\d+">[\\s\\S]*?</div>`).exec(queue)?.[0] ?? "").matchAll(/<span class="n">(\d+)<\/span>/g)].map((m) => Number(m[1]));
-    const label = (group: string): number => Number(new RegExp(`<span class="gl">${group} · (\\d+)</span>`).exec(queue)?.[1]);
-    assert.equal(counts("Needs an answer").length, 3);
-    assert.equal(counts("Notes").length, 3);
-    assert.equal(label("Needs an answer"), counts("Needs an answer").reduce((a, b) => a + b, 0));
-    assert.equal(label("Notes"), counts("Notes").reduce((a, b) => a + b, 0));
-    assert.match(queue, /Needs an answer[\s\S]*Open gaps[\s\S]*Assumptions[\s\S]*Recommendations[\s\S]*Notes[\s\S]*Planned skeletons[\s\S]*Shortcuts[\s\S]*Decisions/);
-  } finally {
-    cleanup();
-  }
-});
-
-test("the queue has one tab per kind and shows a decision with its origin, question and answer", () => {
-  const { files, cleanup } = buildTo(example);
-  try {
-    const queue = files["queue.html"] ?? "";
-    for (const tab of ["gaps", "assumptions", "recommendations", "planned", "shortcuts", "decisions"]) {
-      assert.match(queue, new RegExp(`role="tab" data-tab="${tab}"`));
-      assert.match(queue, new RegExp(`<section data-tab="${tab}">`));
-    }
-    assert.match(queue, /<tr id="N7FR0Z">/);
-    assert.match(queue, /<span class="muted">TechDebt<\/span><br>Bolehkah buku yang sedang dipinjam diajukan/);
-    assert.match(queue, /Tidak bisa diajukan; anggota menunggu/);
-    assert.match(queue, /<span class="muted">Recommendation<\/span>/);
-    // the recommendation points at an open gap: that is a link to the gap's row
-    assert.match(queue, /<a href="queue.html#MHE4PG">MHE4PG<\/a>/);
-    assert.match(queue, /<tr id="MHE4PG">/);
-    // An id is what people search for and copy: its cell must never be broken over two lines, so a narrow table scrolls instead.
-    assert.match(queue, /<td class="c-id"><code class="id">MHE4PG<\/code>/);
-    assert.doesNotMatch(queue, /<td><code>[A-Z0-9]{6}<\/code>/);
-    assert.match(queue, /code\.id\{white-space:nowrap;overflow-wrap:normal\}/);
-    assert.match(queue, /\.scroll\{overflow-x:auto\}/);
-    // Shared rule: break-word keeps a short cell as wide as its word (anywhere would let a column shrink to one letter); a long unbroken string still stays inside the page.
-    assert.match(queue, /body\{[^}]*overflow-wrap:break-word\}/);
-    assert.doesNotMatch(queue, /overflow-wrap:anywhere/);
-    // the list of referrers is folded by default: the summary names the count, the locations sit inside and break only at a slash
-    assert.match(queue, /<details class="refs"><summary>referred to 1×<\/summary><code>(?:[^<]|<wbr>)*approve_loan.ts:24<\/code><\/details>/);
-    assert.match(queue, /<th class="c-where">Where<\/th>/);
-    assert.match(queue, /th\.c-text,\.scroll td\.c-text\{min-width:16em\}/);
-    assert.match(queue, /<td class="c-id">Loans<\/td>/);
-  } finally {
-    cleanup();
-  }
-});
-
 const SMALL = {
   "doing.ts": `/**
  * Anyone does a thing
@@ -236,21 +187,12 @@ export function implDo(): () => void {
 `,
 };
 
-test("a small application is framed alike; an unknown reference is not a link and text is escaped", () => {
+test("a small application is framed alike; a reference shows as the bare id", () => {
   withFixture(SMALL, (dir) => {
     const { files, cleanup } = buildTo(dir);
     try {
       assertFrame(files);
-      const queue = files["queue.html"] ?? "";
-      assert.match(queue, /<a href="queue.html#BBBBBB">BBBBBB<\/a>/);
-      assert.match(queue, /see <a href="queue.html#BBBBBB">BBBBBB<\/a> and CCCCCC\./);
-      assert.doesNotMatch(queue, /<a href="queue.html#CCCCCC"/);
-      assert.doesNotMatch(queue, /class="summary"|class="chip/);
-      assert.match(queue, /<h1>Queue<\/h1>/);
-      assert.match(queue, /nothing waits on them/);
-      for (const [name, page] of Object.entries(files)) if (name.endsWith(".html")) assert.doesNotMatch(page, /\(:[A-Z0-9]{6}\)/, name);
-      assert.match(queue, /Is it &lt;fast&gt; enough/);
-      assert.match(queue, /as <a href="queue.html#AAAAAA">AAAAAA<\/a> says &amp; more/);
+      for (const [name, page] of Object.entries(files)) if (name.endsWith(".html")) assert.doesNotMatch(page, /\(:[A-Z0-9]{6}\)|queue\.html/, name);
       assert.match(files["index.html"] ?? "", />Anyone<span class="n">/);
     } finally {
       cleanup();
@@ -258,8 +200,8 @@ test("a small application is framed alike; an unknown reference is not a link an
   });
 });
 
-test("linkify links known ids only and escapes the rest", () => {
-  assert.equal(linkify("a <b> (:X1) (:Y2) (Y2)", new Set(["Y2"])), 'a &lt;b&gt; X1 <a href="queue.html#Y2">Y2</a> (Y2)');
+test("linkify shows a reference as the bare id and escapes the rest", () => {
+  assert.equal(linkify("a <b> (:X1) (:Y2) (Y2)"), "a &lt;b&gt; X1 Y2 (Y2)");
 });
 
 test("build writes nothing it should not: a missing folder is created, a missing source is an error", () => {
@@ -492,7 +434,7 @@ test("the state map of a small application: skeleton and timed transitions, a lo
       assert.match(page, /<td>Time<\/td><td>nobody pays in time <span class="muted">· timed/);
       assert.match(page, /<g class="e k-planned"/);
       assert.match(page, /<g class="e k-timed"/);
-      assert.match(page, /<a href="queue.html#AAAAAA">AAAAAA<\/a> open/);
+      assert.match(page, /AAAAAA open/);
     } finally {
       cleanup();
     }
@@ -524,7 +466,7 @@ test("the actors page of a small application: one diagram per state, Anyone and 
       assert.equal(actorParts(page, "Time").wires.length, 1);
       assert.ok(actorParts(page, "Customer").boxes.length < (page.match(/<g class="snode"/g) ?? []).length, "a box with no move of the actor is left out, so it fades");
       assert.match(page, /<tr data-actor="Time"><td>[^<]*<\/td><td>[^<]*<\/td><td>[^<]*<\/td><td>Time<\/td><td>nobody pays in time <span class="muted">· timed<\/span><\/td><\/tr>/);
-      assert.match(page, /<a href="queue.html#AAAAAA">AAAAAA<\/a> open|<td>Place an order<\/td>/);
+      assert.match(page, /AAAAAA open|<td>Place an order<\/td>/);
       assert.match(page, /&actor=/);
       assert.match(page, /replaceState/);
       assert.match(page, /svg\.pick \.snode\{opacity:\.3\}/);
@@ -717,8 +659,8 @@ test("the entity page of a small application: wire between two boxes, escaped ru
       assert.match(page, /class="field ref">shopId</);
       assert.match(page, /class="field">note\?</);
       const shop = section(page, "Shop");
-      assert.match(shop, /<li>A shop has &lt;one&gt; owner <a href="queue.html#AAAAAA">AAAAAA<\/a><\/li>/);
-      assert.match(shop, /Where goods are sold, see <a href="queue.html#AAAAAA">AAAAAA<\/a>/);
+      assert.match(shop, /<li>A shop has &lt;one&gt; owner AAAAAA<\/li>/);
+      assert.match(shop, /Where goods are sold, see AAAAAA/);
       assert.match(shop, /<abbr title="Kind of shop: Food, Tools">ShopKind<\/abbr>/);
       assert.match(shop, /<h3>Value types<\/h3>[\s\S]*<code>food<\/code> Food/);
       assert.match(shop, /<a href="entity.html#Item">Item<\/a> through <code>shopId<\/code>/);
@@ -916,7 +858,7 @@ test("the impact page of a small application: reads only without a stronger kind
       assert.equal(relationsOf(page, "Shop", "Pay &lt;now&gt;"), "Only reads it");
       assert.equal(relationsOf(page, "Order", "Look at a shop"), "");
       assert.equal(relationsOf(page, "Shop", "Look at a shop"), "Only reads it");
-      assert.match(panelOf(page, "Order"), /Place an order <a href="queue.html#AAAAAA">AAAAAA<\/a>/);
+      assert.match(panelOf(page, "Order"), /Place an order AAAAAA/);
       assert.match(page, /Pay &lt;now&gt;/);
       const loose = page.match(/<section data-tab="none" id="no-entity">[\s\S]*?<\/section>/)?.[0] ?? "";
       assert.match(loose, /Do nothing/);
@@ -1138,13 +1080,3 @@ test("every state type on the states page has the actor picker; no actors.html i
   }
 });
 
-test("the queue has a search box, hidden until its script runs", () => {
-  const { files, cleanup } = buildTo(example);
-  try {
-    const queue = files["queue.html"] ?? "";
-    assert.match(queue, /<div class="search" role="search" hidden><input type="search"[^>]*aria-label="Search the queue"/);
-    assert.match(queue, /No row matches/);
-  } finally {
-    cleanup();
-  }
-});
