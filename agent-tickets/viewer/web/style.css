@@ -248,7 +248,7 @@ table.grid code.path { background: none; border: 0; padding: 0; color: var(--mut
 .st-open, .st-queue, .st-due { border-color: var(--need); color: var(--need) }
 .st-overdue { background: var(--bad); border-color: var(--bad); color: #fff }
 .st-answered { border-color: var(--accent); color: var(--accent) }
-.st-decided { border-color: var(--ok); color: var(--ok) }
+.st-decided, .st-accepted { border-color: var(--ok); color: var(--ok) }
 .ag-working { background: var(--work-bg); border-color: transparent; color: var(--work) }
 .step { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere }
 details.refs summary { cursor: pointer; color: var(--muted); font-size: 12px }
@@ -270,10 +270,8 @@ details.refs summary { cursor: pointer; color: var(--muted); font-size: 12px }
 table.grid tr.clickable { cursor: pointer }
 table.grid tr.sel td { background: color-mix(in srgb, var(--accent) 12%, transparent) }
 .served { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 30em }
-.served.now .idlink, .served-list li.now .idlink { font-weight: 700 }
+.served.now .idlink, table.grid tr.now .idlink { font-weight: 700 }
 .nowtag { margin-left: 5px; font-size: 10.5px; font-weight: 700; color: var(--work); background: var(--work-bg); border-radius: 4px; padding: 0 5px; vertical-align: 1px }
-.served-list { list-style: none; padding: 0 !important }
-.served-list li { margin: 3px 0 }
 .drawer > header .tnote { margin: 0 }
 #agent-root .dtabs { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin }
 #agent-root .dtabs button { white-space: nowrap }

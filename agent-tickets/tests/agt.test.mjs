@@ -1606,3 +1606,52 @@ test('LIFE-T27: a cancelled ticket leaves its milestone, room and owner question
   r.k('fulltest', ms);
   assert.match(r.k('milestone', 'pass', ms, '--words', 'lolos').out, /GATE-PASSED/);
 });
+
+test('AGT-51, AGT-F21: the analyst records amend or cancel; the ticket waits for the owner until amend, cancel or a new blocked_by', () => {
+  const r = repo({ max_parallel: 3 });
+  const a = todo(r, 'A');
+  const b = todo(r, 'B');
+  ready(r, b);
+  r.k('set', b, `blocked_by=${a}`);
+  const c2 = todo(r, 'C', ['--blocked-by', a]);
+  const d = todo(r, 'D', ['--blocked-by', a]);
+  r.k('cancel', a, '--words', 'A tidak jadi');
+  let o = r.k('next').out;
+  for (const id of [b, c2, d]) assert.match(o, new RegExp(`REEXAMINE ${id}: its blocker ${a}`));
+  const AN = { role: 'analyst' };
+  // refusals: not the worker's; amend of an unsealed ticket; a ticket with no cancelled blocker; no reason
+  assert.equal(r.k('reexamined', c2, 'cancel', 'tidak masuk akal', W).code, 6);
+  o = r.k('reexamined', c2, 'amend', 'arah berubah', AN);
+  assert.notEqual(o.code, 0);
+  assert.match(o.out, /not sealed: rewrite its Request yourself/);
+  assert.notEqual(r.k('reexamined', a, 'cancel', 'x', AN).code, 0);
+  assert.notEqual(r.k('reexamined', c2, 'cancel', AN).code, 0);
+  // recorded: the owner item replaces REEXAMINE
+  o = r.k('reexamined', b, 'amend', 'B harus memakai sumber data lain', AN);
+  assert.equal(o.code, 0, o.out);
+  assert.match(o.out, new RegExp(`REEXAMINED ${b} amend: it waits for the owner`));
+  assert.equal(r.k('reexamined', c2, 'cancel', 'C hanya berguna dengan A', AN).code, 0);
+  assert.equal(r.k('reexamined', d, 'cancel', 'D juga', AN).code, 0);
+  assert.notEqual(r.k('reexamined', d, 'cancel', 'lagi', AN).code, 0);
+  o = r.k('next').out;
+  assert.doesNotMatch(o, /REEXAMINE/);
+  assert.match(o, new RegExp(`OWNER ${b} reexamine: re-examined after a cancelled blocker: the analyst proposes an amend: "B harus memakai sumber data lain"`));
+  assert.match(o, new RegExp(`OWNER ${c2} reexamine: .*proposes to cancel it too: "C hanya berguna dengan A".*agt cancel ${c2}`));
+  o = r.k('questions').out;
+  assert.match(o, new RegExp(`${b} re-examined .*agt amend ${b}`));
+  assert.match(o, /TOTAL 3/);
+  assert.match(r.k('owner', b, 'keep', '--words', 'x').out, /re-examined: agt amend, agt cancel/);
+  // the owner amends b: its item goes; b is still blocked, so the analyst looks again
+  assert.equal(r.k('amend', b, '--words', 'pakai sumber data B saja').code, 0);
+  o = r.k('next').out;
+  assert.doesNotMatch(o, new RegExp(`OWNER ${b}`));
+  assert.match(o, new RegExp(`REEXAMINE ${b}: its blocker ${a}`));
+  // the owner keeps c: blocked_by set again clears it
+  r.k('set', c2, 'blocked_by=');
+  // the owner cancels d
+  r.k('cancel', d, '--words', 'D ikut batal');
+  o = r.k('next').out;
+  assert.doesNotMatch(o, /OWNER/);
+  assert.match(o, new RegExp(`DOD ${c2}`));
+  assert.doesNotMatch(r.k('questions').out, /re-examined/);
+});

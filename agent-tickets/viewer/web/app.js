@@ -128,6 +128,7 @@ function setParams(changes, push = false) {
   const s = q.toString();
   history[push ? 'pushState' : 'replaceState'](null, '', location.pathname + (s ? `?${s}` : ''));
   S.route = readRoute();
+  if (S.route.page === 'board' && S.es) connect(S.route.name);
 }
 function go(url) {
   history.pushState(null, '', url);
@@ -201,7 +202,7 @@ function topBar() {
   add(top, h('span', { class: `conn ${c}`, title: c === 'on' ? 'Live: changes appear as they happen' : 'Not connected: changes do not appear until the stream is back' }, h('i'), c === 'on' ? 'live' : c === 'off' ? 'offline' : 'connecting'));
 }
 const workBadge = (n, small) => (n ? h('span', { class: `badge work${small ? ' small' : ''}`, title: `${n} ticket(s) with an agent at work` }, h('i', { class: 'pulse' }), `${n} at work`) : null);
-const needBadge = (n, small) => (n ? h('span', { class: `badge need${small ? ' small' : ''}`, title: `${n} ticket(s) waiting for you` }, `${n} need you`) : null);
+const needBadge = (n, small) => (n ? h('span', { class: `badge need${small ? ' small' : ''}`, title: `${n} item(s) waiting for you (agt questions)` }, `${n} need you`) : null);
 
 // F15: the other active boards, with their badges; switching keeps the tab.
 function picker() {
@@ -727,7 +728,7 @@ const none = (text) => h('p', { class: 'empty' }, text);
 // A path breaks only after a slash.
 const where = (at) => h('code', { class: 'path' }, String(at).split('/').flatMap((part, i, all) => (i < all.length - 1 ? [`${part}/`, h('wbr')] : [part])));
 const ticketLinks = (ids) => (ids && ids.length ? ids.flatMap((id, i) => [i ? ' ' : null, h('button', { class: 'idlink', title: `Open ticket ${id}`, onclick: () => openTicket(id) }, id)]) : '—');
-const STATUS_WORDS = { queue: 'in owner queue', answered: 'answered', decided: 'decided', planned: 'planned', due: 'due now', overdue: 'overdue', later: 'later', open: 'open', gone: 'gone' };
+const STATUS_WORDS = { queue: 'in owner queue', answered: 'answered', decided: 'decided', planned: 'planned', due: 'due now', overdue: 'overdue', accepted: 'accepted for good', later: 'later', open: 'open', gone: 'gone' };
 const labelStatus = (l) => h('span', { class: `st st-${l.status}`, title: l.words ? `Owner said: "${l.words}"` : null }, STATUS_WORDS[l.status] || l.status, l.n ? ` · nomor ${l.n}` : null);
 function referrers(l) {
   if (!l.id) return null;
@@ -770,7 +771,7 @@ function questionTable(rows) {
 
 function labelTable(kind, rows) {
   if (!rows.length) return none(`No ${kind} label in the code.`);
-  const ORDER = { overdue: 0, due: 1, later: 2, planned: 3, queue: 0, answered: 1, decided: 2 };
+  const ORDER = { overdue: 0, due: 1, later: 2, planned: 3, accepted: 4, queue: 0, answered: 1, decided: 2 };
   const sorted = [...rows].sort((a, b) => (ORDER[a.status] ?? 9) - (ORDER[b.status] ?? 9) || a.at.localeCompare(b.at, undefined, { numeric: true }));
   const whereCell = (l) => [h('div', {}, where(l.at)), referrers(l)];
   if (kind === 'TechDebt') {
@@ -902,13 +903,19 @@ function agentDrawer(focus = false) {
   const noTr = h('p', { class: 'empty-s' }, 'No transcript found for this agent, so what it did cannot be shown.');
   const tabs = [
     { id: 'tickets', label: 'Tickets served', n: served.length, body: () => (served.length
-      ? h('ul', { class: 'served-list' }, served.map((s) => h('li', { class: s.id === a.ticket ? 'now' : null },
-        h('button', { class: 'idlink', onclick: () => openTicket(s.id) }, s.id), s.id === a.ticket ? h('span', { class: 'nowtag' }, 'now') : null,
-        h('span', {}, ` ${s.title || ''}`), h('span', { class: 'muted small' }, ` · first sent ${dayClock(s.first)}${a.perTicket[s.id] ? ` · ${a.perTicket[s.id]} tool calls` : ''}`))))
+      ? table([['Ticket', 'c-id'], ['Title', 'c-text'], ['Status'], ['First sent'], ['Tool calls', 'num'], ['Files changed', 'num']], served.map((s) => tr([
+        [[h('button', { class: 'idlink', title: `Open ticket ${s.id}`, onclick: () => openTicket(s.id) }, s.id), s.id === a.ticket ? h('span', { class: 'nowtag' }, 'now') : null], 'c-id'],
+        [s.title || '—', 'c-text'],
+        [s.status || '—', 'nowrap'],
+        [dayClock(s.first), 'mono nowrap'],
+        [tr_ ? a.perTicket[s.id] || 0 : '–', 'num'],
+        [a.files.filter((f) => f.tickets.includes(s.id)).length, 'num'],
+      ], { class: s.id === a.ticket ? 'now' : null })))
       : h('p', { class: 'empty-s' }, a.role === 'analyst' ? 'An analyst is recorded on the board, not on a ticket.' : 'No ticket recorded.')) },
-    { id: 'files', label: 'Files changed', n: tr_ ? a.files.length : null, body: () => (!tr_ ? noTr : a.files.length
-      ? table([['File', 'c-where'], ['Edits', 'num'], ['Ticket', 'c-id']], a.files.map((f) => tr([[where(f.path), 'c-where'], [f.edits, 'num'], [f.tickets.length ? f.tickets.map(ticketTag) : ticketTag(null), 'c-id']])))
-      : h('p', { class: 'empty-s' }, 'No Edit, Write, MultiEdit or NotebookEdit call (files changed through Bash are not counted).')) },
+    { id: 'files', label: 'Files changed', n: a.files.length, body: () => (a.files.length
+      ? [table([['File', 'c-where'], ['Ticket', 'c-id'], ['Where']], a.files.map((f) => tr([[where(f.path), 'c-where'], [f.tickets.map(ticketTag), 'c-id'], [f.landed.length === f.tickets.length ? 'landed' : f.landed.length ? 'landed, and in a branch' : 'in its branch', 'muted small nowrap']]))),
+        h('p', { class: 'muted small' }, 'The files of the tickets it served: a landed ticket\'s as it landed, one in work or review as its branch differs from main.')]
+      : h('p', { class: 'empty-s' }, 'No file changed on the tickets it served (a ticket not started, or cancelled, has none).')) },
     { id: 'agt', label: 'agt commands', n: tr_ ? a.agtTotal || 0 : null, body: () => (!tr_ ? noTr : a.agt.length
       ? [table([['Time'], ['Command', 'c-text'], ['Ticket', 'c-id']], a.agt.map((c) => tr([[clock(c.at), 'mono nowrap'], [h('code', { class: 'cmd', title: c.command }, c.command), 'c-text'], [ticketTag(c.ticket), 'c-id']]))),
         a.agtTotal > a.agt.length ? h('p', { class: 'muted small' }, `the latest ${a.agt.length} of ${a.agtTotal}`) : null]
@@ -932,17 +939,22 @@ function agentDrawer(focus = false) {
   root.dataset.pane = open;
   if (focus) close.focus();
 }
-// While it is open, the agent drawer follows what the agent does (at most every 5 s).
+// While it is open, the agent drawer follows what the agent does (at most every 15 s).
 function refreshAgent() {
-  if (S.route?.q.get('agent') && Date.now() - (S.agentAt || 0) > 5000) loadAgent();
+  if (S.route?.q.get('agent') && Date.now() - (S.agentAt || 0) > 15000) loadAgent();
 }
 
 // ----- live stream (F88, F16) -----
+// The server measures agents only for a page that shows them: the Agents
+// tab or an agent's detail (agents=1); the stream is opened again when that
+// changes.
 function connect(name) {
-  if (S.es && S.es.name === name) return;
+  const agents = tabOf() === 'agents' || !!S.route.q.get('agent');
+  if (S.es && S.es.name === name && S.es.agents === agents) return;
   disconnect();
-  const es = new EventSource(`/api/b/${encodeURIComponent(name)}/events`);
+  const es = new EventSource(`/api/b/${encodeURIComponent(name)}/events${agents ? '?agents=1' : ''}`);
   es.name = name;
+  es.agents = agents;
   S.es = es;
   S.conn = null;
   es.addEventListener('hello', () => { S.conn = true; S.down = false; banner(); topBar(); });

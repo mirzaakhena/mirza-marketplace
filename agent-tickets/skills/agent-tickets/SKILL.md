@@ -62,7 +62,7 @@ memory.
 
 | `agt next` | You do |
 |---|---|
-| `OWNER <id> <kind>` | Put it to the owner (see "Asking the owner"): a question, DoD after two round trips, two rejections, a raised light ticket's DoD, a stopped ticket. Blocking ones first. Keep going meanwhile |
+| `OWNER <id> <kind>` | Put it to the owner (see "Asking the owner"): a question, DoD after two round trips, two rejections, a raised light ticket's DoD, a stopped ticket, a re-examined ticket (`reexamine`: the analyst's reason; the owner answers `agt amend <id>`, `agt cancel <id>`, or keeps it: `agt set <id> blocked_by=<without the cancelled one>`). Blocking ones first. Keep going meanwhile |
 | `LAND <id>` | `agt land` (in the background when it may reach a milestone: it then runs the full tests). `LANDED`: `ASSUMPTION` lines are reported to the owner (below); `MILESTONE-REACHED` is followed by the full run's `FULLTESTS` and `GATE` or `BUGS`. `BACK`, `RAISED`: `next` gives the agent. `HOLD`: the main tree must be on main, not mid-merge, clean outside the board: clean up what is yours; if the changes are the owner's, tell them land waits. `WAITING`: land the front first |
 | `DEBT <id> <how>` | The owner accepted it as is: resume its worker with "accepted" to write the TechDebt labels (brief below); it lands after that |
 | `REVIEW <id> <stage> <how>` | Dispatch or resume the ticket's reviewer with the stage (briefs below): `dod`, `dod amended`, `work round <n>`, `land-back round <n> since <commit>`, `changed-after-pass` or `changed-after-accept round <n> since <commit>`, `raised` |
@@ -70,7 +70,7 @@ memory.
 | `STUCK <id> worker <agent>` | The worker failed its hand-over on the same tests twice (or three times in a row): when it reports (or stop it), dispatch a new worker for the ticket and record it; the count starts again |
 | `PREREQ <id>: ...` | Find the prerequisite's ticket (`agt ls --all`); none: brief the analyst to write it with the worker's evidence. Then `agt set <id> blocked_by=<prereq id>`; a prerequisite still in backlog goes to todo through the analyst |
 | `SPLIT <id>: ...` | Brief the analyst to split it, with the worker's reason |
-| `REEXAMINE <id>: ...` | The owner cancelled a ticket `<id>` waits on; `<id>` stays blocked (§112). Brief the analyst: job `reexamine` ticket `<id>`, the cancelled blocker and the owner's cancel words from the line. On its report: `BLOCKER-DROPPED` needs nothing; `AMEND-NEEDED` and `PROPOSE-CANCEL` go to the owner (an amend, or `agt cancel <id>`) |
+| `REEXAMINE <id>: ...` | The owner cancelled a ticket `<id>` waits on; `<id>` stays blocked (§112). Brief the analyst: job `reexamine` ticket `<id>`, the cancelled blocker and the owner's cancel words from the line. On its report: `BLOCKER-DROPPED` needs nothing; for `AMEND-NEEDED` and `PROPOSE-CANCEL` the analyst has run `agt reexamined`, and `next` says `OWNER <id> reexamine` |
 | `START <id>` | `agt start <id>`; `next` then says `WORK` |
 | `DOD <id> <how>` | Dispatch a worker for the DoD stage. `reuse X from T`: send the job to X, which worked the related ticket T. `related worker X is busy`: wait for X, or a new worker if speed matters more (the ticket blocks others, or the owner waits for it) |
 | `RETIRE <role> <agent>` | That agent is over the context limit: its line says `new`; for a reviewer record with `--retire` |
@@ -194,7 +194,7 @@ reviewer and analyst likewise. The board has already moved: run `agt next`.
 
 **What may be asked** — only these: a DoD-stage question; a DoD not agreed
 after two round trips; a `Gap` about money, data or access found while
-coding; two rejections; a stopped ticket; an amend to a sealed contract; removing a reviewer;
+coding; two rejections; a stopped ticket; a re-examined ticket; an amend to a sealed contract; removing a reviewer;
 an offer of full tests; a rule proposed for `CLAUDE.md`; the milestone
 gate. Business assumptions that landed are **reported**. Technical choices
 are never asked.

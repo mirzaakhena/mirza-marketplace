@@ -4,6 +4,7 @@ import * as B from './board.mjs';
 import { stateOf, active, landQueue, blockers, cancelledBlockers, debtOwed, reviewStage, workMode, nextOrder } from './state.mjs';
 import { measure } from './context.mjs';
 import { lessonLines, sinceGreen } from './cmd-board.mjs';
+import { reexamineText } from './cmd-dod.mjs';
 
 export function next() {
   console.log(nextLines(B.openBoard()).join('\n'));
@@ -30,9 +31,16 @@ export function nextLines(board) {
   };
   const sorted = [...tickets].sort(nextOrder(tickets));
 
-  // AGT-F7..F10: owner items first; the blocking ones lead (OWN-8).
-  for (const t of sorted) {
+  // AGT-F7..F10: owner items first; the blocking ones lead (OWN-8). A
+  // re-examined ticket waits for the owner wherever it stands (AGT-F21).
+  const backlog = B.loadAll(board, ['backlog']);
+  for (const t of backlog) st.set(t.id, stateOf(board, t));
+  for (const t of [...sorted, ...backlog]) {
     const s = st.get(t.id);
+    if (s.owner === 'reexamine') {
+      lines.push(`OWNER ${t.id} reexamine: ${reexamineText(t, s).slice(t.id.length + 1)} (agt questions)`);
+      continue;
+    }
     if (s.actor !== 'owner') continue;
     const what = {
       question: `${s.openQuestions.length} open question(s): ${s.openQuestions.map((q) => `Q${q.n}`).join(' ')}`,
@@ -83,7 +91,8 @@ export function nextLines(board) {
   }
   // AGT-F21 (§112): a ticket waiting on a cancelled blocker stays blocked
   // until the analyst re-examines it.
-  for (const t of [...B.loadAll(board, ['backlog']), ...sorted]) {
+  for (const t of [...backlog, ...sorted]) {
+    if (st.get(t.id).owner === 'reexamine') continue;
     for (const c of cancelledBlockers(board, t)) lines.push(`REEXAMINE ${t.id}: its blocker ${c.id} was cancelled ("${c.words}"); brief the analyst to re-examine it (agt brief --role analyst --job reexamine) (AGT-F21)`);
   }
   // AGT-F4, AGT-F3 within max_parallel (AGT-11, LIFE-2).

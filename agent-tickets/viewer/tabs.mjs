@@ -8,9 +8,9 @@ import * as T from '../core/ticket.mjs';
 import * as L from '../core/labels.mjs';
 import { ownerItems, questionNumbers } from '../core/cmd-dod.mjs';
 import { labelAnswers } from '../core/cmd-board.mjs';
-import { measure } from '../core/context.mjs';
-import { openProject } from './snapshot.mjs';
-import { lastStep, transcriptOf, activity } from './transcript.mjs';
+import { gitTry } from '../core/util.mjs';
+import { openProject, boardSignature } from './snapshot.mjs';
+import { lastStep, lastTokens, transcriptOf, activity } from './transcript.mjs';
 
 const ms = (t) => (t ? new Date(String(t).replace(' ', 'T')).getTime() : null);
 const TICKET_ID = /\b\d{12}(?:-\d+)?\b/g;
@@ -45,18 +45,39 @@ export function history(p) {
 
 // Assumption VB1Q3Y: the viewer scans the board's main tree (the folder
 // that holds .agent-tickets/, its git-tracked and untracked files, as agt
-// labels does with `git ls-files`, which only reads) once and keeps the
-// scan for 5 seconds; a page asking within that time gets the kept scan.
-const SCAN_TTL = 5000;
-const scans = new Map(); // dir -> { at, scanned }
+// labels does with `git ls-files`, which only reads) only when something
+// asks for labels (a page's label tabs, Question, a ticket drawer, Home's
+// "need you"), and keeps the scan for 30 to 45 seconds (a random share on
+// top, so boards are not scanned at the same moment); a label written in
+// the code shows within that time.
+const SCAN_TTL = 30000;
+const scans = new Map(); // dir -> { at, until, scanned }
+export const scanCount = { n: 0 }; // scans made (for the tests)
 export function scanOf(p) {
   const hit = scans.get(p.dir);
-  if (hit && Date.now() - hit.at < SCAN_TTL) return hit.scanned;
+  if (hit && Date.now() < hit.until) return hit.scanned;
+  scanCount.n++;
   const scanned = L.scan(p.dir);
-  scans.set(p.dir, { at: Date.now(), scanned });
+  scans.set(p.dir, { at: Date.now(), until: Date.now() + SCAN_TTL * (1 + Math.random() / 2), scanned });
   return scanned;
 }
 export const hasScan = (p) => scans.has(p.dir);
+const scanStamp = (p) => scans.get(p.dir)?.at || 0;
+
+// Home's "need you" of a board: the open items of the list agt questions
+// shows (ownerItems), from the kept label scan; computed again only when a
+// board file changed or the scan was made again.
+const owed = new Map(); // dir -> { key, n }
+export function ownerCount(p) {
+  const board = openProject(p);
+  const scanned = scanOf(p);
+  const key = `${boardSignature(p)}\n${scanStamp(p)}`;
+  const hit = owed.get(p.dir);
+  if (hit && hit.key === key) return hit.n;
+  const n = ownerItems(board, L.check(p.dir, { answered: labelAnswers(board), scanned })).length;
+  owed.set(p.dir, { key, n });
+  return n;
+}
 
 const bodyOf = (l) => {
   const i = l.text.indexOf(': ');
@@ -64,8 +85,9 @@ const bodyOf = (l) => {
 };
 
 // Assumption F7ENKG: a TechDebt Shortcut is "due" when its milestone is the
-// one in progress, "overdue" when that milestone was reached or its gate
-// passed, and "later" otherwise. A Gap, Assumption or Recommendation is "in
+// one in progress, "accepted" when the owner accepted it for good at that
+// milestone's gate (named in its gate-passed event), "overdue" otherwise
+// when that milestone was reached or its gate passed, and "later" otherwise. A Gap, Assumption or Recommendation is "in
 // owner queue" until the owner answers, "answered" once agt answer
 // recorded the owner's words, "decided" once a Decision with its id is in
 // the code.
@@ -80,6 +102,8 @@ export function labelRows(p) {
   const queued = new Set(c.queue.map((l) => l.id));
   const answered = new Map(c.answered.map((l) => [l.id, l.words]));
   const decided = new Set(c.labels.filter((l) => l.kind === 'Decision').map((l) => l.id));
+  const gates = blog.filter((e) => e.event === 'gate-passed');
+  const acceptedAtGate = (l) => gates.some((g) => g.id === l.milestone && (g.accepted || []).some((x) => x === `${l.at} ${l.text}` || x.endsWith(` ${l.text}`)));
   return c.labels.map((l) => {
     const [file, line] = [l.at.slice(0, l.at.lastIndexOf(':')), Number(l.at.slice(l.at.lastIndexOf(':') + 1))];
     const body = bodyOf(l);
@@ -93,7 +117,7 @@ export function labelRows(p) {
       if (l.debt === 'Shortcut') {
         const m = mss.find((x) => x.id === l.milestone);
         row.milestoneTitle = m?.title || '';
-        row.status = m && (m.passed || m.reached) ? 'overdue' : l.milestone === cur?.id ? 'due' : 'later';
+        row.status = m && (m.passed || m.reached) ? (acceptedAtGate(l) ? 'accepted' : 'overdue') : l.milestone === cur?.id ? 'due' : 'later';
       } else row.status = 'planned';
     } else if (l.kind === 'Decision') {
       const i = body.indexOf(' => ');
@@ -161,18 +185,32 @@ export function questionRows(p) {
 
 // ----- Agents -----
 
-// Measuring reads transcripts: kept per agent for 10 seconds.
-const AGENT_TTL = 10000;
-const measured = new Map(); // agent -> { at, ctx, step }
-function lookAt(board, agent, session, since) {
-  const hit = measured.get(agent);
-  if (hit && Date.now() - hit.at < AGENT_TTL) return hit;
-  const file = transcriptOf(agent, session);
-  let ctx = null;
+// Assumption SBYAWF: an agent is measured again only when its transcript's
+// size or modification time changed (a stat first); its context is read
+// from the transcript's last 256 KB, as agt context reads the whole file.
+export const measureCount = { n: 0 }; // measures made (for the tests)
+const measured = new Map(); // agent -> { key, ctx, step }
+const statKey = (file) => {
   try {
-    ctx = file && fs.existsSync(file) ? measure(board, agent, file) : null;
-  } catch {}
-  const v = { at: Date.now(), ctx: ctx && { pct: ctx.pct, tokens: ctx.tokens, window: ctx.window, limit: ctx.limit, retire: ctx.retire }, step: lastStep(file, since) };
+    const st = fs.statSync(file);
+    return `${st.size}:${st.mtimeMs}`;
+  } catch {
+    return '-';
+  }
+};
+function contextOf(board, tokens) {
+  if (tokens === null) return null;
+  const { context_window: window, context_limit: limit } = board.settings;
+  const pct = Math.round((tokens * 1000) / window) / 10;
+  return { pct, tokens, window, limit, retire: pct > limit };
+}
+function lookAt(board, agent, session, since) {
+  const file = transcriptOf(agent, session);
+  const key = `${file}|${file ? statKey(file) : ''}|${since}|${board.settings.context_window}|${board.settings.context_limit}`;
+  const hit = measured.get(agent);
+  if (hit && hit.key === key) return hit;
+  measureCount.n++;
+  const v = { key, ctx: file ? contextOf(board, lastTokens(file)) : null, step: lastStep(file, since) };
   measured.set(agent, v);
   return v;
 }
@@ -212,7 +250,9 @@ function collect(board, status) {
 }
 
 // The rows of the Agents tab; `role` keeps only the agents of that role.
+export const rowsCount = { n: 0 }; // agentRows computed (for the tests)
 export function agentRows(p, state, role = null) {
+  rowsCount.n++;
   const board = openProject(p);
   const status = new Map(B.listTickets(board).map((t) => [t.id, t.status]));
   const { byId, retired } = collect(board, status);
@@ -267,10 +307,61 @@ function placeOf(board, file) {
   return { path: file, worktree: null };
 }
 
-// What one agent did, from its transcript: the files it changed (Edit,
-// Write, MultiEdit, NotebookEdit), the agt commands it ran, its latest tool
-// calls, each tagged with its ticket when that can be told. null for an
-// agent the board never recorded.
+// The commit a branch points at, read from the repo's files (no git run);
+// null when it cannot be read that way.
+function refHead(root, ref) {
+  const gitDir = path.join(root, '.git');
+  try {
+    return fs.readFileSync(path.join(gitDir, ref), 'utf8').trim() || null;
+  } catch {}
+  try {
+    const line = fs.readFileSync(path.join(gitDir, 'packed-refs'), 'utf8').split('\n').find((l) => l.endsWith(` ${ref}`));
+    return line ? line.split(' ')[0] : null;
+  } catch {
+    return null;
+  }
+}
+
+// Assumption 5KTTPQ: the files changed of an agent are those of the tickets
+// it served, whatever its role, since agents change files through Bash too:
+// a landed ticket's are the `files` of its `land` events (no git run); a
+// ticket in work or review with a branch, `git diff --name-only` of
+// <main>...agt/<id> (read-only), run when the agent's detail is asked and
+// kept until the branch or main moves. A cancelled ticket, or one with no
+// branch yet, has none.
+const diffs = new Map(); // branch -> { key, files }
+function branchFiles(board, id) {
+  const branch = B.branchOf(id);
+  const main = board.settings.main_branch;
+  const key = `${refHead(board.root, `refs/heads/${branch}`)}|${refHead(board.root, `refs/heads/${main}`)}`;
+  const hit = diffs.get(`${board.root}|${branch}`);
+  if (hit && hit.key === key && !key.includes('null')) return hit.files;
+  const r = gitTry(board.root, '--no-optional-locks', 'diff', '--name-only', `${main}...${branch}`, '--');
+  const files = r.code === 0 ? r.out.split('\n').filter((f) => f && !f.startsWith(`${B.BOARD_DIR}/`)) : [];
+  diffs.set(`${board.root}|${branch}`, { key, files });
+  return files;
+}
+function filesOf(board, tickets, status) {
+  const byPath = new Map();
+  for (const id of tickets) {
+    const st = status.get(id);
+    let files = [];
+    if (st === 'done') files = [...new Set(B.readLog(board, id).filter((e) => e.event === 'land').flatMap((e) => e.files || []))];
+    else if (st === 'in_progress' || st === 'review') files = branchFiles(board, id);
+    for (const f of files) {
+      const row = byPath.get(f) || { path: f, tickets: [], landed: [] };
+      row.tickets.push(id);
+      if (st === 'done') row.landed.push(id);
+      byPath.set(f, row);
+    }
+  }
+  return [...byPath.values()].sort((x, y) => x.path.localeCompare(y.path));
+}
+
+// What one agent did: the files changed on the tickets it served (from
+// git and the board log), and from its transcript the agt commands it ran
+// and its latest tool calls, each tagged with its ticket when that can be
+// told. null for an agent the board never recorded.
 export function agentDetail(p, state, agentId) {
   const board = openProject(p);
   const row = agentRows(p, state).find((a) => a.agent === agentId);
@@ -279,38 +370,20 @@ export function agentDetail(p, state, agentId) {
   const a = collect(board, status).byId.get(agentId);
   const file = transcriptOf(agentId, a.session);
   const act = activity(file);
-  let ctx = row.context;
-  if (!ctx && file) {
-    try {
-      const m = measure(board, agentId, file);
-      ctx = m && { pct: m.pct, tokens: m.tokens, window: m.window, limit: m.limit, retire: m.retire };
-    } catch {}
-  }
-  const out = { ...row, context: ctx, transcript: file ? { file, size: act?.size ?? null, truncated: !!act?.truncated, cap: act?.cap ?? null } : null, calls: 0, firstAt: null, lastAt: null, files: [], agt: [], latest: [], perTicket: {} };
+  const ctx = row.context || (file ? contextOf(board, lastTokens(file)) : null);
+  const out = { ...row, context: ctx, transcript: file ? { file, size: act?.size ?? null, truncated: !!act?.truncated, cap: act?.cap ?? null } : null, calls: 0, firstAt: null, lastAt: null, files: filesOf(board, a.tickets, status), agt: [], latest: [], perTicket: {} };
   if (!act) return out;
   const tag = (c) => ticketOf(c, a.events, a.tickets);
-  const files = new Map();
   const per = {};
   const agt = [];
   for (const c of act.calls) {
     const ticket = tag(c);
     if (ticket) per[ticket] = (per[ticket] || 0) + 1;
-    if (c.file) {
-      const pl = placeOf(board, c.file);
-      const key = `${pl.worktree || ''}|${pl.path}`;
-      const f = files.get(key) || { path: pl.path, worktree: pl.worktree, edits: 0, tickets: [], last: null };
-      f.edits += c.edits;
-      f.last = c.at;
-      const t = pl.worktree && a.tickets.includes(pl.worktree) ? pl.worktree : ticket;
-      if (t && !f.tickets.includes(t)) f.tickets.push(t);
-      files.set(key, f);
-    }
     if (c.agt) agt.push({ at: c.at, command: c.agt, ticket });
   }
   const place = (c) => (c.file || ['Read'].includes(c.tool) ? placeOf(board, c.text).path : c.text);
   Object.assign(out, {
     calls: act.calls.length, firstAt: act.first, lastAt: act.last, perTicket: per,
-    files: [...files.values()].sort((x, y) => y.edits - x.edits || x.path.localeCompare(y.path)),
     agt: agt.slice(-AGT_MAX).reverse(), agtTotal: agt.length,
     latest: act.calls.slice(-LATEST).reverse().map((c) => ({ at: c.at, tool: c.tool, text: place(c), ticket: tag(c) })),
   });

@@ -17,7 +17,7 @@ import { run, die } from './util.mjs';
 const READ = ['help', 'brief', 'show', 'ls', 'status', 'history', 'questions', 'labels', 'label-id', 'next', 'milestone', 'lessons', 'context'];
 
 export const MAY = {
-  analyst: [...READ, 'new', 'set', 'write', 'move', 'split'],
+  analyst: [...READ, 'new', 'set', 'write', 'move', 'split', 'reexamined'],
   worker: [...READ, 'ask', 'stop', 'propose', 'write', 'test', 'submit', 'redproof'],
   reviewer: [...READ, 'dod-verdict', 'verdict', 'test'],
 };

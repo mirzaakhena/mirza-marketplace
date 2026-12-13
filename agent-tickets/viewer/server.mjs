@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, run, AgtError } from '../core/util.mjs';
 import { scanProjects, isBoard, MAX_DEPTH, boardSignature, boardState, liveSteps, ticketDetail, projectCard } from './snapshot.mjs';
-import { history, labelRows, questionRows, agentRows, agentDetail, hasScan } from './tabs.mjs';
+import { history, labelRows, questionRows, agentRows, agentDetail, hasScan, ownerCount } from './tabs.mjs';
 
 // kerjaan2's viewer answers on 4322; this one on its own port, so both can run.
 export const DEFAULT_PORT = 4380;
@@ -16,7 +16,16 @@ const WEB = path.join(path.dirname(fileURLToPath(import.meta.url)), 'web');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
 const hash = (s) => createHash('sha1').update(s).digest('hex');
 
-export function startServer({ root, port = DEFAULT_PORT, depth = 1 } = {}) {
+// Assumption 7Y16ZN: the viewer must not weigh on the machine. Code labels
+// are compared every 30 s, and agents every 15 s and only while a page
+// shows the Agents tab or an agent's detail, each with up to a third more
+// at random so boards are not looked at in the same moment. `every` is
+// for the tests.
+const EVERY = { labels: 30000, agents: 15000 };
+const later = (ms) => Date.now() + ms * (1 + Math.random() / 3);
+
+export function startServer({ root, port = DEFAULT_PORT, depth = 1, every = {} } = {}) {
+  every = { ...EVERY, ...every };
   root = fs.realpathSync(path.resolve(root));
   const send = (res, code, body, type = 'application/json; charset=utf-8', extra = {}) => {
     res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...extra });
@@ -59,7 +68,22 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1 } = {}) {
     histCache.set(p.name, { sig, rows });
     return rows;
   }
-  const wantAgents = new Set(); // boards whose Agents tab was asked for
+  // A board's card for Home and the picker, computed again only when a
+  // board file changed; "need you" from the kept label scan (ownerCount).
+  const cards = new Map();
+  function cardOf(p) {
+    let card;
+    try {
+      const sig = boardSignature(p);
+      const hit = cards.get(p.name);
+      card = hit && hit.sig === sig ? hit.card : projectCard(p);
+      cards.set(p.name, { sig, card });
+      if (!card.error) card = { ...card, needYou: ownerCount(p) };
+    } catch (e) {
+      card = { name: p.name, path: p.path, error: String(e.message || e) };
+    }
+    return card;
+  }
 
   // F88: one watch per board, however many pages follow it. Once a second it
   // looks and tells every page when the board, or what an agent does, changed.
@@ -83,17 +107,22 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1 } = {}) {
       w.board = sig;
     }
     // Code labels change without the board changing: once a page asked for
-    // them, the kept scan (5 s) is compared; Agents likewise (10 s).
+    // them, they are compared now and then (EVERY.labels); agents only while
+    // a page shows them (EVERY.agents).
     try {
       const p = project(name);
-      if (p && hasScan(p)) {
+      if (p && hasScan(p) && Date.now() >= w.labelsDue) {
+        w.labelsDue = later(every.labels);
         const l = hash(JSON.stringify(labelRows(p)));
         if (l !== w.labels) {
           if (w.labels !== undefined) say(`event: labels\ndata: {}\n\n`);
           w.labels = l;
         }
       }
-      if (p && wantAgents.has(name) && w.beat % 5 === 0) {
+      const wantAgents = [...w.pages].some((res) => res.wantAgents);
+      if (!wantAgents) w.agents = undefined;
+      if (p && wantAgents && Date.now() >= w.agentsDue) {
+        w.agentsDue = later(every.agents);
         const a = hash(JSON.stringify(agentRows(p, state(p)).map((x) => ({ ...x, step: x.status === 'working' ? null : x.step }))));
         if (a !== w.agents) {
           if (w.agents !== undefined) say(`event: agents\ndata: {}\n\n`);
@@ -110,17 +139,19 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1 } = {}) {
     }
     if (++w.beat % 20 === 0) say(': still here\n\n');
   }
-  function events(req, res, name) {
+  function events(req, res, name, wantAgents) {
     res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', connection: 'keep-alive' });
     if (req.method === 'HEAD') return res.end();
     res.write('retry: 2000\n\nevent: hello\ndata: {}\n\n');
     let w = watches.get(name);
     if (!w) {
-      w = { pages: new Set(), board: undefined, live: undefined, labels: undefined, agents: undefined, beat: 0 };
+      w = { pages: new Set(), board: undefined, live: undefined, labels: undefined, agents: undefined, beat: 0, labelsDue: 0, agentsDue: 0 };
       look(name, w); // where things stand now; only what changes after is said
       w.timer = setInterval(() => look(name, w), 1000);
       watches.set(name, w);
     }
+    res.wantAgents = wantAgents;
+    if (wantAgents) w.agentsDue = 0; // compared at the next look
     w.pages.add(res);
     res.on('close', () => {
       w.pages.delete(res);
@@ -149,7 +180,7 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1 } = {}) {
       if (parts[0] === 'assets') return asset(res, parts.slice(1).join('/'));
       // F98: the same data the page uses.
       if (parts[0] === 'api') {
-        if (parts[1] === 'boards' && parts.length === 2) return json(res, { root, depth, boards: scan().map(projectCard) });
+        if (parts[1] === 'boards' && parts.length === 2) return json(res, { root, depth, boards: scan().map(cardOf) });
         if (parts[1] === 'b' && parts[2]) {
           const p = project(parts[2]);
           if (!p) return json(res, { error: `no board named "${parts[2]}" under ${root}` }, 404);
@@ -161,7 +192,8 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1 } = {}) {
               return json(res, { name: p.name, path: p.path, error: String(e.message || e) });
             }
           }
-          if (parts[3] === 'events' && parts.length === 4) return events(req, res, p.name);
+          // agents=1: the page shows the Agents tab or an agent's detail.
+          if (parts[3] === 'events' && parts.length === 4) return events(req, res, p.name, url.searchParams.get('agents') === '1');
           if (parts[3] === 'ticket' && parts.length === 5) {
             const t = ticketDetail(p, parts[4]);
             if (!t) return json(res, { error: `no ticket ${parts[4]}` }, 404);
@@ -176,7 +208,6 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1 } = {}) {
           if (parts[3] === 'agent' && parts.length === 5) {
             const d = agentDetail(p, state(p), parts[4]);
             if (!d) return json(res, { error: `no agent ${parts[4]} on this board` }, 404);
-            wantAgents.add(p.name);
             return json(res, { ...d, now: Date.now() });
           }
           if (parts.length === 4 && ['history', 'labels', 'questions', 'agents'].includes(parts[3])) {
@@ -184,7 +215,6 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1 } = {}) {
               if (parts[3] === 'history') return json(res, { rows: historyOf(p) });
               if (parts[3] === 'labels') return json(res, { rows: labelRows(p) });
               if (parts[3] === 'questions') return json(res, { rows: questionRows(p) });
-              wantAgents.add(p.name);
               const role = url.searchParams.get('role');
               return json(res, { rows: agentRows(p, state(p), ['analyst', 'worker', 'reviewer'].includes(role) ? role : null), now: Date.now() });
             } catch (e) {

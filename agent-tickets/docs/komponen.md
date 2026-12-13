@@ -177,7 +177,7 @@ ticket log, pemeriksaan label).
 | AGT-F18 | Akan memakai lagi seorang subagent | Memeriksa konteksnya; di atas context limit, subagent itu retire | AGT-45 |
 | AGT-F19 | Worker berputar di kegagalan yang sama dua atau tiga kali | Mengutus worker baru, kecuali setelah dua penolakan atau dua timeout tes, yang diputuskan owner | AGT-44, TEST-15 |
 | AGT-F20 | Ada pertanyaan yang belum dijawab owner | Menutup setiap pesan dengan reminder satu baris | OWN-14 |
-| AGT-F21 | Tiket menunggu tiket yang dibatalkan owner (`blocked_by`) | Meminta analyst mengkajinya ulang, dengan tiket yang batal dan kata-kata owner saat membatalkan; usulan amend atau batal dari analyst dibawa ke owner | AGT-50, AGT-51, LIFE-T27 |
+| AGT-F21 | Tiket menunggu tiket yang dibatalkan owner (`blocked_by`) | Meminta analyst mengkajinya ulang, dengan tiket yang batal dan kata-kata owner saat membatalkan; usulan amend atau batal dari analyst, yang dicatatnya dengan `agt reexamined`, dibawa ke owner sebagai pertanyaan | AGT-50, AGT-51, LIFE-T27 |
 
 ### 2.2 Analyst
 
@@ -208,7 +208,10 @@ ticket log, pemeriksaan label).
   analyst memilih satu: menghapus ketergantungannya (dan menulis ulang
   Request bila tiket belum di-seal); melaporkan arah yang harus berubah pada
   tiket yang sudah di-seal, untuk di-amend owner; atau mengusulkan tiket itu
-  ikut dibatalkan, karena hanya owner yang membatalkan (§112).
+  ikut dibatalkan, karena hanya owner yang membatalkan (§112). Dua pilihan
+  terakhir dicatat analyst di tiket (`agt reexamined`), sehingga tiket itu
+  menunggu owner sampai owner meng-amend, membatalkan, atau mempertahankannya
+  (`blocked_by` diubah).
 
 **Batas.** Seperti setiap agent selain foreman, analyst tidak bertanya
 langsung ke owner atau klien (OWN-3).

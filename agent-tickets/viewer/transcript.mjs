@@ -5,7 +5,6 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { findTranscript } from '../core/context.mjs';
 
 const TAIL = 256 * 1024;
 const short = (s, n) => {
@@ -15,14 +14,47 @@ const short = (s, n) => {
 
 // Assumption DMN5GN: the transcript of an agent is looked for first where its
 // dispatch's session puts it (<claude dir>/projects/*/<session>/subagents/
-// agent-<id>.jsonl), then the way agt context finds it (core/context.mjs);
-// a path found is kept for the life of the server, a miss is tried again
-// after 30 seconds.
+// agent-<id>.jsonl), then in an index of every .jsonl under projects/ (the
+// way agt context finds it, core/context.mjs). A path found is kept for the
+// life of the server; after a miss the session's place is looked at again
+// after a minute, and the index is built by walking projects/ at most once
+// every 10 minutes (one walk for all boards and agents), so a miss costs
+// nothing in between.
+const MISS_RETRY = 60 * 1000;
+const WALK_EVERY = 10 * 60 * 1000;
 const found = new Map(); // agent -> { file, at }
+const indexes = new Map(); // claudeDir -> { at, exact: Map(id -> file), all: [file] }
+export const walks = { count: 0 }; // how often projects/ was walked (for the tests)
+function indexOf(claudeDir) {
+  let ix = indexes.get(claudeDir);
+  if (ix && Date.now() - ix.at < WALK_EVERY) return ix;
+  walks.count++;
+  ix = { at: Date.now(), exact: new Map(), all: [] };
+  const walk = (dir, depth) => {
+    let entries = [];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory() && depth < 4) walk(p, depth + 1);
+      else if (e.isFile() && e.name.endsWith('.jsonl')) {
+        ix.all.push(p);
+        const m = e.name.match(/^agent-([A-Za-z0-9_-]+)\.jsonl$/);
+        if (m) ix.exact.set(m[1], p);
+      }
+    }
+  };
+  walk(path.join(claudeDir, 'projects'), 0);
+  indexes.set(claudeDir, ix);
+  return ix;
+}
 export function transcriptOf(agent, session, claudeDir = process.env.AGT_CLAUDE_DIR || path.join(os.homedir(), '.claude')) {
   if (!agent || !/^[A-Za-z0-9_-]+$/.test(agent)) return null;
   const hit = found.get(agent);
-  if (hit && (hit.file ? fs.existsSync(hit.file) : Date.now() - hit.at < 30000)) return hit.file;
+  if (hit && (hit.file ? fs.existsSync(hit.file) : Date.now() - hit.at < MISS_RETRY)) return hit.file;
   let file = null;
   const projects = path.join(claudeDir, 'projects');
   if (session && /^[A-Za-z0-9_-]+$/.test(session)) {
@@ -36,9 +68,39 @@ export function transcriptOf(agent, session, claudeDir = process.env.AGT_CLAUDE_
       }
     } catch {}
   }
-  if (!file) file = findTranscript(agent, claudeDir);
+  if (!file) {
+    const ix = indexOf(claudeDir);
+    file = ix.exact.get(agent) || ix.all.find((f) => path.basename(f).includes(agent)) || null;
+    if (file && !fs.existsSync(file)) file = null;
+  }
   found.set(agent, { file, at: Date.now() });
   return file;
+}
+
+// The context tokens of the last assistant turn, read from the transcript's
+// last 256 KB (core/context.mjs reads the whole file); null when that tail
+// holds no usage.
+export function lastTokens(file) {
+  let text;
+  try {
+    const size = fs.statSync(file).size;
+    const fd = fs.openSync(file, 'r');
+    const buf = Buffer.alloc(Math.min(size, TAIL));
+    fs.readSync(fd, buf, 0, buf.length, size - buf.length);
+    fs.closeSync(fd);
+    text = buf.toString('utf8');
+  } catch {
+    return null;
+  }
+  const lines = text.split('\n');
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (!lines[i].includes('"usage"')) continue;
+    try {
+      const u = JSON.parse(lines[i]).message?.usage;
+      if (u) return (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
+    } catch {}
+  }
+  return null;
 }
 
 function describe(name, input) {

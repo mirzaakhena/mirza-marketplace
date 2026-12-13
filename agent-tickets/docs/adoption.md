@@ -48,7 +48,7 @@ Ringkasan per 13 Desember 2026, sesudah langkah 1–3 (§111), Viewer fase 1, da
 | Fitur kerjaan2 | Di agent-tickets / alasan |
 |---|---|
 | Papan per folder status, `k2 init` | `.agent-tickets/`, `agt init`; folder `cancel` sejak §112 |
-| Status `cancel` | `agt cancel <id> --words` (§112, LIFE-T27): hanya owner lewat foreman, dari status apa pun sebelum `done`; alasan wajib berupa kata-kata owner, dicatat di Review, log tiket, dan log papan (kerjaan2: `k2 move <id> cancel --why`, siapa pun boleh, alasan masuk catatan keputusan tiket). Worktree dibersihkan saat itu juga (kerjaan2: `--force` lalu `doctor --fix`), kecuali yang masih berisi perubahan belum di-commit; branch yang belum ada di main disimpan. Keluar dari hitungan milestone, dari tempat `max_parallel`, `agt next`, dan `agt questions`; tiket yang menunggunya (`blocked_by`) tetap tertahan dan dikaji ulang analyst (`agt next`: `REEXAMINE`, `agt brief --job reexamine`), seperti kerjaan2 menahannya |
+| Status `cancel` | `agt cancel <id> --words` (§112, LIFE-T27): hanya owner lewat foreman, dari status apa pun sebelum `done`; alasan wajib berupa kata-kata owner, dicatat di Review, log tiket, dan log papan (kerjaan2: `k2 move <id> cancel --why`, siapa pun boleh, alasan masuk catatan keputusan tiket). Worktree dibersihkan saat itu juga (kerjaan2: `--force` lalu `doctor --fix`), kecuali yang masih berisi perubahan belum di-commit; branch yang belum ada di main disimpan. Keluar dari hitungan milestone, dari tempat `max_parallel`, `agt next`, dan `agt questions`; tiket yang menunggunya (`blocked_by`) tetap tertahan dan dikaji ulang analyst (`agt next`: `REEXAMINE`, `agt brief --job reexamine`; usulan amend atau batal analyst dicatat dengan `agt reexamined` dan menunggu owner), seperti kerjaan2 menahannya |
 | Bagian tiket | Assumptions/Decisions ke code labels, Follow-ups gugur (§44) |
 | `k2 new` | `agt new` oleh analyst (§62) |
 | `k2 set`, `rename`, `move` | `agt set`, `agt write`, `agt move` (backlog↔todo) |
@@ -93,7 +93,7 @@ Ringkasan per 13 Desember 2026, sesudah langkah 1–3 (§111), Viewer fase 1, da
 
 | Fitur kerjaan2 | Di agent-tickets / alasan |
 |---|---|
-| Frontmatter priority, lane, solo, touches | Lane gugur (§76); area bukan konsep (§62) |
+| Frontmatter priority, lane, solo, touches | Lane gugur (§76); area bukan konsep (§62); `solo` (groundwork berjalan sendirian) tidak diadopsi, cukup `blocked_by` dan land-back (§112) |
 | `k2 quick` | Semua tiket ditulis analyst; diganti light ticket |
 | Planner, queue, goal, pause, together, `k2 go` | §57, §75 |
 | `flag --conflict` | §54 |

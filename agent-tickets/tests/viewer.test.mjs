@@ -9,6 +9,8 @@ import http from 'node:http';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { startServer } from '../viewer/server.mjs';
+import { rowsCount, measureCount } from '../viewer/tabs.mjs';
+import { walks } from '../viewer/transcript.mjs';
 
 const AGT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'agt');
 const made = [];
@@ -289,7 +291,7 @@ test('VIEW: the tabs: history with durations, label rows per kind, questions num
   assert.match(o.out, /LANDED/, o.out);
   // a ticket at work with an open question, and one more in its DoD stage
   const busy = todo(q, 'Sedang ditanya');
-  q.k('agent', busy, 'worker', 'wx2');
+  q.k('agent', busy, 'worker', 'wx2', '--session', 's');
   assert.equal(q.k('ask', busy, 'Pakai koma atau titik?', { role: 'worker', agent: 'wx2' }).code, 0);
   assert.equal(q.k('ask', busy, 'Boleh kosong?', { role: 'worker', agent: 'wx2' }).code, 0);
   const ms = q.k('show', busy).out.match(/MS-\d{10}(?:-\d+)?/)[0];
@@ -304,6 +306,7 @@ test('VIEW: the tabs: history with durations, label rows per kind, questions num
     c(`Decision ${d} (Gap): mata uang apa? => Rupiah saja. owner, 2026-12-13`),
     c('TechDebt Planned database: data masih di berkas JSON.'),
     c(`TechDebt Shortcut ${ms}: tanpa validasi tanggal (${busy}).`),
+    c(`TechDebt Shortcut ${ms}: tanpa cache.`),
     'module.exports = 1;', ''].join('\n'));
   // agt questions numbers the items; the owner answers one
   const listed = q.k('questions').out;
@@ -330,7 +333,7 @@ test('VIEW: the tabs: history with durations, label rows per kind, questions num
     // Labels, one row per label with kind, file:line, status, tickets
     const L = (await getJson(s3.port, '/api/b/tabs/labels')).body.rows;
     const by = (k) => L.filter((l) => l.kind === k);
-    assert.deepEqual(['TechDebt', 'Gap', 'Decision', 'Assumption', 'Recommendation'].map((k) => by(k).length), [2, 1, 1, 1, 1]);
+    assert.deepEqual(['TechDebt', 'Gap', 'Decision', 'Assumption', 'Recommendation'].map((k) => by(k).length), [3, 1, 1, 1, 1]);
     assert.equal(by('Gap')[0].at, 'src.js:1');
     assert.equal(by('Gap')[0].id, g);
     assert.deepEqual(by('Gap')[0].tickets, [id]);
@@ -363,6 +366,10 @@ test('VIEW: the tabs: history with durations, label rows per kind, questions num
     assert.equal(ans.n, num('Boleh kosong?'));
     assert.match(ans.answer, /boleh/);
     assert.ok(Q.some((x) => x.kind === 'label' && x.label === rc && x.status === 'answered'));
+    // Home's "need you": every open item of agt questions, the owner-queue labels too
+    const card = (await getJson(s3.port, '/api/boards')).body.boards.find((x) => x.name === 'tabs');
+    assert.equal(card.needYou, stillListed.length);
+    assert.ok(open.filter((x) => x.kind === 'label').length >= 2 && card.needYou > open.filter((x) => x.kind === 'question').length);
     // Agents: role, ticket, status, context
     const A = (await getJson(s3.port, '/api/b/tabs/agents')).body.rows;
     const ag = (x) => A.find((r) => r.agent === x);
@@ -376,8 +383,15 @@ test('VIEW: the tabs: history with durations, label rows per kind, questions num
     assert.equal(ag('wx2').context.pct, 50);
     assert.equal(ag('wx2').context.retire, false);
     assert.equal(ag('wx2').step.step, 'Run the tests');
+    // files changed of an agent: a landed ticket's from its land event
+    const dx = (await getJson(s3.port, '/api/b/tabs/agent/wx1')).body;
+    assert.deepEqual(dx.files, [{ path: 'app.txt', tickets: [id], landed: [id] }]);
     // read-only: nothing on the board changed
     assert.equal(files(path.join(q.dir, '.agent-tickets')), before_);
+    // a Shortcut the owner accepted for good at its milestone's gate is "accepted", the other "overdue"
+    fs.appendFileSync(path.join(q.dir, '.agent-tickets', 'log', 'board.jsonl'), `${JSON.stringify({ t: '2026-12-13 10:00:00', event: 'gate-passed', id: ms, words: 'lolos', accepted: [`src.js:7 TechDebt Shortcut ${ms}: tanpa cache.`] })}\n`);
+    const L2 = (await getJson(s3.port, '/api/b/tabs/labels')).body.rows.filter((l) => l.debt === 'Shortcut');
+    assert.deepEqual(L2.map((l) => [l.at, l.status]), [['src.js:6', 'overdue'], ['src.js:7', 'accepted']]);
   } finally {
     await s3.close();
   }
@@ -441,8 +455,7 @@ test('VIEW: an agent\'s detail: tickets served in dispatch order, files changed,
     assert.equal(d.lastAt, new Date(at('11:20:00')).getTime());
     assert.equal(d.transcript.truncated, false);
     assert.equal(d.context.tokens, 50010);
-    assert.deepEqual(d.files.map((f) => [f.path, f.worktree, f.edits, f.tickets]), [
-      ['README.md', null, 3, [t1]], ['src/a.js', t1, 2, [t1]], ['src/b.js', t2, 1, [t2]]]);
+    assert.deepEqual(d.files, []); // its tickets are not started: no branch, nothing landed
     assert.deepEqual(d.agt.map((c) => [c.command, c.ticket]), [
       [`agt write ${t2} Handoff "Selesai."`, t2], [`agt submit ${t1} --tests "node --test"`, t1], [`agt brief ${t1} --role worker`, t1]]);
     assert.equal(d.latest.length, 30);
@@ -471,3 +484,78 @@ test('VIEW: an agent\'s detail: tickets served in dispatch order, files changed,
   }
 });
 const pad2 = (n) => String(n).padStart(2, '0');
+
+// A page on the stream for a while; resolves with what it was told.
+function follow(port, p, ms) {
+  return new Promise((resolve) => {
+    let text = '';
+    const req = http.get({ host: '127.0.0.1', port, path: p }, (res) => {
+      res.setEncoding('utf8');
+      res.on('data', (c) => { text += c; });
+    });
+    req.on('error', () => {});
+    setTimeout(() => { req.destroy(); resolve(text); }, ms);
+  });
+}
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test('VIEW: light on the machine: agents only for a page that shows them, measured again only when the transcript changed; files of a ticket in work from its branch', async () => {
+  const root5 = tmpdir('agt-view5-');
+  const q = repo(root5, 'light');
+  const t1 = todo(q, 'Dikerjakan');
+  started(q, t1);
+  q.k('agent', t1, 'worker', 'wl1', '--session', 'sl');
+  q.k('agent', '-', 'analyst', 'al1'); // no transcript anywhere
+  const tdir = path.join(CLAUDE, 'projects', 'p5', 'sl', 'subagents');
+  fs.mkdirSync(tdir, { recursive: true });
+  const tfile = path.join(tdir, 'agent-wl1.jsonl');
+  const turn = (tokens) => `${JSON.stringify({ type: 'assistant', timestamp: new Date().toISOString(), message: { content: [{ type: 'tool_use', name: 'Bash', input: { description: 'Build' } }], usage: { input_tokens: tokens, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } } })}\n`;
+  fs.writeFileSync(tfile, turn(20000));
+  const s5 = await startServer({ root: root5, port: 0, depth: 1, every: { agents: 100, labels: 100 } });
+  try {
+    // a page that does not show agents: nothing about agents is computed
+    let n = rowsCount.n;
+    await follow(s5.port, '/api/b/light/events', 1500);
+    assert.equal(rowsCount.n, n);
+    // a page on the Agents tab: they are compared while it is open
+    await follow(s5.port, '/api/b/light/events?agents=1', 1500);
+    assert.ok(rowsCount.n > n, 'agents compared while asked for');
+    // once it is gone (another page stays, not on Agents), it stops
+    const other = follow(s5.port, '/api/b/light/events', 2500);
+    await wait(300);
+    n = rowsCount.n;
+    await wait(1500);
+    assert.equal(rowsCount.n, n);
+    await other;
+    // measured once per change of the transcript (stat first)
+    await getJson(s5.port, '/api/b/light/agents');
+    let m = measureCount.n;
+    const w1 = (await getJson(s5.port, '/api/b/light/agents')).body.rows.find((a) => a.agent === 'wl1');
+    assert.equal(measureCount.n, m);
+    assert.equal(w1.context.tokens, 20000);
+    fs.appendFileSync(tfile, turn(30000));
+    const w2 = (await getJson(s5.port, '/api/b/light/agents')).body.rows.find((a) => a.agent === 'wl1');
+    assert.equal(measureCount.n, m + 1);
+    assert.equal(w2.context.tokens, 30000);
+    // an agent without a transcript does not make the server walk ~/.claude/projects again and again
+    const walked = walks.count;
+    for (let i = 0; i < 3; i++) await getJson(s5.port, '/api/b/light/agent/al1');
+    assert.ok(walks.count - walked <= 1, `walked ${walks.count - walked} times`);
+    // files changed of a ticket in work: its branch against main, again after a new commit
+    const wt = path.join(q.dir, '.agent-tickets', 'worktrees', t1);
+    const commitWt = (f) => {
+      fs.mkdirSync(path.dirname(path.join(wt, f)), { recursive: true });
+      fs.writeFileSync(path.join(wt, f), 'x\n');
+      sh(wt, 'git', ['add', '-A']);
+      sh(wt, 'git', ['commit', '-qm', f]);
+    };
+    commitWt('src/a.js');
+    let d = (await getJson(s5.port, '/api/b/light/agent/wl1')).body;
+    assert.deepEqual(d.files, [{ path: 'src/a.js', tickets: [t1], landed: [] }]);
+    commitWt('src/b.js');
+    d = (await getJson(s5.port, '/api/b/light/agent/wl1')).body;
+    assert.deepEqual(d.files.map((f) => f.path), ['src/a.js', 'src/b.js']);
+  } finally {
+    await s5.close();
+  }
+});

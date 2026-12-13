@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import * as B from './board.mjs';
 import * as T from './ticket.mjs';
 import * as L from './labels.mjs';
-import { stateOf, blockers } from './state.mjs';
+import { stateOf, blockers, cancelledBlockers } from './state.mjs';
 import { role, ownTicket } from './roles.mjs';
 import { labelAnswers, textArg } from './cmd-board.mjs';
 import { die, today, parseArgs, gitTry } from './util.mjs';
@@ -83,11 +83,15 @@ export function ownerItems(board, c = L.check(board.root, { answered: labelAnswe
     if (s.owner === 'dod') items.push({ ref: `O:${t.id}:dod:${s.need}`, choice: true, text: `${t.id} DoD not agreed after two round trips (DOD-32): agt owner ${t.id} agree|retry --words "..." (or agt amend)` });
     if (s.owner === 'rejections') items.push({ ref: `O:${t.id}:rejections:${s.need}`, choice: true, text: `${t.id} rejected twice (REV-4): agt owner ${t.id} retry-same|retry-new|accept --words "..."` });
     if (s.owner === 'stopped') items.push({ ref: `O:${t.id}:stopped:${s.stopped.at}`, choice: true, text: `${t.id} stopped [${t.status === 'todo' ? 'DoD stage' : t.status === 'review' ? 'review' : 'work stage'}]: ${s.stopped.why}: agt owner ${t.id} retry-same|retry-new --words "..." (or agt amend)` });
+    if (s.owner === 'reexamine') items.push({ ref: `O:${t.id}:reexamine:${s.need}`, choice: true, text: reexamineText(t, s) });
     if (s.owner === 'raised-dod') items.push({ ref: `O:${t.id}:raised-dod:${s.need}`, choice: true, text: `${t.id} the reviewer of this raised light ticket finds its DoD wrong: agt owner ${t.id} keep --words "..." or agt amend` });
   }
   for (const l of c.queue) items.push({ ref: `L:${l.id}`, text: `${l.kind} ${l.id} ${l.at} ${l.text}` });
   return items;
 }
+
+// What the owner decides for a re-examined ticket, and how each answer is recorded.
+export const reexamineText = (t, s) => `${t.id} re-examined after a cancelled blocker: the analyst proposes ${s.reexamined.result === 'cancel' ? 'to cancel it too' : 'an amend'}: "${s.reexamined.why}": agt amend ${t.id} --words "..." | agt cancel ${t.id} --words "..." | keep it: agt set ${t.id} blocked_by=<without the cancelled one>`;
 
 // The numbers given so far: ref -> n (read only; the viewer shows them).
 export const questionNumbers = (board, blog = B.readBoardLog(board)) => new Map(blog.filter((e) => e.event === 'qnum').map((e) => [e.ref, e.n]));
@@ -319,7 +323,7 @@ export function owner(argv) {
     const t = B.get(board, pos[0]);
     const s = stateOf(board, t);
     const allowed = t.status === 'cancel' ? null : CHOICES[s.owner];
-    if (!allowed) die(`${t.id} waits for no owner's choice${s.ownerWait === 'question' ? ' (its open questions are answered with agt answer)' : ''}`);
+    if (!allowed) die(`${t.id} waits for no owner's choice${s.ownerWait === 'question' ? ' (its open questions are answered with agt answer)' : s.owner === 'reexamine' ? ` (re-examined: agt amend, agt cancel, or agt set ${t.id} blocked_by=... to keep it)` : ''}`);
     if (!allowed.includes(choice)) die(`${t.id} waits for the owner on ${s.owner}: choose ${allowed.join(' | ')}`);
     review(t, `Owner chose ${choice}: "${said}"`);
     const data = { choice, words: said };
@@ -442,5 +446,31 @@ export function cancel(argv) {
     const waiting = B.loadAll(board, ['backlog', 'todo', 'in_progress', 'review']).filter((o) => o.fm.blocked_by.includes(t.id)).map((o) => o.id);
     if (waiting.length) out.push(`WAITING-ON-CANCELLED ${waiting.join(' ')}: ${t.id} in their blocked_by still holds them; the analyst re-examines each (agt next: REEXAMINE, §112)`);
     say(...out);
+  });
+}
+
+// ----- reexamined (AGT-51, AGT-F21, §112) -----
+
+// The analyst's outcome of re-examining a ticket whose blocker was
+// cancelled, when the owner must decide: amend (a sealed ticket whose
+// direction must change) or cancel (it no longer makes sense). The ticket
+// then waits for the owner (agt questions, OWNER ... reexamine).
+export function reexamined(argv) {
+  const { pos } = parseArgs(argv);
+  const usage = 'usage: agt reexamined <id> amend|cancel "<why>"';
+  const board = B.openBoard();
+  const result = pos[1];
+  if (!['amend', 'cancel'].includes(result)) die(usage);
+  const why = T.oneLine(pos.slice(2).join(' ')) || die(usage);
+  B.withLock(board, 'board', () => {
+    const t = B.get(board, pos[0]);
+    if (B.CLOSED.includes(t.status)) die(`${t.id} is ${t.status === 'done' ? 'landed' : 'cancelled'}`);
+    const cancelled = cancelledBlockers(board, t);
+    if (!cancelled.length) die(`${t.id} has no cancelled ticket in its blocked_by; nothing to re-examine`);
+    const s = stateOf(board, t);
+    if (s.owner === 'reexamine') die(`${t.id} already waits for the owner on its re-examination`);
+    if (result === 'amend' && !s.seal) die(`${t.id} is not sealed: rewrite its Request yourself (agt write ${t.id} Request ...) and drop the cancelled blocker (agt set ${t.id} blocked_by=...); only a sealed contract is amended by the owner`);
+    B.log(board, t.id, 'reexamined', { result, why, blockers: cancelled.map((c) => c.id) });
+    say(`REEXAMINED ${t.id} ${result}: it waits for the owner (agt questions); report ${result === 'amend' ? 'AMEND-NEEDED' : 'PROPOSE-CANCEL'}`);
   });
 }

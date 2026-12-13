@@ -108,9 +108,16 @@ the foreman's brief, then do one of:
   relied on the blocker and it is not sealed yet (no agreed DoD), rewrite
   the Request with `agt write`.
 - **Its direction must change, and it is sealed**: change nothing; the
-  owner amends a sealed contract. Report what must change and why.
+  owner amends a sealed contract. Record it,
+  `agt reexamined <id> amend "<what must change and why>"`, then report
+  AMEND-NEEDED.
 - **It no longer makes sense**: change nothing; only the owner cancels.
-  Report why it should be cancelled too.
+  Record it, `agt reexamined <id> cancel "<why>"`, then report
+  PROPOSE-CANCEL.
+
+Either record puts the ticket before the owner. If the owner already
+amended it after an earlier re-examination, it only remains to drop the
+cancelled blocker.
 
 @@ job:bugs
 ## Bug tickets from full tests

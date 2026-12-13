@@ -78,7 +78,7 @@ export function boardSignature(p) {
 const PHASE_WORDS = {
   ready: 'ready', 'dod-stage': 'DoD stage', 'dod-proposed': 'DoD proposed', blocked: 'blocked',
   'owner:question': 'waits for owner: question', 'owner:dod': 'waits for owner: DoD', 'owner:rejections': 'waits for owner: rejected twice',
-  'owner:raised-dod': 'waits for owner: raised DoD', 'owner:stopped': 'waits for owner: stopped',
+  'owner:raised-dod': 'waits for owner: raised DoD', 'owner:stopped': 'waits for owner: stopped', 'owner:reexamine': 'waits for owner: re-examined',
   'stopped:prerequisite': 'stopped: prerequisite', 'stopped:split': 'stopped: too big',
   amended: 'amended', 'amended:dod-proposed': 'amended, DoD proposed', 'land-back': 'land-back', working: 'working',
   passed: 'passed, waiting to land', 'passed:accepted': 'accepted as is, waiting to land',
@@ -138,11 +138,13 @@ export function ticketCard(board, t, log = B.readLog(board, t.id)) {
   };
 }
 
-// Per-status counts, at work and need you, for a card on Home and the picker.
+// Per-status counts and at work, for a card on Home and the picker (the
+// server adds "need you": tabs.mjs ownerCount).
 // Assumption 9KBGRP: "N at work" counts the tickets an agent is recorded at
-// work on (agt next's WAIT lines); "N need you" counts the tickets that wait
-// for the owner (agt status's OWNER line: open questions and owner choices).
-// Owner-queue labels and milestone gates are left out of both.
+// work on (agt next's WAIT lines); "N need you" counts the open items of the
+// list agt questions shows: open questions, owner choices and the open
+// owner queue in the code (Gap, Assumption, Recommendation). Milestone gates
+// are left out.
 export function projectCard(p) {
   const card = { name: p.name, path: p.path };
   try {
@@ -150,13 +152,10 @@ export function projectCard(p) {
     const all = B.loadAll(board);
     card.counts = Object.fromEntries(B.STATUSES.map((st) => [st, all.filter((t) => t.status === st).length]));
     let atWork = 0;
-    let needYou = 0;
     for (const t of all.filter((x) => !B.CLOSED.includes(x.status) && x.status !== 'backlog')) {
-      const s = stateOf(board, t);
-      if (s.working) atWork++;
-      if (s.ownerWait) needYou++;
+      if (stateOf(board, t).working) atWork++;
     }
-    Object.assign(card, { atWork, needYou });
+    card.atWork = atWork;
   } catch (e) {
     card.error = String(e.message || e);
   }

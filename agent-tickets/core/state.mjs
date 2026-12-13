@@ -16,7 +16,7 @@ export function stateOf(board, t, log = B.readLog(board, t.id)) {
     seal: null, sealAt: -1, amendAt: -1, raised: false, everRaised: false, removed: false,
     passedAt: null, judged: null, submitted: null, redproofAt: -1, startAt: -1,
     specific: null, accepted: null, landBack: null, afterLandBack: false, backKind: null, backSince: null, fails: [], rounds: 0, lastReject: null,
-    timeouts: 0, stopped: null,
+    timeouts: 0, stopped: null, reexamined: null,
   };
   log.forEach((e, i) => {
     switch (e.event) {
@@ -28,6 +28,15 @@ export function stateOf(board, t, log = B.readLog(board, t.id)) {
       // resumes once those tickets are done (DOD-20).
       case 'set':
         if (e.keys && 'blocked_by' in e.keys && s.stop?.kind === 'prerequisite') Object.assign(s, { stop: null, need: i });
+        // The owner kept a re-examined ticket: its blocked_by was set again.
+        if (e.keys && 'blocked_by' in e.keys && s.owner === 'reexamine') Object.assign(s, { owner: null, reexamined: null, need: i });
+        break;
+      // Assumption CSSG8T: AGT-51, AGT-F21. The analyst's outcome of a
+      // re-examination that needs the owner (amend or cancel) is the
+      // `reexamined` event: the ticket waits for the owner until an amend,
+      // a cancel, or a new blocked_by (the owner keeps it as it is).
+      case 'reexamined':
+        Object.assign(s, { owner: 'reexamine', reexamined: e, need: i });
         break;
       case 'question':
       case 'answer':
@@ -51,7 +60,7 @@ export function stateOf(board, t, log = B.readLog(board, t.id)) {
         Object.assign(s, { seal: e.print, sealAt: i });
         break;
       case 'amend':
-        Object.assign(s, { amendAt: i, need: i, owner: null, passedAt: null, dodReturns: 0, proposed: false, rejections: 0, afterLandBack: false, accepted: null, timeouts: 0, stopped: null });
+        Object.assign(s, { amendAt: i, need: i, owner: null, reexamined: null, passedAt: null, dodReturns: 0, proposed: false, rejections: 0, afterLandBack: false, accepted: null, timeouts: 0, stopped: null });
         // A landed ticket reopened starts its review rounds again.
         if (e.from === 'done') Object.assign(s, { rounds: 0, judged: null, lastReject: null });
         break;
