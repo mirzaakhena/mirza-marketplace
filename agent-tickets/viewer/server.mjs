@@ -1,0 +1,196 @@
+// `agt view`: read-only pages for every agent-tickets board under one folder
+// (F86, F87). One process, no dependencies, GET and HEAD only: it never takes
+// a lock and never writes.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { parseArgs, run, AgtError } from '../core/util.mjs';
+import { scanProjects, isBoard, MAX_DEPTH, boardSignature, boardState, liveSteps, ticketDetail, projectCard } from './snapshot.mjs';
+
+// kerjaan2's viewer answers on 4322; this one on its own port, so both can run.
+export const DEFAULT_PORT = 4380;
+const WEB = path.join(path.dirname(fileURLToPath(import.meta.url)), 'web');
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
+const hash = (s) => createHash('sha1').update(s).digest('hex');
+
+export function startServer({ root, port = DEFAULT_PORT, depth = 1 } = {}) {
+  root = fs.realpathSync(path.resolve(root));
+  const send = (res, code, body, type = 'application/json; charset=utf-8', extra = {}) => {
+    res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...extra });
+    res.end(body);
+  };
+  const json = (res, value, code = 200) => send(res, code, JSON.stringify(value));
+
+  // A board already found is looked for again only when it is gone; the
+  // list of boards always searches.
+  const known = new Map();
+  const scan = () => {
+    const all = scanProjects(root, depth);
+    known.clear();
+    for (const p of all) known.set(p.name, p);
+    return all;
+  };
+  const project = (name) => {
+    const hit = known.get(name);
+    if (hit && isBoard(hit.dir)) return hit;
+    return scan().find((p) => p.name === name) || null;
+  };
+
+  // The board's state is computed again only when a board file changed.
+  const cache = new Map(); // name -> { sig, state }
+  function state(p) {
+    const sig = boardSignature(p);
+    const hit = cache.get(p.name);
+    const st = hit && hit.sig === sig ? hit.state : boardState(p);
+    cache.set(p.name, { sig, state: st });
+    return st;
+  }
+  const withLive = (st) => ({ ...st, now: Date.now(), steps: liveSteps(st) });
+
+  // F88: one watch per board, however many pages follow it. Once a second it
+  // looks and tells every page when the board, or what an agent does, changed.
+  // A board that cannot be read is a state like any other.
+  const watches = new Map();
+  function look(name, w) {
+    let sig = 'unreadable';
+    let error = null;
+    let steps = null;
+    try {
+      const p = project(name);
+      if (!p) throw new Error(`no board named "${name}" under ${root}`);
+      sig = hash(boardSignature(p));
+      steps = liveSteps(state(p));
+    } catch (e) {
+      error = String(e.message || e);
+    }
+    const say = (text) => { for (const res of w.pages) res.write(text); };
+    if (sig !== w.board) {
+      if (w.board !== undefined) say(`event: board\ndata: ${JSON.stringify({ error })}\n\n`);
+      w.board = sig;
+    }
+    if (steps) {
+      const s = hash(JSON.stringify(steps));
+      if (s !== w.live) {
+        if (w.live !== undefined) say(`event: live\ndata: ${JSON.stringify(steps)}\n\n`);
+        w.live = s;
+      }
+    }
+    if (++w.beat % 20 === 0) say(': still here\n\n');
+  }
+  function events(req, res, name) {
+    res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', connection: 'keep-alive' });
+    if (req.method === 'HEAD') return res.end();
+    res.write('retry: 2000\n\nevent: hello\ndata: {}\n\n');
+    let w = watches.get(name);
+    if (!w) {
+      w = { pages: new Set(), board: undefined, live: undefined, beat: 0 };
+      look(name, w); // where things stand now; only what changes after is said
+      w.timer = setInterval(() => look(name, w), 1000);
+      watches.set(name, w);
+    }
+    w.pages.add(res);
+    res.on('close', () => {
+      w.pages.delete(res);
+      if (w.pages.size) return;
+      clearInterval(w.timer);
+      if (watches.get(name) === w) watches.delete(name);
+    });
+  }
+
+  function asset(res, rel) {
+    const file = path.normalize(path.join(WEB, rel));
+    if (!file.startsWith(WEB + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return send(res, 404, 'not found', 'text/plain; charset=utf-8');
+    send(res, 200, fs.readFileSync(file), TYPES[path.extname(file)] || 'application/octet-stream');
+  }
+
+  const server = http.createServer((req, res) => {
+    try {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'the viewer only reads', 'text/plain; charset=utf-8', { allow: 'GET, HEAD' });
+      const url = new URL(req.url, 'http://x');
+      let parts;
+      try {
+        parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+      } catch {
+        return send(res, 400, 'bad address', 'text/plain; charset=utf-8');
+      }
+      if (parts[0] === 'assets') return asset(res, parts.slice(1).join('/'));
+      // F98: the same data the page uses.
+      if (parts[0] === 'api') {
+        if (parts[1] === 'boards' && parts.length === 2) return json(res, { root, depth, boards: scan().map(projectCard) });
+        if (parts[1] === 'b' && parts[2]) {
+          const p = project(parts[2]);
+          if (!p) return json(res, { error: `no board named "${parts[2]}" under ${root}` }, 404);
+          if (parts[3] === 'board' && parts.length === 4) {
+            // A board that cannot be read is a state of the board, said in the answer (F4, F18).
+            try {
+              return json(res, withLive(state(p)));
+            } catch (e) {
+              return json(res, { name: p.name, path: p.path, error: String(e.message || e) });
+            }
+          }
+          if (parts[3] === 'events' && parts.length === 4) return events(req, res, p.name);
+          if (parts[3] === 'ticket' && parts.length === 5) {
+            const t = ticketDetail(p, parts[4]);
+            return t ? json(res, t) : json(res, { error: `no ticket ${parts[4]}` }, 404);
+          }
+        }
+        return json(res, { error: 'no such address' }, 404);
+      }
+      // Every page is the same file; the script reads the address (F94).
+      if (parts.length === 0 || (parts[0] === 'b' && parts.length === 2)) return send(res, 200, fs.readFileSync(path.join(WEB, 'index.html')), TYPES['.html']);
+      send(res, 404, 'not found', 'text/plain; charset=utf-8');
+    } catch (e) {
+      // A board that cannot be read is said, not hidden: the page shows it.
+      json(res, { error: String(e.message || e) }, 500);
+    }
+  });
+
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, '127.0.0.1', () => {
+      const at = server.address().port;
+      resolve({
+        server, port: at, root, depth, url: `http://127.0.0.1:${at}/`,
+        close: () => new Promise((r) => { for (const w of watches.values()) clearInterval(w.timer); watches.clear(); server.closeAllConnections?.(); server.close(() => r()); }),
+      });
+    });
+  });
+}
+
+const usage = `agt view [--root <folder>] [--port ${DEFAULT_PORT}] [--depth 1-${MAX_DEPTH}]`;
+
+// The command. It runs as long as the server does; errors are said, not thrown.
+export async function view(argv) {
+  try {
+    const { pos, opt } = parseArgs(argv, { values: ['root', 'port', 'depth'] });
+    if (pos.length) throw new AgtError(`view takes no argument ("${pos[0]}"): ${usage}`);
+    if (opt.port !== undefined && (!/^\d{1,5}$/.test(String(opt.port)) || Number(opt.port) > 65535)) throw new AgtError(`--port must be a number from 0 to 65535, not "${opt.port}"`);
+    const port = opt.port === undefined ? DEFAULT_PORT : Number(opt.port);
+    if (opt.depth !== undefined && !new RegExp(`^[1-${MAX_DEPTH}]$`).test(String(opt.depth))) throw new AgtError(`--depth must be 1 to ${MAX_DEPTH} (how many levels under the folder are searched for boards), not "${opt.depth}"`);
+    const depth = opt.depth === undefined ? 1 : Number(opt.depth);
+    // With no folder named: the folder this repo sits in, so its neighbours show too.
+    let root = opt.root;
+    if (!root) {
+      const r = run('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: process.cwd() });
+      root = r.code === 0 ? path.dirname(path.dirname(r.out)) : process.cwd();
+    }
+    if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) throw new AgtError(`${root} is not a folder`);
+    let s;
+    try {
+      s = await startServer({ root, port, depth });
+    } catch (e) {
+      if (e.code === 'EADDRINUSE') throw new AgtError(`port ${port} is taken (a viewer may already be running: open http://127.0.0.1:${port}/). Choose another with --port.`);
+      throw e;
+    }
+    const found = scanProjects(s.root, depth);
+    console.log(`VIEW ${s.url}`);
+    console.log(`BOARDS under ${s.root}${depth > 1 ? ` (${depth} levels down)` : ''}: ${found.length ? found.map((p) => (p.path.includes(path.sep) ? `${p.name} (${p.path})` : p.name)).join(', ') : 'none yet (a board appears as soon as `agt init` makes one)'}`);
+    console.log('Read-only. Ctrl-C stops it.');
+  } catch (e) {
+    if (!(e instanceof AgtError)) throw e;
+    console.error(`agt: ${e.message}`);
+    process.exitCode = e.code;
+  }
+}

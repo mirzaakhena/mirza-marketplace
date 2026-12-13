@@ -1,0 +1,191 @@
+// What the viewer shows, computed from the board with the same code agt uses
+// (board.mjs, state.mjs, ticket.mjs). Nothing here writes: no lock is taken,
+// no log line is appended, no file is changed, git is never run.
+import fs from 'node:fs';
+import path from 'node:path';
+import * as B from '../core/board.mjs';
+import * as T from '../core/ticket.mjs';
+import { stateOf, phase } from '../core/state.mjs';
+import { lastStep, transcriptOf } from './transcript.mjs';
+
+export const MAX_DEPTH = 3;
+export const isBoard = (dir) => fs.existsSync(path.join(dir, B.BOARD_DIR, 'settings.json'));
+const ms = (t) => (t ? new Date(String(t).replace(' ', 'T')).getTime() : null);
+
+// ----- projects -----
+
+// `root` itself and every folder up to `depth` levels under it that holds a
+// board, the nearest first. Hidden folders and node_modules are not entered;
+// a symlink is not followed. Two boards of one folder name: the nearest
+// keeps the name (its address is /b/<name>).
+export function scanProjects(root, depth = 1) {
+  const found = [];
+  let level = [root];
+  for (let d = 0; level.length; d++) {
+    const next = [];
+    for (const dir of level) {
+      if (isBoard(dir)) found.push(dir);
+      if (d >= Math.min(depth, MAX_DEPTH)) continue;
+      let names = [];
+      try {
+        names = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules').map((e) => e.name).sort();
+      } catch {}
+      for (const n of names) next.push(path.join(dir, n));
+    }
+    level = next;
+  }
+  const out = found.map((dir) => ({ name: path.basename(dir), dir, path: path.relative(root, dir) || '.' }));
+  return out.filter((p, i) => out.findIndex((q) => q.name === p.name) === i);
+}
+
+// The board object agt's modules expect, built without git (the folder that
+// holds .agent-tickets/ is the repo root). Throws when settings.json cannot
+// be read: the page shows that error.
+export function openProject(p) {
+  const dir = path.join(p.dir, B.BOARD_DIR);
+  const board = { root: p.dir, dir, wtRoot: path.join(dir, 'worktrees'), runs: path.join(dir, 'runs'), logDir: path.join(dir, 'log') };
+  board.settings = B.readSettings(board);
+  return board;
+}
+
+// ----- change detection -----
+
+const statSig = (file) => {
+  try {
+    const s = fs.statSync(file);
+    return `${s.mtimeMs}:${s.size}`;
+  } catch {
+    return '-';
+  }
+};
+const dirSig = (dir) => {
+  try {
+    return fs.readdirSync(dir).sort().map((n) => `${n}=${statSig(path.join(dir, n))}`).join('|');
+  } catch {
+    return '-';
+  }
+};
+
+// Changes when anything the pages show changed on the board.
+export function boardSignature(p) {
+  const dir = path.join(p.dir, B.BOARD_DIR);
+  return [...B.STATUSES.map((s) => dirSig(path.join(dir, s))), dirSig(path.join(dir, 'log')), statSig(path.join(dir, 'settings.json'))].join('\n');
+}
+
+// ----- tickets -----
+
+const PHASE_WORDS = {
+  ready: 'ready', 'dod-stage': 'DoD stage', 'dod-proposed': 'DoD proposed', blocked: 'blocked',
+  'owner:question': 'waits for owner: question', 'owner:dod': 'waits for owner: DoD', 'owner:rejections': 'waits for owner: rejected twice',
+  'owner:raised-dod': 'waits for owner: raised DoD', 'owner:stopped': 'waits for owner: stopped',
+  'stopped:prerequisite': 'stopped: prerequisite', 'stopped:split': 'stopped: too big',
+  amended: 'amended', 'amended:dod-proposed': 'amended, DoD proposed', 'land-back': 'land-back', working: 'working',
+  passed: 'passed, waiting to land', 'passed:accepted': 'accepted as is, waiting to land',
+  raised: 'raised: reviewer judges DoD and result', 'land-back-review': 'land-back review', reviewing: 'in review',
+  backlog: 'backlog', done: 'done',
+};
+export const phaseWords = (ph) => PHASE_WORDS[ph] || (ph.startsWith('rejected:') ? `rejected ${ph.split(':')[1]}` : ph.replace(/[:-]/g, ' '));
+
+// Done when lines "- [ ]" / "- [x]", as the squares of a card.
+export function doneWhen(t) {
+  const lines = [];
+  for (const l of T.section(t, 'Done when').split('\n')) {
+    const m = l.match(/^\s*- \[([ xX])\]\s?(.*)$/);
+    if (m) lines.push({ checked: m[1] !== ' ', text: m[2] });
+    else if (lines.length && l.trim()) lines.at(-1).text += `\n${l.trim()}`;
+  }
+  return lines;
+}
+
+// The lamp of a card in review (F29): which of the three is true.
+const lampOf = (t, s) => (t.status !== 'review' ? null : t.fm.passed ? 'land' : s.ownerWait ? 'owner' : 'review');
+
+// The agent at work on a ticket: the recorded agent after the last event
+// that gave it the job, the same notion as agt next's WAIT line.
+function working(board, t, s, log) {
+  if (!s.working) return null;
+  const role = s.actor;
+  const e = log[s.agentAt[role]] || {};
+  return { role, agent: s[role], since: ms(e.t), session: e.session || null };
+}
+
+export function ticketCard(board, t, log = B.readLog(board, t.id)) {
+  const s = stateOf(board, t, log);
+  const ph = phase(t, s);
+  const dw = doneWhen(t);
+  const land = log.filter((e) => e.event === 'land').at(-1);
+  return {
+    id: t.id, status: t.status, type: t.fm.type || 'task', title: t.title, milestone: t.fm.milestone || null, light: !!t.fm.light,
+    created: t.fm.created || null, phase: ph, phaseText: phaseWords(ph),
+    checks: dw.map((l) => l.checked), questions: s.openQuestions.length, ownerWait: t.status === 'done' ? null : s.ownerWait,
+    working: working(board, t, s, log), lamp: lampOf(t, s), landed: land ? ms(land.t) : null,
+    last: log.length ? ms(log.at(-1).t) : null,
+  };
+}
+
+// Per-status counts, at work and need you, for a card on Home and the picker.
+// Assumption 9KBGRP: "N at work" counts the tickets an agent is recorded at
+// work on (agt next's WAIT lines); "N need you" counts the tickets that wait
+// for the owner (agt status's OWNER line: open questions and owner choices).
+// Owner-queue labels and milestone gates are left out of both.
+export function projectCard(p) {
+  const card = { name: p.name, path: p.path };
+  try {
+    const board = openProject(p);
+    const all = B.loadAll(board);
+    card.counts = Object.fromEntries(B.STATUSES.map((st) => [st, all.filter((t) => t.status === st).length]));
+    let atWork = 0;
+    let needYou = 0;
+    for (const t of all.filter((x) => x.status !== 'done' && x.status !== 'backlog')) {
+      const s = stateOf(board, t);
+      if (s.working) atWork++;
+      if (s.ownerWait) needYou++;
+    }
+    Object.assign(card, { atWork, needYou });
+  } catch (e) {
+    card.error = String(e.message || e);
+  }
+  return card;
+}
+
+export function boardState(p) {
+  const board = openProject(p);
+  const all = B.loadAll(board);
+  const ms_ = B.milestones(board, all);
+  const cur = B.currentMilestone(board, ms_);
+  return {
+    name: p.name, path: p.path, now: Date.now(),
+    milestones: ms_.map((m) => ({ id: m.id, title: m.title, passed: m.passed, reached: m.reached, current: m.id === cur?.id })),
+    tickets: all.map((t) => ticketCard(board, t)),
+  };
+}
+
+// What an agent at work is doing now (F90): its last tool call, read fresh.
+export function liveSteps(state) {
+  const steps = {};
+  for (const t of state.tickets) {
+    if (!t.working) continue;
+    const step = lastStep(transcriptOf(t.working.agent, t.working.session), t.working.since || 0);
+    if (step) steps[t.id] = step;
+  }
+  return steps;
+}
+
+export function ticketDetail(p, id) {
+  const board = openProject(p);
+  const raw = B.listTickets(board).find((x) => x.id === id);
+  if (!raw) return null;
+  const t = B.load(raw);
+  const log = B.readLog(board, t.id);
+  const s = stateOf(board, t, log);
+  const card = ticketCard(board, t, log);
+  const step = card.working ? lastStep(transcriptOf(card.working.agent, card.working.session), card.working.since || 0) : null;
+  return {
+    ...card, step,
+    fm: t.fm, sections: t.sections, extra: t.extra,
+    doneWhen: doneWhen(t), questionList: T.questions(t),
+    sealed: !!s.seal, sealOk: s.sealOk, amendOpen: s.amendOpen,
+    worker: s.worker, reviewer: s.reviewer,
+    log: log.map((e) => ({ ...e, at: ms(e.t) })),
+  };
+}

@@ -16,7 +16,7 @@ dibangun), **ditanya** (menunggu keputusan pemilik).
 
 ## kerjaan2
 
-Ringkasan per 13 Desember 2026, sesudah langkah 1–3 (§111): 20 diadopsi, 27 diubah, 7 diganti, 7 gugur, 7 belum, 1 ditanya.
+Ringkasan per 13 Desember 2026, sesudah langkah 1–3 (§111): 20 diadopsi, 27 diubah, 7 diganti, 7 gugur, 7 belum, 1 ditanya. Sesudahnya Viewer pindah dari belum ke diubah (fase 1).
 
 ### Diadopsi (diambil apa adanya)
 
@@ -74,6 +74,7 @@ Ringkasan per 13 Desember 2026, sesudah langkah 1–3 (§111): 20 diadopsi, 27 d
 | `k2-guard` (role prefix tanpa allow) | Awalan di setiap Bash agent seperti kerjaan2; `agt guard` juga memeriksa tulisan file |
 | Hook SessionStart | `agt session-start`: baris `agt next` yang hidup (tanpa START dan OWNER), jumlah `agt questions`, ajakan `agt status`; tanpa viewer (ditunda) |
 | Hook SubagentStop | `agt subagent-stop`, hanya worker: worker yang berhenti padahal papan belum bergerak sejak ia diutus ditahan sekali (`stop_hook_active` lalu dilepas). Tanpa tanda `ended` di papan dan tanpa pengecualian run latar (agent-tickets tidak punya run latar); planner tidak ada |
+| Viewer (`k2 view`) | `agt view` fase 1 (`viewer/`): server baca-saja (GET/HEAD) untuk semua papan di bawah satu folder, Home dengan jumlah per status dan lencana "at work"/"need you", papan kanban lima status (todo dikelompokkan per milestone), laci tiket (Contract, Record, Timeline), pembaruan langsung lewat SSE, kegiatan agent dari transcript. Belum: tab label, agents, tes, replay, F58; tanpa lane, queue, cancel |
 
 ### Diganti (cara lain di agent-tickets)
 
@@ -109,7 +110,6 @@ Ringkasan per 13 Desember 2026, sesudah langkah 1–3 (§111): 20 diadopsi, 27 d
 | Model per peran, owner settings | OPEN-8 |
 | Anggaran kata teks agent dijaga tes |  |
 | `/kerjaan2:backlog` |  |
-| Viewer | OPEN-7 |
 | Nama tes gagal untuk Go, Rust, PHPUnit/Pest, pytest, Terraform | Kini dikenali: TAP, reporter spec (✖), jest/vitest (✕ ×). Bahasa lain tetap jalan (lulus/gagal dari kode keluar), hanya nama tes gagal dan `--failed` yang tidak tersedia. Ditambah saat ada proyek nyata, diuji dengan keluaran sungguhan |
 
 ### Menunggu keputusan pemilik

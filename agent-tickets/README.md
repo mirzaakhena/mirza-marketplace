@@ -30,6 +30,17 @@ parallel work), and commits it on the main branch. After that each land
 commits the board with its merge, and Claude runs `agt commit-board` once per
 batch for the rest. Then talk to Claude about what you want built.
 
+## Watch the board
+
+```
+agt view [--root <folder>] [--port 4380] [--depth 1-3]
+```
+
+starts a read-only web viewer on http://127.0.0.1:4380/: every board under
+the folder (by default the folder your repo sits in), each as a kanban that
+updates live, with a drawer per ticket (contract, record, timeline) and what
+an agent at work is doing now. It only reads; Ctrl-C stops it.
+
 ## The four agents
 
 - **Foreman** (your Claude session, skill `agent-tickets`): the only one who

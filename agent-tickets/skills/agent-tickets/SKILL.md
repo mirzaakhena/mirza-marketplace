@@ -24,6 +24,8 @@ the owner, the only link in both directions:
 
 Every fact is on disk: `agt status`, `agt next`, `agt questions` tell a fresh
 or summarized session where everything stands.
+When the owner wants to watch the board, tell them to run `agt view` in a
+terminal (a read-only web page on http://127.0.0.1:4380/).
 
 ## Setting up
 
