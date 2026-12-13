@@ -7,7 +7,7 @@ import * as L from './labels.mjs';
 import { stateOf, blockers, cancelledBlockers } from './state.mjs';
 import { role, ownTicket } from './roles.mjs';
 import { labelAnswers, textArg } from './cmd-board.mjs';
-import { die, today, parseArgs, gitTry } from './util.mjs';
+import { die, today, minute, parseArgs, gitTry } from './util.mjs';
 
 const say = (...lines) => console.log(lines.filter((l) => l !== null && l !== undefined && l !== '').join('\n'));
 const ownerOnly = (what) => {
@@ -17,9 +17,11 @@ const words = (opt) => T.oneLine(opt.words) || die('the owner\'s words are neede
 
 // Assumption QG1JHC: OPEN-19. The tool writes the Review section from the
 // reviewer's verdicts and the owner's choices, and the answers in Questions
-// from the foreman's agt answer; no agent edits either by hand.
+// from the foreman's agt answer; no agent edits either by hand. Each entry
+// starts with its local date and time (YYYY-MM-DD HH:MM); entries written
+// before carry the date only, and readers take both.
 export function review(t, head, notes = []) {
-  T.appendTo(t, 'Review', [`- ${today()} ${head}`, ...notes.map((n) => `  - ${T.oneLine(n)}`)].join('\n'));
+  T.appendTo(t, 'Review', [`- ${minute()} ${head}`, ...notes.map((n) => `  - ${T.oneLine(n)}`)].join('\n'));
 }
 
 // TEST-15, LIFE-T26: why a ticket stopped, written in its Questions as a

@@ -1655,3 +1655,14 @@ test('AGT-51, AGT-F21: the analyst records amend or cancel; the ticket waits for
   assert.match(o, new RegExp(`DOD ${c2}`));
   assert.doesNotMatch(r.k('questions').out, /re-examined/);
 });
+
+test('OPEN-19: Review entries carry their local date and time (YYYY-MM-DD HH:MM)', () => {
+  const r = repo();
+  const id = todo(r);
+  passed(r, id);
+  const review = fs.readFileSync(ticketFile(r, id), 'utf8').split(/^## Review$/m)[1].split(/^## /m)[0];
+  const entries = review.split('\n').filter((l) => l.startsWith('- '));
+  assert.equal(entries.length, 2, review);
+  assert.match(entries[0], /^- \d{4}-\d{2}-\d{2} \d{2}:\d{2} DoD agreed$/);
+  assert.match(entries[1], /^- \d{4}-\d{2}-\d{2} \d{2}:\d{2} Round 1 at \w{7}: passed$/);
+});

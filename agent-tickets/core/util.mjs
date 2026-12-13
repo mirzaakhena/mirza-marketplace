@@ -35,6 +35,8 @@ export function now(d = new Date()) {
 }
 
 export const today = () => now().slice(0, 10);
+// YYYY-MM-DD HH:MM, local time: the Review entries (rounds can be minutes apart).
+export const minute = () => now().slice(0, 16);
 
 // yymmddHHMMSS (ticket ids) and yymmddHHMM (milestones, MIL-6).
 export function stamp(d = new Date(), seconds = true) {

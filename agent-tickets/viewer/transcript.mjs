@@ -77,10 +77,16 @@ export function transcriptOf(agent, session, claudeDir = process.env.AGT_CLAUDE_
   return file;
 }
 
-// The context tokens of the last assistant turn, read from the transcript's
-// last 256 KB (core/context.mjs reads the whole file); null when that tail
-// holds no usage.
-export function lastTokens(file) {
+// The context tokens and the model of the last assistant turn, read from
+// the transcript's last 256 KB (core/context.mjs reads the whole file):
+// { tokens, model }, each null when that tail holds none.
+// Assumption QMT9TZ: the model of an agent is the `message.model` of the
+// latest assistant record that names one (Claude Code's "<synthetic>"
+// records name none that counts); the page shows it short ("Opus 5.5")
+// with the raw id kept for a hover, and the raw id when it is of no known
+// family.
+export function lastTurn(file) {
+  const out = { tokens: null, model: null };
   let text;
   try {
     const size = fs.statSync(file).size;
@@ -90,17 +96,35 @@ export function lastTokens(file) {
     fs.closeSync(fd);
     text = buf.toString('utf8');
   } catch {
-    return null;
+    return out;
   }
   const lines = text.split('\n');
-  for (let i = lines.length - 1; i >= 0; i--) {
-    if (!lines[i].includes('"usage"')) continue;
+  for (let i = lines.length - 1; i >= 0 && (out.tokens === null || out.model === null); i--) {
+    if (!lines[i].includes('"usage"') && !lines[i].includes('"model"')) continue;
+    let m;
     try {
-      const u = JSON.parse(lines[i]).message?.usage;
-      if (u) return (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
-    } catch {}
+      m = JSON.parse(lines[i]).message;
+    } catch {
+      continue;
+    }
+    const u = m?.usage;
+    if (out.tokens === null && u) out.tokens = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
+    if (out.model === null && modelOk(m?.model)) out.model = m.model;
   }
-  return null;
+  return out;
+}
+export const lastTokens = (file) => lastTurn(file).tokens;
+const modelOk = (id) => typeof id === 'string' && id.trim() !== '' && !id.startsWith('<');
+
+// "claude-opus-5-5" -> "Opus 5.5", "claude-3-5-sonnet-20241022" -> "Sonnet 3.5",
+// "claude-haiku-4-5-20251001" -> "Haiku 4.5"; an id of no known family as it is.
+export function modelName(id) {
+  if (!modelOk(id)) return null;
+  const parts = id.toLowerCase().replace(/\[.*\]$/, '').split(/[-_.@]/);
+  const family = parts.find((x) => ['opus', 'sonnet', 'haiku', 'fable'].includes(x));
+  if (!family) return id;
+  const version = parts.filter((x) => /^\d{1,2}$/.test(x)).join('.');
+  return `${family[0].toUpperCase()}${family.slice(1)}${version ? ` ${version}` : ''}`;
 }
 
 function describe(name, input) {
@@ -156,7 +180,7 @@ export function lastStep(file, since = 0) {
 // tool_use parts of `assistant` records; the activity times are the
 // `timestamp` of every record.
 const CAP = 8 * 1024 * 1024;
-const parsed = new Map(); // file -> { offset, rest, calls, first, last, truncated, size }
+const parsed = new Map(); // file -> { offset, rest, calls, first, last, truncated, size, model }
 
 const str = (v) => (typeof v === 'string' ? v : '');
 function summary(name, input) {
@@ -205,7 +229,7 @@ function callsOf(rec) {
 }
 
 // { calls: [{ at, tool, text, file?, edits?, agt?, mentions }], first, last,
-// truncated, size } of a transcript, or null without one.
+// truncated, size, model } of a transcript, or null without one.
 export function activity(file) {
   if (!file) return null;
   let st;
@@ -215,7 +239,7 @@ export function activity(file) {
     return null;
   }
   let s = parsed.get(file);
-  if (!s || st.size < s.offset) s = { offset: 0, rest: '', calls: [], first: null, last: null, truncated: false, size: 0 };
+  if (!s || st.size < s.offset) s = { offset: 0, rest: '', calls: [], first: null, last: null, truncated: false, size: 0, model: null };
   if (st.size > s.offset) {
     let from = s.offset;
     if (from === 0 && st.size > CAP) {
@@ -248,11 +272,12 @@ export function activity(file) {
         if (!s.first || at < s.first) s.first = at;
         if (!s.last || at > s.last) s.last = at;
       }
+      if (rec?.type === 'assistant' && modelOk(rec.message?.model)) s.model = rec.message.model;
       s.calls.push(...callsOf(rec));
     }
     s.offset = st.size;
     s.size = st.size;
     parsed.set(file, s);
   }
-  return { calls: s.calls, first: s.first, last: s.last, truncated: s.truncated, size: s.size, cap: CAP };
+  return { calls: s.calls, first: s.first, last: s.last, truncated: s.truncated, size: s.size, cap: CAP, model: s.model };
 }

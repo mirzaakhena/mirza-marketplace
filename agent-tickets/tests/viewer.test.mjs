@@ -559,3 +559,38 @@ test('VIEW: light on the machine: agents only for a page that shows them, measur
     await s5.close();
   }
 });
+
+test('VIEW: an agent\'s model from its transcript (latest named, short); Review entries with their time, older date-only entries timed from the log', async () => {
+  const root6 = tmpdir('agt-view6-');
+  const q = repo(root6, 'model');
+  const t1 = todo(q, 'Model');
+  started(q, t1);
+  q.k('agent', t1, 'worker', 'wm1', '--session', 'sm');
+  const tdir = path.join(CLAUDE, 'projects', 'p6', 'sm', 'subagents');
+  fs.mkdirSync(tdir, { recursive: true });
+  const rec = (model, extra = {}) => JSON.stringify({ type: 'assistant', timestamp: new Date().toISOString(), message: { model, content: [{ type: 'tool_use', name: 'Bash', input: { description: 'Build' } }], usage: { input_tokens: 10, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } }, ...extra });
+  fs.writeFileSync(path.join(tdir, 'agent-wm1.jsonl'), [rec('claude-sonnet-4-5-20250929'), rec('claude-opus-5-5'), rec('<synthetic>'), ''].join('\n'));
+  // the Review entry agt wrote has its time; an older one, date only, is put next to it
+  const file = q.k('show', t1, '--path').out.trim();
+  const text = fs.readFileSync(file, 'utf8');
+  const written = text.match(/^- (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) DoD agreed$/m);
+  assert.ok(written, text);
+  const logT = fs.readFileSync(path.join(q.dir, '.agent-tickets', 'log', `${t1}.jsonl`), 'utf8').trim().split('\n').map(JSON.parse).find((e) => e.event === 'dod-verdict').t;
+  fs.writeFileSync(file, text.replace(written[0], `- ${written[1]} DoD agreed`));
+  const s6 = await startServer({ root: root6, port: 0, depth: 1 });
+  try {
+    const row = (await getJson(s6.port, '/api/b/model/agents')).body.rows.find((a) => a.agent === 'wm1');
+    assert.equal(row.model, 'Opus 5.5');
+    assert.equal(row.modelId, 'claude-opus-5-5');
+    const d = (await getJson(s6.port, '/api/b/model/agent/wm1')).body;
+    assert.equal(d.model, 'Opus 5.5');
+    // no transcript: no model
+    assert.equal((await getJson(s6.port, '/api/b/model/agents')).body.rows.find((a) => a.agent === 'w1').model, null);
+    const t = (await getJson(s6.port, `/api/b/model/ticket/${t1}`)).body;
+    assert.match(t.sections.Review, new RegExp(`^- ${written[1]} ${logT.slice(11, 16)} DoD agreed$`, 'm'));
+  } finally {
+    await s6.close();
+  }
+  const { modelName } = await import('../viewer/transcript.mjs');
+  assert.deepEqual(['claude-haiku-4-5-20251001', 'claude-3-5-sonnet-20241022', 'claude-fable-1', 'gpt-x'].map(modelName), ['Haiku 4.5', 'Sonnet 3.5', 'Fable 1', 'gpt-x']);
+});

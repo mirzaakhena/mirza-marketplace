@@ -9,7 +9,7 @@ import { stateOf, phase, active, landQueue, blockers } from './state.mjs';
 import { role, WRITES } from './roles.mjs';
 import { seal } from './cmd-dod.mjs';
 import { createHash } from 'node:crypto';
-import { die, gitTry, now, today, parseArgs, listArg } from './util.mjs';
+import { die, gitTry, now, minute, parseArgs, listArg } from './util.mjs';
 
 const say = (...lines) => console.log(lines.filter((l) => l !== null && l !== undefined && l !== '').join('\n'));
 
@@ -138,7 +138,7 @@ export function set(argv) {
     const said = keys.words;
     delete keys.words;
     if (!Object.keys(keys).length) die('usage: agt set <id> key=value...');
-    if (said) T.appendTo(t, 'Review', `- ${today()} Owner made it a light ticket, without its reviewer: "${said}"`);
+    if (said) T.appendTo(t, 'Review', `- ${minute()} Owner made it a light ticket, without its reviewer: "${said}"`);
     B.save(board, t);
     B.log(board, t.id, 'set', { keys, words: said });
     const out = [`SET ${t.id} ${Object.entries(keys).map(([k, v]) => `${k}=${v}`).join(' ')}`];

@@ -814,11 +814,12 @@ function agentsTable(all) {
   if (!all.length) return none('No agent recorded on this board yet (agt agent records every dispatch).');
   const open = S.route.q.get('agent');
   fill($('#toolslot'), filter);
-  return [rows.length ? table([['Role'], ['Agent', 'c-id'], ['Tickets served', 'c-text'], ['Status'], ['Doing now', 'c-text'], ['Since'], ['Context', 'num']], rows.map((a) => {
+  return [rows.length ? table([['Role'], ['Agent', 'c-id'], ['Model'], ['Tickets served', 'c-text'], ['Status'], ['Doing now', 'c-text'], ['Since'], ['Context', 'num']], rows.map((a) => {
     const step = a.status === 'working' ? (S.steps[a.ticket] || a.step) : a.step;
     return tr([
       [a.role],
       [h('button', { class: 'linkish mono', title: `Show what ${a.agent} did`, onclick: (e) => { e.stopPropagation(); openAgent(a.agent); } }, a.agent.slice(0, 8)), 'c-id'],
+      [modelEl(a), 'nowrap'],
       [a.served && a.served.length ? servedLinks(a) : '—', 'c-text'],
       [h('span', { class: `st ag-${a.status}` }, a.status === 'working' ? h('i', { class: 'pulse' }) : null, AGENT_WORDS[a.status])],
       [step ? h('span', { class: a.status === 'working' ? 'step' : 'muted small', title: step.step }, a.status === 'working' ? step.step : `last: ${step.step}`) : '—', 'c-text'],
@@ -827,6 +828,7 @@ function agentsTable(all) {
     ], { class: `clickable${a.status === 'retired' ? ' dim' : ''}${a.agent === open ? ' sel' : ''}`, 'data-agent': a.agent, onclick: () => openAgent(a.agent) });
   })) : none(`No ${role} recorded on this board.`)];
 }
+const modelEl = (a) => (a.model ? h('span', { title: a.modelId || a.model }, a.model) : '—');
 const ctxEl = (c) => (c ? h('span', { class: `ctx${c.retire ? ' over' : ''}`, title: `${c.tokens} of ${c.window} tokens; limit ${c.limit}%` }, h('span', { class: 'meter' }, h('i', { style: `width:${Math.min(100, c.pct)}%` })), `${c.pct}%`, c.retire ? h('b', {}, ' RETIRE') : null) : '—');
 
 // ----- the agent drawer: what one agent did, from its transcript -----
@@ -893,6 +895,7 @@ function agentDrawer(focus = false) {
     h('div', { class: 'hrow' }, h('span', { class: 'id' }, a.agent), h('span', { class: `st ag-${a.status}` }, a.status === 'working' ? h('i', { class: 'pulse' }) : null, AGENT_WORDS[a.status]), close),
     h('h1', {}, `${a.role[0].toUpperCase()}${a.role.slice(1)} ${a.agent.slice(0, 8)}`),
     h('div', { class: 'chips' },
+      a.model ? h('span', { class: 'tag', title: a.modelId || a.model }, a.model) : null,
       h('span', { class: 'tag' }, `${a.calls} tool call${a.calls === 1 ? '' : 's'}`),
       h('span', { class: 'tag' }, `${a.dispatches} dispatch${a.dispatches === 1 ? '' : 'es'}`),
       a.firstAt ? h('span', { class: 'state' }, `first ${dayClock(a.firstAt)}`) : null,

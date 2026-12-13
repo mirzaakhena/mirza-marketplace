@@ -10,7 +10,7 @@ import { ownerItems, questionNumbers } from '../core/cmd-dod.mjs';
 import { labelAnswers } from '../core/cmd-board.mjs';
 import { gitTry } from '../core/util.mjs';
 import { openProject, boardSignature } from './snapshot.mjs';
-import { lastStep, lastTokens, transcriptOf, activity } from './transcript.mjs';
+import { lastStep, lastTokens, lastTurn, modelName, transcriptOf, activity } from './transcript.mjs';
 
 const ms = (t) => (t ? new Date(String(t).replace(' ', 'T')).getTime() : null);
 const TICKET_ID = /\b\d{12}(?:-\d+)?\b/g;
@@ -204,13 +204,18 @@ function contextOf(board, tokens) {
   const pct = Math.round((tokens * 1000) / window) / 10;
   return { pct, tokens, window, limit, retire: pct > limit };
 }
-function lookAt(board, agent, session, since) {
+// A retired agent is looked at only for its model (its transcript no longer
+// grows, so that is one read of its tail for the life of the server).
+function lookAt(board, agent, session, since, retired = false) {
   const file = transcriptOf(agent, session);
-  const key = `${file}|${file ? statKey(file) : ''}|${since}|${board.settings.context_window}|${board.settings.context_limit}`;
+  const key = `${file}|${file ? statKey(file) : ''}|${since}|${retired}|${board.settings.context_window}|${board.settings.context_limit}`;
   const hit = measured.get(agent);
   if (hit && hit.key === key) return hit;
   measureCount.n++;
-  const v = { key, ctx: file ? contextOf(board, lastTokens(file)) : null, step: lastStep(file, since) };
+  const turn = file ? lastTurn(file) : { tokens: null, model: null };
+  const v = retired
+    ? { key, ctx: null, step: null, model: turn.model }
+    : { key, ctx: contextOf(board, turn.tokens), step: lastStep(file, since), model: turn.model };
   measured.set(agent, v);
   return v;
 }
@@ -264,12 +269,13 @@ export function agentRows(p, state, role = null) {
     const closed = a.tickets.length && a.tickets.every((id) => B.CLOSED.includes(status.get(id)));
     const st = w ? 'working' : retired.has(a.agent) || (a.role === 'reviewer' && closed) || (a.role === 'analyst' && analysts[0] !== a) ? 'retired' : 'idle';
     const since = w ? w.working.since : a.last;
-    const look = st === 'retired' ? { ctx: null, step: null } : lookAt(board, a.agent, a.session, w ? w.working.since || 0 : 0);
+    const look = lookAt(board, a.agent, a.session, w ? w.working.since || 0 : 0, st === 'retired');
     const ticket = w ? w.id : a.ticket;
     return {
       agent: a.agent, role: a.role, ticket, ticketTitle: titleOf(ticket),
       tickets: a.tickets, served: a.tickets.map((id) => ({ id, title: titleOf(id), status: status.get(id) || null, first: a.firstAt[id] })),
       status: st, since, first: a.first, dispatches: a.dispatches, step: look.step, context: look.ctx, session: a.session,
+      model: modelName(look.model), modelId: look.model,
     };
   }).sort((a, b) => ({ working: 0, idle: 1, retired: 2 }[a.status] - { working: 0, idle: 1, retired: 2 }[b.status]) || b.since - a.since);
 }
@@ -373,6 +379,7 @@ export function agentDetail(p, state, agentId) {
   const ctx = row.context || (file ? contextOf(board, lastTokens(file)) : null);
   const out = { ...row, context: ctx, transcript: file ? { file, size: act?.size ?? null, truncated: !!act?.truncated, cap: act?.cap ?? null } : null, calls: 0, firstAt: null, lastAt: null, files: filesOf(board, a.tickets, status), agt: [], latest: [], perTicket: {} };
   if (!act) return out;
+  if (act.model) Object.assign(out, { model: modelName(act.model), modelId: act.model });
   const tag = (c) => ticketOf(c, a.events, a.tickets);
   const per = {};
   const agt = [];

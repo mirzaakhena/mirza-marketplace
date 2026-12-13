@@ -189,6 +189,39 @@ export function liveSteps(state) {
   return steps;
 }
 
+// Assumption 19FJQG: Review entries are written with their time
+// ("- 2026-12-13 20:01 Round 1 ..."); an older entry with its date only gets
+// the time of its event in the ticket log when that is plain to match: the
+// n-th entry of a kind on a day is the n-th log event of that kind on that
+// day (DoD verdicts, verdicts, a pass on tests without reviewer, a reviewer
+// removed, a cancel, a raise at land). The owner's choices are left as
+// written: one choice can write two entries.
+const REVIEW_KINDS = [
+  [/^(Amended )?DoD (agreed|returned)/, (e) => e.event === 'dod-verdict'],
+  [/^Round \d+ at /, (e) => e.event === 'verdict'],
+  [/^Passed on its tests, no reviewer/, (e) => e.event === 'submit' && e.passed && !e.note],
+  [/^Owner removed the reviewer/, (e) => e.event === 'remove-reviewer'],
+  [/^Owner cancelled the ticket/, (e) => e.event === 'cancelled'],
+  [/^Raised at land/, (e) => e.event === 'raise'],
+];
+export function reviewTimes(text, log) {
+  if (!text) return text;
+  const seen = new Map(); // kind|day -> entries so far
+  return String(text).split('\n').map((line) => {
+    const m = line.match(/^- (\d{4}-\d{2}-\d{2})( \d{2}:\d{2})? (.*)$/);
+    if (!m) return line;
+    const k = REVIEW_KINDS.findIndex(([re]) => re.test(m[3]));
+    if (k < 0) return line;
+    const key = `${k}|${m[1]}`;
+    const n = seen.get(key) || 0;
+    seen.set(key, n + 1);
+    if (m[2]) return line;
+    const e = log.filter((x) => String(x.t || '').startsWith(m[1]) && REVIEW_KINDS[k][1](x))[n];
+    return e ? `- ${m[1]} ${String(e.t).slice(11, 16)} ${m[3]}` : line;
+  }).join('\n');
+}
+
+
 export function ticketDetail(p, id) {
   const board = openProject(p);
   const raw = B.listTickets(board).find((x) => x.id === id);
@@ -200,7 +233,7 @@ export function ticketDetail(p, id) {
   const step = card.working ? lastStep(transcriptOf(card.working.agent, card.working.session), card.working.since || 0) : null;
   return {
     ...card, step,
-    fm: t.fm, sections: t.sections, extra: t.extra,
+    fm: t.fm, sections: { ...t.sections, Review: reviewTimes(t.sections.Review, log) }, extra: t.extra,
     doneWhen: doneWhen(t), questionList: T.questions(t),
     sealed: !!s.seal, sealOk: s.sealOk, amendOpen: s.amendOpen,
     worker: s.worker, reviewer: s.reviewer,
