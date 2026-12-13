@@ -1549,7 +1549,7 @@ test('LIFE-T27: the owner cancels a ticket in todo or in_progress; its words are
   assert.match(o.out, /has landed/);
 });
 
-test('LIFE-T27: a cancelled ticket leaves its milestone, frees blocked_by, room and owner questions', () => {
+test('LIFE-T27: a cancelled ticket leaves its milestone, room and owner questions; who waits on it stays blocked', () => {
   const r = repo({ max_parallel: 1 });
   const a = todo(r, 'A');
   const b = todo(r, 'B', ['--milestone', 'current', '--blocked-by', a]);
@@ -1559,10 +1559,24 @@ test('LIFE-T27: a cancelled ticket leaves its milestone, frees blocked_by, room 
   assert.match(r.k('show', b, '--state').out, /STATUS todo blocked/);
   assert.doesNotMatch(r.k('next').out, new RegExp(`DOD ${b}`));
   let o = r.k('cancel', a, '--words', 'A tidak diperlukan');
-  assert.match(o.out, new RegExp(`UNBLOCKED ${b}`));
-  assert.match(r.k('show', b, '--state').out, /STATUS todo dod-stage[\s\S]*\(all done or cancelled\)/);
-  // b's DoD stage goes on in the room a freed
-  assert.match(r.k('next').out, new RegExp(`DOD ${b}`));
+  assert.match(o.out, new RegExp(`WAITING-ON-CANCELLED ${b}: ${a}`));
+  // §112: b stays blocked; agt next asks for the analyst to re-examine it
+  assert.match(r.k('show', b, '--state').out, new RegExp(`STATUS todo blocked[\\s\\S]*waiting: ${a}`));
+  o = r.k('next').out;
+  assert.doesNotMatch(o, new RegExp(`DOD ${b}`));
+  assert.match(o, new RegExp(`REEXAMINE ${b}: its blocker ${a} was cancelled \\("A tidak diperlukan"\\); brief the analyst .*--job reexamine`));
+  // the analyst's brief for the job names the blocker and the owner's words
+  o = r.k('brief', b, '--role', 'analyst', '--job', 'reexamine', { role: 'analyst' });
+  assert.equal(o.code, 0);
+  assert.match(o.out, /Re-examine a ticket whose blocker was cancelled/);
+  assert.match(o.out, new RegExp(`Cancelled blocker — ${a}: the owner said "A tidak diperlukan"`));
+  assert.match(o.out, /PROPOSE-CANCEL/);
+  assert.equal(r.k('brief', a, '--role', 'analyst', '--job', 'reexamine', { role: 'analyst' }).code, 6);
+  // dropping the dependency ends the line; b's DoD stage goes on in the room a freed
+  r.k('set', b, 'blocked_by=', { role: 'analyst' });
+  o = r.k('next').out;
+  assert.doesNotMatch(o, /REEXAMINE/);
+  assert.match(o, new RegExp(`DOD ${b}`));
   r.k('agent', b, 'worker', 'w1');
   r.k('ask', b, 'Warna tombol?', W);
   assert.match(r.k('questions').out, /Warna tombol/);
@@ -1578,8 +1592,15 @@ test('LIFE-T27: a cancelled ticket leaves its milestone, frees blocked_by, room 
   passed(r, c2, { opts: { worker: { role: 'worker', agent: 'w2' } } });
   o = r.k('land');
   assert.doesNotMatch(o.out, /MILESTONE-REACHED/);
+  // a waiting ticket the owner cancels too leaves no REEXAMINE line
+  const e = todo(r, 'E', ['--milestone', ms, '--blocked-by', d]);
   o = r.k('cancel', d, '--words', 'D tidak jadi');
+  assert.match(o.out, new RegExp(`WAITING-ON-CANCELLED ${e}`));
+  assert.match(r.k('next').out, new RegExp(`REEXAMINE ${e}: its blocker ${d}`));
+  assert.doesNotMatch(o.out, new RegExp(`REACHED ${ms}`));
+  o = r.k('cancel', e, '--words', 'E ikut batal');
   assert.match(o.out, new RegExp(`REACHED ${ms}`));
+  assert.doesNotMatch(r.k('next').out, /REEXAMINE/);
   assert.match(r.k('status').out, new RegExp(`MILESTONE ${ms} reached`));
   assert.match(r.k('next').out, new RegExp(`FULLTESTS ${ms}`));
   r.k('fulltest', ms);

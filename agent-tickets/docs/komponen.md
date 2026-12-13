@@ -149,6 +149,9 @@ ticket log, pemeriksaan label).
   pekerjaan yang sedang berjalan, tanpa menyela.
 - **AGT-13.** Tiket yang berhenti karena prerequisite ditindaklanjuti foreman
   (DOD-20).
+- **AGT-50.** Tiket yang menyebut tiket `cancel` di `blocked_by` tidak lepas
+  dan tidak ikut batal dengan sendirinya: ia tetap tertahan sampai analyst
+  mengkajinya ulang (AGT-51), dan foreman meminta kajian itu (§112).
 
 #### Foreman reactions
 
@@ -174,6 +177,7 @@ ticket log, pemeriksaan label).
 | AGT-F18 | Akan memakai lagi seorang subagent | Memeriksa konteksnya; di atas context limit, subagent itu retire | AGT-45 |
 | AGT-F19 | Worker berputar di kegagalan yang sama dua atau tiga kali | Mengutus worker baru, kecuali setelah dua penolakan atau dua timeout tes, yang diputuskan owner | AGT-44, TEST-15 |
 | AGT-F20 | Ada pertanyaan yang belum dijawab owner | Menutup setiap pesan dengan reminder satu baris | OWN-14 |
+| AGT-F21 | Tiket menunggu tiket yang dibatalkan owner (`blocked_by`) | Meminta analyst mengkajinya ulang, dengan tiket yang batal dan kata-kata owner saat membatalkan; usulan amend atau batal dari analyst dibawa ke owner | AGT-50, AGT-51, LIFE-T27 |
 
 ### 2.2 Analyst
 
@@ -200,6 +204,11 @@ ticket log, pemeriksaan label).
   memasukkan tiket ke `todo`.
 - **AGT-23.** Perapi lessons: bila berkas lessons penuh, analyst
   merapikannya (REC-8).
+- **AGT-51.** Bila diminta mengkaji ulang tiket yang menunggu tiket `cancel`,
+  analyst memilih satu: menghapus ketergantungannya (dan menulis ulang
+  Request bila tiket belum di-seal); melaporkan arah yang harus berubah pada
+  tiket yang sudah di-seal, untuk di-amend owner; atau mengusulkan tiket itu
+  ikut dibatalkan, karena hanya owner yang membatalkan (§112).
 
 **Batas.** Seperti setiap agent selain foreman, analyst tidak bertanya
 langsung ke owner atau klien (OWN-3).
@@ -217,6 +226,7 @@ pengetahuannya tinggal di berkas.
 | AGT-A3 | Diminta tiket bug dari full tests | Memakai perintah tes yang gagal dan keluarannya sebagai How to reproduce; mencatat hubungan bila errornya terkait tiket yang sudah masuk | TEST-10, TEST-12 |
 | AGT-A4 | Diminta memecah tiket yang terlalu besar | Memecahnya menjadi beberapa tiket | AGT-22 |
 | AGT-A5 | Berkas lessons penuh | Menggabungkan, membuang yang tidak berlaku, memindahkan yang salah tempat | REC-8 |
+| AGT-A6 | Diminta mengkaji ulang tiket yang blocker-nya dibatalkan | Menghapus ketergantungan, melaporkan amend yang perlu, atau mengusulkan batal | AGT-51 |
 
 ### 2.3 Worker
 
@@ -432,7 +442,7 @@ Questions: OPEN-19.
 | `in_progress` | Work stage: worker mengerjakan tiket berdasarkan DoD yang disepakati |
 | `review` | Hasil sudah diserahkan dan dinilai: oleh reviewer, atau oleh specific tests dan fast tests untuk light ticket, yang langsung bertanda lolos |
 | `done` | Tiket sudah land |
-| `cancel` | Owner tidak menginginkan tiket itu lagi, sebelum ia land (LIFE-T27, §112). Tiket `cancel` keluar dari milestone-nya, tidak memakai tempat, tidak muncul di langkah foreman atau pertanyaan untuk owner, dan tidak lagi menahan tiket yang menyebutnya di `blocked_by` |
+| `cancel` | Owner tidak menginginkan tiket itu lagi, sebelum ia land (LIFE-T27, §112). Tiket `cancel` keluar dari milestone-nya, tidak memakai tempat, tidak muncul di langkah foreman atau pertanyaan untuk owner, tetapi tetap menahan tiket yang menyebutnya di `blocked_by` sampai analyst mengkaji ulang tiket itu (AGT-50) |
 
 - **TKT-16.** Land selalu berangkat dari `review` yang bertanda lolos.
 - **TKT-17.** DoD stage berakhir saat tiket ready, yaitu saat DoD-nya
@@ -530,7 +540,7 @@ yang diputuskan; mesin keadaannya OPEN-2.
 | LIFE-T24 | semua tiket milestone `done` (tiket `cancel` tidak dihitung) | milestone gate | alat, foreman | Full tests berjalan secara mekanis; foreman membuka milestone gate ke owner (MIL-12 sampai MIL-14) |
 | LIFE-T25 | milestone gate | (tiket bug baru) | analyst | Setiap error full tests menjadi tiket bug yang masuk milestone itu (TEST-10, MIL-10) |
 | LIFE-T26 | `in_progress` | `in_progress`, menunggu owner | worker, lalu foreman | Worker tidak bisa melanjutkan di tengah work stage (misalnya data dari bagian lain belum ada): foreman mencatatnya dengan `agt release --stopped`, tiket menunggu keputusan owner tanpa memakai tempat (§111) |
-| LIFE-T27 | setiap status sebelum `done` | `cancel` | owner, lewat foreman | Owner tidak menginginkan tiket itu lagi; alasannya wajib, dicatat dengan kata-kata owner (`agt cancel --words`). Worktree dan branch-nya dibersihkan tanpa membuang pekerjaan yang belum ada di main (§112) |
+| LIFE-T27 | setiap status sebelum `done` | `cancel` | owner, lewat foreman | Owner tidak menginginkan tiket itu lagi; alasannya wajib, dicatat dengan kata-kata owner (`agt cancel --words`). Worktree dan branch-nya dibersihkan tanpa membuang pekerjaan yang belum ada di main. Tiket yang menunggunya tetap tertahan dan dikaji ulang analyst (AGT-50, §112) |
 
 ### 4.2 Rules outside the table
 

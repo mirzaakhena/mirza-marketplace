@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import * as B from './board.mjs';
-import { stateOf, phase, reviewStage, workMode, dodMode, debtOwed } from './state.mjs';
+import { stateOf, phase, reviewStage, cancelledBlockers, workMode, dodMode, debtOwed } from './state.mjs';
 import { ownTicket } from './roles.mjs';
 import { die, parseArgs } from './util.mjs';
 
@@ -14,7 +14,7 @@ export const STAGES = {
   worker: { dod: ['first', 'returned', 'answered', 'amended'], work: ['started', 'rejected', 'new-worker', 'land-back', 'changed', 'amended', 'returned', 'amended-agreed', 'answered', 'stopped'], debt: [null] },
   reviewer: { dod: [null], 'dod-amended': [null], work: [null, 'later-round'], 'land-back': [null], 'changed-after-pass': [null], 'changed-after-accept': [null], raised: [null] },
 };
-export const JOBS = ['tickets', 'notes', 'amend', 'split', 'prerequisite', 'bugs', 'lessons'];
+export const JOBS = ['tickets', 'notes', 'amend', 'split', 'prerequisite', 'bugs', 'lessons', 'reexamine'];
 
 export function briefTags(role, stage, mode) {
   if (role === 'analyst') return ['always', `job:${stage}`];
@@ -65,10 +65,15 @@ export function brief(argv) {
       const s = stateOf(board, t);
       if (s.stop?.kind !== 'split') nothing(t, s, 'analyst', ', not stopped as too big');
     }
+    if (job === 'reexamine') {
+      if (!t) die('agt brief <id> --role analyst --job reexamine: name the waiting ticket');
+      if (!cancelledBlockers(board, t).length) nothing(t, stateOf(board, t), 'analyst', ', with no cancelled ticket in its blocked_by');
+    }
     console.log(`# agt brief — analyst — job: ${job}${t ? ` — ${t.id} "${t.title}"` : ''}`);
     console.log(`Board: ${board.dir} · project language: ${st.language}`);
     console.log('\n' + roleText('analyst', briefTags('analyst', job), { language: st.language, root: board.root }));
     if (t) console.log(`\n## The ticket — ${t.id} ${t.title}\n\n${body(t)}`);
+    if (t && job === 'reexamine') for (const c of cancelledBlockers(board, t)) console.log(`\n## Cancelled blocker — ${c.id}: the owner said "${c.words}"`);
     return;
   }
 

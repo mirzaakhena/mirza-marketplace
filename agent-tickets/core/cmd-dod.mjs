@@ -440,7 +440,7 @@ export function cancel(argv) {
     if (ms?.reached && !ms.passed) out.push(`REACHED ${ms.id}: every ticket left in it is done; its full tests and gate follow (agt next)`);
     if (s.working) out.push(`STOP-AGENT ${s.actor} ${s[s.actor]} is still at work on ${t.id}; stop it, its work is no longer wanted`);
     const waiting = B.loadAll(board, ['backlog', 'todo', 'in_progress', 'review']).filter((o) => o.fm.blocked_by.includes(t.id)).map((o) => o.id);
-    if (waiting.length) out.push(`UNBLOCKED ${waiting.join(' ')}: ${t.id} in their blocked_by blocks nothing any more`);
+    if (waiting.length) out.push(`WAITING-ON-CANCELLED ${waiting.join(' ')}: ${t.id} in their blocked_by still holds them; the analyst re-examines each (agt next: REEXAMINE, §112)`);
     say(...out);
   });
 }

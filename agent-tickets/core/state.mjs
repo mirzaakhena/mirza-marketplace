@@ -160,15 +160,27 @@ const failSign = (e) => {
   return bad.map((p) => `${p.kind}:${p.exit}:${[...(p.failed || [])].sort().join('|')}`).join(';');
 };
 
-// Assumption 8RZKDY: §112. A cancelled ticket in blocked_by blocks nothing
-// any more, as a ticket that is gone (kerjaan2 instead held the waiting
-// ticket until its blocker was dropped from blocked_by).
+// The tickets in blocked_by that are not done. A cancelled one keeps
+// blocking (§112): the waiting ticket is held until the analyst drops it
+// from blocked_by, or the owner cancels the waiting ticket too.
 export const blockers = (board, t) => t.fm.blocked_by.filter((id) => {
   try {
-    return !B.CLOSED.includes(B.findTicket(board, id).status);
+    return B.findTicket(board, id).status !== 'done';
   } catch {
     return false; // a ticket that is gone blocks nothing
   }
+});
+
+// The cancelled tickets in blocked_by, each with the owner's words from the
+// cancel (§112): the analyst re-examines the waiting ticket (AGT-F21).
+export const cancelledBlockers = (board, t) => t.fm.blocked_by.flatMap((id) => {
+  try {
+    if (B.findTicket(board, id).status !== 'cancel') return [];
+  } catch {
+    return [];
+  }
+  const e = B.readLog(board, id).filter((x) => x.event === 'cancelled').at(-1);
+  return [{ id, words: e?.words || '' }];
 });
 
 // The order of agt next (and of the viewer's todo): tickets that block

@@ -1,7 +1,7 @@
 // `agt next`: the foreman's driver. One action per line, the rows of the
 // foreman's reaction table (AGT-F*) the tool can see on the board.
 import * as B from './board.mjs';
-import { stateOf, active, landQueue, blockers, debtOwed, reviewStage, workMode, nextOrder } from './state.mjs';
+import { stateOf, active, landQueue, blockers, cancelledBlockers, debtOwed, reviewStage, workMode, nextOrder } from './state.mjs';
 import { measure } from './context.mjs';
 import { lessonLines, sinceGreen } from './cmd-board.mjs';
 
@@ -80,6 +80,11 @@ export function nextLines(board) {
         ? `PREREQ ${t.id}: ${s.stop.why} (${s.stop.at}); put its ticket first, or ask the analyst to write it, then agt set ${t.id} blocked_by=<id> (AGT-F5)`
         : `SPLIT ${t.id}: ${s.stop.why}; ask the analyst to split it (agt split) (AGT-F6)`);
     }
+  }
+  // AGT-F21 (§112): a ticket waiting on a cancelled blocker stays blocked
+  // until the analyst re-examines it.
+  for (const t of [...B.loadAll(board, ['backlog']), ...sorted]) {
+    for (const c of cancelledBlockers(board, t)) lines.push(`REEXAMINE ${t.id}: its blocker ${c.id} was cancelled ("${c.words}"); brief the analyst to re-examine it (agt brief --role analyst --job reexamine) (AGT-F21)`);
   }
   // AGT-F4, AGT-F3 within max_parallel (AGT-11, LIFE-2).
   let cap = lim - active(board, tickets).length;

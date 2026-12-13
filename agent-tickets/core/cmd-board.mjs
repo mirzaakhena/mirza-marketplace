@@ -193,7 +193,7 @@ export function stateLines(board, t, s = stateOf(board, t)) {
     `MILESTONE ${t.fm.milestone || '-'}  LIGHT ${t.fm.light}  REVIEWER ${s.reviewed ? 'yes' : 'no'}`,
     s.worker || s.reviewer ? `AGENTS worker ${s.worker || '-'} reviewer ${s.reviewer || '-'}` : null,
     s.seal ? `SEAL ${s.seal} ${s.sealOk ? 'intact' : s.amendOpen ? 'amend open' : 'CHANGED without amend'}` : null,
-    t.fm.blocked_by.length ? `BLOCKED_BY ${t.fm.blocked_by.join(' ')}${blockers(board, t).length ? ` (waiting: ${blockers(board, t).join(' ')})` : ' (all done or cancelled)'}` : null,
+    t.fm.blocked_by.length ? `BLOCKED_BY ${t.fm.blocked_by.join(' ')}${blockers(board, t).length ? ` (waiting: ${blockers(board, t).join(' ')})` : ' (all done)'}` : null,
     s.stop ? `STOPPED ${s.stop.kind}: ${s.stop.why}${s.stop.at ? ` at ${s.stop.at}` : ''}` : null,
     s.dodReturns ? `DOD-RETURNS ${s.dodReturns}/2` : null,
     s.rejections ? `REJECTIONS ${s.rejections}/2` : null,

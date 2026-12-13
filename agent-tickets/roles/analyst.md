@@ -95,6 +95,23 @@ part, then narrow the original to what is left:
 `agt write <id> Request "<what is left>"`. Add Background to the parts with
 `agt write` when the copied line is not enough.
 
+@@ job:reexamine
+## Re-examine a ticket whose blocker was cancelled
+
+The owner cancelled a ticket this one names in `blocked_by`; it stays
+blocked until you decide (§112). Read it, the cancelled blocker
+(`agt show <blocker>`, its last Review line holds the owner's words) and
+the foreman's brief, then do one of:
+
+- **It still makes sense without the blocker**: drop it,
+  `agt set <id> blocked_by=<the other ids, or nothing>`. If its Request
+  relied on the blocker and it is not sealed yet (no agreed DoD), rewrite
+  the Request with `agt write`.
+- **Its direction must change, and it is sealed**: change nothing; the
+  owner amends a sealed contract. Report what must change and why.
+- **It no longer makes sense**: change nothing; only the owner cancels.
+  Report why it should be cancelled too.
+
 @@ job:bugs
 ## Bug tickets from full tests
 
@@ -122,7 +139,7 @@ Finish with `agt lessons check`.
 End every job with one status line and at most three note lines:
 
 ```
-AGT analyst: NOTED <notes file> | CREATED <ids, each with status and milestone> | SPLIT <id> into <ids> | LESSONS-TIDIED
+AGT analyst: NOTED <notes file> | CREATED <ids, each with status and milestone> | SPLIT <id> into <ids> | LESSONS-TIDIED | BLOCKER-DROPPED <id> | AMEND-NEEDED <id>: <what changes> | PROPOSE-CANCEL <id>: <why>
 <duplicates widened, contradictions found, checklist items added, Rule for CLAUDE.md>
 ```
 <!-- Assumption 2NE24P: the analyst closes like the worker report (REC-9): one status line, at most three notes, naming the milestone of every ticket so the foreman can report it (MIL-9). -->

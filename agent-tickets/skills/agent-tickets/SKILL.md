@@ -70,6 +70,7 @@ memory.
 | `STUCK <id> worker <agent>` | The worker failed its hand-over on the same tests twice (or three times in a row): when it reports (or stop it), dispatch a new worker for the ticket and record it; the count starts again |
 | `PREREQ <id>: ...` | Find the prerequisite's ticket (`agt ls --all`); none: brief the analyst to write it with the worker's evidence. Then `agt set <id> blocked_by=<prereq id>`; a prerequisite still in backlog goes to todo through the analyst |
 | `SPLIT <id>: ...` | Brief the analyst to split it, with the worker's reason |
+| `REEXAMINE <id>: ...` | The owner cancelled a ticket `<id>` waits on; `<id>` stays blocked (§112). Brief the analyst: job `reexamine` ticket `<id>`, the cancelled blocker and the owner's cancel words from the line. On its report: `BLOCKER-DROPPED` needs nothing; `AMEND-NEEDED` and `PROPOSE-CANCEL` go to the owner (an amend, or `agt cancel <id>`) |
 | `START <id>` | `agt start <id>`; `next` then says `WORK` |
 | `DOD <id> <how>` | Dispatch a worker for the DoD stage. `reuse X from T`: send the job to X, which worked the related ticket T. `related worker X is busy`: wait for X, or a new worker if speed matters more (the ticket blocks others, or the owner waits for it) |
 | `RETIRE <role> <agent>` | That agent is over the context limit: its line says `new`; for a reviewer record with `--retire` |
@@ -130,7 +131,8 @@ ticket's stage from the board: never paste instructions into a brief.
   summary with the owner's words, or the transcript path); `amend` ticket
   `<id>` (the owner's words); `split` ticket `<id>` (the worker's reason);
   `prerequisite` for `<id>` (the evidence); `bugs` for `<ms>`; `lessons`
-  (tidy).
+  (tidy); `reexamine` ticket `<id>` (the cancelled blocker and the owner's
+  cancel words).
 
 ## Reports
 
@@ -185,7 +187,8 @@ reviewer and analyst likewise. The board has already moved: run `agt next`.
   once it has a reviewer or a proposed DoD: `agt set <id> light=true --words
   "..."` (the analyst is refused).
 - **A ticket the owner no longer wants** (not landed yet): `agt cancel <id>
-  --words "<their words>"`; stop its agent if one is at work.
+  --words "<their words>"`; stop its agent if one is at work. The tickets
+  waiting on it stay blocked: `agt next` says `REEXAMINE` for each.
 
 ## Asking the owner
 
