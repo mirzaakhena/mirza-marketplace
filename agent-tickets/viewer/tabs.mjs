@@ -386,13 +386,13 @@ export function agentDetail(p, state, agentId) {
   for (const c of act.calls) {
     const ticket = tag(c);
     if (ticket) per[ticket] = (per[ticket] || 0) + 1;
-    if (c.agt) agt.push({ at: c.at, command: c.agt, ticket });
+    if (c.agt) agt.push({ at: c.at, command: c.agt, full: c.full || null, ticket });
   }
   const place = (c) => (c.file || ['Read'].includes(c.tool) ? placeOf(board, c.text).path : c.text);
   Object.assign(out, {
     calls: act.calls.length, firstAt: act.first, lastAt: act.last, perTicket: per,
     agt: agt.slice(-AGT_MAX).reverse(), agtTotal: agt.length,
-    latest: act.calls.slice(-LATEST).reverse().map((c) => ({ at: c.at, tool: c.tool, text: place(c), ticket: tag(c) })),
+    latest: act.calls.slice(-LATEST).reverse().map((c) => ({ at: c.at, tool: c.tool, text: place(c), full: c.full || null, ticket: tag(c) })),
   });
   return out;
 }

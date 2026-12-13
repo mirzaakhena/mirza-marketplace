@@ -829,6 +829,25 @@ function agentsTable(all) {
   })) : none(`No ${role} recorded on this board.`)];
 }
 const modelEl = (a) => (a.model ? h('span', { title: a.modelId || a.model }, a.model) : '—');
+// A shortened command: a click shows the whole of it, another click shortens it again.
+// What is open survives the drawer's redraw on a live update.
+const opened = new Set();
+function expandable(tag, cls, text, full) {
+  if (!full || full === text) return h(tag, { class: cls, title: text }, text);
+  const key = `${cls}|${full}`;
+  const was = opened.has(key);
+  const el = h(tag, { class: `${cls} expandable`, tabindex: '0', role: 'button', 'aria-expanded': String(was), title: 'Click to show the whole command' }, was ? full : text);
+  const flip = (e) => {
+    e.stopPropagation();
+    const open = el.getAttribute('aria-expanded') !== 'true';
+    if (open) opened.add(key); else opened.delete(key);
+    el.setAttribute('aria-expanded', String(open));
+    el.textContent = open ? full : text;
+  };
+  el.addEventListener('click', flip);
+  el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(e); } });
+  return el;
+}
 const ctxEl = (c) => (c ? h('span', { class: `ctx${c.retire ? ' over' : ''}`, title: `${c.tokens} of ${c.window} tokens; limit ${c.limit}%` }, h('span', { class: 'meter' }, h('i', { style: `width:${Math.min(100, c.pct)}%` })), `${c.pct}%`, c.retire ? h('b', {}, ' RETIRE') : null) : '—');
 
 // ----- the agent drawer: what one agent did, from its transcript -----
@@ -922,11 +941,11 @@ function agentDrawer(focus = false) {
         h('p', { class: 'muted small' }, 'The files of the tickets it served: a landed ticket\'s as it landed, one in work or review as its branch differs from main.')]
       : h('p', { class: 'empty-s' }, 'No file changed on the tickets it served (a ticket not started, or cancelled, has none).')) },
     { id: 'agt', label: 'agt commands', n: tr_ ? a.agtTotal || 0 : null, body: () => (!tr_ ? noTr : a.agt.length
-      ? [table([['Time'], ['Command', 'c-text'], ['Ticket', 'c-id']], a.agt.map((c) => tr([[clock(c.at), 'mono nowrap'], [h('code', { class: 'cmd', title: c.command }, c.command), 'c-text'], [ticketTag(c.ticket), 'c-id']]))),
+      ? [table([['Time'], ['Command', 'c-text'], ['Ticket', 'c-id']], a.agt.map((c) => tr([[clock(c.at), 'mono nowrap'], [expandable('code', 'cmd', c.command, c.full), 'c-text'], [ticketTag(c.ticket), 'c-id']]))),
         a.agtTotal > a.agt.length ? h('p', { class: 'muted small' }, `the latest ${a.agt.length} of ${a.agtTotal}`) : null]
       : h('p', { class: 'empty-s' }, 'No agt command run.')) },
     { id: 'calls', label: 'Latest tool calls', n: tr_ ? `${a.latest.length} of ${a.calls}` : null, body: () => (!tr_ ? noTr : a.latest.length
-      ? table([['Time'], ['Tool'], ['What', 'c-text'], ['Ticket', 'c-id']], a.latest.map((c) => tr([[clock(c.at), 'mono nowrap'], [c.tool, 'nowrap'], [h('span', { class: 'step', title: c.text }, c.text || '—'), 'c-text'], [ticketTag(c.ticket), 'c-id']])))
+      ? table([['Time'], ['Tool'], ['What', 'c-text'], ['Ticket', 'c-id']], a.latest.map((c) => tr([[clock(c.at), 'mono nowrap'], [c.tool, 'nowrap'], [expandable('span', 'step', c.text || '—', c.full), 'c-text'], [ticketTag(c.ticket), 'c-id']])))
       : h('p', { class: 'empty-s' }, 'No tool call yet.')) },
   ];
   const open = tabs.some((t) => t.id === S.route.q.get('apane')) ? S.route.q.get('apane') : 'tickets';

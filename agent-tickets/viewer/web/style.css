@@ -316,3 +316,7 @@ b.warn { color: var(--warn) }
 }
 .crumb { min-width: 0 }
 .crumb .here, .picker > button { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55vw }
+
+.expandable { cursor: pointer }
+.expandable:hover { text-decoration: underline dotted }
+.expandable[aria-expanded=true] { white-space: pre-wrap; overflow-wrap: anywhere; display: block }

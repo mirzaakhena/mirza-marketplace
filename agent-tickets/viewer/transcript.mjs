@@ -221,7 +221,11 @@ function callsOf(rec) {
       call.file = str(input.file_path || input.notebook_path) || null;
       call.edits = c.name === 'MultiEdit' && Array.isArray(input.edits) ? input.edits.length || 1 : 1;
     }
-    if (c.name === 'Bash') call.agt = agtLine(input.command);
+    if (c.name === 'Bash') {
+      call.agt = agtLine(input.command);
+      // the whole command, shown when the owner clicks a shortened one
+      call.full = str(input.command).slice(0, 8000);
+    }
     // what the call names, for telling its ticket
     call.mentions = JSON.stringify(input).slice(0, 2000);
     return call;
