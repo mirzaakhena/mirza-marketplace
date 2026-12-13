@@ -162,7 +162,7 @@ atas commit `2415780`.
 | Error atau timeout guard membiarkan panggilan lewat | sama dengan kerjaan2 | Tidak ditemukan pemicunya |
 | `agt agent --hook` tidak mengecek siapa yang mengutus | baru | Hanya relevan untuk subagent yang punya tool Agent |
 | Membaca baris perintah tidak pernah lengkap (`$VAR`, glob, `node -e`, `python -c`) | baru | Yang lolos jatuh ke alur izin pengguna |
-| Bergantung pada Claude Code menerapkan `updatedInput` tanpa keputusan izin | sama dengan kerjaan2 | Cek sekali di sesi sungguhan |
+| Bergantung pada Claude Code menerapkan `updatedInput` tanpa keputusan izin | sama dengan kerjaan2 | Terbukti jalan di uji coba pertama (13 Desember 2026): aksi worker, reviewer, dan analyst tercatat dengan perannya |
 | Tes saat land dan fulltest menjalankan kode worker tanpa peran | sama dengan kerjaan2 | |
 | Hook pencatat agent tanpa jalur cepat (±80 ms per Agent/Task/SendMessage di semua proyek) | baru | Biaya, bukan keamanan |
 | Perintah `agt` di PATH bisa menutupi alat lain bernama sama | baru | |

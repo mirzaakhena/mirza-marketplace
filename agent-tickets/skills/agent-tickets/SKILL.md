@@ -28,17 +28,21 @@ or summarized session where everything stands.
 ## Setting up
 
 In a git repo with at least one commit:
-`agt init --language "<project language>" --fast "<fast test command>" --full "<full test command>" --main <branch>`.
-Take the values from the repo (`package.json`, `Makefile`, CI); they are
-technical, so you decide them. Then fill in `.agent-tickets/settings.json`:
-`sensitive_paths` (globs for money, login, permissions, unrecoverable data),
-`worktree_setup` (what a fresh worktree runs first, e.g. `npm ci`),
-`rerun_failed_command` if the test runner is not `node --test`. Report the
-settings to the owner, then `agt commit-board`. `agt init` commits the
-board on the main branch; after that every land commit carries it, and you
-run `agt commit-board` once per batch: after setting up, and when `agt next`
-has nothing more to send (`BUSY` or `IDLE`). Not after every command: the
-repo's commit hooks run each time. When it says `NOT-COMMITTED`, the reason
+`agt init --language "<human language>" --fast "<fast test command>" --full "<full test command>" --main <branch>`.
+`--language` is the human language the owner writes in (e.g. Indonesian):
+ticket text and code labels are written in it. It is never a programming
+language. The test commands and the main branch come from the repo
+(`package.json`, `Makefile`, CI); they are technical, so you decide them.
+Then fill in `.agent-tickets/settings.json`: `sensitive_paths` (globs for
+code that handles money, login, permissions or unrecoverable data; in an
+empty repo, name the paths the first tickets will create for such code, and
+add more as they appear), `worktree_setup` (what a fresh worktree runs
+first, e.g. `npm ci`), `rerun_failed_command` if the test runner is not
+`node --test`. Report the settings to the owner, then `agt commit-board`.
+`agt init` commits the board on the main branch; after that every land
+commit carries it, and you run `agt commit-board` only when `agt next` says
+`IDLE`: once per batch, never after every command or at `BUSY` (the repo's
+commit hooks run each time). When it says `NOT-COMMITTED`, the reason
 follows (off main, a merge or rebase in progress, a land running, a commit
 hook failing): tell the owner if it repeats. Never commit or edit the board
 yourself in any other way.
@@ -73,7 +77,7 @@ memory.
 | `OFFER-FULLTESTS <n>` | Offer the owner a full test run, naming `<n>` tickets landed since the last green run. Offer once when the queue goes idle; after a no, offer again only when more have landed. Red: the analyst writes the bug tickets (next milestone) |
 | `LESSONS-FULL` | Brief the analyst to tidy `lessons.md` |
 | `WAIT <id> <role> <agent>` | Nothing: a notification comes when it reports. Never poll, never sleep |
-| `BUSY` / `IDLE` | Agents work / nothing is left. `agt commit-board` first; at `IDLE`, report to the owner (below) |
+| `BUSY` / `IDLE` | Agents work: wait for their reports / nothing is left: `agt commit-board`, then report to the owner (below) |
 <!-- Assumption NF8FMG: TEST-9 leaves "many tickets" open; agt next offers full tests after any landing since the last green run, and the foreman offers once when the queue goes idle, and again after a no only when more tickets have landed. -->
 
 Several dispatch lines go out together, in one message: tickets run side by
