@@ -27,7 +27,7 @@ dibangun), **ditanya** (menunggu keputusan pemilik).
 | `k2 set`, `rename`, `move` | diubah | `agt set`, `agt write`, `agt move` (backlog↔todo) |
 | `show`, `ls`, `status`, `history` | diadopsi | `agt show/ls/status/history` |
 | `settings.yml` | diubah | `settings.json` dengan setting baru (§64, §66, §78, §92) |
-| `k2 commit-board` | diganti | Commit papan otomatis |
+| `k2 commit-board` | diadopsi | `agt commit-board` sekali per batch; init dan land meng-commit sendiri |
 | Planner, queue, goal, pause, together, `k2 go` | gugur | §57, §75 |
 | `k2 ready` | diganti | Tanda `ready` saat seal (§62) |
 | Survei dan `flag --order` | diubah | `agt stop --prerequisite` di DoD stage (§54) |
@@ -74,8 +74,8 @@ dibangun), **ditanya** (menunggu keputusan pemilik).
 | Cara bertanya ke pemilik | diadopsi | + reminder dan nomor (§86) |
 | `language` | diadopsi | §84 |
 | `roles.mjs` (hak perintah) | diadopsi | |
-| `k2-guard` (role prefix tanpa allow) | diubah | `agt guard` juga memeriksa tulisan file |
-| `ancestorRole` (peran dari proses induk) | belum | Calon kuat; menutup celah `unset AGT_ROLE` |
+| `k2-guard` (role prefix tanpa allow) | diubah | Awalan di setiap Bash agent seperti kerjaan2; `agt guard` juga memeriksa tulisan file |
+| `ancestorRole` (peran dari proses induk) | diadopsi | |
 | Hang guard (`sleep`, `tail -f`, `watch`) | belum | Calon kuat |
 | Hook `agent-sent` | diadopsi | `agt agent --hook` |
 | Hook SessionStart | belum | Calon kuat |
@@ -124,7 +124,6 @@ atas commit `2415780`.
 | Alias git (`git -c alias.ci=commit ci`) | baru | |
 | Path dengan huruf besar-kecil berbeda lolos di macOS | baru | Pakai `fs.realpathSync.native` |
 | Guard berpatokan pada `cwd` hook; di luar repo papan semua aturan mati | baru (regresi) | kerjaan2 tetap membawa peran |
-| Awalan peran hanya untuk panggilan `agt`; agt tidak langsung (`$(printf a)gt`, `node run.mjs`, npm script) berjalan sebagai foreman | baru (regresi) | kerjaan2 menempelkan awalan ke setiap Bash agent-nya |
 | Awalan palsu di komentar membuat `ancestorRole` mengira peran lain | baru (regresi) | kerjaan2 hanya menerima awalan di depan baris perintah |
 | Proses cucu yang dilepas (`(...&) &`) lolos dari `ancestorRole` | sama dengan kerjaan2 | |
 | Error atau timeout guard membiarkan panggilan lewat | sama dengan kerjaan2 | Tidak ditemukan pemicunya |

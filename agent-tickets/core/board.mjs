@@ -303,35 +303,34 @@ export function resolveMilestone(board, want) {
   return id;
 }
 
-// Assumption AQ1K08: the board is kept in git on the main branch by the tool
-// itself: agt init commits it, every land commit carries it, and after any
-// other agt command the foreman runs (no AGT_ROLE) that changed it, the tool
-// commits .agent-tickets/ alone ("agt <command> ..."), except after agt
-// agent (a dispatch recorded is not worth a commit of its own). The repo's
-// commit hooks run; when one fails, the board is left uncommitted (and
-// unstaged) with a NOTE, and the command itself is not failed. What
-// subagents' agt commands and agt agent change rides along with the next
-// commit. Nothing is committed while the main tree is off the main branch,
-// in the middle of a merge, rebase, git am, cherry-pick or revert, or while
-// a land runs (land commits the board itself): the land lock is looked at
-// under the board lock, and land merges into main under the board lock, so
-// the two never commit in the main tree at once. worktrees/ and runs/ stay
-// ignored.
+// Assumption AQ1K08: the board is kept in git on the main branch, as
+// kerjaan2 kept it: agt init commits it, every land commit carries it, and
+// the foreman runs agt commit-board once per batch (after setting up, and
+// when agt next has nothing more to send), which commits .agent-tickets/
+// alone. No commit after each command: the repo's commit hooks would run
+// every time. A failing hook leaves the board uncommitted (and unstaged)
+// with the reason. Nothing is committed while the main tree is off the main
+// branch, in the middle of a merge, rebase, git am, cherry-pick or revert,
+// or while a land runs (land commits the board itself): the land lock is
+// looked at under the board lock, and land merges into main under the board
+// lock, so the two never commit in the main tree at once. worktrees/ and
+// runs/ stay ignored. Returns { why } when nothing could be committed for a
+// reason, { commit } when committed, {} when there was nothing to commit.
 export function commitBoard(board, message) {
-  if (!fs.existsSync(path.join(board.dir, 'settings.json'))) return null;
+  if (!fs.existsSync(path.join(board.dir, 'settings.json'))) return { why: 'no board here' };
   const main = (board.settings && board.settings.main_branch) || readSettings(board).main_branch;
   return withLock(board, 'board', () => {
-    if (fs.existsSync(path.join(board.dir, '.land.lock'))) return null;
-    if (gitTry(board.root, 'symbolic-ref', '--short', 'HEAD').out !== main) return `the main tree is not on ${main}`;
+    if (fs.existsSync(path.join(board.dir, '.land.lock'))) return { why: 'a land is running; it commits the board itself' };
+    if (gitTry(board.root, 'symbolic-ref', '--short', 'HEAD').out !== main) return { why: `the main tree is not on ${main}` };
     const busy = gitBusy(board.root);
-    if (busy) return busy;
-    if (!gitTry(board.root, 'status', '--porcelain', '--', BOARD_DIR).out) return null;
+    if (busy) return { why: busy };
+    if (!gitTry(board.root, 'status', '--porcelain', '--', BOARD_DIR).out) return {};
     const a = gitTry(board.root, 'add', '-A', '--', BOARD_DIR);
-    if (a.code !== 0) return a.err || a.out;
+    if (a.code !== 0) return { why: a.err || a.out };
     const c = gitTry(board.root, 'commit', '-q', '-m', message, '--', BOARD_DIR);
-    if (c.code === 0) return null;
+    if (c.code === 0) return { commit: gitTry(board.root, 'rev-parse', '--short', 'HEAD').out };
     gitTry(board.root, 'reset', '-q', '--', BOARD_DIR);
-    return `the commit failed (a commit hook?): ${String(c.err || c.out).split('\n').find((l) => l.trim()) || `exit ${c.code}`}`;
+    return { why: `the commit failed (a commit hook?): ${String(c.err || c.out).split('\n').find((l) => l.trim()) || `exit ${c.code}`}` };
   }, 30 * 1000);
 }
 

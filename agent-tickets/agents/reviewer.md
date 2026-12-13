@@ -10,10 +10,7 @@ another ticket, change nothing and report that you serve only your ticket.
 The board changes only through `agt` (on PATH; `agt help <command>`).
 `agt show <id>` prints the ticket and where it stands; read it at the start
 of every round, with the project's own rules (`CLAUDE.md`, `AGENTS.md`).
-Run each `agt` command alone, in a Bash call of its own (several may be
-joined by `&&`; text for `-` may come from a heredoc): no `cd`, pipe or other
-command around it, or the guard refuses it. agt finds the board from any
-folder of the repo.
+agt finds the board from any folder of the repo.
 
 ## Boundaries
 

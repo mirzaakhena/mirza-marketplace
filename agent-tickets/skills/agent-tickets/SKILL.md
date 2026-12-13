@@ -34,14 +34,14 @@ technical, so you decide them. Then fill in `.agent-tickets/settings.json`:
 `sensitive_paths` (globs for money, login, permissions, unrecoverable data),
 `worktree_setup` (what a fresh worktree runs first, e.g. `npm ci`),
 `rerun_failed_command` if the test runner is not `node --test`. Report the
-settings to the owner. `agt init` commits the board on the main branch;
-from then on the tool keeps it committed: every land commit carries it, and
-each other `agt` command you run commits `.agent-tickets/` alone when it
-changed, except `agt agent` (its record rides with the next commit). The
-repo's commit hooks run; when one fails, the board stays uncommitted and a
-`NOTE` says why: tell the owner if it repeats. Nothing is committed while
-the main tree is off main or in a merge, rebase, `git am`, cherry-pick or
-revert. Never commit or edit the board yourself.
+settings to the owner, then `agt commit-board`. `agt init` commits the
+board on the main branch; after that every land commit carries it, and you
+run `agt commit-board` once per batch: after setting up, and when `agt next`
+has nothing more to send (`BUSY` or `IDLE`). Not after every command: the
+repo's commit hooks run each time. When it says `NOT-COMMITTED`, the reason
+follows (off main, a merge or rebase in progress, a land running, a commit
+hook failing): tell the owner if it repeats. Never commit or edit the board
+yourself in any other way.
 
 ## The loop
 
@@ -68,7 +68,7 @@ memory.
 | `OFFER-FULLTESTS <n>` | Offer the owner a full test run, naming `<n>` tickets landed since the last green run. Offer once when the queue goes idle; after a no, offer again only when more have landed. Red: the analyst writes the bug tickets (next milestone) |
 | `LESSONS-FULL` | Brief the analyst to tidy `lessons.md` |
 | `WAIT <id> <role> <agent>` | Nothing: a notification comes when it reports. Never poll, never sleep |
-| `BUSY` / `IDLE` | Agents work / nothing is left. At `IDLE`, report to the owner (below) |
+| `BUSY` / `IDLE` | Agents work / nothing is left. `agt commit-board` first; at `IDLE`, report to the owner (below) |
 <!-- Assumption NF8FMG: TEST-9 leaves "many tickets" open; agt next offers full tests after any landing since the last green run, and the foreman offers once when the queue goes idle, and again after a no only when more tickets have landed. -->
 
 Several dispatch lines go out together, in one message: tickets run side by

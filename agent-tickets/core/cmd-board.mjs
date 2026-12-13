@@ -37,8 +37,18 @@ export function init(argv) {
     fs.writeFileSync(path.join(board.dir, 'settings.json'), JSON.stringify(s, null, 2) + '\n');
   }
   const settings = B.readSettings(board);
-  const why = B.commitBoard({ ...board, settings }, 'agt init: the agent-tickets board');
+  const { why } = B.commitBoard({ ...board, settings }, 'agt init: the agent-tickets board');
   say(`${fresh ? 'INIT' : 'EXISTS'} ${board.dir}`, `SETTINGS ${path.join(board.dir, 'settings.json')}`, why ? `NOT-COMMITTED ${why}` : `COMMITTED the board on ${settings.main_branch}`);
+}
+
+// ----- commit-board (AQ1K08) -----
+
+export function commitBoardCmd(argv) {
+  const { opt } = parseArgs(argv, { values: ['message'] });
+  const board = B.openBoard();
+  const r = B.commitBoard(board, opt.message || 'agt: the board');
+  if (r.why) die(`NOT-COMMITTED ${r.why}`);
+  say(r.commit ? `COMMITTED ${r.commit} the board on ${board.settings.main_branch}` : 'NOTHING the board has nothing to commit');
 }
 
 // ----- new (LIFE-T1, LIFE-T2 when it goes straight to todo) -----

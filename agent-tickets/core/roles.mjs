@@ -2,7 +2,7 @@
 // Assumption 7CTX0P: OPEN-4. The role reaches agt through the environment
 // variable AGT_ROLE (worker, reviewer or analyst; AGT_AGENT carries the
 // agent id), which the plugin's PreToolUse hook writes in front of every
-// agt call a subagent makes (`agt guard`). With no AGT_ROLE the caller
+// Bash call a subagent makes (`agt guard`). With no AGT_ROLE the caller
 // is the foreman, speaking for the owner, and nothing is refused.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,7 +10,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import * as B from './board.mjs';
 import { stateOf } from './state.mjs';
-import { shellEffects, agtCall } from './shell.mjs';
+import { shellEffects } from './shell.mjs';
 import { run, die } from './util.mjs';
 
 const READ = ['help', 'show', 'ls', 'status', 'history', 'questions', 'labels', 'label-id', 'next', 'milestone', 'lessons', 'context'];
@@ -41,10 +41,9 @@ export const role = () => process.env.AGT_ROLE || null;
 // (ps) and takes the role of the outermost one whose prefix names this
 // board; a test suite's throwaway boards have other names and stay free.
 // TechDebt Planned role-from-ancestors: with no ps (Windows) nothing is
-// found; and a Bash call that is not an agt call carries no prefix (the
-// guard does not rewrite it), so agt started inside it (a script, bash -c,
-// a cwd outside the board's repo) runs as the foreman. Such a call goes
-// through the user's own permission flow, never approved by the guard.
+// found but the environment; and a Bash call made outside the board's repo
+// carries no prefix (the guard gives no answer there), so agt started
+// inside it runs as the foreman.
 export const boardMark = (root) => createHash('sha1').update(real(root)).digest('hex').slice(0, 12);
 
 const PREFIX = /export AGT_ROLE=(worker|reviewer|analyst) AGT_AGENT=([A-Za-z0-9_-]*) AGT_BOARD=([0-9a-f]{12})/;
@@ -204,8 +203,8 @@ function placeOf(ctx, p) {
 // programs (scripts, node -e, python -c, npm scripts, make, find
 // -exec/-delete, xargs), paths built from variables or command
 // substitution (a git -C "$d" or --work-tree "$d" included), and git
-// aliases are not seen. Since only agt calls are rewritten by the guard
-// (:65VFRV), what it misses goes through the user's own permission flow;
+// aliases are not seen. The guard approves nothing (:65VFRV): what it
+// misses goes through the user's own permission flow;
 // agt's own refusals, submit's and verdict's checks of the branch, and
 // land's checks of the main tree stand behind it.
 function bashRefusal(ctx, command) {
@@ -234,7 +233,7 @@ function bashRefusal(ctx, command) {
 
 // Input: the hook's JSON. Output: null (no answer at all: Claude Code's
 // normal permission flow, as without the plugin), { deny: reason }, or
-// { updatedInput } for an agt call.
+// { updatedInput } for a Bash call (the role prefix).
 export function guardDecision(inp) {
   const r = String(inp.agent_type || '').match(ROLE_OF_TYPE)?.[1];
   if (!r || !inp.agent_id) return null; // the main session (the foreman), or not our agent
@@ -248,7 +247,7 @@ export function guardDecision(inp) {
   if (!fs.existsSync(path.join(boardDir, 'settings.json'))) return null; // a repo without a board
   const wtRoot = path.join(boardDir, 'worktrees');
   if (inp.tool_name === 'Bash') {
-    if (typeof ti.command !== 'string') return null;
+    if (typeof ti.command !== 'string' || !ti.command.trim()) return null;
     let own;
     const ctx = {
       r, cwd, root, boardDir, wtRoot, gitCommon: real(rr.out),
@@ -265,18 +264,14 @@ export function guardDecision(inp) {
     };
     const why = bashRefusal(ctx, ti.command);
     if (why) return { deny: why };
-    const call = agtCall(ti.command);
-    // agt among other commands would run without the prefix, as the foreman.
-    if (call === 'mixed') return { deny: `agent-tickets: run agt alone, in a Bash call of its own (several agt commands may be joined by && or ;): no cd, pipe, substitution or other command around it; agt finds the board from any folder of the repo. Otherwise the guard cannot tell agt that a ${r} is calling (AGT-33).` };
-    // Assumption 65VFRV: OPEN-4. Only an agt call is rewritten: it gets the
-    // prefix (export AGT_ROLE=<role> AGT_AGENT=<id> AGT_BOARD=<board>;) as
-    // updatedInput, with no permission decision, so the user's permission
-    // flow (prompts, their allow, ask and deny rules) applies to it as to
-    // any call; kerjaan2's guard did the same, and its role refusals in real
-    // use show the rewritten command ran. Every other Bash call gets no
-    // answer, or a deny.
-    if (call === 'pure') return { updatedInput: { ...ti, command: `export AGT_ROLE=${r} AGT_AGENT=${agent} AGT_BOARD=${boardMark(root)}; ${ti.command}` } };
-    return null;
+    // Assumption 65VFRV: OPEN-4. As kerjaan2's guard did, every Bash call
+    // of the agent that is not denied gets the prefix (export
+    // AGT_ROLE=<role> AGT_AGENT=<id> AGT_BOARD=<board>;) as updatedInput,
+    // with no permission decision, so the user's permission flow (prompts,
+    // their allow, ask and deny rules) applies to it as to any call, and agt
+    // started anywhere inside it (a script, npm, bash -c, after a cd) knows
+    // its caller.
+    return { updatedInput: { ...ti, command: `export AGT_ROLE=${r} AGT_AGENT=${agent} AGT_BOARD=${boardMark(root)}; ${ti.command}` } };
   }
   const file = ti.file_path || ti.notebook_path;
   if (!['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(inp.tool_name) || !file) return null;
