@@ -89,6 +89,7 @@ export function release(argv) {
     if (t.status !== 'in_progress') die(`${t.id} is in ${t.status}; only a ticket in in_progress is released (LIFE-T26)`);
     const s = stateOf(board, t);
     if (s.owner === 'stopped') die(`${t.id} is already stopped (${s.stopped.why}); it waits for the owner`);
+    if (s.ownerWait) die(`${t.id} already waits for the owner (${s.ownerWait}); put that to the owner first (agt questions)`);
     B.log(board, t.id, 'released', { role: 'worker', agent: s.worker || undefined, stopped: why });
     recordStop(board, t.id, `Worker ${s.worker || ''} stopped: ${why}`.replace('  ', ' '));
     console.log(`STOPPED ${t.id}: its worker stopped (${why}). The ticket waits for the owner and uses no room meanwhile (agt questions).`);

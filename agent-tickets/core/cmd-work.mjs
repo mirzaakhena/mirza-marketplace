@@ -172,7 +172,9 @@ function noteTimeouts(board, t, results, kind) {
       : 'Find what waits: a test that reads input, a server or watcher never closed, a loop with no limit.',
     s.owner === 'stopped'
       ? `STOPPED ${t.id}: time ${s.timeouts} since the owner last decided; the ticket is stopped and waits for the owner${kind === 'land' ? ' (agt questions)' : '. Report: STOPPED — its tests reached the time limit twice.'}`
-      : `It is recorded on ${t.id}. Look into it yourself before you run the tests again: a second time stops the ticket for the owner.`,
+      : kind === 'land'
+        ? `It is recorded on ${t.id}; its worker looks into it before the tests run again: a second time stops the ticket for the owner.`
+        : `It is recorded on ${t.id}. Look into it yourself before you run the tests again: a second time stops the ticket for the owner.`,
   ];
 }
 

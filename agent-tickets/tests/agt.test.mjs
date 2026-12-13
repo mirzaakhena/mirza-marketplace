@@ -1460,6 +1460,16 @@ test('TEST-15: a timeout is recorded; the second stops the ticket for the owner;
   assert.equal(o.code, 0, o.out);
 });
 
+test('LIFE-T26: release is refused while the ticket already waits for the owner', () => {
+  const r = repo();
+  const id = todo(r);
+  started(r, id);
+  r.k('agent', id, 'worker', 'w1');
+  r.k('ask', id, 'refund dua kali?', '--gap', 'K7M2QX', W);
+  assert.match(r.k('release', id, 'worker', '--stopped', 'x').out, /already waits for the owner \(question\)/);
+  assert.match(r.k('next').out, new RegExp(`OWNER ${id} question`));
+});
+
 test('LIFE-T26: release --stopped stops a ticket in in_progress; refusals; retry-new asks for a new worker; amend clears it', () => {
   const r = repo();
   const id = todo(r);

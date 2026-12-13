@@ -1,7 +1,8 @@
 # Adoption: agent-tickets, kerjaan2, skeleto
 
 Pengingat apakah sebuah fitur kerjaan2 atau skeleto sudah diadopsi, diganti,
-digugurkan, atau belum dibangun. Dasar: inventaris per commit `98b19bb`
+digugurkan, atau belum dibangun, dikelompokkan per status supaya
+perkembangannya mudah dipantau. Dasar: inventaris kerjaan2 per commit `98b19bb`
 (13 Desember 2026). Nomor § merujuk catatan keputusan pemilik
 (`development-process/proses-development.md`).
 
@@ -15,77 +16,106 @@ dibangun), **ditanya** (menunggu keputusan pemilik).
 
 ## kerjaan2
 
-| Fitur kerjaan2 | Status | Di agent-tickets / alasan |
-|---|---|---|
-| Papan per folder status, `k2 init` | diubah | `.agent-tickets/`, `agt init`; tanpa `cancel` |
-| Status `cancel` | ditanya | Belum diputuskan pemilik |
-| Id tiket | diadopsi | `yymmddHHMMSS`, lalu `-2` |
-| Bagian tiket | diubah | Assumptions/Decisions ke code labels, Follow-ups gugur (§44) |
-| Frontmatter priority, lane, solo, touches | gugur | Lane gugur (§76); area bukan konsep (§62) |
-| `k2 new` | diubah | `agt new` oleh analyst (§62) |
-| `k2 quick` | gugur | Semua tiket ditulis analyst; diganti light ticket |
-| `k2 set`, `rename`, `move` | diubah | `agt set`, `agt write`, `agt move` (backlog↔todo) |
-| `show`, `ls`, `status`, `history` | diadopsi | `agt show/ls/status/history` |
-| `settings.yml` | diubah | `settings.json` dengan setting baru (§64, §66, §78, §92) |
-| `k2 commit-board` | diadopsi | `agt commit-board` sekali per batch; init dan land meng-commit sendiri |
-| Planner, queue, goal, pause, together, `k2 go` | gugur | §57, §75 |
-| `k2 ready` | diganti | Tanda `ready` saat seal (§62) |
-| Survei dan `flag --order` | diubah | `agt stop --prerequisite` di DoD stage (§54) |
-| `flag --conflict` | gugur | §54 |
-| `k2 ask --blocking` | diubah | `agt ask` di DoD stage, `--gap` di work stage (§62, §67) |
-| How to reproduce | diubah | Wajib untuk bug (§77) |
-| Out of scope opsional | diubah | Wajib, tembok (§45, §67) |
-| Seal saat start | diubah | Seal saat DoD disepakati, mencakup seluruh contract (§80, §81) |
-| `k2 amend --why` | diubah | `agt amend --words`; tiket done kembali ke todo |
-| 3 lane, `strict_paths` | diganti | Light ticket + sensitive_paths + red-proof (§76, §78) |
-| Lane naik otomatis | diadopsi | RAISED saat land |
-| `k2 start` | diadopsi | `agt start`, branch `agt/<id>` |
-| `max_parallel` | diadopsi | Tanpa queue.yml |
-| `k2 submit` | diubah | Tanpa merge main saat submit |
-| `k2 verdict --fail` | diubah | `agt verdict --grounds` merujuk DoD (§49) |
-| Reviewer "break the code" | diubah | Sabotage check hanya bila tes satu-satunya bukti atau sensitif (§74, §78) |
-| Tes yang lulus tidak diulang reviewer (`00ca835`) | diadopsi | COUNTED-RUN (§74) |
-| `k2 retry`, `k2 accept` | diubah | `agt owner retry-same|retry-new|accept` (§65) |
-| `k2 land` | diadopsi | Bentrok kembali ke worker yang sama (§72) |
-| Auto-integration, integration reviewer | gugur | §72 |
-| `assume --business` dilaporkan saat land | diubah | Baris ASSUMPTION dari code labels (§51) |
-| `assume`, `overturn`, `decide` | diganti | Code labels (§44) |
-| `check`, `uncheck`, `void` | diganti | Centang bukan bukti; void lewat amend |
-| Item `(owner)` di Done when | gugur | §79 |
-| `followup` | gugur | Reviewer tidak membuat tiket (§44–§49) |
-| `k2 inbox` | diganti | `agt questions` bernomor (§86) |
-| STUCK berbasis waktu | diganti | STUCK berbasis kegagalan berulang (AGT-44) |
-| `k2 release` | diubah | Hanya `agt release <id> worker --stopped "<alasan>"` untuk tiket in_progress: alasannya dicatat di log dan Questions, tiket menunggu owner tanpa memakai tempat (LIFE-T26). Tanpa `--stopped` tidak diadopsi: `agt agent` sudah menggantikannya (§111) |
-| `k2 test --last` | belum | |
-| `k2 doctor --fix` | diubah | `agt doctor [--fix]`: worktree liar, branch `agt/<id>` yang tiketnya done dan sudah di-merge atau tidak ada, lock basi; `--fix` hanya menghapus yang bersih. Pemeriksaan queue, state, dan tiket yang tak terbaca tidak dibawa (konsepnya tidak ada) |
-| `k2 brief` per lane/mode, `roles/*.md` | diadopsi | `agt brief` memilih blok `roles/<role>.md` dari keadaan tiket di board (worker: stage dod/work/debt dan mode-nya; reviewer: stage REVIEW dari `agt next`; analyst: `--job`); `agents/*.md` tinggal tipis (§108) |
-| Test command, `--tests`, full-test | diubah | Specific/fast/full (§64) |
-| Rerun hanya yang gagal (`daa5963`) | diubah | `agt test --failed` (§85) |
-| Tes gagal disebut namanya | diadopsi | |
-| Batas waktu tes | diadopsi | 15 menit |
-| Dua kali timeout menghentikan tiket | diadopsi | Setiap timeout `agt test`/`agt submit`/land dicatat di tiket; yang kedua sejak keputusan owner terakhir menghentikan tiket: menunggu owner tanpa memakai tempat, `agt owner retry-same\|retry-new` atau amend, lalu hitungan mulai lagi. Full test tidak dihitung (TEST-15, §111) |
-| Tes paralel, K2_SLOT, giliran tes | belum | OPEN-5 |
-| Full test tiap 5 tiket atas izin | diganti | Otomatis saat milestone tercapai (§89, §91) |
-| Live test events, `testing/test.ts` | belum | OPEN-6 |
-| `log/<id>.jsonl`, `k2 history` | diadopsi | + board log |
-| `k2 learn`, audit lessons | diubah | `agt lessons`, batas jumlah, dirapikan analyst (§92) |
-| Worker report 6 baris | diubah | Satu baris + ≤3 catatan (§83) |
-| `k2 handoff`, Review oleh alat | diadopsi | |
-| `k2 manual` | diubah | Manual checks ditinjau di milestone gate (§79) |
-| SKILL foreman, `k2 next` | diubah | SKILL agent-tickets, `agt next` |
-| Cara bertanya ke pemilik | diadopsi | + reminder dan nomor (§86) |
-| `language` | diadopsi | §84 |
-| `roles.mjs` (hak perintah) | diadopsi | |
-| `k2-guard` (role prefix tanpa allow) | diubah | Awalan di setiap Bash agent seperti kerjaan2; `agt guard` juga memeriksa tulisan file |
-| `ancestorRole` (peran dari proses induk) | diadopsi | |
-| Hang guard (`sleep`, `tail -f`, `watch`) | diadopsi | `core/hang.mjs` dari kerjaan2; `agt guard` menolaknya untuk worker, reviewer, dan analyst di repo mana pun, sebelum pemeriksaan papan; satu baris di `roles/worker.md` dan `roles/reviewer.md` |
-| Hook `agent-sent` | diadopsi | `agt agent --hook` |
-| Hook SessionStart | diubah | `agt session-start`: baris `agt next` yang hidup (tanpa START dan OWNER), jumlah `agt questions`, ajakan `agt status`; tanpa viewer (ditunda) |
-| Hook SubagentStop | diubah | `agt subagent-stop`, hanya worker: worker yang berhenti padahal papan belum bergerak sejak ia diutus ditahan sekali (`stop_hook_active` lalu dilepas). Tanpa tanda `ended` di papan dan tanpa pengecualian run latar (agent-tickets tidak punya run latar); planner tidak ada |
-| Model per peran, owner settings | belum | OPEN-8 |
-| Anggaran kata teks agent dijaga tes | belum | |
-| `/kerjaan2:backlog` | belum | |
-| Viewer | belum | OPEN-7 |
+Ringkasan per 13 Desember 2026, sesudah langkah 1–3 (§111): 20 diadopsi, 27 diubah, 7 diganti, 7 gugur, 7 belum, 1 ditanya.
+
+### Diadopsi (diambil apa adanya)
+
+| Fitur kerjaan2 | Di agent-tickets / alasan |
+|---|---|
+| Id tiket | `yymmddHHMMSS`, lalu `-2` |
+| `show`, `ls`, `status`, `history` | `agt show/ls/status/history` |
+| `k2 commit-board` | `agt commit-board` sekali per batch; init dan land meng-commit sendiri |
+| Lane naik otomatis | RAISED saat land |
+| `k2 start` | `agt start`, branch `agt/<id>` |
+| `max_parallel` | Tanpa queue.yml |
+| Tes yang lulus tidak diulang reviewer (`00ca835`) | COUNTED-RUN (§74) |
+| `k2 land` | Bentrok kembali ke worker yang sama (§72) |
+| `k2 brief` per lane/mode, `roles/*.md` | `agt brief` memilih blok `roles/<role>.md` dari keadaan tiket di board (worker: stage dod/work/debt dan mode-nya; reviewer: stage REVIEW dari `agt next`; analyst: `--job`); `agents/*.md` tinggal tipis (§108) |
+| Tes gagal disebut namanya | TEST-5 |
+| Batas waktu tes | 15 menit |
+| Dua kali timeout menghentikan tiket | Setiap timeout `agt test`/`agt submit`/land dicatat di tiket; yang kedua sejak keputusan owner terakhir menghentikan tiket: menunggu owner tanpa memakai tempat, `agt owner retry-same\|retry-new` atau amend, lalu hitungan mulai lagi. Full test tidak dihitung (TEST-15, §111) |
+| `log/<id>.jsonl`, `k2 history` | + board log |
+| `k2 handoff`, Review oleh alat | Handoff ditulis worker, Review ditulis alat |
+| Cara bertanya ke pemilik | + reminder dan nomor (§86) |
+| `language` | §84 |
+| `roles.mjs` (hak perintah) |  |
+| `ancestorRole` (peran dari proses induk) |  |
+| Hang guard (`sleep`, `tail -f`, `watch`) | `core/hang.mjs` dari kerjaan2; `agt guard` menolaknya untuk worker, reviewer, dan analyst di repo mana pun, sebelum pemeriksaan papan; satu baris di `roles/worker.md` dan `roles/reviewer.md` |
+| Hook `agent-sent` | `agt agent --hook` |
+
+### Diubah (diambil dengan penyesuaian)
+
+| Fitur kerjaan2 | Di agent-tickets / alasan |
+|---|---|
+| Papan per folder status, `k2 init` | `.agent-tickets/`, `agt init`; tanpa `cancel` |
+| Bagian tiket | Assumptions/Decisions ke code labels, Follow-ups gugur (§44) |
+| `k2 new` | `agt new` oleh analyst (§62) |
+| `k2 set`, `rename`, `move` | `agt set`, `agt write`, `agt move` (backlog↔todo) |
+| `settings.yml` | `settings.json` dengan setting baru (§64, §66, §78, §92) |
+| Survei dan `flag --order` | `agt stop --prerequisite` di DoD stage (§54) |
+| `k2 ask --blocking` | `agt ask` di DoD stage, `--gap` di work stage (§62, §67) |
+| How to reproduce | Wajib untuk bug (§77) |
+| Out of scope opsional | Wajib, tembok (§45, §67) |
+| Seal saat start | Seal saat DoD disepakati, mencakup seluruh contract (§80, §81) |
+| `k2 amend --why` | `agt amend --words`; tiket done kembali ke todo |
+| `k2 submit` | Tanpa merge main saat submit |
+| `k2 verdict --fail` | `agt verdict --grounds` merujuk DoD (§49) |
+| Reviewer "break the code" | Sabotage check hanya bila tes satu-satunya bukti atau sensitif (§74, §78) |
+| `k2 retry`, `k2 accept` | `agt owner retry-same\|retry-new\|accept` (§65); juga untuk tiket yang berhenti (TEST-15, LIFE-T26) |
+| `assume --business` dilaporkan saat land | Baris ASSUMPTION dari code labels (§51) |
+| `k2 release` | Hanya `agt release <id> worker --stopped "<alasan>"` untuk tiket in_progress: alasannya dicatat di log dan Questions, tiket menunggu owner tanpa memakai tempat (LIFE-T26). Tanpa `--stopped` tidak diadopsi: `agt agent` sudah menggantikannya (§111) |
+| `k2 doctor --fix` | `agt doctor [--fix]`: worktree liar, branch `agt/<id>` yang tiketnya done dan sudah di-merge atau tidak ada, lock basi; `--fix` hanya menghapus yang bersih. Pemeriksaan queue, state, dan tiket yang tak terbaca tidak dibawa (konsepnya tidak ada) |
+| Test command, `--tests`, full-test | Specific/fast/full (§64) |
+| Rerun hanya yang gagal (`daa5963`) | `agt test --failed` (§85) |
+| `k2 learn`, audit lessons | `agt lessons`, batas jumlah, dirapikan analyst (§92) |
+| Worker report 6 baris | Satu baris + ≤3 catatan (§83) |
+| `k2 manual` | Manual checks ditinjau di milestone gate (§79) |
+| SKILL foreman, `k2 next` | SKILL agent-tickets, `agt next` |
+| `k2-guard` (role prefix tanpa allow) | Awalan di setiap Bash agent seperti kerjaan2; `agt guard` juga memeriksa tulisan file |
+| Hook SessionStart | `agt session-start`: baris `agt next` yang hidup (tanpa START dan OWNER), jumlah `agt questions`, ajakan `agt status`; tanpa viewer (ditunda) |
+| Hook SubagentStop | `agt subagent-stop`, hanya worker: worker yang berhenti padahal papan belum bergerak sejak ia diutus ditahan sekali (`stop_hook_active` lalu dilepas). Tanpa tanda `ended` di papan dan tanpa pengecualian run latar (agent-tickets tidak punya run latar); planner tidak ada |
+
+### Diganti (cara lain di agent-tickets)
+
+| Fitur kerjaan2 | Di agent-tickets / alasan |
+|---|---|
+| `k2 ready` | Tanda `ready` saat seal (§62) |
+| 3 lane, `strict_paths` | Light ticket + sensitive_paths + red-proof (§76, §78) |
+| `assume`, `overturn`, `decide` | Code labels (§44) |
+| `check`, `uncheck`, `void` | Centang bukan bukti; void lewat amend |
+| `k2 inbox` | `agt questions` bernomor (§86) |
+| STUCK berbasis waktu | STUCK berbasis kegagalan berulang (AGT-44) |
+| Full test tiap 5 tiket atas izin | Otomatis saat milestone tercapai (§89, §91) |
+
+### Gugur (ditinggalkan atas keputusan pemilik)
+
+| Fitur kerjaan2 | Di agent-tickets / alasan |
+|---|---|
+| Frontmatter priority, lane, solo, touches | Lane gugur (§76); area bukan konsep (§62) |
+| `k2 quick` | Semua tiket ditulis analyst; diganti light ticket |
+| Planner, queue, goal, pause, together, `k2 go` | §57, §75 |
+| `flag --conflict` | §54 |
+| Auto-integration, integration reviewer | §72 |
+| Item `(owner)` di Done when | §79 |
+| `followup` | Reviewer tidak membuat tiket (§44–§49) |
+
+### Belum dibangun
+
+| Fitur kerjaan2 | Di agent-tickets / alasan |
+|---|---|
+| `k2 test --last` | Agent-tickets menjalankan tes di latar depan saja, jadi kebutuhannya belum terlihat |
+| Tes paralel, K2_SLOT, giliran tes | OPEN-5 |
+| Live test events, `testing/test.ts` | OPEN-6 |
+| Model per peran, owner settings | OPEN-8 |
+| Anggaran kata teks agent dijaga tes |  |
+| `/kerjaan2:backlog` |  |
+| Viewer | OPEN-7 |
+
+### Menunggu keputusan pemilik
+
+| Fitur kerjaan2 | Di agent-tickets / alasan |
+|---|---|
+| Status `cancel` | Belum diputuskan pemilik |
 
 ## skeleto
 
