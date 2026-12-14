@@ -381,6 +381,21 @@ function todoGroups(items) {
 }
 
 const shortId = (id) => h('span', { class: 'id' }, id.slice(0, 6), '·', h('b', {}, id.slice(6)));
+// A card's id: a click copies it (and does not open the card).
+function copyId(id) {
+  const el = h('span', { class: 'id copyid', title: 'Click to copy the ticket id' }, id.slice(0, 6), '·', h('b', {}, id.slice(6)));
+  el.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    try {
+      await navigator.clipboard.writeText(id);
+      el.classList.add('copied');
+      el.title = 'Copied';
+      setTimeout(() => { el.classList.remove('copied'); el.title = 'Click to copy the ticket id'; }, 1200);
+    } catch {}
+  });
+  return el;
+}
 // Done when: one square per line, filled once the ticket met its DoD (YDP4RV).
 const dwWords = (t) => `${t.checks.length} line${t.checks.length > 1 ? 's' : ''}${t.met ? ', met' : ', not met yet'}`;
 const checksEl = (t) => (t.checks.length ? h('span', { class: 'checks', title: `Done when: ${dwWords(t)}` }, t.checks.map((c) => h('i', { class: c ? 'on' : '' })), h('span', {}, `${t.checks.length}`)) : null);
@@ -406,7 +421,7 @@ function card(t) {
   const open = S.route.q.get('t') === t.id;
   const step = S.steps[t.id];
   const c = h('button', { class: `card${open ? ' open' : ''}${t.ownerWait ? ' needs' : ''}`, 'data-id': t.id, onclick: () => openTicket(t.id) },
-    h('span', { class: 'row' }, shortId(t.id), h('span', {}, t.type)),
+    h('span', { class: 'row' }, copyId(t.id), h('span', {}, t.type)),
     h('span', { class: 'title' }, t.title),
     t.checks.length || t.questions ? h('span', { class: 'marks' }, checksEl(t), t.questions ? h('span', { class: 'qbadge' }, `? ${t.questions} question${t.questions > 1 ? 's' : ''}`) : null) : null,
     t.status === 'done' || t.status === 'backlog' || t.status === 'cancel'
@@ -511,7 +526,7 @@ function replayTickets() {
 function replayCard(t) {
   const what = t.step === 'untracked' && (!t.last || t.last.at <= t.since) ? 'Moved outside its log' : t.last ? eventWords(t.last, new Set()).title : '–';
   return h('button', { class: `card${S.route.q.get('t') === t.id ? ' open' : ''}`, 'data-id': t.id, 'data-rid': t.id, onclick: () => openTicket(t.id), title: 'Open the ticket as it is now' },
-    h('span', { class: 'row' }, shortId(t.id), h('span', {}, t.type)),
+    h('span', { class: 'row' }, copyId(t.id), h('span', {}, t.type)),
     h('span', { class: 'title' }, t.title),
     h('span', { class: 'state' }, h('span', { class: 'ph' }, what), t.last ? h('span', { class: 'ms' }, stamp(t.last.at).slice(5, 16)) : null, t.light ? h('span', { class: 'tag' }, 'light') : null, t.milestone ? h('span', { class: 'ms' }, t.milestone) : null));
 }
@@ -1192,7 +1207,11 @@ function testsTables(d) {
       [x.log ? h('span', { title: x.log }, where(x.log.replace(/^.*\/(\.agent-tickets\/)/, '$1'))) : '—', 'c-where'],
     ])))
     : none('No finished test run recorded on this board yet.');
-  return [h('h3', { class: 'tablehead' }, 'Running now'), now, h('h3', { class: 'tablehead' }, 'Latest finished'), done];
+  const sub = S.route.q.get('tsub') === 'finished' ? 'finished' : 'running';
+  const pick = h('div', { class: 'segmented', role: 'group', 'aria-label': 'Test runs' }, [['running', 'Running now', running.length], ['finished', 'Latest finished', fin.length]].map(([k, l, n]) => h('button', {
+    'aria-pressed': String(k === sub), onclick: () => { setParams({ tsub: k === 'running' ? null : k }); tabBody(); },
+  }, l, ' ', h('span', { class: 'muted' }, n))));
+  return [h('div', { class: 'filterbar' }, pick), sub === 'running' ? now : done];
 }
 
 // ----- the agent drawer: what one agent did, from its transcript -----

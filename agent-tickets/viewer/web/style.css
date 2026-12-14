@@ -367,3 +367,7 @@ b.warn { color: var(--warn) }
 .st.res-fail { border-color: var(--bad); color: var(--bad) }
 .st.res-timeout { background: var(--warn); border-color: var(--warn); color: #fff }
 code.cmd.small { font-size: 11px; color: var(--muted) }
+
+.copyid { cursor: copy; border-radius: 4px }
+.copyid:hover { background: color-mix(in srgb, var(--ink) 10%, transparent) }
+.copyid.copied::after { content: ' copied'; font-weight: 600; color: var(--good, #2e9d6a) }
