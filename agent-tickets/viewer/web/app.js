@@ -36,7 +36,7 @@ const ARCHIVE_KEY = 'agt-view:archived';
 const ID_RE = /\b\d{12}(?:-\d+)?\b/g;
 
 const $ = (sel, root = document) => root.querySelector(sel);
-const S = { agent: null, route: null, boards: null, boardsKey: '', board: null, steps: {}, running: [], ticket: null, es: null, conn: null, error: null, down: false, pickerOpen: false, tabs: {} };
+const S = { agent: null, route: null, boards: null, boardsKey: '', board: null, steps: {}, running: [], ticket: null, es: null, conn: null, error: null, down: false, pickerOpen: false, tabs: {}, demo: false, demoOpen: false, demoBoard: null };
 
 // ----- tiny DOM builder: text is always text, never HTML -----
 function h(tag, attrs, ...kids) {
@@ -148,7 +148,7 @@ window.addEventListener('popstate', route);
 
 // ----- data -----
 async function api(path) {
-  const r = await fetch(path, { cache: 'no-store' });
+  const r = await fetch(demoQ(path), { cache: 'no-store' });
   const body = await r.json().catch(() => ({ error: `bad answer from the server (${r.status})` }));
   if (!r.ok) throw Object.assign(new Error(body.error || r.statusText), { status: r.status });
   return body;
@@ -194,7 +194,7 @@ function topBar() {
   fill(top);
   const crumb = h('nav', { class: 'crumb', 'aria-label': 'Breadcrumb' }, h('a', { class: 'brand', href: '/', 'data-nav': '' }, 'agent-tickets'));
   add(top, crumb);
-  if (S.route.page !== 'board') return add(top, h('span', { class: 'spacer' }), themeButton());
+  if (S.route.page !== 'board') return add(top, h('span', { class: 'spacer' }), demoBits(), themeButton());
   add(crumb, h('span', { class: 'sep' }, '/'), picker());
   const tab = topOf();
   add(top, h('nav', { class: 'tabs', 'aria-label': 'Board views' }, BOARD_TABS.map((t) => {
@@ -203,6 +203,7 @@ function topBar() {
   })));
   add(top, h('span', { class: 'spacer' }));
   const c = S.conn === true ? 'on' : S.conn === false ? 'off' : '';
+  add(top, demoBits());
   add(top, h('span', { class: `conn ${c}`, title: c === 'on' ? 'Live: changes appear as they happen' : 'Not connected: changes do not appear until the stream is back' }, h('i'), c === 'on' ? 'live' : c === 'off' ? 'offline' : 'connecting'));
   add(top, themeButton());
 }
@@ -736,6 +737,7 @@ document.addEventListener('keydown', (e) => {
     topBar();
   } else if (e.key === 'Escape' && S.route?.q.get('t')) closeTicket();
   else if (e.key === 'Escape' && S.route?.q.get('agent')) closeAgent();
+  else if (e.key === 'Escape' && S.demoOpen) closeDemo();
 });
 
 // Text with `code` and ticket ids that open the ticket (F62).
@@ -981,7 +983,7 @@ function tabPage(tab) {
   if ($('.tabpage', view)?.dataset.tab !== tab) {
     const status = h('span', { class: 'count', role: 'status' });
     const search = h('input', { type: 'search', placeholder: `Search ${VIEWS.find((t) => t.id === tab).label}…`, 'aria-label': 'Search the rows', autocomplete: 'off', value: S.route.q.get('q') || '', oninput: (e) => { setParams({ q: e.target.value.trim() }); tabBody(); } });
-    fill(view, h('div', { class: 'tabpage', 'data-tab': tab }, topOf() === 'control' ? h('nav', { class: 'subtabs', id: 'subtabs', 'aria-label': `${CONTROL_LABEL} views` }) : null, h('div', { class: 'toolbar' }, search, status, h('div', { class: 'toolslot', id: 'toolslot' })), h('p', { class: 'lead', id: 'lead' }), h('div', { id: 'tabbody' })));
+    fill(view, h('div', { class: 'tabpage', 'data-tab': tab }, h('div', { class: 'toolbar' }, search, status, topOf() === 'control' ? h('nav', { class: 'subtabs segtabs', id: 'subtabs', 'aria-label': `${CONTROL_LABEL} views` }) : null, h('div', { class: 'toolslot', id: 'toolslot' })), h('p', { class: 'lead', id: 'lead' }), h('div', { id: 'tabbody' })));
   }
   const fresh = !$('#tabbody').childElementCount;
   if (!S.tabs[dataOf(tab)]) loadTabs([dataOf(tab)]);
@@ -999,7 +1001,6 @@ const LEADS = {
   Decision: 'The owner\'s answers, written where they take effect, with what they decide.',
   Assumption: 'Choices a worker made without the owner\'s answer; the code depends on them. Open ones are in the owner queue.',
   Recommendation: 'Proposals waiting for the owner\'s decision; the code does not depend on them yet.',
-  tests: 'Test runs going now (agt test, agt submit, land, agt fulltest), then the latest finished ones from the ticket logs and the board log.',
 };
 
 // What a reader sees of a cell, for the search.
@@ -1011,9 +1012,10 @@ function tabBody() {
   const def = VIEWS.find((t) => t.id === tab);
   subTabs();
   const d = S.tabs[dataOf(tab)];
-  fill($('#lead'), LEADS[def.kind || tab]);
-  $('#lead').hidden = !LEADS[def.kind || tab];
-  if (tab !== 'agents') fill($('#toolslot'));
+  const lead = topOf() === 'control' ? null : LEADS[def.kind || tab];
+  fill($('#lead'), lead);
+  $('#lead').hidden = !lead;
+  if (tab !== 'agents' && tab !== 'tests') fill($('#toolslot'));
   const keepX = $('.tablewrap', body)?.scrollLeft || 0;
   if (!d) return fill(body, h('p', { class: 'note' }, 'Loading…'));
   if (d.error) return fill(body, h('p', { class: 'note err' }, d.error));
@@ -1211,7 +1213,8 @@ function testsTables(d) {
   const pick = h('div', { class: 'segmented', role: 'group', 'aria-label': 'Test runs' }, [['running', 'Running now', running.length], ['finished', 'Latest finished', fin.length]].map(([k, l, n]) => h('button', {
     'aria-pressed': String(k === sub), onclick: () => { setParams({ tsub: k === 'running' ? null : k }); tabBody(); },
   }, l, ' ', h('span', { class: 'muted' }, n))));
-  return [h('div', { class: 'filterbar' }, pick), sub === 'running' ? now : done];
+  fill($('#toolslot'), pick);
+  return [sub === 'running' ? now : done];
 }
 
 // ----- the agent drawer: what one agent did, from its transcript -----
@@ -1338,9 +1341,10 @@ function refreshAgent() {
 // changes.
 function connect(name) {
   const agents = tabOf() === 'agents' || !!S.route.q.get('agent');
-  if (S.es && S.es.name === name && S.es.agents === agents) return;
+  if (S.es && S.es.name === name && S.es.agents === agents && S.es.demoKey === demoParam()) return;
   disconnect();
-  const es = new EventSource(`/api/b/${encodeURIComponent(name)}/events${agents ? '?agents=1' : ''}`);
+  const es = new EventSource(demoQ(`/api/b/${encodeURIComponent(name)}/events${agents ? '?agents=1' : ''}`));
+  es.demoKey = demoParam();
   es.name = name;
   es.agents = agents;
   S.es = es;
@@ -1459,4 +1463,177 @@ function render() {
   if (S.route.page === 'home') homePage();
   else { topBar(); boardPage(); }
 }
-route();
+// ----- demo mode (agt view --demo) -----
+// The server shows synthetic boards held in memory; the owner sets each
+// ticket's state in the Demo settings panel. The settings are kept in this
+// browser and sent with every request (?demo=<base64url JSON>); the server
+// computes every answer from the fixture and these settings, so every count
+// and badge follows them.
+// Assumption MVSA1Z: the demo settings are kept per browser under
+// localStorage agt-view:demo:v1 ({ v: 1, boards: { <name>: { preset, set,
+// add, del } } }); the panel is not kept in the address; a ticket's
+// blocked_by is set to one ticket (or none) in the panel; choosing
+// "blocked" with no blocker names the first other open ticket, choosing
+// "re-examined" names a cancelled ticket when there is one; choosing a
+// situation other than "waits for owner: question" sets its open questions
+// to 0 (open questions make the card wait for the owner).
+const DEMO_KEY = 'agt-view:demo:v1';
+const DEMO_FIRST = { backlog: 'backlog', todo: 'dod-stage', in_progress: 'working', review: 'reviewing', done: 'done', cancel: 'cancel' };
+function demoGet() {
+  try {
+    const o = JSON.parse(localStorage.getItem(DEMO_KEY));
+    return o && o.v === 1 && o.boards && typeof o.boards === 'object' ? o : { v: 1, boards: {} };
+  } catch {
+    return { v: 1, boards: {} };
+  }
+}
+const b64url = (text) => btoa(String.fromCharCode(...new TextEncoder().encode(text))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+function demoParam() {
+  if (!S.demo) return '';
+  const o = demoGet();
+  return Object.keys(o.boards).length ? b64url(JSON.stringify(o)) : '';
+}
+function demoQ(path) {
+  const p = demoParam();
+  return p ? `${path}${path.includes('?') ? '&' : '?'}demo=${p}` : path;
+}
+function demoSave(o) {
+  for (const [k, v] of Object.entries(o.boards)) if (!v || !Object.keys(v).length) delete o.boards[k];
+  try { localStorage.setItem(DEMO_KEY, JSON.stringify(o)); } catch {}
+  demoChanged();
+}
+function demoEdit(board, fn) {
+  const o = demoGet();
+  o.boards[board] = o.boards[board] || {};
+  fn(o.boards[board], o);
+  demoSave(o);
+}
+// Every page follows a change at once, as the live viewer would show it.
+async function demoChanged() {
+  closeReplay();
+  if (S.route.page === 'board') {
+    connect(S.route.name);
+    await loadBoard();
+    const tab = tabOf();
+    loadTabs(['labels', 'questions', ...(tab === 'history' || S.tabs.history ? ['history'] : []), ...(tab === 'agents' ? ['agents'] : []), ...(tab === 'tests' ? ['tests'] : [])]);
+    loadTicket();
+    loadAgent();
+  }
+  await loadBoards();
+  topBar();
+  if (S.route.page === 'home') homePage();
+  demoPanel();
+}
+function demoBits() {
+  if (!S.demo) return null;
+  return [
+    h('span', { class: 'badge demo', title: 'Demo mode: synthetic boards held in memory, not a real board' }, 'DEMO'),
+    h('button', { class: 'linkbtn demobtn', 'aria-expanded': String(S.demoOpen), onclick: () => (S.demoOpen ? closeDemo() : openDemo()) }, 'Demo settings'),
+  ];
+}
+function openDemo() {
+  S.demoOpen = true;
+  topBar();
+  demoPanel(true);
+}
+function closeDemo() {
+  S.demoOpen = false;
+  fill($('#demo-root'));
+  topBar();
+  $('.demobtn')?.focus();
+}
+let demoSeq = 0;
+async function demoPanel(focus = false) {
+  const root = $('#demo-root');
+  if (!S.demo || !S.demoOpen) return fill(root);
+  const names = (S.boards?.boards || []).map((b) => b.name);
+  const name = (S.route.page === 'board' ? S.route.name : null) || (names.includes(S.demoBoard) ? S.demoBoard : names[0]) || 'demo-shop';
+  S.demoBoard = name;
+  const mine = ++demoSeq;
+  let d;
+  try {
+    d = await api(`/api/b/${encodeURIComponent(name)}/demo`);
+  } catch (e) {
+    d = { error: e.message };
+  }
+  if (mine !== demoSeq || !S.demoOpen) return;
+  const prev = $('.pane', root);
+  const keep = prev ? prev.scrollTop : 0;
+  const close = h('button', { class: 'iconbtn close', 'aria-label': 'Close demo settings', title: 'Close (Escape)', onclick: closeDemo }, svg(ICON.x));
+  const head = h('header', {}, h('div', { class: 'hrow' }, h('span', { class: 'badge demo small' }, 'DEMO'), h('h1', {}, 'Demo settings'), close));
+  const panel = h('aside', { class: 'drawer demo-drawer', role: 'dialog', 'aria-label': 'Demo settings' }, head);
+  fill(root, panel);
+  if (d.error) {
+    add(head, h('p', { class: 'note' }, d.error));
+    return;
+  }
+  const edit = (fn) => demoEdit(name, fn);
+  const boardSel = S.route.page === 'board' ? h('span', { class: 'mono' }, name)
+    : h('select', { 'aria-label': 'Board', onchange: (e) => { S.demoBoard = e.target.value; demoPanel(); } }, names.map((n) => h('option', { value: n, selected: n === name }, n)));
+  const title = h('input', { type: 'text', placeholder: 'Title of a new ticket', 'aria-label': 'Title of a new ticket' });
+  const addBtn = h('button', { class: 'linkbtn', onclick: () => edit((b) => {
+    const used = new Set(d.tickets.map((t) => t.id).concat((b.add || []).map((a) => a.id)));
+    let n = 1;
+    while (used.has(`26121590${String(n).padStart(4, '0')}`)) n++;
+    b.add = [...(b.add || []), { id: `26121590${String(n).padStart(4, '0')}`, title: title.value.trim() || `Tiket demo baru ${n}` }];
+  }) }, '+ Add ticket');
+  add(head,
+    h('p', { class: 'muted small tnote' }, 'Set the state of every ticket; every page follows at once. Kept in this browser only; nothing is written anywhere.'),
+    h('div', { class: 'demo-global' },
+      h('label', {}, 'Board ', boardSel),
+      h('label', {}, 'Preset ', h('select', { onchange: (e) => edit((b) => { for (const k of Object.keys(b)) delete b[k]; if (e.target.value !== 'every') b.preset = e.target.value; }) }, d.presets.map(([k, l]) => h('option', { value: k, selected: k === d.preset }, l)))),
+      h('button', { class: 'linkbtn', title: 'Back to the fixture of this board', onclick: () => edit((b) => { for (const k of Object.keys(b)) delete b[k]; }) }, 'Reset board'),
+      h('button', { class: 'linkbtn', title: 'Back to the fixture of every board', onclick: () => { try { localStorage.removeItem(DEMO_KEY); } catch {} demoChanged(); } }, 'Reset all')),
+    h('div', { class: 'demo-global' }, title, addBtn));
+  const others = (t) => d.tickets.filter((x) => x.id !== t.id);
+  const sel = (label, value, options, onchange) => h('label', {}, h('span', {}, label), h('select', { onchange: (e) => onchange(e.target.value) }, options.map(([v, l]) => h('option', { value: v, selected: v === value }, l))));
+  const setT = (t, patch) => edit((b) => { b.set = b.set || {}; b.set[t.id] = { ...(b.set[t.id] || {}), ...patch }; });
+  const situation = (t, v) => {
+    const patch = { situation: v };
+    if (v === 'blocked' && !t.blocked_by.length) {
+      const first = others(t).find((x) => ['todo', 'in_progress', 'review'].includes(x.status));
+      if (first) patch.blocked_by = [first.id];
+    }
+    if (v === 'owner:reexamine') {
+      const c = others(t).find((x) => x.status === 'cancel');
+      if (c) patch.blocked_by = [c.id];
+    }
+    if (v === 'owner:question') patch.questions = Math.max(1, t.questions);
+    else if (t.questions) patch.questions = 0;
+    setT(t, patch);
+  };
+  const rows = [];
+  let lastStatus = null;
+  for (const t of [...d.tickets].sort((a, b) => STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status) || a.id.localeCompare(b.id))) {
+    if (t.status !== lastStatus) rows.push(h('h3', { class: 'demo-st', style: `--c:var(--${t.status})` }, LABEL[t.status]));
+    lastStatus = t.status;
+    const open = ['todo', 'in_progress', 'review'].includes(t.status);
+    rows.push(h('div', { class: 'demo-t', style: `--c:var(--${t.status})`, 'data-id': t.id },
+      h('div', { class: 'demo-h' }, shortId(t.id),
+        h('button', { class: 'linkish', title: 'Open the ticket', onclick: () => { if (S.route.page === 'board') openTicket(t.id); else go(href('board', name, { t: t.id })); } }, t.title),
+        h('button', { class: 'linkbtn', title: 'Remove this ticket from the demo board', onclick: () => edit((b) => { if ((b.add || []).some((a) => a.id === t.id)) b.add = b.add.filter((a) => a.id !== t.id); else b.del = [...new Set([...(b.del || []), t.id])]; if (b.set) delete b.set[t.id]; }) }, 'Remove')),
+      h('div', { class: 'demo-f' },
+        sel('Status', t.status, STATUSES.map((s) => [s, LABEL[s]]), (v) => setT(t, { status: v, situation: DEMO_FIRST[v], questions: 0 })),
+        d.situations[t.status].length > 1 ? sel('Situation', t.situation, d.situations[t.status], (v) => situation(t, v)) : null,
+        open ? sel('Agent at work', t.agent, [['none', 'none'], ['worker', 'worker'], ['reviewer', 'reviewer']], (v) => setT(t, { agent: v })) : null,
+        open && t.agent !== 'none' ? h('label', {}, h('span', {}, 'Step'), h('input', { type: 'text', value: t.step, placeholder: 'changes by itself', onchange: (e) => setT(t, { step: e.target.value }) })) : null,
+        open ? h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: t.tests, onchange: (e) => setT(t, { tests: e.target.checked }) }), 'tests running') : null,
+        open ? h('label', {}, h('span', {}, 'Open questions'), h('input', { type: 'number', min: 0, max: 9, value: t.questions, onchange: (e) => setT(t, { questions: Math.max(0, Math.min(9, Number(e.target.value) || 0)) }) })) : null,
+        h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: t.light, onchange: (e) => setT(t, { light: e.target.checked }) }), 'light'),
+        sel('Milestone', t.milestone || '', [['', 'none'], ...d.milestones.map((m) => [m.id, `${m.id} ${m.title}`])], (v) => setT(t, { milestone: v || null })),
+        sel('Blocked by', t.blocked_by[0] || '', [['', 'none'], ...others(t).map((x) => [x.id, `${x.id} ${x.title}`])], (v) => setT(t, { blocked_by: v ? [v] : [] }))),
+      h('div', { class: 'state' }, 'Card says: ', h('span', { class: `ph ${phClass(t.phase)}` }, t.phaseText))));
+  }
+  const body = h('div', { class: 'pane' }, rows);
+  add(panel, h('div', { class: 'dbody' }, body));
+  body.scrollTop = keep;
+  if (focus) close.focus();
+}
+
+(async () => {
+  try {
+    const v = await (await fetch('/api/viewer', { cache: 'no-store' })).json();
+    S.demo = !!v.demo;
+  } catch {}
+  route();
+})();

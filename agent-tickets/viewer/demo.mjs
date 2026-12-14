@@ -1,0 +1,938 @@
+// `agt view --demo`: synthetic boards held in memory, so the owner can see
+// how every ticket and every page of the viewer looks in a given state.
+// Nothing here reads or writes a file, runs git or looks at a real board.
+// Every answer is a pure function of the fixture below, the overrides the
+// page sends (its demo settings, kept in the browser) and the clock: the
+// tickets' states are set, their ticket logs are written to match, and every
+// count, badge, tab and drawer is derived from those, in the shapes the real
+// API answers (snapshot.mjs, tabs.mjs).
+// Assumption 4VK817: the demo's times are counted back from the minute
+// the server started (a ticket's log spread evenly from its birth to its
+// last line, so a restart moves every time along); the step of an agent at
+// work changes every 6 s unless the owner typed one, said by the live
+// stream; a test run marked running started two minutes before that clock;
+// one idle worker is over the context limit; the Question numbers count
+// what was answered first, then what is open.
+import { statusAfter, phaseWords } from './snapshot.mjs';
+import { modelName } from './transcript.mjs';
+import { now as stampOf } from '../core/util.mjs';
+
+export const STATUSES = ['backlog', 'todo', 'in_progress', 'review', 'done', 'cancel'];
+const CLOSED = ['done', 'cancel'];
+const OPEN = ['todo', 'in_progress', 'review'];
+const H = 3600000;
+const MIN = 60000;
+
+// The situations a ticket can be in, per status: the phases of
+// core/state.mjs phase(), shown with the same words as the cards.
+export const SITUATIONS = {
+  backlog: ['backlog'],
+  todo: ['dod-stage', 'dod-proposed', 'ready', 'blocked', 'owner:question', 'owner:dod', 'owner:reexamine', 'stopped:prerequisite', 'stopped:split'],
+  in_progress: ['working', 'rejected:1', 'land-back', 'amended', 'amended:dod-proposed', 'owner:question', 'owner:stopped', 'owner:dod'],
+  review: ['reviewing', 'raised', 'land-back-review', 'owner:rejections', 'owner:raised-dod', 'owner:question', 'owner:stopped', 'passed', 'passed:accepted'],
+  done: ['done'],
+  cancel: ['cancel'],
+};
+export const PRESETS = [['every', 'Every state once'], ['quiet', 'Quiet board'], ['busy', 'Busy board'], ['owner', 'Waiting for the owner']];
+
+// ----- small deterministic helpers -----
+const hash = (s) => {
+  let h = 2166136261;
+  for (const c of String(s)) {
+    h ^= c.charCodeAt(0);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+};
+const hex = (seed, n) => Array.from({ length: Math.ceil(n / 8) }, (_, i) => hash(`${seed}:${i}`).toString(16).padStart(8, '0')).join('').slice(0, n);
+const agentId = (seed) => `a${hex(seed, 16)}`;
+const sha = (seed) => hex(`sha:${seed}`, 40);
+const ms = (t) => (t ? new Date(String(t).replace(' ', 'T')).getTime() : null);
+
+// ----- the fixture -----
+// born: hours before the demo's clock started; last: minutes before it, the
+// time of the ticket's last log line. w: which worker of the pool works it.
+const MS_SHOP = [
+  { id: 'MS-2612080900', title: 'Fondasi kasir', passed: true, at: 160 },
+  { id: 'MS-2612100900', title: 'Keranjang dan pembayaran', passed: false, at: 100 },
+  { id: 'MS-2612130900', title: 'Laporan', passed: false, at: 10 },
+];
+const [M1, M2, M3] = MS_SHOP.map((m) => m.id);
+const T = (id, title, status, situation, more = {}) => ({ id, title, status, situation, ...more });
+const SHOP = [
+  T('261209101500', 'Ekspor laporan penjualan ke PDF', 'backlog', 'backlog', { born: 120 }),
+  T('261211143000', 'Mode gelap di layar kasir', 'backlog', 'backlog', { born: 70 }),
+  T('261213090100', 'Diskon member di keranjang', 'todo', 'dod-stage', { milestone: M2, agent: 'worker', born: 5, last: 6, w: 0 }),
+  T('261213091200', 'Struk bisa dicetak ulang', 'todo', 'dod-proposed', { milestone: M2, agent: 'reviewer', born: 5, last: 4, w: 1 }),
+  T('261212160000', 'Batas kredit pelanggan grosir', 'todo', 'owner:question', { milestone: M2, questions: 2, born: 24, last: 50, w: 2 }),
+  T('261212161000', 'Sinkron stok dengan gudang', 'todo', 'stopped:prerequisite', { milestone: M2, born: 24, last: 180, w: 2 }),
+  T('261213100000', 'Kode promo di halaman bayar', 'todo', 'ready', { milestone: M2, born: 4, last: 40, w: 0, answered: 1 }),
+  T('261213101500', 'Ubah teks tombol Bayar', 'todo', 'ready', { milestone: M2, light: true, born: 4, last: 35, w: 1 }),
+  T('261213110000', 'Riwayat transaksi per kasir', 'todo', 'blocked', { milestone: M2, blocked_by: ['261212090000'], born: 3, last: 170 }),
+  T('261212170000', 'Notifikasi stok menipis', 'todo', 'owner:reexamine', { milestone: M2, blocked_by: ['261210120000'], born: 22, last: 100 }),
+  T('261212180000', 'Pembulatan harga ke Rp100', 'todo', 'owner:dod', { milestone: M2, born: 20, last: 120, w: 3 }),
+  T('261213120000', 'Modul laporan bulanan lengkap', 'todo', 'stopped:split', { milestone: M3, born: 2, last: 70, w: 4 }),
+  T('261213130000', 'Grafik penjualan harian', 'todo', 'dod-stage', { milestone: M3, born: 1, last: 55 }),
+  T('261212090000', 'Bayar dengan QRIS', 'in_progress', 'working', { milestone: M2, agent: 'worker', tests: true, born: 30, last: 12, w: 0, files: ['src/pay/qris.js', 'src/pay/index.js', 'test/qris.test.js'] }),
+  T('261212100000', 'Retur barang tanpa struk', 'in_progress', 'owner:question', { milestone: M2, questions: 1, gap: 'R4TQ8N', born: 28, last: 90, w: 1 }),
+  T('261212110000', 'Impor katalog dari CSV', 'in_progress', 'owner:stopped', { milestone: M2, born: 27, last: 120, w: 2 }),
+  T('261212120000', 'Pajak PPN per item', 'in_progress', 'rejected:1', { milestone: M2, agent: 'worker', born: 26, last: 20, w: 3, step: 'Edit src/cart/tax.js' }),
+  T('261212130000', 'Shift kasir buka dan tutup', 'in_progress', 'land-back', { milestone: M2, born: 26, last: 60, w: 4 }),
+  T('261212140000', 'Satuan dus dan pcs', 'in_progress', 'amended', { milestone: M2, born: 25, last: 30, w: 0 }),
+  T('261212150000', 'Harga grosir bertingkat', 'in_progress', 'amended:dod-proposed', { milestone: M2, agent: 'reviewer', born: 25, last: 8, w: 1 }),
+  T('261211090000', 'Login kasir dengan PIN', 'review', 'reviewing', { milestone: M2, agent: 'reviewer', tests: true, born: 50, last: 9, w: 2, retire: 'reviewer' }),
+  T('261211100000', 'Cari barang lewat barcode', 'review', 'owner:rejections', { milestone: M2, born: 50, last: 180, w: 3 }),
+  T('261211110000', 'Laci uang terbuka otomatis', 'review', 'passed', { milestone: M2, born: 48, last: 25, w: 4 }),
+  T('261211120000', 'Diskon akhir pekan', 'review', 'passed:accepted', { milestone: M2, born: 48, last: 60, w: 0 }),
+  T('261211130000', 'Perbaiki salah ketik di struk', 'review', 'raised', { milestone: M2, type: 'bug', light: true, agent: 'reviewer', born: 47, last: 15, w: 1 }),
+  T('261211140000', 'Tutup kas harian', 'review', 'land-back-review', { milestone: M2, born: 46, last: 35, w: 2 }),
+  T('261211150000', 'Label rak otomatis', 'review', 'owner:raised-dod', { milestone: M2, light: true, born: 46, last: 150, w: 3 }),
+  T('261208100000', 'Daftar barang dan harga', 'done', 'done', { milestone: M1, born: 150, last: 140 * 60, w: 0, dodReturns: 1, files: ['src/catalog/list.js', 'src/catalog/item.js', 'test/catalog.test.js'] }),
+  T('261208110000', 'Keranjang belanja dasar', 'done', 'done', { milestone: M1, born: 148, last: 132 * 60, w: 1, rejects: 1 }),
+  T('261209090000', 'Hitung kembalian', 'done', 'done', { milestone: M1, light: true, born: 125, last: 118 * 60, w: 2 }),
+  T('261210090000', 'Struk tidak memuat nama toko', 'done', 'done', { milestone: M2, type: 'bug', born: 100, last: 76 * 60, w: 3, landBacks: 1 }),
+  T('261210100000', 'Metode bayar tunai dan kartu', 'done', 'done', { milestone: M2, born: 98, last: 51 * 60, w: 4, rejects: 1, answered: 1, retire: 'worker' }),
+  T('261210120000', 'Peringatan stok lewat SMS', 'cancel', 'cancel', { milestone: M2, born: 96, last: 60 * 60, w: 4 }),
+];
+const MS_QUIET = [{ id: 'MS-2612050900', title: 'Versi pertama', passed: false, at: 220 }];
+const QUIET = [
+  T('261205100000', 'Catat pengeluaran harian', 'done', 'done', { milestone: MS_QUIET[0].id, born: 216, last: 200 * 60, w: 0 }),
+  T('261205110000', 'Kategori pengeluaran', 'done', 'done', { milestone: MS_QUIET[0].id, born: 214, last: 190 * 60, w: 0, rejects: 1 }),
+  T('261206090000', 'Ringkasan bulanan', 'done', 'done', { milestone: MS_QUIET[0].id, born: 190, last: 170 * 60, w: 1 }),
+  T('261206100000', 'Ubah format tanggal', 'done', 'done', { milestone: MS_QUIET[0].id, light: true, born: 188, last: 160 * 60, w: 1 }),
+  T('261207090000', 'Ekspor ke CSV', 'todo', 'ready', { milestone: MS_QUIET[0].id, born: 150, last: 140 * 60, w: 0 }),
+  T('261207100000', 'Anggaran per kategori', 'backlog', 'backlog', { born: 140 }),
+];
+
+// Labels in the code (kind, id, where, body; TechDebt with debt and layer
+// or milestone; Decision with origin, question and decision; answered: the
+// owner's words recorded by agt answer).
+const LABELS_SHOP = [
+  { kind: 'TechDebt', debt: 'Planned', layer: 'persistence', at: 'src/store/memory.js:12', body: 'stok disimpan di memori sampai lapisan basis data ada' },
+  { kind: 'TechDebt', debt: 'Shortcut', milestone: M2, at: 'src/cart/tax.js:40', body: 'PPN dihitung per transaksi, belum per item (261212120000)' },
+  { kind: 'TechDebt', debt: 'Shortcut', milestone: M2, at: 'src/promo/weekend.js:30', body: 'Done when 2 belum terpenuhi: diskon tidak dibatasi jam (261211120000)' },
+  { kind: 'TechDebt', debt: 'Shortcut', milestone: M1, at: 'src/catalog/list.js:88', body: 'daftar barang belum memakai paging (261208100000)' },
+  { kind: 'TechDebt', debt: 'Shortcut', milestone: M1, at: 'src/change/calc.js:21', body: 'pembulatan kembalian disederhanakan (261209090000)', accepted: true },
+  { kind: 'TechDebt', debt: 'Shortcut', milestone: M3, at: 'src/report/daily.js:5', body: 'grafik memakai data contoh' },
+  { kind: 'Gap', id: 'R4TQ8N', at: 'src/returns/policy.js:14', body: 'retur tanpa struk: uang kembali atau tukar barang saja? (261212100000)', refs: ['src/returns/index.js:3'] },
+  { kind: 'Gap', id: 'H2KD9P', at: 'src/receipt/header.js:9', body: 'struk perlu memuat NPWP toko? (261210090000)', answered: 'Ya, di baris kedua di bawah nama toko' },
+  { kind: 'Gap', id: 'M8XW3C', at: 'src/cashier/void.js:22', body: 'kasir boleh membatalkan transaksi tanpa supervisor?' },
+  { kind: 'Decision', id: 'M8XW3C', origin: 'Gap', at: 'src/cashier/void.js:23', body: 'kasir boleh membatalkan transaksi tanpa supervisor? => tidak; pembatalan butuh PIN supervisor' },
+  { kind: 'Assumption', id: 'P5NV7E', at: 'src/pay/qris.js:31', body: 'kode QRIS kedaluwarsa setelah 5 menit (261212090000)', refs: ['test/qris.test.js:18', 'src/pay/index.js:7'] },
+  { kind: 'Assumption', id: 'K3JH6W', at: 'src/cart/total.js:17', body: 'harga sudah termasuk PPN (261208110000)' },
+  { kind: 'Decision', id: 'K3JH6W', origin: 'Assumption', at: 'src/cart/total.js:18', body: 'harga sudah termasuk PPN => benar, harga di rak termasuk PPN' },
+  { kind: 'Recommendation', id: 'T9BZ4F', at: 'src/cart/session.js:4', body: 'simpan keranjang yang belum dibayar agar bisa dilanjutkan' },
+  { kind: 'Recommendation', id: 'W6CQ2R', at: 'src/report/index.js:2', body: 'laporan laba kotor per kategori', answered: 'Nanti, di milestone Laporan' },
+];
+const LABELS_QUIET = [
+  { kind: 'TechDebt', debt: 'Planned', layer: 'sync', at: 'src/store.js:3', body: 'data hanya di perangkat sampai sinkronisasi ada' },
+  { kind: 'Assumption', id: 'Z2LM5T', at: 'src/format.js:8', body: 'tanggal ditulis DD-MM-YYYY (261206100000)' },
+  { kind: 'Decision', id: 'Z2LM5T', origin: 'Assumption', at: 'src/format.js:9', body: 'tanggal ditulis DD-MM-YYYY => benar' },
+];
+
+const FIXTURE = {
+  'demo-shop': { milestones: MS_SHOP, tickets: SHOP, labels: LABELS_SHOP, analysts: 2 },
+  'demo-quiet': { milestones: MS_QUIET, tickets: QUIET, labels: LABELS_QUIET, analysts: 1 },
+};
+export const BOARD_NAMES = Object.keys(FIXTURE);
+
+const QUESTION_TEXTS = [
+  'Batasnya per pelanggan atau per toko?',
+  'Kalau melewati batas, transaksi ditolak atau perlu persetujuan supervisor?',
+  'Perlu dicatat di laporan harian juga?',
+  'Berlaku juga untuk barang promo?',
+];
+const ANSWER_TEXTS = ['Per pelanggan', 'Ya, tampil di laporan harian'];
+const FILE_POOL = ['src/cart/index.js', 'src/cart/tax.js', 'src/pay/index.js', 'src/receipt/print.js', 'src/catalog/item.js', 'src/cashier/shift.js', 'src/store/memory.js', 'test/cart.test.js', 'test/pay.test.js', 'test/receipt.test.js'];
+const MODELS = ['claude-opus-5-5', 'claude-sonnet-5', 'claude-haiku-4-5'];
+
+// ----- overrides (the page's demo settings) -----
+
+// The settings travel with each request as ?demo=<base64url of JSON>:
+// { v: 1, boards: { <name>: { preset, set: { <id>: { field: value } }, add: [{ id, title }], del: [<id>] } } }
+export const encodeOverrides = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+export function decodeOverrides(s) {
+  if (!s || s.length > 100000) return {};
+  try {
+    const o = JSON.parse(Buffer.from(s, 'base64url').toString('utf8'));
+    return o && o.v === 1 && typeof o.boards === 'object' ? o : {};
+  } catch {
+    return {};
+  }
+}
+
+const NEUTRAL = { todo: 'dod-stage', in_progress: 'working', review: 'reviewing' };
+const PRESET_FN = {
+  every: (s) => s,
+  // Nothing at work, nothing waits for the owner; work in flight has landed.
+  quiet: (s) => {
+    const o = { ...s, agent: 'none', tests: false, questions: 0 };
+    if (s.status === 'in_progress' || s.status === 'review') Object.assign(o, { status: 'done', situation: 'done' });
+    if (s.status === 'todo' && !['ready', 'blocked', 'dod-stage', 'dod-proposed'].includes(s.situation)) o.situation = 'ready';
+    return o;
+  },
+  // An agent at work on every open ticket that can have one, tests running in work and review.
+  busy: (s, i) => {
+    const o = { ...s, questions: 0 };
+    if (s.status === 'todo') {
+      if (/^(owner|stopped)/.test(s.situation)) o.situation = 'dod-stage';
+      o.agent = o.situation === 'dod-proposed' ? 'reviewer' : o.situation === 'dod-stage' ? 'worker' : 'none';
+    } else if (s.status === 'in_progress') Object.assign(o, { situation: /^owner/.test(s.situation) ? 'working' : s.situation, agent: s.situation === 'amended:dod-proposed' ? 'reviewer' : 'worker', tests: i % 2 === 0 });
+    else if (s.status === 'review') {
+      if (/^owner/.test(s.situation)) o.situation = 'reviewing';
+      Object.assign(o, o.situation.startsWith('passed') ? { agent: 'none' } : { agent: 'reviewer', tests: i % 2 === 1 });
+    }
+    return o;
+  },
+  // Every open ticket waits for the owner, in one way or another.
+  owner: (s, i) => {
+    const o = { ...s, agent: 'none', tests: false };
+    const pick = (list) => list[i % list.length];
+    if (s.status === 'todo' && s.situation !== 'owner:reexamine') o.situation = pick(['owner:question', 'owner:dod']);
+    if (s.status === 'in_progress') o.situation = pick(['owner:question', 'owner:stopped', 'owner:dod']);
+    if (s.status === 'review') o.situation = s.light ? 'owner:raised-dod' : pick(['owner:rejections', 'owner:stopped', 'owner:question']);
+    if (o.situation === 'owner:question') o.questions = Math.max(1, o.questions || 0);
+    return o;
+  },
+};
+
+const BASE = { type: 'task', milestone: null, light: false, agent: 'none', step: '', tests: false, questions: 0, blocked_by: [], born: 6, last: 30, w: 0, answered: 0, rejects: 0, landBacks: 0, dodReturns: 0 };
+
+// The tickets of a board after its preset, the tickets added and removed,
+// and the per-ticket changes; every value checked, a bad one left out.
+export function specsOf(name, ov = {}) {
+  const fx = FIXTURE[name];
+  const o = ov.boards?.[name] || {};
+  const presetFn = PRESET_FN[o.preset] || PRESET_FN.every;
+  let specs = fx.tickets.map((t) => ({ ...BASE, ...t, blocked_by: [...(t.blocked_by || [])] })).map(presetFn);
+  for (const a of Array.isArray(o.add) ? o.add.slice(0, 50) : []) {
+    if (!a || !/^\d{12}$/.test(a.id) || specs.some((s) => s.id === a.id)) continue;
+    specs.push({ ...BASE, id: a.id, title: String(a.title || `Tiket demo ${a.id.slice(-4)}`).slice(0, 120), status: 'todo', situation: 'dod-stage', milestone: currentOf(fx.milestones, specs)?.id || null, born: 0.5, last: 2 });
+  }
+  const del = new Set(Array.isArray(o.del) ? o.del : []);
+  specs = specs.filter((s) => !del.has(s.id));
+  const ids = new Set(specs.map((s) => s.id));
+  const set = o.set && typeof o.set === 'object' ? o.set : {};
+  specs = specs.map((s) => {
+    const p = set[s.id];
+    if (!p || typeof p !== 'object') return s;
+    const x = { ...s };
+    if (STATUSES.includes(p.status)) x.status = p.status;
+    if (typeof p.situation === 'string') x.situation = p.situation;
+    if (['none', 'worker', 'reviewer'].includes(p.agent)) x.agent = p.agent;
+    if (typeof p.step === 'string') x.step = p.step.slice(0, 200);
+    if (typeof p.tests === 'boolean') x.tests = p.tests;
+    if (Number.isInteger(p.questions) && p.questions >= 0 && p.questions <= 9) x.questions = p.questions;
+    if (typeof p.light === 'boolean') x.light = p.light;
+    if (p.milestone === null || fx.milestones.some((m) => m.id === p.milestone)) x.milestone = p.milestone;
+    if (Array.isArray(p.blocked_by)) x.blocked_by = p.blocked_by.filter((id) => typeof id === 'string' && id !== s.id).slice(0, 10);
+    if (typeof p.title === 'string' && p.title.trim()) x.title = p.title.trim().slice(0, 120);
+    return x;
+  });
+  for (const s of specs) {
+    if (!SITUATIONS[s.status].includes(s.situation)) s.situation = NEUTRAL[s.status] || SITUATIONS[s.status][0];
+    s.blocked_by = s.blocked_by.filter((id) => ids.has(id));
+  }
+  return specs;
+}
+
+// ----- milestones -----
+function currentOf(mss, specs) {
+  return mss.find((m) => specs.some((s) => s.milestone === m.id && s.status !== 'cancel' && s.status !== 'done')) || null;
+}
+function milestonesOf(fx, specs) {
+  const cur = currentOf(fx.milestones, specs);
+  return fx.milestones.map((m) => {
+    const own = specs.filter((s) => s.milestone === m.id && s.status !== 'cancel');
+    return { id: m.id, title: m.title, passed: m.passed, reached: own.length > 0 && own.every((s) => s.status === 'done'), current: m.id === cur?.id };
+  });
+}
+
+// ----- the derived state of a ticket (what core/state.mjs phase() says) -----
+const blockersOf = (s, byId) => s.blocked_by.filter((id) => byId.has(id) && byId.get(id).status !== 'done');
+function derive(s, byId) {
+  const open = OPEN.includes(s.status);
+  const sit = s.situation;
+  const kind = sit.startsWith('owner:') ? sit.slice(6) : null;
+  const questions = open ? Math.max(s.questions, kind === 'question' ? 1 : 0) : 0;
+  const ownerWait = open ? kind || (questions ? 'question' : null) : null;
+  const blockers = blockersOf(s, byId);
+  let phase = s.status;
+  if (s.status === 'todo') {
+    if (sit === 'ready') phase = 'ready';
+    else if (ownerWait) phase = `owner:${ownerWait}`;
+    else if (sit.startsWith('stopped:')) phase = sit;
+    else if (blockers.length) phase = 'blocked';
+    else phase = sit === 'blocked' ? 'dod-stage' : sit;
+  } else if (s.status === 'in_progress') phase = ownerWait ? `owner:${ownerWait}` : sit;
+  else if (s.status === 'review') phase = sit.startsWith('passed') ? sit : ownerWait ? `owner:${ownerWait}` : sit;
+  const phaseText = phase === 'blocked' ? `waits for ${blockers.join(', ')}` : phaseWords(phase);
+  return { phase, phaseText, questions, ownerWait, blockers };
+}
+const hasDoD = (s) => ['in_progress', 'review', 'done'].includes(s.status) || (s.status === 'todo' && ['dod-proposed', 'ready', 'owner:dod'].includes(s.situation));
+
+// ----- the ticket log, written to reach the ticket's state -----
+function workerOf(s, pool) {
+  return pool[(Number.isInteger(s.w) ? s.w : hash(s.id)) % pool.length];
+}
+const reviewerOf = (s) => agentId(`reviewer:${s.id}`);
+const DONE_WHEN = ['Pelanggan melihat hasilnya di layar kasir', 'Tes otomatis membuktikan aturan utamanya', 'Struk mencetak angka yang sama dengan layar'];
+
+function logOf(s, ctx) {
+  const out = [];
+  const pool = ctx.pool;
+  const oldW = s.retire === 'worker' ? ctx.retiredWorker : null;
+  const W = workerOf(s, pool);
+  const R = reviewerOf(s);
+  const oldR = s.retire === 'reviewer' ? agentId(`reviewer-old:${s.id}`) : null;
+  const analyst = `analyst:${ctx.analyst}`;
+  const wb = `worker:${W}`;
+  const rb = `reviewer:${R}`;
+  const files = s.files || [0, 1, 2].map((i) => FILE_POOL[(hash(s.id) + i * 3) % FILE_POOL.length]);
+  const e = (event, data = {}, by = 'foreman') => out.push({ event, ...data, by });
+  let wSent = 0;
+  let rSent = 0;
+  const sendW = () => {
+    if (oldW && wSent === 0) e('agent', { role: 'worker', agent: oldW });
+    else e('agent', { role: 'worker', agent: W, retired: oldW && wSent === 1 ? oldW : undefined });
+    wSent++;
+  };
+  const sendR = () => {
+    if (oldR && rSent === 0) e('agent', { role: 'reviewer', agent: oldR });
+    else e('agent', { role: 'reviewer', agent: R, retired: oldR && rSent === 1 ? oldR : undefined });
+    rSent++;
+  };
+  let commits = 0;
+  let head = null;
+  const slug = s.id.slice(-6);
+  const part = (kind, exit, extra = {}) => ({ kind, command: kind === 'specific' || kind === 'own' ? `node --test test/t${slug}.test.js` : 'npm test', exit, seconds: kind === 'fast' ? 38.2 : 4.6, failed: exit && exit !== 124 ? [`${s.title.toLowerCase()} menolak masukan kosong`] : [], log: `.agent-tickets/runs/${s.id}-${extra.run || 'test'}-${kind}.log`, ...(exit === 124 ? { timedOut: true } : {}) });
+  const testRun = (kind, by, exit = 0) => e('test', { kind, counts: kind !== 'test', exit, parts: kind === 'test' ? [part('own', exit)] : [part('specific', 0, { run: kind }), part('fast', exit, { run: kind })] }, by);
+  const timeout = (by) => {
+    testRun('test', by, 124);
+    e('timeout', { minutes: 15, command: 'npm test', run: 'test' }, by);
+  };
+  const answered = () => {
+    for (let n = 1; n <= s.answered; n++) {
+      e('question', { n }, wb);
+      e('answer', { n, words: ANSWER_TEXTS[(n - 1) % ANSWER_TEXTS.length] });
+    }
+  };
+  const propose = (data = {}) => e('propose', data, wb);
+  const dod = () => {
+    sendW();
+    answered();
+    for (let i = 0; i < s.dodReturns; i++) {
+      propose();
+      sendR();
+      e('dod-verdict', { result: 'return', notes: ['Done when 2 belum bisa diperiksa: sebutkan tes yang membuktikannya'] }, rb);
+      sendW();
+    }
+    if (s.light) {
+      propose({ light: true });
+      e('seal', { print: sha(`seal:${s.id}`), via: 'worker' }, wb);
+    } else {
+      propose();
+      sendR();
+      e('dod-verdict', { result: 'agree', notes: ['Setiap bagian Request punya baris yang bisa diperiksa'] }, rb);
+      e('seal', { print: sha(`seal:${s.id}`), via: 'reviewer' }, rb);
+    }
+  };
+  const start = () => {
+    e('start', { branch: `agt/${s.id}`, base: sha(`base:${s.id}`).slice(0, 7) });
+    sendW();
+  };
+  const submit = () => {
+    testRun('submit', wb);
+    head = sha(`${s.id}:${++commits}`);
+    e('submit', { commit: head, files: files.length, ...(s.light ? { passed: true } : {}) }, wb);
+  };
+  let round = 0;
+  const verdict = (pass, grounds = ['done-when:2']) => {
+    round++;
+    e('verdict', pass ? { result: 'pass', round, commit: head, notes: ['Setiap baris Done when dibuktikan dengan menjalankan tesnya'] } : { result: 'reject', round, commit: head, grounds, notes: [grounds.includes('dod') ? 'DoD ini tidak memeriksa batas jumlah berkas' : 'Done when 2: tes untuk masukan kosong tidak ada'] }, rb);
+  };
+  const landBack = (kind) => {
+    if (kind === 'red') testRun('land', 'foreman', 1);
+    e('land-back', { kind, why: kind === 'red' ? 'tests red on the merged content' : 'merge conflict with main in src/cart/index.js', since: head });
+    sendW();
+  };
+  const raise = () => {
+    testRun('land', 'foreman');
+    e('raise', { why: 'touches more than light_max_files files', files: 9 });
+  };
+  const amend = () => e('amend', { words: 'Tambahkan juga satuan lusin', from: s.status === 'review' ? 'review' : 'in_progress' });
+
+  e('created', { status: s.status === 'backlog' ? 'backlog' : 'todo', milestone: s.milestone || undefined }, analyst);
+  if (s.status !== 'backlog') e('moved', { from: null, to: 'todo' }, analyst);
+  const sit = s.situation;
+  if (s.status === 'cancel') {
+    sendW();
+    e('cancelled', { words: 'Tidak jadi; pelanggan memakai aplikasi pesan saja', from: 'todo' });
+  } else if (s.status === 'todo') {
+    if (sit === 'dod-stage' || sit === 'owner:question') sendW();
+    else if (sit === 'dod-proposed') {
+      sendW();
+      propose();
+    } else if (sit === 'ready') dod();
+    else if (sit === 'owner:dod') {
+      sendW();
+      for (let i = 0; i < 2; i++) {
+        propose();
+        sendR();
+        e('dod-verdict', { result: 'return', notes: ['Out of scope belum menyebut pembulatan untuk diskon'] }, rb);
+        if (!i) sendW();
+      }
+    } else if (sit === 'owner:reexamine') e('reexamined', { result: 'amend', why: 'Tanpa SMS, notifikasi cukup tampil di layar kasir', blockers: s.blocked_by }, analyst);
+    else if (sit.startsWith('stopped:')) {
+      sendW();
+      e('stop', sit === 'stopped:prerequisite' ? { kind: 'prerequisite', why: 'API gudang belum ada; perlu tiket untuk endpoint stok dulu' } : { kind: 'split', why: 'Terlalu besar: laporan, ekspor, dan grafik sebaiknya tiga tiket' }, wb);
+    }
+  } else if (s.status === 'in_progress') {
+    dod();
+    start();
+    if (sit === 'rejected:1') {
+      submit();
+      sendR();
+      verdict(false);
+      sendW();
+    } else if (sit === 'land-back') {
+      submit();
+      sendR();
+      verdict(true);
+      landBack('red');
+    } else if (sit === 'amended') amend();
+    else if (sit === 'amended:dod-proposed') {
+      amend();
+      sendW();
+      propose({ amended: true });
+    } else if (sit === 'owner:stopped') {
+      timeout(wb);
+      timeout(wb);
+    } else if (sit === 'owner:dod') {
+      amend();
+      for (let i = 0; i < 2; i++) {
+        sendW();
+        propose({ amended: true });
+        sendR();
+        e('dod-verdict', { result: 'return', notes: ['Done when baru belum memeriksa satuan lusin'] }, rb);
+      }
+    }
+  } else if (s.status === 'review') {
+    dod();
+    start();
+    submit();
+    if (sit === 'reviewing' || sit === 'owner:question') sendR();
+    else if (sit === 'raised' || sit === 'owner:raised-dod') {
+      raise();
+      sendR();
+      if (sit === 'owner:raised-dod') verdict(false, ['dod']);
+    } else if (sit === 'land-back-review') {
+      sendR();
+      verdict(true);
+      landBack('conflict');
+      submit();
+      sendR();
+    } else if (sit === 'owner:rejections' || sit === 'passed:accepted') {
+      sendR();
+      verdict(false, ['done-when:1']);
+      sendW();
+      submit();
+      sendR();
+      verdict(false, ['done-when:2']);
+      if (sit === 'passed:accepted') e('owner', { choice: 'accept', words: 'Terima dulu; batas jam menyusul', unmet: [2], commit: head });
+    } else if (sit === 'owner:stopped') {
+      sendR();
+      timeout(rb);
+      timeout(rb);
+    } else if (sit === 'passed') {
+      sendR();
+      verdict(true);
+    }
+  } else if (s.status === 'done') {
+    dod();
+    start();
+    if (!s.light) {
+      for (let i = 0; i < s.rejects; i++) {
+        submit();
+        sendR();
+        verdict(false);
+        sendW();
+      }
+      for (let i = 0; i < s.landBacks; i++) {
+        submit();
+        sendR();
+        verdict(true);
+        landBack('red');
+      }
+    }
+    submit();
+    if (!s.light) {
+      sendR();
+      verdict(true);
+    }
+    testRun('land', 'foreman');
+    e('land', { files });
+  }
+  // The open questions (an owner's question in work names its Gap).
+  if (OPEN.includes(s.status)) {
+    const q = derive(s, new Map()).questions;
+    for (let i = 1; i <= q; i++) e('question', { n: s.answered + i, gap: s.gap && i === 1 ? s.gap : undefined }, s.status === 'review' ? rb : wb);
+  }
+  // The agent at work: the last line gives it the job (agt next's WAIT);
+  // with none at work, a dispatch at the end is left out.
+  if (OPEN.includes(s.status) && s.agent !== 'none') {
+    const id = s.agent === 'worker' ? W : R;
+    const last = out.at(-1);
+    if (!(last.event === 'agent' && last.agent === id)) e('agent', { role: s.agent, agent: id });
+  } else while (out.at(-1)?.event === 'agent') out.pop();
+  // Times: spread from the ticket's birth to its last line.
+  const born = ctx.T0 - s.born * H;
+  const end = Math.max(born + MIN, ctx.T0 - s.last * MIN);
+  out.forEach((x, i) => {
+    const at = out.length > 1 ? Math.round(born + ((end - born) * i) / (out.length - 1)) : end;
+    x.t = stampOf(new Date(Math.floor(at / 1000) * 1000));
+  });
+  return { log: out, files, worker: wSent ? W : null, reviewer: rSent ? R : null };
+}
+
+// ----- one board, computed whole -----
+function boardOf(name, ov, T0) {
+  const fx = FIXTURE[name];
+  const specs = specsOf(name, ov);
+  const byId = new Map(specs.map((s) => [s.id, s]));
+  const pool = [0, 1, 2, 3, 4].map((i) => agentId(`${name}:worker:${i}`));
+  const analysts = Array.from({ length: fx.analysts }, (_, i) => agentId(`${name}:analyst:${i}`));
+  const ctx = { T0, pool, analyst: analysts.at(-1), retiredWorker: agentId(`${name}:worker:retired`) };
+  const milestones = milestonesOf(fx, specs);
+  const msById = new Map(milestones.map((m) => [m.id, m]));
+  const tickets = specs.map((s) => {
+    const d = derive(s, byId);
+    const built = logOf(s, ctx);
+    return { s, d, ...built };
+  });
+  const tById = new Map(tickets.map((x) => [x.s.id, x]));
+  // The board log: analysts, milestones, the gate passed, full tests.
+  const bl = [];
+  const at = (h) => stampOf(new Date(Math.floor((T0 - h * H) / 1000) * 1000));
+  analysts.forEach((a, i) => bl.push({ t: at(170 - i * 80), event: 'agent', role: 'analyst', agent: a, by: 'foreman' }));
+  for (const m of fx.milestones) bl.push({ t: at(m.at), event: 'milestone', id: m.id, title: m.title, by: `analyst:${analysts[0]}` });
+  const acceptedDebts = fx.labels.filter((l) => l.accepted);
+  for (const m of fx.milestones.filter((x) => x.passed)) {
+    bl.push({ t: at(m.at - 32), event: 'fulltest', milestone: m.id, commit: sha(`ft:${m.id}`).slice(0, 12), exit: 0, seconds: 212.4, log: `.agent-tickets/runs/fulltest-${m.id}.log`, by: 'foreman' });
+    bl.push({ t: at(m.at - 33), event: 'gate-passed', id: m.id, accepted: acceptedDebts.filter((l) => l.milestone === m.id).map((l) => `${l.at} TechDebt Shortcut ${l.milestone}: ${l.body}`), by: 'foreman' });
+  }
+  if (name === 'demo-shop') bl.push({ t: at(40), event: 'fulltest', milestone: M2, commit: sha('ft:fail').slice(0, 12), exit: 1, seconds: 198.7, log: '.agent-tickets/runs/fulltest-fail.log', by: 'foreman' });
+  bl.sort((a, b) => a.t.localeCompare(b.t));
+  return { name, fx, specs, byId, tickets, tById, milestones, msById, boardLog: bl, analysts, T0 };
+}
+
+// ----- the answers -----
+const workingOf = (x) => {
+  if (!OPEN.includes(x.s.status) || x.s.agent === 'none') return null;
+  const e = x.log.at(-1);
+  return { role: x.s.agent, agent: e.agent, since: ms(e.t), session: 'demo-session' };
+};
+function cardOf(b, x) {
+  const { s, d } = x;
+  const passed = s.status === 'review' && s.situation.startsWith('passed');
+  const met = s.status === 'done' || passed;
+  const lines = hasDoD(s) ? DONE_WHEN.length : 0;
+  const unmet = s.situation === 'passed:accepted' ? [2] : [];
+  const land = x.log.filter((e) => e.event === 'land').at(-1);
+  return {
+    id: s.id, status: s.status, type: s.type, title: s.title, milestone: s.milestone, light: s.light,
+    created: x.log[0].t.slice(0, 10), phase: d.phase, phaseText: d.phaseText,
+    checks: Array.from({ length: lines }, (_, i) => met && !unmet.includes(i + 1)), met,
+    questions: d.questions, ownerWait: d.ownerWait, working: workingOf(x),
+    lamp: s.status !== 'review' ? null : passed ? 'land' : d.ownerWait ? 'owner' : 'review',
+    landed: land ? ms(land.t) : null, last: ms(x.log.at(-1).t),
+  };
+}
+// The order of agt next: tickets that block more open tickets first, then milestone, then id.
+function ranks(b) {
+  const open = b.specs.filter((s) => OPEN.includes(s.status));
+  const blocking = new Map(open.map((s) => [s.id, open.filter((o) => o.blocked_by.includes(s.id)).length]));
+  const sorted = [...open].sort((a, c) => blocking.get(c.id) - blocking.get(a.id) || String(a.milestone).localeCompare(String(c.milestone)) || a.id.localeCompare(c.id));
+  return new Map(sorted.map((s, i) => [s.id, i]));
+}
+
+const STEP_LINES = {
+  worker: ['Read src/cart/index.js', 'Edit src/pay/qris.js', 'Grep "applyDiscount"', 'node --test test/pay.test.js', 'agt test {id}', 'Write test/qris.test.js'],
+  reviewer: ['git diff main...agt/{id}', 'Read test/pay.test.js', 'agt test {id} --fast', 'Grep "TODO"', 'Read src/receipt/print.js'],
+};
+// What an agent at work is doing now; it changes every few seconds unless
+// the owner typed a step in the demo settings.
+function stepsOf(b, now) {
+  const steps = {};
+  const tick = Math.floor(now / 6000);
+  for (const x of b.tickets) {
+    const w = workingOf(x);
+    if (!w) continue;
+    const lines = STEP_LINES[w.role];
+    const step = x.s.step || lines[(tick + hash(x.s.id)) % lines.length].replace('{id}', x.s.id);
+    steps[x.s.id] = { step, tool: /^(Read|Edit|Grep|Write)/.test(step) ? step.split(' ')[0] : 'Bash', at: now - 2000 };
+  }
+  return steps;
+}
+function runningOf(b) {
+  return b.tickets.filter((x) => x.s.tests && OPEN.includes(x.s.status)).map((x, i) => {
+    const kind = x.s.status === 'review' ? 'test' : x.s.agent === 'worker' ? 'test' : 'submit';
+    const by = x.s.status === 'review' ? `reviewer:${x.reviewer || reviewerOf(x.s)}` : x.worker ? `worker:${x.worker}` : 'foreman';
+    return { name: `${x.s.id}-${kind}-fast`, ticket: x.s.id, kind, part: 'fast', command: 'npm test', pid: 0, by, started: b.T0 - (2 + i) * MIN, log: `.agent-tickets/runs/${x.s.id}-${kind}-fast.log` };
+  });
+}
+
+export function boardAnswer(b, now) {
+  const rank = ranks(b);
+  return {
+    name: b.name, path: b.name, now, demo: true,
+    milestones: b.milestones,
+    tickets: b.tickets.map((x) => ({ ...cardOf(b, x), rank: rank.has(x.s.id) ? rank.get(x.s.id) : null })),
+    steps: stepsOf(b, now), running: runningOf(b),
+  };
+}
+
+// The labels of the code, with their status as the label tabs derive it.
+function labelRows(b) {
+  const nums = questionItems(b).nums;
+  const decided = new Set(b.fx.labels.filter((l) => l.kind === 'Decision').map((l) => l.id));
+  const cur = b.milestones.find((m) => m.current);
+  return b.fx.labels.map((l) => {
+    const [file, line] = [l.at.slice(0, l.at.lastIndexOf(':')), Number(l.at.slice(l.at.lastIndexOf(':') + 1))];
+    const row = { kind: l.kind, id: l.id || null, at: l.at, file, line, text: l.body, refs: l.refs || [], tickets: [...new Set(l.body.match(/\b\d{12}(?:-\d+)?\b/g) || [])] };
+    if (l.kind === 'TechDebt') {
+      Object.assign(row, { debt: l.debt, layer: l.layer || null, milestone: l.milestone || null });
+      if (l.debt === 'Shortcut') {
+        const m = b.msById.get(l.milestone);
+        row.milestoneTitle = m?.title || '';
+        row.status = m && (m.passed || m.reached) ? (l.accepted ? 'accepted' : 'overdue') : l.milestone === cur?.id ? 'due' : 'later';
+      } else row.status = 'planned';
+    } else if (l.kind === 'Decision') {
+      const i = l.body.indexOf(' => ');
+      Object.assign(row, { origin: l.origin, question: l.body.slice(0, i), decision: l.body.slice(i + 4), status: 'decided' });
+    } else {
+      row.status = decided.has(l.id) ? 'decided' : l.answered ? 'answered' : 'queue';
+      if (l.answered) row.words = l.answered;
+      if (nums.has(`L:${l.id}`)) row.n = nums.get(`L:${l.id}`);
+    }
+    return row;
+  });
+}
+const labelText = (l) => (l.kind === 'Decision' ? `Decision ${l.id} (${l.origin}): ${l.body}` : `${l.kind} ${l.id}: ${l.body}`);
+
+// The list agt questions shows (ownerItems), numbered: what was answered
+// first (it was asked earlier), then what is open.
+function questionItems(b) {
+  const open = [];
+  const answered = [];
+  for (const x of b.tickets) {
+    const { s, d } = x;
+    const stage = s.status === 'todo' ? 'DoD stage' : s.status === 'review' ? 'review' : 'work stage';
+    for (let i = 1; i <= s.answered; i++) answered.push({ ref: `Q:${s.id}:${i}`, kind: 'question', ticket: s.id, text: `${s.id} Q${i} ${QUESTION_TEXTS[(i - 1) % QUESTION_TEXTS.length]}`, status: 'answered', answer: ANSWER_TEXTS[(i - 1) % ANSWER_TEXTS.length] });
+    for (const e of x.log.filter((y) => y.event === 'owner')) answered.push({ ref: `O:${s.id}:${e.choice}`, kind: 'choice', ticket: s.id, at: ms(e.t), text: `${s.id} owner chose ${e.choice}${(e.unmet || []).length ? ` (unmet Done when ${e.unmet.join(',')})` : ''}`, status: 'answered', answer: `"${e.words}"` });
+    if (!OPEN.includes(s.status) && s.status !== 'backlog') continue;
+    for (let i = 1; i <= d.questions; i++) {
+      const n = s.answered + i;
+      open.push({ ref: `Q:${s.id}:${n}`, kind: 'question', ticket: s.id, text: `${s.id} Q${n} [${s.status === 'todo' ? 'DoD stage' : 'work stage'}] ${QUESTION_TEXTS[(n - 1) % QUESTION_TEXTS.length]}`, status: 'open' });
+    }
+    const w = d.ownerWait;
+    const choice = (text) => open.push({ ref: `O:${s.id}:${w}`, kind: 'choice', ticket: s.id, text, status: 'open' });
+    if (w === 'dod') choice(`${s.id} DoD not agreed after two round trips (DOD-32): agt owner ${s.id} agree|retry --words "..." (or agt amend)`);
+    if (w === 'rejections') choice(`${s.id} rejected twice (REV-4): agt owner ${s.id} retry-same|retry-new|accept --words "..."`);
+    if (w === 'stopped') choice(`${s.id} stopped [${stage}]: its tests reached the time limit twice: agt owner ${s.id} retry-same|retry-new --words "..." (or agt amend)`);
+    if (w === 'reexamine') choice(`${s.id} re-examined after a cancelled blocker: the analyst proposes an amend: "Tanpa SMS, notifikasi cukup tampil di layar kasir": agt amend ${s.id} --words "..." | agt cancel ${s.id} --words "..." | keep it: agt set ${s.id} blocked_by=<without the cancelled one>`);
+    if (w === 'raised-dod') choice(`${s.id} the reviewer of this raised light ticket finds its DoD wrong: agt owner ${s.id} keep --words "..." or agt amend`);
+  }
+  const decided = new Set(b.fx.labels.filter((l) => l.kind === 'Decision').map((l) => l.id));
+  for (const l of b.fx.labels.filter((x) => ['Gap', 'Assumption', 'Recommendation'].includes(x.kind))) {
+    const text = `${l.kind} ${l.id} ${l.at} ${labelText(l)}`;
+    if (decided.has(l.id)) answered.push({ ref: `L:${l.id}`, kind: 'label', ticket: null, label: l.id, text, status: 'decided', answer: '"see the Decision"' });
+    else if (l.answered) answered.push({ ref: `L:${l.id}`, kind: 'label', ticket: null, label: l.id, text, status: 'answered', answer: `"${l.answered}"` });
+    else open.push({ ref: `L:${l.id}`, kind: 'label', ticket: null, label: l.id, text, status: 'open' });
+  }
+  const nums = new Map();
+  [...answered, ...open].forEach((r, i) => {
+    r.n = i + 1;
+    nums.set(r.ref, r.n);
+  });
+  return { open, answered, nums };
+}
+function questionRows(b) {
+  const { open, answered } = questionItems(b);
+  return [...open.map((r) => ({ label: null, ...r })), ...answered.reverse()];
+}
+
+function projectCard(b) {
+  return {
+    name: b.name, path: b.name,
+    counts: Object.fromEntries(STATUSES.map((st) => [st, b.specs.filter((s) => s.status === st).length])),
+    atWork: b.tickets.filter((x) => workingOf(x)).length,
+    needYou: questionItems(b).open.length,
+  };
+}
+
+function historyRows(b) {
+  return b.tickets.filter((x) => x.s.status === 'done').map((x) => {
+    const land = x.log.filter((e) => e.event === 'land').at(-1);
+    const start = x.log.find((e) => e.event === 'start');
+    const landed = ms(land?.t);
+    const started = ms(start?.t);
+    return {
+      id: x.s.id, title: x.s.title, type: x.s.type, light: x.s.light, milestone: x.s.milestone,
+      landed, started, took: landed && started ? landed - started : null,
+      rejected: x.log.filter((e) => e.event === 'verdict' && e.result !== 'pass').length,
+      landBacks: x.log.filter((e) => e.event === 'land-back').length,
+      dodReturned: x.log.filter((e) => e.event === 'dod-verdict' && e.result === 'return').length,
+    };
+  }).sort((a, c) => (c.landed || 0) - (a.landed || 0) || c.id.localeCompare(a.id));
+}
+
+function finishedRuns(b) {
+  const rows = [];
+  for (const e of b.boardLog.filter((x) => x.event === 'fulltest')) rows.push({ at: ms(e.t), ticket: null, milestone: e.milestone, kind: 'fulltest', by: e.by, result: e.exit === 0 ? 'pass' : 'fail', seconds: e.seconds, failed: [], log: e.log, commands: [], commit: e.commit });
+  for (const x of b.tickets) {
+    for (const e of x.log.filter((y) => y.event === 'test')) {
+      const bad = e.parts.find((p) => p.exit !== 0);
+      rows.push({
+        at: ms(e.t), ticket: x.s.id, milestone: null, kind: e.kind, by: e.by, counts: !!e.counts,
+        result: e.parts.some((p) => p.timedOut) ? 'timeout' : e.exit === 0 ? 'pass' : 'fail',
+        seconds: Math.round(e.parts.reduce((n, p) => n + p.seconds, 0) * 10) / 10,
+        failed: e.parts.flatMap((p) => p.failed), log: (bad || e.parts.at(-1)).log,
+        commands: e.parts.map((p) => ({ part: p.kind, command: p.command, exit: p.exit, seconds: p.seconds })),
+      });
+    }
+  }
+  return rows.sort((a, c) => c.at - a.at).slice(0, 50);
+}
+
+// ----- agents -----
+function collect(b) {
+  const byId = new Map();
+  const retired = new Set();
+  const note = (e, ticket) => {
+    if (e.retired) retired.add(e.retired);
+    const a = byId.get(e.agent) || { agent: e.agent, role: e.role, tickets: [], first: ms(e.t), last: 0, dispatches: 0, events: [] };
+    a.dispatches++;
+    a.events.push({ at: ms(e.t), ticket });
+    if (ms(e.t) >= a.last) Object.assign(a, { last: ms(e.t), ticket: ticket || a.ticket || null });
+    if (ticket && !a.tickets.includes(ticket)) a.tickets.push(ticket);
+    byId.set(e.agent, a);
+  };
+  for (const e of b.boardLog.filter((x) => x.event === 'agent')) note(e, null);
+  for (const x of b.tickets) for (const e of x.log.filter((y) => y.event === 'agent')) note(e, x.s.id);
+  for (const a of byId.values()) {
+    a.events.sort((p, q) => p.at - q.at);
+    const firstAt = (id) => Math.min(...a.events.filter((e) => e.ticket === id).map((e) => e.at));
+    a.tickets.sort((p, q) => firstAt(p) - firstAt(q) || p.localeCompare(q));
+    a.firstAt = Object.fromEntries(a.tickets.map((id) => [id, firstAt(id)]));
+  }
+  return { byId, retired };
+}
+function agentRows(b, now, role = null) {
+  const { byId, retired } = collect(b);
+  const working = new Map(b.tickets.map((x) => [workingOf(x)?.agent, x]).filter(([a]) => a));
+  const steps = stepsOf(b, now);
+  const titleOf = (id) => b.tById.get(id)?.s.title || null;
+  const statusOf = (id) => b.tById.get(id)?.s.status || null;
+  const analysts = [...byId.values()].filter((a) => a.role === 'analyst').sort((p, q) => q.last - p.last);
+  // One idle worker of the pool is over the context limit (it is to be retired).
+  const over = agentId(`${b.name}:worker:4`);
+  return [...byId.values()].filter((a) => !role || a.role === role).map((a) => {
+    const w = working.get(a.agent);
+    const closed = a.tickets.length && a.tickets.every((id) => CLOSED.includes(statusOf(id)));
+    const st = w ? 'working' : retired.has(a.agent) || (a.role === 'reviewer' && closed) || (a.role === 'analyst' && analysts[0] !== a) ? 'retired' : 'idle';
+    const ticket = w ? w.s.id : a.ticket;
+    const pct = a.agent === over && st !== 'working' ? 72.4 : 8 + (hash(a.agent) % 480) / 10;
+    const modelId = MODELS[a.role === 'analyst' ? 0 : hash(a.agent) % MODELS.length];
+    const lastStep = STEP_LINES[a.role === 'reviewer' ? 'reviewer' : 'worker'][hash(a.agent) % 5].replace('{id}', ticket || '');
+    return {
+      agent: a.agent, role: a.role, ticket, ticketTitle: titleOf(ticket),
+      tickets: a.tickets, served: a.tickets.map((id) => ({ id, title: titleOf(id), status: statusOf(id), first: a.firstAt[id] })),
+      status: st, since: w ? workingOf(w).since : a.last, first: a.first, dispatches: a.dispatches,
+      step: w ? steps[w.s.id] : st === 'retired' ? null : { step: lastStep, tool: 'Bash', at: a.last },
+      context: st === 'retired' ? null : { pct, tokens: Math.round(pct * 2000), window: 200000, limit: 60, retire: pct > 60 },
+      session: 'demo-session', model: modelName(modelId), modelId,
+    };
+  }).sort((p, q) => ({ working: 0, idle: 1, retired: 2 }[p.status] - { working: 0, idle: 1, retired: 2 }[q.status]) || q.since - p.since);
+}
+const AGT_OF = { propose: (id) => `agt propose ${id} --done-when "- [ ] ..." --out-of-scope "..."`, submit: (id) => `agt submit ${id}`, verdict: (id, e) => `agt verdict ${id} ${e.result} --note "..."`, 'dod-verdict': (id, e) => `agt dod-verdict ${id} ${e.result} --note "..."`, test: (id) => `agt test ${id}`, question: (id) => `agt ask ${id} "..."`, stop: (id, e) => `agt stop ${id} ${e.kind} --why "..."` };
+function agentDetail(b, now, id) {
+  const row = agentRows(b, now).find((a) => a.agent === id);
+  if (!row) return null;
+  const a = collect(b).byId.get(id);
+  const agt = [];
+  const latest = [];
+  const per = {};
+  const byMe = (e) => e.by === `${a.role}:${id}`;
+  for (const tid of a.tickets) {
+    const x = b.tById.get(tid);
+    for (const e of x.log) {
+      const at = ms(e.t);
+      if (e.event === 'agent' && e.agent === id) {
+        agt.push({ at: at + 5000, command: `agt brief ${tid} --role ${a.role}`, full: null, ticket: tid });
+        for (const [k, tool, text] of [[20, 'Read', x.files[0]], [60, 'Grep', '"export function"'], [110, 'Edit', x.files[1] || x.files[0]]]) latest.push({ at: at + k * 1000, tool, text, full: null, ticket: tid });
+        per[tid] = (per[tid] || 0) + 3;
+      } else if (byMe(e) && AGT_OF[e.event] && !(e.event === 'test' && e.kind !== 'test')) {
+        agt.push({ at, command: AGT_OF[e.event](tid, e), full: null, ticket: tid });
+        latest.push({ at, tool: 'Bash', text: AGT_OF[e.event](tid, e), full: null, ticket: tid });
+        per[tid] = (per[tid] || 0) + 1;
+      }
+    }
+  }
+  agt.sort((p, q) => p.at - q.at);
+  latest.sort((p, q) => p.at - q.at);
+  const files = new Map();
+  for (const tid of a.tickets) {
+    const x = b.tById.get(tid);
+    if (!['done', 'in_progress', 'review'].includes(x.s.status)) continue;
+    for (const f of x.files) {
+      const r = files.get(f) || { path: f, tickets: [], landed: [] };
+      r.tickets.push(tid);
+      if (x.s.status === 'done') r.landed.push(tid);
+      files.set(f, r);
+    }
+  }
+  return {
+    ...row, transcript: { file: `(demo: no transcript on disk)/agent-${id}.jsonl`, size: 40000 + (hash(id) % 900000), truncated: false, cap: 262144 },
+    calls: latest.length, firstAt: latest[0]?.at || null, lastAt: latest.at(-1)?.at || null,
+    files: [...files.values()].sort((p, q) => p.path.localeCompare(q.path)),
+    agt: agt.slice(-100).reverse(), agtTotal: agt.length, latest: latest.slice(-30).reverse(), perTicket: per, now,
+  };
+}
+
+// ----- one ticket's drawer -----
+function ticketDetail(b, x, now) {
+  const { s } = x;
+  const card = cardOf(b, x);
+  const ownN = s.answered;
+  const qs = [];
+  for (let i = 1; i <= ownN; i++) qs.push({ n: i, status: 'answered', text: QUESTION_TEXTS[(i - 1) % QUESTION_TEXTS.length], sub: [`Owner: ${ANSWER_TEXTS[(i - 1) % ANSWER_TEXTS.length]}`] });
+  for (let i = 1; i <= card.questions; i++) qs.push({ n: ownN + i, status: 'open', text: QUESTION_TEXTS[(ownN + i - 1) % QUESTION_TEXTS.length] + (s.gap && i === 1 ? ` (Gap ${s.gap})` : ''), sub: [] });
+  const review = x.log.filter((e) => ['dod-verdict', 'verdict', 'owner', 'cancelled', 'raise'].includes(e.event)).map((e) => {
+    const t = e.t.slice(0, 16);
+    if (e.event === 'dod-verdict') return `- ${t} DoD ${e.result === 'agree' ? 'agreed' : 'returned'}: ${e.notes.join(' ')}`;
+    if (e.event === 'verdict') return `- ${t} Round ${e.round} at ${e.commit.slice(0, 7)}: ${e.result === 'pass' ? 'passed' : `rejected (${e.grounds.join(', ')})`}. ${e.notes.join(' ')}`;
+    if (e.event === 'owner') return `- ${t} Owner chose ${e.choice}: "${e.words}"`;
+    if (e.event === 'raise') return `- ${t} Raised at land: ${e.why}`;
+    return `- ${t} Owner cancelled the ticket: "${e.words}"`;
+  }).join('\n');
+  const sealed = x.log.some((e) => e.event === 'seal');
+  const sealAt = x.log.findLastIndex((e) => e.event === 'seal');
+  const amendAt = x.log.findLastIndex((e) => e.event === 'amend');
+  const sections = {
+    Background: `Contoh untuk mode demo: tiket "${s.title}" di papan ${b.name}. Tidak ada berkas di disk; semua yang tampil dibuat dari keadaan yang dipilih.`,
+    Request: `- ${s.title}.\n- Bekerja di layar kasir dan tercetak di struk bila relevan.`,
+    'Done when': hasDoD(s) ? DONE_WHEN.map((l) => `- [ ] ${l}`).join('\n') : '',
+    'Out of scope': hasDoD(s) ? 'Laporan dan ekspor; itu tiket lain.' : '',
+    Questions: '',
+    'Manual checks': ['done', 'review'].includes(s.status) ? '- Buka layar kasir, coba alurnya sekali, bandingkan dengan struk.' : '',
+    Review: review,
+    Handoff: x.log.some((e) => e.event === 'submit') ? `Berkas: ${x.files.join(', ')}. Tes: npm test.` : '',
+    ...(s.type === 'bug' ? { 'How to reproduce': '1. Buka layar kasir\n2. Cetak struk\n3. Lihat baris judul' } : {}),
+  };
+  const labels = labelRows(b).filter((l) => l.tickets.includes(s.id));
+  return {
+    ...card, step: card.working ? stepsOf(b, now)[s.id] || null : null,
+    fm: { type: s.type, milestone: s.milestone, light: s.light, blocked_by: s.blocked_by, related: [], ready: s.situation === 'ready', passed: s.status === 'review' && s.situation.startsWith('passed'), created: card.created },
+    sections, extra: [], doneWhen: sections['Done when'] ? DONE_WHEN.map((text) => ({ checked: false, text })) : [], questionList: qs,
+    sealed, sealOk: true, amendOpen: amendAt > sealAt,
+    worker: x.worker, reviewer: x.reviewer,
+    log: x.log.map((e) => ({ ...e, at: ms(e.t) })), labels,
+  };
+}
+
+// The replay's whole history (snapshot.mjs boardHistory), from the demo logs.
+function replayOf(b, now) {
+  const events = [];
+  let last = -Infinity;
+  const slim = (e, ticket) => {
+    const { session, parts, files, notes, log, ...rest } = e;
+    return { ...rest, ticket, ...(files ? { nfiles: files.length } : {}) };
+  };
+  const tickets = b.tickets.map((x) => {
+    const log = x.log.map((e) => ({ ...e, at: ms(e.t) }));
+    const steps = [];
+    let col = null;
+    log.forEach((e, i) => {
+      events.push(slim(e, x.s.id));
+      last = Math.max(last, e.at);
+      const next = statusAfter(e, log.slice(i + 1), x.s.status) || (col === null ? 'backlog' : null);
+      if (next && next !== col) steps.push({ at: e.at, status: next, event: e.event });
+      if (next) col = next;
+    });
+    return { id: x.s.id, title: x.s.title, type: x.s.type, light: x.s.light, milestone: x.s.milestone, status: x.s.status, steps };
+  });
+  for (const e of b.boardLog.filter((y) => ['milestone', 'gate-passed', 'fulltest'].includes(y.event))) {
+    const at = ms(e.t);
+    events.push(slim({ ...e, at }, null));
+    last = Math.max(last, at);
+  }
+  for (const t of tickets) if (!t.steps.length || t.steps.at(-1).status !== t.status) t.steps.push({ at: last, status: t.status, event: 'untracked' });
+  events.sort((p, q) => p.at - q.at);
+  return { name: b.name, now, end: last, tickets, events };
+}
+
+// What the demo settings panel needs: each ticket as it is set, what its
+// card says, and the choices.
+function settingsOf(b, ov) {
+  return {
+    name: b.name, preset: ov.boards?.[b.name]?.preset || 'every', presets: PRESETS,
+    situations: Object.fromEntries(STATUSES.map((st) => [st, SITUATIONS[st].map((k) => [k, phaseWords(k)])])),
+    milestones: b.fx.milestones.map((m) => ({ id: m.id, title: m.title })),
+    tickets: b.tickets.map((x) => ({
+      id: x.s.id, title: x.s.title, status: x.s.status, situation: x.s.situation, agent: x.s.agent, step: x.s.step, tests: x.s.tests,
+      questions: x.s.questions, light: x.s.light, milestone: x.s.milestone, blocked_by: x.s.blocked_by, phase: x.d.phase, phaseText: x.d.phaseText, added: !FIXTURE[b.name].tickets.some((t) => t.id === x.s.id),
+    })),
+  };
+}
+
+// Boards computed once per settings (and demo clock), a few kept.
+const memo = new Map();
+export function demoBoard(name, ov, T0) {
+  const key = `${name}|${T0}|${JSON.stringify(ov.boards?.[name] || {})}`;
+  if (memo.has(key)) return memo.get(key);
+  const b = boardOf(name, ov, T0);
+  if (memo.size > 40) memo.delete(memo.keys().next().value);
+  memo.set(key, b);
+  return b;
+}
+
+// The answer to /api/<parts...>: { code, body }.
+export function demoAnswer(parts, query, { T0, now = Date.now(), info = {} } = {}) {
+  const ov = decodeOverrides(query.get('demo'));
+  const ok = (body) => ({ code: 200, body });
+  const no = (error) => ({ code: 404, body: { error } });
+  if (parts[1] === 'viewer' && parts.length === 2) return ok({ viewer: 'agent-tickets', demo: true, ...info });
+  if (parts[1] === 'boards' && parts.length === 2) return ok({ root: '(demo: in memory, nothing on disk)', depth: 1, demo: true, boards: BOARD_NAMES.map((n) => projectCard(demoBoard(n, ov, T0))) });
+  if (parts[1] !== 'b' || !parts[2]) return no('no such address');
+  if (!FIXTURE[parts[2]]) return no(`no board named "${parts[2]}" in the demo`);
+  const b = demoBoard(parts[2], ov, T0);
+  const what = parts[3];
+  if (parts.length === 4) {
+    if (what === 'board') return ok(boardAnswer(b, now));
+    if (what === 'history') return ok({ rows: historyRows(b) });
+    if (what === 'replay') return ok(replayOf(b, now));
+    if (what === 'labels') return ok({ rows: labelRows(b) });
+    if (what === 'questions') return ok({ rows: questionRows(b) });
+    if (what === 'tests') return ok({ running: runningOf(b), finished: finishedRuns(b), now });
+    if (what === 'agents') {
+      const role = query.get('role');
+      return ok({ rows: agentRows(b, now, ['analyst', 'worker', 'reviewer'].includes(role) ? role : null), now });
+    }
+    if (what === 'demo') return ok(settingsOf(b, ov));
+  }
+  if (parts.length === 5 && what === 'ticket') {
+    const x = b.tById.get(parts[4]);
+    return x ? ok(ticketDetail(b, x, now)) : no(`no ticket ${parts[4]}`);
+  }
+  if (parts.length === 5 && what === 'agent') {
+    const d = agentDetail(b, now, parts[4]);
+    return d ? ok(d) : no(`no agent ${parts[4]} on this board`);
+  }
+  return no('no such address');
+}
+
+// The live stream's gentle simulation: the steps of the agents at work.
+export const demoSteps = (name, ov, T0, now = Date.now()) => (FIXTURE[name] ? stepsOf(demoBoard(name, ov, T0), now) : {});
+// For the tests: a board's tickets with their logs.
+export const demoLogs = (name, ov, T0) => demoBoard(name, ov, T0).tickets.map((x) => ({ spec: x.s, phase: x.d.phase, log: x.log }));

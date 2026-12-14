@@ -41,6 +41,8 @@ the folder (by default the folder your repo sits in), each as a kanban that
 updates live, with a drawer per ticket (contract, record, timeline), what
 an agent at work is doing now, which tickets have tests running, and tabs
 History, Control, Agents and Tests. It only reads; Ctrl-C stops it.
+`agt view --demo` shows two made-up boards with every ticket state, and a
+Demo settings panel to set each ticket's state yourself.
 
 You rarely need to start it yourself: when a Claude session starts on a repo
 whose board has work in flight, the plugin starts one in the background on

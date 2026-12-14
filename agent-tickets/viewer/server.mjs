@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs, run, AgtError } from '../core/util.mjs';
 import { scanProjects, isBoard, MAX_DEPTH, boardSignature, boardState, liveSteps, ticketDetail, projectCard, boardHistory } from './snapshot.mjs';
 import { history, labelRows, questionRows, agentRows, agentDetail, hasScan, ownerCount, runningOf, finishedRuns } from './tabs.mjs';
+import { demoAnswer, demoSteps, decodeOverrides, BOARD_NAMES } from './demo.mjs';
 
 // kerjaan2's viewer answers on 4322; this one on its own port, so both can run.
 export const DEFAULT_PORT = 4380;
@@ -47,9 +48,13 @@ export function lanAddresses() {
   return out;
 }
 
-export function startServer({ root, port = DEFAULT_PORT, depth = 1, lan = false, every = {} } = {}) {
+// demo: the synthetic boards of demo.mjs, held in memory; no folder is
+// looked at, nothing is read or written but the page's own files.
+export function startServer({ root, port = DEFAULT_PORT, depth = 1, lan = false, every = {}, demo = false } = {}) {
   every = { ...EVERY, ...every };
-  root = fs.realpathSync(path.resolve(root));
+  // The demo's clock: the tickets' times are counted back from it.
+  const T0 = Math.floor(Date.now() / 60000) * 60000;
+  root = demo ? null : fs.realpathSync(path.resolve(root));
   const send = (res, code, body, type = 'application/json; charset=utf-8', extra = {}) => {
     res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...extra });
     res.end(body);
@@ -217,6 +222,28 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1, lan = false,
     });
   }
 
+  // The demo's live stream: what an agent at work does changes every few
+  // seconds (computed from the page's settings, sent in the address); the
+  // page's clocks tick by themselves. One light timer per page.
+  function demoEvents(req, res, name, query) {
+    res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', connection: 'keep-alive' });
+    if (req.method === 'HEAD') return res.end();
+    res.write('retry: 2000\n\nevent: hello\ndata: {}\n\n');
+    const ov = decodeOverrides(query.get('demo'));
+    let beat = 0;
+    let last = '';
+    const timer = setInterval(() => {
+      const steps = JSON.stringify(demoSteps(name, ov, T0));
+      if (steps !== last) res.write(`event: live\ndata: ${steps}\n\n`);
+      last = steps;
+      if (++beat % 4 === 0) res.write(': still here\n\n');
+    }, every.demo || 6000);
+    last = JSON.stringify(demoSteps(name, ov, T0));
+    demoPages.add(timer);
+    res.on('close', () => { clearInterval(timer); demoPages.delete(timer); });
+  }
+  const demoPages = new Set();
+
   function asset(res, rel) {
     const file = path.normalize(path.join(WEB, rel));
     if (!file.startsWith(WEB + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return send(res, 404, 'not found', 'text/plain; charset=utf-8');
@@ -236,6 +263,11 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1, lan = false,
       }
       if (parts[0] === 'assets') return asset(res, parts.slice(1).join('/'));
       // F98: the same data the page uses.
+      if (parts[0] === 'api' && demo) {
+        if (parts[1] === 'b' && parts[3] === 'events' && parts.length === 4 && BOARD_NAMES.includes(parts[2])) return demoEvents(req, res, parts[2], url.searchParams);
+        const a = demoAnswer(parts, url.searchParams, { T0, info: { pid: process.pid, root, depth, lan } });
+        return json(res, a.body, a.code);
+      }
       if (parts[0] === 'api') {
         // What answers here, for the SessionStart hook that reuses a running viewer (F91).
         if (parts[1] === 'viewer' && parts.length === 2) return json(res, { viewer: 'agent-tickets', pid: process.pid, root, depth, lan });
@@ -299,30 +331,45 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1, lan = false,
     server.listen(port, lan ? '0.0.0.0' : '127.0.0.1', () => {
       const at = server.address().port;
       resolve({
-        server, port: at, root, depth, lan, url: `http://127.0.0.1:${at}/`,
-        close: () => new Promise((r) => { for (const w of watches.values()) clearInterval(w.timer); watches.clear(); server.closeAllConnections?.(); server.close(() => r()); }),
+        server, port: at, root, depth, lan, demo, url: `http://127.0.0.1:${at}/`,
+        close: () => new Promise((r) => { for (const w of watches.values()) clearInterval(w.timer); watches.clear(); for (const t of demoPages) clearInterval(t); demoPages.clear(); server.closeAllConnections?.(); server.close(() => r()); }),
       });
     });
   });
 }
 
-const usage = `agt view [--root <folder>] [--port ${DEFAULT_PORT}] [--depth 1-${MAX_DEPTH}] [--lan]`;
+const usage = `agt view [--root <folder>] [--port ${DEFAULT_PORT}] [--depth 1-${MAX_DEPTH}] [--lan] [--demo]`;
 
 // The options of agt view; throws AgtError on a bad one.
 export function viewArgs(argv) {
-  const { pos, opt } = parseArgs(argv, { values: ['root', 'port', 'depth'], bools: ['lan'] });
+  const { pos, opt } = parseArgs(argv, { values: ['root', 'port', 'depth'], bools: ['lan', 'demo'] });
   if (pos.length) throw new AgtError(`view takes no argument ("${pos[0]}"): ${usage}`);
   if (opt.port !== undefined && (!/^\d{1,5}$/.test(String(opt.port)) || Number(opt.port) > 65535)) throw new AgtError(`--port must be a number from 0 to 65535, not "${opt.port}"`);
   const port = opt.port === undefined ? DEFAULT_PORT : Number(opt.port);
   if (opt.depth !== undefined && !new RegExp(`^[1-${MAX_DEPTH}]$`).test(String(opt.depth))) throw new AgtError(`--depth must be 1 to ${MAX_DEPTH} (how many levels under the folder are searched for boards), not "${opt.depth}"`);
   const depth = opt.depth === undefined ? 1 : Number(opt.depth);
-  return { root: opt.root || null, port, depth, lan: !!opt.lan };
+  if (opt.demo && (opt.root || opt.depth !== undefined)) throw new AgtError('--demo shows synthetic boards held in memory: it takes no --root or --depth');
+  return { root: opt.root || null, port, depth, lan: !!opt.lan, demo: !!opt.demo };
 }
 
 // The command. It runs as long as the server does; errors are said, not thrown.
 export async function view(argv) {
   try {
-    const { port, depth, lan, ...o } = viewArgs(argv);
+    const { port, depth, lan, demo, ...o } = viewArgs(argv);
+    if (demo) {
+      let s;
+      try {
+        s = await startServer({ port, lan, demo: true });
+      } catch (e) {
+        if (e.code === 'EADDRINUSE') throw new AgtError(`port ${port} is taken (a viewer may already be running: open http://127.0.0.1:${port}/). Choose another with --port.`);
+        throw e;
+      }
+      console.log(`VIEW ${s.url}`);
+      console.log(`DEMO boards held in memory: ${BOARD_NAMES.join(', ')}. No board on disk is read or written; Demo settings on the page change each ticket's state.`);
+      if (lan) for (const a of lanAddresses()) console.log(`on your network: http://${a}:${s.port}/`);
+      console.log('Read-only. Ctrl-C stops it.');
+      return;
+    }
     // With no folder named: the folder this repo sits in, so its neighbours show too.
     let root = o.root;
     if (!root) {

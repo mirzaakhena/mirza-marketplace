@@ -87,7 +87,7 @@ export async function ensureViewer(board) {
   const seen = await probe(port);
   if (seen.kind === 'viewer') {
     if (serves(seen.info, board.root)) return `Viewer: ${url} (read-only, already running; give the owner this address)`;
-    return `Viewer: the one on ${url} shows the boards under ${seen.info.root}, not this one; \`agt view --port <another>\` in this repo starts one for it`;
+    return `Viewer: the one on ${url} shows ${seen.info.demo ? 'the demo boards (agt view --demo)' : `the boards under ${seen.info.root}`}, not this one; \`agt view --port <another>\` in this repo starts one for it`;
   }
   if (seen.kind === 'slow') return `Viewer: port ${port} did not answer in time, so none was started; if no viewer is up, \`agt view\` starts one`;
   if (seen.kind === 'other') return `Viewer: port ${port} answers as something else, so none was started; \`agt view --port <another>\` starts one by hand`;

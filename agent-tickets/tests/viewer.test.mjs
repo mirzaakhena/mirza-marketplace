@@ -707,7 +707,7 @@ test('VIEW Tests tab (F28): runs going now from the markers of runs/ (a dead pid
 test('VIEW LAN (F93): --lan parsed; the host check answers under 127.0.0.1 and localhost, refuses other names, and with --lan takes this machine\'s own addresses', async () => {
   const { viewArgs, hostAllowed, lanAddresses } = await import('../viewer/server.mjs');
   assert.equal(viewArgs([]).lan, false);
-  assert.deepEqual(viewArgs(['--lan', '--port', '0', '--root', '/x']), { root: '/x', port: 0, depth: 1, lan: true });
+  assert.deepEqual(viewArgs(['--lan', '--port', '0', '--root', '/x']), { root: '/x', port: 0, depth: 1, lan: true, demo: false });
   assert.throws(() => viewArgs(['--lan=yes', 'extra']), /no argument/);
   assert.ok(hostAllowed('127.0.0.1:4380', false));
   assert.ok(hostAllowed('localhost:1', true));
@@ -726,4 +726,175 @@ test('VIEW LAN (F93): --lan parsed; the host check answers under 127.0.0.1 and l
   });
   assert.equal(r403, 403);
   assert.equal((await getJson(srv.port, '/api/viewer')).body.viewer, 'agent-tickets');
+});
+
+// ----- demo mode (agt view --demo) -----
+const keys = (o) => Object.keys(o).sort();
+const demoQ = (o) => `demo=${Buffer.from(JSON.stringify(o)).toString('base64url')}`;
+
+test('VIEW DEMO: --demo parsed; boards held in memory with every status and every situation; the answers have the keys of a real board\'s', async () => {
+  const { viewArgs } = await import('../viewer/server.mjs');
+  assert.equal(viewArgs(['--demo', '--port', '0']).demo, true);
+  assert.throws(() => viewArgs(['--demo', '--root', '/x']), /no --root or --depth/);
+  const d = await startServer({ demo: true, port: 0 });
+  try {
+    const boards = (await getJson(d.port, '/api/boards')).body;
+    assert.equal(boards.demo, true);
+    const shop = boards.boards.find((b) => b.name === 'demo-shop');
+    for (const st of ['backlog', 'todo', 'in_progress', 'review', 'done', 'cancel']) assert.ok(shop.counts[st] > 0, st);
+    const real = (await getJson(srv.port, '/api/boards')).body.boards.find((b) => b.name === 'shop');
+    assert.deepEqual(keys(shop), keys(real));
+    const board = (await getJson(d.port, '/api/b/demo-shop/board')).body;
+    const realBoard = (await getJson(srv.port, '/api/b/shop/board')).body;
+    for (const k of keys(realBoard)) assert.ok(k in board, `board key ${k}`);
+    for (const t of board.tickets) assert.deepEqual(keys(t), keys(realBoard.tickets[0]), t.id);
+    const phases = new Set(board.tickets.map((t) => t.phase));
+    for (const ph of ['dod-stage', 'dod-proposed', 'ready', 'blocked', 'owner:question', 'owner:dod', 'owner:reexamine', 'stopped:prerequisite', 'stopped:split', 'working', 'rejected:1', 'land-back', 'amended', 'amended:dod-proposed', 'owner:stopped', 'reviewing', 'owner:rejections', 'passed', 'passed:accepted', 'raised', 'land-back-review', 'owner:raised-dod']) assert.ok(phases.has(ph), ph);
+    assert.ok(board.tickets.some((t) => t.working?.role === 'worker') && board.tickets.some((t) => t.working?.role === 'reviewer'));
+    assert.equal(shop.atWork, board.tickets.filter((t) => t.working).length);
+    assert.ok(board.running.length > 0 && Object.keys(board.steps).length === shop.atWork);
+    assert.equal(board.milestones.filter((m) => m.current).length, 1);
+    // a ticket's drawer
+    const tid = board.tickets.find((t) => t.status === 'in_progress').id;
+    const t = (await getJson(d.port, `/api/b/demo-shop/ticket/${tid}`)).body;
+    const rt = (await getJson(srv.port, `/api/b/shop/ticket/${ids.b}`)).body;
+    for (const k of keys(rt)) assert.ok(k in t, `ticket key ${k}`);
+    assert.ok(t.log.some((e) => e.event === 'start'));
+    // the tabs
+    const labels = (await getJson(d.port, '/api/b/demo-shop/labels')).body.rows;
+    for (const st of ['planned', 'due', 'overdue', 'accepted', 'later', 'queue', 'answered', 'decided']) assert.ok(labels.some((l) => l.status === st), st);
+    for (const k of ['TechDebt', 'Gap', 'Decision', 'Assumption', 'Recommendation']) assert.ok(labels.some((l) => l.kind === k), k);
+    const questions = (await getJson(d.port, '/api/b/demo-shop/questions')).body.rows;
+    assert.equal(questions.filter((q) => q.status === 'open').length, shop.needYou);
+    assert.ok(questions.every((q) => Number.isInteger(q.n)));
+    const agents = (await getJson(d.port, '/api/b/demo-shop/agents')).body.rows;
+    for (const st of ['working', 'idle', 'retired']) assert.ok(agents.some((a) => a.status === st), st);
+    for (const role of ['analyst', 'worker', 'reviewer']) assert.ok(agents.some((a) => a.role === role), role);
+    assert.ok(agents.some((a) => a.context?.retire) && agents.every((a) => a.model));
+    const agent = (await getJson(d.port, `/api/b/demo-shop/agent/${agents[0].agent}`)).body;
+    for (const k of ['files', 'agt', 'latest', 'perTicket', 'transcript', 'calls']) assert.ok(k in agent, k);
+    const tests = (await getJson(d.port, '/api/b/demo-shop/tests')).body;
+    for (const res of ['pass', 'fail', 'timeout']) assert.ok(tests.finished.some((x) => x.result === res), res);
+    const hist = (await getJson(d.port, '/api/b/demo-shop/history')).body.rows;
+    assert.equal(hist.length, shop.counts.done);
+    const rhist = (await getJson(srv.port, '/api/b/shop/replay')).body;
+    const replay = (await getJson(d.port, '/api/b/demo-shop/replay')).body;
+    assert.deepEqual(keys(replay), keys(rhist));
+    assert.ok(replay.tickets.every((x) => x.steps.at(-1).status === x.status && x.steps.at(-1).event !== 'untracked'), 'every demo log ends where its ticket is');
+    // the write methods are refused
+    for (const m of ['POST', 'PUT', 'DELETE']) assert.equal((await ask(d.port, '/api/b/demo-shop/board', m)).code, 405, m);
+    assert.equal((await ask(d.port, '/api/b/nope/board')).code, 404);
+    assert.match((await ask(d.port, '/b/demo-shop')).body, /demo-root/);
+  } finally {
+    await d.close();
+  }
+});
+
+test('VIEW DEMO: the settings sent with a request change a ticket\'s column and every derived count', async () => {
+  const d = await startServer({ demo: true, port: 0 });
+  try {
+    const before_ = (await getJson(d.port, '/api/b/demo-shop/board')).body;
+    const cards = (await getJson(d.port, '/api/boards')).body.boards.find((b) => b.name === 'demo-shop');
+    const t = before_.tickets.find((x) => x.status === 'todo' && x.phase === 'dod-stage' && !x.working);
+    const ov = { v: 1, boards: { 'demo-shop': { set: { [t.id]: { status: 'review', situation: 'owner:rejections', agent: 'none' } }, add: [{ id: '261215900001', title: 'Baru' }] } } };
+    const after_ = (await getJson(d.port, `/api/b/demo-shop/board?${demoQ(ov)}`)).body;
+    const moved = after_.tickets.find((x) => x.id === t.id);
+    assert.equal(moved.status, 'review');
+    assert.equal(moved.phase, 'owner:rejections');
+    assert.equal(moved.lamp, 'owner');
+    assert.ok(after_.tickets.some((x) => x.id === '261215900001' && x.status === 'todo'));
+    const c2 = (await getJson(d.port, `/api/boards?${demoQ(ov)}`)).body.boards.find((b) => b.name === 'demo-shop');
+    assert.equal(c2.counts.todo, cards.counts.todo);
+    assert.equal(c2.counts.review, cards.counts.review + 1);
+    assert.equal(c2.needYou, cards.needYou + 1);
+    const q = (await getJson(d.port, `/api/b/demo-shop/questions?${demoQ(ov)}`)).body.rows;
+    assert.ok(q.some((r) => r.status === 'open' && r.ticket === t.id && r.kind === 'choice'));
+    const tl = (await getJson(d.port, `/api/b/demo-shop/ticket/${t.id}?${demoQ(ov)}`)).body;
+    assert.equal(tl.log.filter((e) => e.event === 'verdict' && e.result === 'reject').length, 2);
+    // an agent at work and tests running are counted where the page counts them
+    const ov2 = { v: 1, boards: { 'demo-shop': { set: { [t.id]: { agent: 'worker', tests: true } } } } };
+    const b2 = (await getJson(d.port, `/api/b/demo-shop/board?${demoQ(ov2)}`)).body;
+    assert.equal(b2.tickets.find((x) => x.id === t.id).working.role, 'worker');
+    assert.ok(b2.running.some((r) => r.ticket === t.id));
+    assert.equal((await getJson(d.port, `/api/boards?${demoQ(ov2)}`)).body.boards.find((b) => b.name === 'demo-shop').atWork, cards.atWork + 1);
+    // presets; a bad setting is left out
+    const quiet = (await getJson(d.port, `/api/boards?${demoQ({ v: 1, boards: { 'demo-shop': { preset: 'quiet' } } })}`)).body.boards.find((b) => b.name === 'demo-shop');
+    assert.equal(quiet.atWork, 0);
+    assert.equal(quiet.counts.in_progress + quiet.counts.review, 0);
+    const owner = (await getJson(d.port, `/api/boards?${demoQ({ v: 1, boards: { 'demo-shop': { preset: 'owner' } } })}`)).body.boards.find((b) => b.name === 'demo-shop');
+    assert.ok(owner.needYou > cards.needYou);
+    assert.equal((await getJson(d.port, '/api/boards?demo=not-json')).body.boards.find((b) => b.name === 'demo-shop').atWork, cards.atWork);
+  } finally {
+    await d.close();
+  }
+});
+
+test('VIEW DEMO: every situation of every status gets a ticket log that agt\'s own state code reads as that situation', async () => {
+  const { demoLogs, SITUATIONS } = await import('../viewer/demo.mjs');
+  const { stateOf, phase } = await import('../core/state.mjs');
+  const all = [];
+  for (const [status, list] of Object.entries(SITUATIONS)) for (const situation of list) for (const agent of ['none', 'worker', 'reviewer']) all.push({ status, situation, agent, light: situation.includes('raised') });
+  const add = all.map((_, i) => ({ id: `2612159${String(i).padStart(5, '0')}`, title: 'x' }));
+  const set = Object.fromEntries(all.map((p, i) => [add[i].id, p]));
+  let n = 0;
+  for (const ov of [{}, { v: 1, boards: { 'demo-shop': { add, set } } }]) {
+    for (const x of demoLogs('demo-shop', ov, Date.now())) {
+      const s = x.spec;
+      if (s.blocked_by.length) continue; // blocked is read from other tickets
+      const qs = new Map();
+      for (const e of x.log) if (e.event === 'question') qs.set(e.n, 'open');
+      for (const e of x.log) if (e.event === 'answer') qs.set(e.n, 'answered');
+      const t = { id: s.id, status: s.status, fm: { light: s.light, ready: s.situation === 'ready', passed: s.status === 'review' && s.situation.startsWith('passed'), blocked_by: [] }, sections: { Questions: [...qs].map(([k, v]) => `- Q${k} [${v}] q`).join('\n') } };
+      const st = stateOf({}, t, x.log);
+      assert.equal(phase(t, st), x.phase, `${s.id} ${s.status} ${s.situation}`);
+      const holds = !['ready'].includes(s.situation) && !s.situation.startsWith('passed');
+      if (holds && ['todo', 'in_progress', 'review'].includes(s.status) && s.agent === (st.actor === 'worker' || st.actor === 'reviewer' ? st.actor : 'x')) assert.equal(st.working, true, `${s.id} ${s.situation} at work`);
+      if (s.agent === 'none') assert.equal(st.working, false, `${s.id} ${s.situation} not at work`);
+      n++;
+    }
+  }
+  assert.ok(n > 100);
+});
+
+test('VIEW DEMO: agt view --demo touches no file: its folder stays empty; the live stream moves the agents\' steps', async () => {
+  const cwd = tmpdir('agt-demo-');
+  const { spawn } = await import('node:child_process');
+  const claude = tmpdir('agt-demo-claude-');
+  const p = spawn(AGT, ['view', '--demo', '--port', '0'], { cwd, env: { ...process.env, AGT_CLAUDE_DIR: claude, AGT_VIEWER_PORT: 'off' } });
+  try {
+    const port = await new Promise((resolve, reject) => {
+      let out = '';
+      const timer = setTimeout(() => reject(new Error(`no VIEW line: ${out}`)), 8000);
+      p.stdout.on('data', (c) => {
+        out += c;
+        const m = out.match(/VIEW http:\/\/127\.0\.0\.1:(\d+)\//);
+        if (m && out.includes('DEMO')) { clearTimeout(timer); resolve(Number(m[1])); }
+      });
+    });
+    for (const x of ['/', '/b/demo-shop', '/api/boards', '/api/b/demo-shop/board', '/api/b/demo-quiet/board', '/api/b/demo-shop/agents', '/api/b/demo-shop/replay', '/api/b/demo-shop/demo']) assert.equal((await ask(port, x)).code, 200, x);
+    assert.equal((await ask(port, '/api/boards', 'POST')).code, 405);
+    assert.deepEqual(fs.readdirSync(cwd), []);
+    assert.deepEqual(fs.readdirSync(claude), []);
+  } finally {
+    p.kill();
+  }
+  const d = await startServer({ demo: true, port: 0, every: { demo: 150 } });
+  try {
+    const text = await new Promise((resolve, reject) => {
+      let got = '';
+      const timer = setTimeout(() => { req.destroy(); reject(new Error(`no live event: ${got}`)); }, 8000);
+      const req = http.get({ host: '127.0.0.1', port: d.port, path: '/api/b/demo-shop/events' }, (res) => {
+        res.setEncoding('utf8');
+        res.on('data', (c) => {
+          got += c;
+          if (got.includes('event: live')) { clearTimeout(timer); req.destroy(); resolve(got); }
+        });
+      });
+      req.on('error', () => {});
+    });
+    assert.match(text, /event: hello/);
+    assert.match(text, /event: live\ndata: \{"\d{12}":\{"step":/);
+  } finally {
+    await d.close();
+  }
 });
