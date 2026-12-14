@@ -38,10 +38,9 @@ export const today = () => now().slice(0, 10);
 // YYYY-MM-DD HH:MM, local time: the Review entries (rounds can be minutes apart).
 export const minute = () => now().slice(0, 16);
 
-// yymmddHHMMSS (ticket ids) and yymmddHHMM (milestones, MIL-6).
-export function stamp(d = new Date(), seconds = true) {
-  const s = `${pad(d.getFullYear() % 100)}${pad(d.getMonth() + 1)}${pad(d.getDate())}${pad(d.getHours())}${pad(d.getMinutes())}`;
-  return seconds ? s + pad(d.getSeconds()) : s;
+// yymmddHHMM: the minute part of ticket and milestone ids (TKT-19, MIL-6).
+export function stamp(d = new Date()) {
+  return `${pad(d.getFullYear() % 100)}${pad(d.getMonth() + 1)}${pad(d.getDate())}${pad(d.getHours())}${pad(d.getMinutes())}`;
 }
 
 // LBL-6: label ids are 6 random characters. Crockford base32 without I L O U.

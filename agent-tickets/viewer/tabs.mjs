@@ -14,7 +14,7 @@ import { lastStep, lastTokens, lastTurn, modelName, transcriptOf, activity } fro
 import { runningTests, newCount, countLines, countsOf } from '../core/testrun.mjs';
 
 const ms = (t) => (t ? new Date(String(t).replace(' ', 'T')).getTime() : null);
-const TICKET_ID = /\b\d{12}(?:-\d+)?\b/g;
+const TICKET_ID = /(?<!MS-)\b\d{12}\b/g; // TKT-19; not the digits of a milestone id
 export const KINDS = ['TechDebt', 'Gap', 'Decision', 'Assumption', 'Recommendation'];
 
 // ----- code labels -----

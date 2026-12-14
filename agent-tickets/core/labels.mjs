@@ -16,7 +16,7 @@ const FORMS = {
   Assumption: new RegExp(`^ (${ID}): \\S`),
   Recommendation: new RegExp(`^ (${ID}): \\S`),
   Decision: new RegExp(`^ (${ID}) \\((Gap|Assumption|Recommendation)\\): .+ => .+`),
-  TechDebt: /^ (?:Planned ([^:]+?)|Shortcut (MS-\d{10}(?:-\d+)?)): \S/,
+  TechDebt: /^ (?:Planned ([^:]+?)|Shortcut (MS-\d{12})): \S/,
 };
 const REF = new RegExp(`\\(:(${ID})\\)`, 'g');
 const SKIP = [/(^|\/)\.git\//, /(^|\/)node_modules\//, new RegExp(`(^|/)${BOARD_DIR.replace('.', '\\.')}/`)];

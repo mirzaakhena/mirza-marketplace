@@ -58,56 +58,56 @@ const ms = (t) => (t ? new Date(String(t).replace(' ', 'T')).getTime() : null);
 // born: hours before the demo's clock started; last: minutes before it, the
 // time of the ticket's last log line. w: which worker of the pool works it.
 const MS_SHOP = [
-  { id: 'MS-2612080900', title: 'Fondasi kasir', passed: true, at: 160 },
-  { id: 'MS-2612100900', title: 'Keranjang dan pembayaran', passed: false, at: 100 },
-  { id: 'MS-2612130900', title: 'Laporan', passed: false, at: 10 },
+  { id: 'MS-261208090001', title: 'Fondasi kasir', passed: true, at: 160 },
+  { id: 'MS-261210090001', title: 'Keranjang dan pembayaran', passed: false, at: 100 },
+  { id: 'MS-261213090001', title: 'Laporan', passed: false, at: 10 },
 ];
 const [M1, M2, M3] = MS_SHOP.map((m) => m.id);
 const T = (id, title, status, situation, more = {}) => ({ id, title, status, situation, ...more });
 const SHOP = [
-  T('261209101500', 'Ekspor laporan penjualan ke PDF', 'backlog', 'backlog', { born: 120 }),
-  T('261211143000', 'Mode gelap di layar kasir', 'backlog', 'backlog', { born: 70 }),
-  T('261213090100', 'Diskon member di keranjang', 'todo', 'dod-stage', { milestone: M2, agent: 'worker', born: 5, last: 6, w: 0 }),
-  T('261213091200', 'Struk bisa dicetak ulang', 'todo', 'dod-proposed', { milestone: M2, agent: 'reviewer', born: 5, last: 4, w: 1 }),
-  T('261212160000', 'Batas kredit pelanggan grosir', 'todo', 'owner:question', { milestone: M2, questions: 2, born: 24, last: 50, w: 2 }),
-  T('261212161000', 'Sinkron stok dengan gudang', 'todo', 'stopped:prerequisite', { milestone: M2, born: 24, last: 180, w: 2 }),
-  T('261213100000', 'Kode promo di halaman bayar', 'todo', 'ready', { milestone: M2, born: 4, last: 40, w: 0, answered: 1 }),
-  T('261213101500', 'Ubah teks tombol Bayar', 'todo', 'ready', { milestone: M2, light: true, born: 4, last: 35, w: 1 }),
-  T('261213110000', 'Riwayat transaksi per kasir', 'todo', 'blocked', { milestone: M2, blocked_by: ['261212090000'], born: 3, last: 170 }),
-  T('261212170000', 'Notifikasi stok menipis', 'todo', 'owner:reexamine', { milestone: M2, blocked_by: ['261210120000'], born: 22, last: 100 }),
-  T('261212180000', 'Pembulatan harga ke Rp100', 'todo', 'owner:dod', { milestone: M2, born: 20, last: 120, w: 3 }),
-  T('261213120000', 'Modul laporan bulanan lengkap', 'todo', 'stopped:split', { milestone: M3, born: 2, last: 70, w: 4 }),
-  T('261213130000', 'Grafik penjualan harian', 'todo', 'dod-stage', { milestone: M3, born: 1, last: 55 }),
-  T('261212090000', 'Bayar dengan QRIS', 'in_progress', 'working', { milestone: M2, agent: 'worker', tests: true, born: 30, last: 12, w: 0, files: ['src/pay/qris.js', 'src/pay/index.js', 'test/qris.test.js'] }),
-  T('261212100000', 'Retur barang tanpa struk', 'in_progress', 'owner:question', { milestone: M2, questions: 1, gap: 'R4TQ8N', born: 28, last: 90, w: 1 }),
-  T('261212110000', 'Impor katalog dari CSV', 'in_progress', 'owner:stopped', { milestone: M2, born: 27, last: 120, w: 2 }),
-  T('261212120000', 'Pajak PPN per item', 'in_progress', 'rejected:1', { milestone: M2, agent: 'worker', born: 26, last: 20, w: 3, step: 'Edit src/cart/tax.js' }),
-  T('261212130000', 'Shift kasir buka dan tutup', 'in_progress', 'land-back', { milestone: M2, born: 26, last: 60, w: 4 }),
-  T('261212140000', 'Satuan dus dan pcs', 'in_progress', 'amended', { milestone: M2, born: 25, last: 30, w: 0 }),
-  T('261212150000', 'Harga grosir bertingkat', 'in_progress', 'amended:dod-proposed', { milestone: M2, agent: 'reviewer', born: 25, last: 8, w: 1 }),
-  T('261211090000', 'Login kasir dengan PIN', 'review', 'reviewing', { milestone: M2, agent: 'reviewer', tests: true, born: 50, last: 9, w: 2, retire: 'reviewer' }),
-  T('261211100000', 'Cari barang lewat barcode', 'review', 'owner:rejections', { milestone: M2, born: 50, last: 180, w: 3 }),
-  T('261211110000', 'Laci uang terbuka otomatis', 'review', 'passed', { milestone: M2, born: 48, last: 25, w: 4 }),
-  T('261211120000', 'Diskon akhir pekan', 'review', 'passed:accepted', { milestone: M2, born: 48, last: 60, w: 0 }),
-  T('261211130000', 'Perbaiki salah ketik di struk', 'review', 'raised', { milestone: M2, type: 'bug', light: true, agent: 'reviewer', born: 47, last: 15, w: 1 }),
-  T('261211140000', 'Tutup kas harian', 'review', 'land-back-review', { milestone: M2, born: 46, last: 35, w: 2 }),
-  T('261211150000', 'Label rak otomatis', 'review', 'owner:raised-dod', { milestone: M2, light: true, born: 46, last: 150, w: 3 }),
-  T('261208100000', 'Daftar barang dan harga', 'done', 'done', { milestone: M1, born: 150, last: 140 * 60, w: 0, dodReturns: 1, files: ['src/catalog/list.js', 'src/catalog/item.js', 'test/catalog.test.js'] }),
-  T('261208110000', 'Keranjang belanja dasar', 'done', 'done', { milestone: M1, born: 148, last: 132 * 60, w: 1, rejects: 1 }),
-  T('261209090000', 'Hitung kembalian', 'done', 'done', { milestone: M1, light: true, born: 125, last: 118 * 60, w: 2 }),
-  T('261210090000', 'Struk tidak memuat nama toko', 'done', 'done', { milestone: M2, type: 'bug', born: 100, last: 76 * 60, w: 3, landBacks: 1 }),
-  T('261210100000', 'Metode bayar tunai dan kartu', 'done', 'done', { milestone: M2, born: 98, last: 51 * 60, w: 4, rejects: 1, answered: 1, retire: 'worker' }),
-  T('261210120000', 'Peringatan stok lewat SMS', 'cancel', 'cancel', { milestone: M2, born: 96, last: 60 * 60, w: 4 }),
+  T('261209101501', 'Ekspor laporan penjualan ke PDF', 'backlog', 'backlog', { born: 120 }),
+  T('261211143001', 'Mode gelap di layar kasir', 'backlog', 'backlog', { born: 70 }),
+  T('261213090101', 'Diskon member di keranjang', 'todo', 'dod-stage', { milestone: M2, agent: 'worker', born: 5, last: 6, w: 0 }),
+  T('261213091201', 'Struk bisa dicetak ulang', 'todo', 'dod-proposed', { milestone: M2, agent: 'reviewer', born: 5, last: 4, w: 1 }),
+  T('261212160001', 'Batas kredit pelanggan grosir', 'todo', 'owner:question', { milestone: M2, questions: 2, born: 24, last: 50, w: 2 }),
+  T('261212161001', 'Sinkron stok dengan gudang', 'todo', 'stopped:prerequisite', { milestone: M2, born: 24, last: 180, w: 2 }),
+  T('261213100001', 'Kode promo di halaman bayar', 'todo', 'ready', { milestone: M2, born: 4, last: 40, w: 0, answered: 1 }),
+  T('261213101501', 'Ubah teks tombol Bayar', 'todo', 'ready', { milestone: M2, light: true, born: 4, last: 35, w: 1 }),
+  T('261213110001', 'Riwayat transaksi per kasir', 'todo', 'blocked', { milestone: M2, blocked_by: ['261212090001'], born: 3, last: 170 }),
+  T('261212170001', 'Notifikasi stok menipis', 'todo', 'owner:reexamine', { milestone: M2, blocked_by: ['261210120001'], born: 22, last: 100 }),
+  T('261212180001', 'Pembulatan harga ke Rp100', 'todo', 'owner:dod', { milestone: M2, born: 20, last: 120, w: 3 }),
+  T('261213120001', 'Modul laporan bulanan lengkap', 'todo', 'stopped:split', { milestone: M3, born: 2, last: 70, w: 4 }),
+  T('261213130001', 'Grafik penjualan harian', 'todo', 'dod-stage', { milestone: M3, born: 1, last: 55 }),
+  T('261212090001', 'Bayar dengan QRIS', 'in_progress', 'working', { milestone: M2, agent: 'worker', tests: true, born: 30, last: 12, w: 0, files: ['src/pay/qris.js', 'src/pay/index.js', 'test/qris.test.js'] }),
+  T('261212100001', 'Retur barang tanpa struk', 'in_progress', 'owner:question', { milestone: M2, questions: 1, gap: 'R4TQ8N', born: 28, last: 90, w: 1 }),
+  T('261212110001', 'Impor katalog dari CSV', 'in_progress', 'owner:stopped', { milestone: M2, born: 27, last: 120, w: 2 }),
+  T('261212120001', 'Pajak PPN per item', 'in_progress', 'rejected:1', { milestone: M2, agent: 'worker', born: 26, last: 20, w: 3, step: 'Edit src/cart/tax.js' }),
+  T('261212130001', 'Shift kasir buka dan tutup', 'in_progress', 'land-back', { milestone: M2, born: 26, last: 60, w: 4 }),
+  T('261212140001', 'Satuan dus dan pcs', 'in_progress', 'amended', { milestone: M2, born: 25, last: 30, w: 0 }),
+  T('261212150001', 'Harga grosir bertingkat', 'in_progress', 'amended:dod-proposed', { milestone: M2, agent: 'reviewer', born: 25, last: 8, w: 1 }),
+  T('261211090001', 'Login kasir dengan PIN', 'review', 'reviewing', { milestone: M2, agent: 'reviewer', tests: true, born: 50, last: 9, w: 2, retire: 'reviewer' }),
+  T('261211100001', 'Cari barang lewat barcode', 'review', 'owner:rejections', { milestone: M2, born: 50, last: 180, w: 3 }),
+  T('261211110001', 'Laci uang terbuka otomatis', 'review', 'passed', { milestone: M2, born: 48, last: 25, w: 4 }),
+  T('261211120001', 'Diskon akhir pekan', 'review', 'passed:accepted', { milestone: M2, born: 48, last: 60, w: 0 }),
+  T('261211130001', 'Perbaiki salah ketik di struk', 'review', 'raised', { milestone: M2, type: 'bug', light: true, agent: 'reviewer', born: 47, last: 15, w: 1 }),
+  T('261211140001', 'Tutup kas harian', 'review', 'land-back-review', { milestone: M2, born: 46, last: 35, w: 2 }),
+  T('261211150001', 'Label rak otomatis', 'review', 'owner:raised-dod', { milestone: M2, light: true, born: 46, last: 150, w: 3 }),
+  T('261208100001', 'Daftar barang dan harga', 'done', 'done', { milestone: M1, born: 150, last: 140 * 60, w: 0, dodReturns: 1, files: ['src/catalog/list.js', 'src/catalog/item.js', 'test/catalog.test.js'] }),
+  T('261208110001', 'Keranjang belanja dasar', 'done', 'done', { milestone: M1, born: 148, last: 132 * 60, w: 1, rejects: 1 }),
+  T('261209090001', 'Hitung kembalian', 'done', 'done', { milestone: M1, light: true, born: 125, last: 118 * 60, w: 2 }),
+  T('261210090001', 'Struk tidak memuat nama toko', 'done', 'done', { milestone: M2, type: 'bug', born: 100, last: 76 * 60, w: 3, landBacks: 1 }),
+  T('261210100001', 'Metode bayar tunai dan kartu', 'done', 'done', { milestone: M2, born: 98, last: 51 * 60, w: 4, rejects: 1, answered: 1, retire: 'worker' }),
+  T('261210120001', 'Peringatan stok lewat SMS', 'cancel', 'cancel', { milestone: M2, born: 96, last: 60 * 60, w: 4 }),
 ];
 // Versi pertama: all its tickets done, full tests green, the gate waits for the owner (23JXDZ).
-const MS_QUIET = [{ id: 'MS-2612050900', title: 'Versi pertama', passed: false, at: 220, green: 158 }, { id: 'MS-2612070900', title: 'Versi kedua', passed: false, at: 152 }];
+const MS_QUIET = [{ id: 'MS-261205090001', title: 'Versi pertama', passed: false, at: 220, green: 158 }, { id: 'MS-261207090001', title: 'Versi kedua', passed: false, at: 152 }];
 const QUIET = [
-  T('261205100000', 'Catat pengeluaran harian', 'done', 'done', { milestone: MS_QUIET[0].id, born: 216, last: 200 * 60, w: 0 }),
-  T('261205110000', 'Kategori pengeluaran', 'done', 'done', { milestone: MS_QUIET[0].id, born: 214, last: 190 * 60, w: 0, rejects: 1 }),
-  T('261206090000', 'Ringkasan bulanan', 'done', 'done', { milestone: MS_QUIET[0].id, born: 190, last: 170 * 60, w: 1 }),
-  T('261206100000', 'Ubah format tanggal', 'done', 'done', { milestone: MS_QUIET[0].id, light: true, born: 188, last: 160 * 60, w: 1 }),
-  T('261207090000', 'Ekspor ke CSV', 'todo', 'ready', { milestone: MS_QUIET[1].id, born: 150, last: 140 * 60, w: 0 }),
-  T('261207100000', 'Anggaran per kategori', 'backlog', 'backlog', { born: 140 }),
+  T('261205100001', 'Catat pengeluaran harian', 'done', 'done', { milestone: MS_QUIET[0].id, born: 216, last: 200 * 60, w: 0 }),
+  T('261205110001', 'Kategori pengeluaran', 'done', 'done', { milestone: MS_QUIET[0].id, born: 214, last: 190 * 60, w: 0, rejects: 1 }),
+  T('261206090001', 'Ringkasan bulanan', 'done', 'done', { milestone: MS_QUIET[0].id, born: 190, last: 170 * 60, w: 1 }),
+  T('261206100001', 'Ubah format tanggal', 'done', 'done', { milestone: MS_QUIET[0].id, light: true, born: 188, last: 160 * 60, w: 1 }),
+  T('261207090001', 'Ekspor ke CSV', 'todo', 'ready', { milestone: MS_QUIET[1].id, born: 150, last: 140 * 60, w: 0 }),
+  T('261207100001', 'Anggaran per kategori', 'backlog', 'backlog', { born: 140 }),
 ];
 
 // Labels in the code (kind, id, where, body; TechDebt with debt and layer
@@ -115,24 +115,24 @@ const QUIET = [
 // owner's words recorded by agt answer).
 const LABELS_SHOP = [
   { kind: 'TechDebt', debt: 'Planned', layer: 'persistence', at: 'src/store/memory.js:12', body: 'stok disimpan di memori sampai lapisan basis data ada' },
-  { kind: 'TechDebt', debt: 'Shortcut', milestone: M2, at: 'src/cart/tax.js:40', body: 'PPN dihitung per transaksi, belum per item (261212120000)' },
-  { kind: 'TechDebt', debt: 'Shortcut', milestone: M2, at: 'src/promo/weekend.js:30', body: 'Done when 2 belum terpenuhi: diskon tidak dibatasi jam (261211120000)' },
-  { kind: 'TechDebt', debt: 'Shortcut', milestone: M1, at: 'src/catalog/list.js:88', body: 'daftar barang belum memakai paging (261208100000)' },
-  { kind: 'TechDebt', debt: 'Shortcut', milestone: M1, at: 'src/change/calc.js:21', body: 'pembulatan kembalian disederhanakan (261209090000)', accepted: true },
+  { kind: 'TechDebt', debt: 'Shortcut', milestone: M2, at: 'src/cart/tax.js:40', body: 'PPN dihitung per transaksi, belum per item (261212120001)' },
+  { kind: 'TechDebt', debt: 'Shortcut', milestone: M2, at: 'src/promo/weekend.js:30', body: 'Done when 2 belum terpenuhi: diskon tidak dibatasi jam (261211120001)' },
+  { kind: 'TechDebt', debt: 'Shortcut', milestone: M1, at: 'src/catalog/list.js:88', body: 'daftar barang belum memakai paging (261208100001)' },
+  { kind: 'TechDebt', debt: 'Shortcut', milestone: M1, at: 'src/change/calc.js:21', body: 'pembulatan kembalian disederhanakan (261209090001)', accepted: true },
   { kind: 'TechDebt', debt: 'Shortcut', milestone: M3, at: 'src/report/daily.js:5', body: 'grafik memakai data contoh' },
-  { kind: 'Gap', id: 'R4TQ8N', at: 'src/returns/policy.js:14', body: 'retur tanpa struk: uang kembali atau tukar barang saja? (261212100000)', refs: ['src/returns/index.js:3'] },
-  { kind: 'Gap', id: 'H2KD9P', at: 'src/receipt/header.js:9', body: 'struk perlu memuat NPWP toko? (261210090000)', answered: 'Ya, di baris kedua di bawah nama toko' },
+  { kind: 'Gap', id: 'R4TQ8N', at: 'src/returns/policy.js:14', body: 'retur tanpa struk: uang kembali atau tukar barang saja? (261212100001)', refs: ['src/returns/index.js:3'] },
+  { kind: 'Gap', id: 'H2KD9P', at: 'src/receipt/header.js:9', body: 'struk perlu memuat NPWP toko? (261210090001)', answered: 'Ya, di baris kedua di bawah nama toko' },
   { kind: 'Gap', id: 'M8XW3C', at: 'src/cashier/void.js:22', body: 'kasir boleh membatalkan transaksi tanpa supervisor?' },
   { kind: 'Decision', id: 'M8XW3C', origin: 'Gap', at: 'src/cashier/void.js:23', body: 'kasir boleh membatalkan transaksi tanpa supervisor? => tidak; pembatalan butuh PIN supervisor' },
-  { kind: 'Assumption', id: 'P5NV7E', at: 'src/pay/qris.js:31', body: 'kode QRIS kedaluwarsa setelah 5 menit (261212090000)', refs: ['test/qris.test.js:18', 'src/pay/index.js:7'] },
-  { kind: 'Assumption', id: 'K3JH6W', at: 'src/cart/total.js:17', body: 'harga sudah termasuk PPN (261208110000)' },
+  { kind: 'Assumption', id: 'P5NV7E', at: 'src/pay/qris.js:31', body: 'kode QRIS kedaluwarsa setelah 5 menit (261212090001)', refs: ['test/qris.test.js:18', 'src/pay/index.js:7'] },
+  { kind: 'Assumption', id: 'K3JH6W', at: 'src/cart/total.js:17', body: 'harga sudah termasuk PPN (261208110001)' },
   { kind: 'Decision', id: 'K3JH6W', origin: 'Assumption', at: 'src/cart/total.js:18', body: 'harga sudah termasuk PPN => benar, harga di rak termasuk PPN' },
   { kind: 'Recommendation', id: 'T9BZ4F', at: 'src/cart/session.js:4', body: 'simpan keranjang yang belum dibayar agar bisa dilanjutkan' },
   { kind: 'Recommendation', id: 'W6CQ2R', at: 'src/report/index.js:2', body: 'laporan laba kotor per kategori', answered: 'Nanti, di milestone Laporan' },
 ];
 const LABELS_QUIET = [
   { kind: 'TechDebt', debt: 'Planned', layer: 'sync', at: 'src/store.js:3', body: 'data hanya di perangkat sampai sinkronisasi ada' },
-  { kind: 'Assumption', id: 'Z2LM5T', at: 'src/format.js:8', body: 'tanggal ditulis DD-MM-YYYY (261206100000)' },
+  { kind: 'Assumption', id: 'Z2LM5T', at: 'src/format.js:8', body: 'tanggal ditulis DD-MM-YYYY (261206100001)' },
   { kind: 'Decision', id: 'Z2LM5T', origin: 'Assumption', at: 'src/format.js:9', body: 'tanggal ditulis DD-MM-YYYY => benar' },
 ];
 
@@ -605,7 +605,7 @@ function labelRows(b) {
   const cur = b.milestones.find((m) => m.current);
   return b.fx.labels.map((l) => {
     const [file, line] = [l.at.slice(0, l.at.lastIndexOf(':')), Number(l.at.slice(l.at.lastIndexOf(':') + 1))];
-    const row = { kind: l.kind, id: l.id || null, at: l.at, file, line, text: l.body, refs: l.refs || [], tickets: [...new Set(l.body.match(/\b\d{12}(?:-\d+)?\b/g) || [])] };
+    const row = { kind: l.kind, id: l.id || null, at: l.at, file, line, text: l.body, refs: l.refs || [], tickets: [...new Set(l.body.match(/(?<!MS-)\b\d{12}\b/g) || [])] };
     if (l.kind === 'TechDebt') {
       Object.assign(row, { debt: l.debt, layer: l.layer || null, milestone: l.milestone || null });
       if (l.debt === 'Shortcut') {

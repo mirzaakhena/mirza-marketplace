@@ -51,8 +51,8 @@ function fromHook() {
     const ti = inp.tool_input || {};
     const resp = inp.tool_response;
     const text = String(ti.prompt || ti.message || ti.content || '');
-    const ids = [...new Set(text.match(/\b\d{12}(?:-\d+)?\b/g) || [])];
-    let ticket = text.match(/\bTicket (\d{12}(?:-\d+)?)\b/i)?.[1] || (ids.length === 1 ? ids[0] : null);
+    const ids = [...new Set(text.match(/(?<!MS-)\b\d{12}\b/g) || [])];
+    let ticket = text.match(/\bTicket (\d{12})\b/i)?.[1] || (ids.length === 1 ? ids[0] : null);
     let role;
     let id;
     if (inp.tool_name === 'SendMessage') {

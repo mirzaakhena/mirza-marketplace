@@ -136,7 +136,7 @@ test('VIEW: a board\'s tickets carry phase, phase words, milestone, Done when sq
   const by = Object.fromEntries(body.tickets.map((t) => [t.id, t]));
   assert.equal(by[ids.a].phase, 'dod-stage');
   assert.equal(by[ids.a].phaseText, 'DoD stage');
-  assert.match(by[ids.a].milestone, /^MS-\d{10}/);
+  assert.match(by[ids.a].milestone, /^MS-\d{12}$/);
   assert.equal(by[ids.b].status, 'in_progress');
   assert.equal(by[ids.b].phase, 'working');
   // YDP4RV: the squares say whether the DoD was met, not the boxes ticked
@@ -300,7 +300,7 @@ test('VIEW: the tabs: tickets as a table with durations, label rows per kind, qu
   q.k('agent', busy, 'worker', 'wx2', '--session', 's');
   assert.equal(q.k('ask', busy, 'Pakai koma atau titik?', { role: 'worker', agent: 'wx2' }).code, 0);
   assert.equal(q.k('ask', busy, 'Boleh kosong?', { role: 'worker', agent: 'wx2' }).code, 0);
-  const ms = q.k('show', busy).out.match(/MS-\d{10}(?:-\d+)?/)[0];
+  const ms = q.k('show', busy).out.match(/MS-\d{12}/)[0];
   // labels in the main tree, one naming the landed ticket
   const ids6 = Array.from({ length: 4 }, () => q.k('label-id').out.trim());
   assert.equal(new Set(ids6).size, 4);
@@ -339,7 +339,7 @@ test('VIEW: the tabs: tickets as a table with durations, label rows per kind, qu
     assert.equal(landed.rejected, 1);
     assert.equal(landed.landBacks, 0);
     assert.equal(landed.dodReturned, 1);
-    assert.match(landed.milestone, /^MS-\d{10}/);
+    assert.match(landed.milestone, /^MS-\d{12}$/);
     assert.equal(h[0].phaseText, 'waits for owner: question');
     assert.equal(h[0].started, null);
     assert.equal(h[0].took, null);
@@ -976,7 +976,7 @@ test('VIEW DEMO: --demo parsed; boards held in memory with every status and ever
     // 23JXDZ: demo-quiet's first milestone is reached and its gate waits: one "to review" row
     const gate = (await getJson(d.port, '/api/b/demo-quiet/questions')).body.rows.find((x) => x.kind === 'gate' && x.status === 'open');
     assert.equal(gate.group, 'review');
-    assert.equal(gate.name, 'Versi pertama (MS-2612050900)');
+    assert.equal(gate.name, 'Versi pertama (MS-261205090001)');
     assert.match(gate.item, /all tickets done; the gate waits for you\. Full tests: green · Debts due: 0 unpaid · Manual checks: 0 not reviewed\./);
     assert.ok(questions.some((x) => x.kind === 'gate' && x.status === 'answered'), 'a gate passed is answered');
     for (const on of ['dod', 'rejections', 'stopped', 'reexamine', 'raised-dod']) {

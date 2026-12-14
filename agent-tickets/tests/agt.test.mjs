@@ -115,8 +115,8 @@ test('LIFE-T1/T2: backlog needs only a title; todo needs Request and gets the ne
   assert.match(o.out, /Request is empty/);
   assert.equal(r.k('write', id, 'Request', 'Ide itu jadi nyata.', { role: 'analyst' }).code, 0);
   o = r.k('move', id, 'todo', { role: 'analyst' });
-  assert.match(o.out, /MOVED \S+ todo MS-\d{10}/);
-  const ms1 = o.out.match(/MS-\d{10}/)[0];
+  assert.match(o.out, /MOVED \S+ todo MS-\d{12}\b/);
+  const ms1 = o.out.match(/MS-\d{12}/)[0];
   assert.match(fs.readFileSync(ticketFile(r, id), 'utf8'), new RegExp(`milestone: ${ms1}`));
   // a bug needs How to reproduce
   o = r.k('new', 'Bug', '--type', 'bug', '--todo', '--request', 'x', { role: 'analyst' });
@@ -125,12 +125,12 @@ test('LIFE-T1/T2: backlog needs only a title; todo needs Request and gets the ne
   const id3 = todo(r, 'Ketiga', ['--milestone', 'current']);
   assert.match(fs.readFileSync(ticketFile(r, id3), 'utf8'), new RegExp(`milestone: ${ms1}`));
   // MIL-11: moved any time
-  const ms2 = r.k('milestone', 'new', { role: 'analyst' }).out.match(/MS-[\d-]+/)[0];
+  const ms2 = r.k('milestone', 'new', { role: 'analyst' }).out.match(/MS-\d{12}/)[0];
   assert.match(r.k('milestone', 'set', id3, ms2, { role: 'analyst' }).out, new RegExp(`SET ${id3} milestone=${ms2}`));
   assert.match(r.k('status').out, new RegExp(`MILESTONE ${ms1} current`));
 });
 
-test('MIL-6/MIL-7/MIL-8: the tickets of one request share a milestone by its id; a ticket without one never enters the current one; names never run ahead of the clock', () => {
+test('MIL-6/MIL-7/MIL-8: the tickets of one request share a milestone by its id; a ticket without one never enters the current one; ids are the minute and a count (§122)', () => {
   const r = repo();
   const msOf = (id) => fs.readFileSync(ticketFile(r, id), 'utf8').match(/milestone: (\S+)/)[1];
   const before = new Date();
@@ -145,7 +145,7 @@ test('MIL-6/MIL-7/MIL-8: the tickets of one request share a milestone by its id;
   assert.match(r.k('new', 'X', '--todo', '--request', 'y', '--same-as', a, '--milestone', ms1).out, /not both/);
   // MIL-7: a later ticket with no milestone named never enters the current
   // one, even before work on it starts; its new milestone is named by the
-  // same minute with a suffix rather than a later minute
+  // same minute with the next count rather than a later minute
   const d = todo(r, 'Empat');
   const ms2 = msOf(d);
   assert.notEqual(ms2, ms1);
@@ -153,15 +153,39 @@ test('MIL-6/MIL-7/MIL-8: the tickets of one request share a milestone by its id;
   assert.notEqual(msOf(todo(r, 'Empat lagi')), ms1);
   const minute = (dt) => `${String(dt.getFullYear() % 100).padStart(2, '0')}${String(dt.getMonth() + 1).padStart(2, '0')}${String(dt.getDate()).padStart(2, '0')}${String(dt.getHours()).padStart(2, '0')}${String(dt.getMinutes()).padStart(2, '0')}`;
   const allowed = new Set([minute(before), minute(new Date())]);
+  for (const m of [ms1, ms2]) assert.match(m, /^MS-\d{12}$/);
   for (const m of [ms1, ms2]) assert.ok(allowed.has(m.slice(3, 13)), `${m} is not the creation minute`);
-  if (ms1.slice(0, 13) === ms2.slice(0, 13)) assert.equal(ms2, `${ms1.slice(0, 13)}-2`);
+  if (ms1.slice(0, 13) === ms2.slice(0, 13)) assert.equal(ms2, `${ms1.slice(0, 13)}${String(Number(ms1.slice(13)) + 1).padStart(2, '0')}`);
   assert.equal(msOf(todo(r, 'Lima')), ms2);
   // a milestone made with agt milestone new is the default while it is empty
   const ms3 = r.k('milestone', 'new', { role: 'analyst' }).out.match(/MILESTONE-CREATED (\S+)/)[1];
   assert.equal(msOf(todo(r, 'Enam')), ms3);
-  // a Shortcut label may name a suffixed milestone
-  fs.writeFileSync(path.join(r.dir, 'x.js'), c(`TechDebt Shortcut MS-2612131200-2: belum dioptimasi`) + '\n');
-  assert.match(r.k('labels').out, /^DUE MS-2612131200-2 x\.js:1/m);
+  // a Shortcut label names a milestone by its 12-digit id
+  fs.writeFileSync(path.join(r.dir, 'x.js'), c(`TechDebt Shortcut MS-261213120002: belum dioptimasi`) + '\n');
+  assert.match(r.k('labels').out, /^DUE MS-261213120002 x\.js:1/m);
+});
+
+test('TKT-19 (§122): a ticket id is the minute and a count, only in the file name; doctor names a file that is no ticket', () => {
+  const r = repo();
+  const ids = ['Satu', 'Dua', 'Tiga'].map((t) => idOf(r.k('new', t, '--background', 'x').out));
+  for (const id of ids) assert.match(id, /^\d{12}$/);
+  const sorted = [...ids].sort();
+  assert.deepEqual(ids, sorted);
+  assert.equal(new Set(ids).size, 3);
+  for (const id of ids) assert.ok(Number(id.slice(10)) >= 1, `${id} counts from 01`);
+  if (ids[0].slice(0, 10) === ids[1].slice(0, 10)) assert.equal(Number(ids[1].slice(10)), Number(ids[0].slice(10)) + 1);
+  const text = fs.readFileSync(ticketFile(r, ids[0]), 'utf8');
+  assert.doesNotMatch(text, /^id:/m);
+  assert.ok(path.basename(ticketFile(r, ids[0])).startsWith(`${ids[0]} `));
+  // an old ticket written with an id: line loses it on its next save
+  fs.writeFileSync(ticketFile(r, ids[1]), fs.readFileSync(ticketFile(r, ids[1]), 'utf8').replace(/^---\n/, `---\nid: ${ids[1]}\n`));
+  assert.equal(r.k('write', ids[1], 'Background', 'baru', { role: 'analyst' }).code, 0);
+  assert.doesNotMatch(fs.readFileSync(ticketFile(r, ids[1]), 'utf8'), /^id:/m);
+  // a suffixed name from before §122 is not read as a ticket; doctor names it
+  fs.writeFileSync(path.join(r.dir, '.agent-tickets', 'backlog', '261214113611-2 Lama.md'), '---\ntype: task\n---\n\n# Lama\n');
+  const o = r.k('doctor');
+  assert.equal(o.code, 1);
+  assert.match(o.out, /FOUND \S*261214113611-2 Lama\.md: not named "<id> <title>\.md" with a 12-digit id/);
 });
 
 test('MIL-8/MIL-17 (§120): an unrelated ticket never lands in a split request\'s clean-up milestone', () => {
@@ -716,7 +740,7 @@ test('LIFE-T23..T25: business assumptions reported at land; full tests at the mi
   passed(r, id, { file: 'rule.js', text: c('Assumption P4KM2Z: diskon hanya untuk member.') + '\nmodule.exports = 1;\n' });
   let o = r.k('land');
   assert.match(o.out, /ASSUMPTION P4KM2Z rule.js: Assumption P4KM2Z: diskon hanya untuk member\. — report it to the owner/);
-  const ms = o.out.match(/MILESTONE-REACHED (MS-[\d-]+)/)[1];
+  const ms = o.out.match(/MILESTONE-REACHED (MS-\d{12})/)[1];
   // TEST-8: the landing that reaches the milestone runs its full tests itself
   assert.match(o.out, new RegExp(`FULLTESTS PASS at [0-9a-f]{7} \\S+s milestone ${ms}\nGATE ${ms}`));
   assert.match(r.k('history', 'board').out, new RegExp(`fulltest milestone=${ms} commit=\\S+ exit=0`));
@@ -730,7 +754,7 @@ test('LIFE-T23..T25: business assumptions reported at land; full tests at the mi
   r.k('land');
   fs.writeFileSync(path.join(r.dir, 'app.txt'), 'BROKEN\n');
   r.git('commit', '-qam', 'break main');
-  const ms2 = r.k('milestone', 'ls').out.match(/MILESTONE (MS-[\d-]+) reached(?! gate-passed)/)[1];
+  const ms2 = r.k('milestone', 'ls').out.match(/MILESTONE (MS-\d{12}) reached(?! gate-passed)/)[1];
   o = r.k('fulltest', ms2);
   assert.equal(o.code, 1);
   assert.match(o.out, /FULLTESTS FAIL[\s\S]*FAILED stays whole — app.txt is broken[\s\S]*BUGS the analyst writes one bug ticket per error/);
@@ -879,7 +903,7 @@ test('labels: forms, duplicates, dangling references, the owner queue and debts 
     c('Gap ABC123: refund dua kali?'),
     c('Decision QQQ234 (Assumption): harga termasuk pajak => ya. owner, 2026-12-13'),
     c('Recommendation RRR345: pakai cache (:ABC123)'),
-    c('TechDebt Shortcut MS-2612131200: query lambat'),
+    c('TechDebt Shortcut MS-261213120001: query lambat'),
     c('TechDebt Planned lapis-http: belum ada HTTP'),
     c('TechDebt besok saja'),
     c('Gap ABC123: dobel'),
@@ -896,9 +920,9 @@ test('labels: forms, duplicates, dangling references, the owner queue and debts 
   assert.doesNotMatch(o.out, /QQQ234/); // decided: not in the queue, not a duplicate
   assert.match(o.out, /^QUEUE Recommendation RRR345 a\.js:3/m);
   assert.match(o.out, /^QUEUE Assumption ZZZ999 a\.js:8/m);
-  assert.match(o.out, /^DUE MS-2612131200 a\.js:4 TechDebt Shortcut MS-2612131200: query lambat$/m);
+  assert.match(o.out, /^DUE MS-261213120001 a\.js:4 TechDebt Shortcut MS-261213120001: query lambat$/m);
   assert.doesNotMatch(o.out, /README/);
-  assert.match(r.k('labels', '--due', 'MS-0000000000').out, /^(?!.*DUE)/m);
+  assert.match(r.k('labels', '--due', 'MS-000000000000').out, /^(?!.*DUE)/m);
   // the owner queue joins the questions, each by its label id; a label answer leaves the queue
   assert.match(r.k('questions').out, /^RRR345: Recommendation RRR345 a\.js:3/m);
   assert.match(r.k('answer', 'RRR345', 'setuju pakai cache').out, /ANSWERED label RRR345/);
@@ -1236,7 +1260,7 @@ test('LIFE-T22 on a landed ticket: the amend reopens it to its DoD stage; the ch
   const ms = fs.readFileSync(ticketFile(r, id), 'utf8').match(/milestone: (\S+)/)[1];
   assert.match(r.k('milestone', 'pass', ms, '--words', 'lolos').out, /GATE-PASSED/);
   let o = r.k('amend', id, '--words', 'baris lima juga');
-  assert.match(o.out, /AMENDED[\s\S]*MILESTONE \S+ MS-[\d-]+: its milestone's gate had passed[\s\S]*REOPENED \S+ todo[\s\S]*BACK \S+ todo to its worker w1/);
+  assert.match(o.out, /AMENDED[\s\S]*MILESTONE \S+ MS-\d{12}: its milestone's gate had passed[\s\S]*REOPENED \S+ todo[\s\S]*BACK \S+ todo to its worker w1/);
   assert.equal(phase(r, id), 'todo dod-stage');
   assert.notEqual(fs.readFileSync(ticketFile(r, id), 'utf8').match(/milestone: (\S+)/)[1], ms);
   assert.match(r.k('next').out, new RegExp(`DOD ${id} resume w1`));
@@ -1365,7 +1389,7 @@ test('TNRCT4: only a debt label added after the accept, due at the ticket\'s mil
   assert.match(r.k('owner', id, 'accept', '--words', 'terima').out, /PASSED/);
   const debt = () => new RegExp(`^DEBT ${id} `, 'm').test(r.k('next').out);
   assert.ok(debt());
-  for (const label of [`TechDebt Shortcut MS-2612131200: milestone lain (${id})`, `TechDebt Shortcut ${ms}: tanpa kurung ${id}`]) {
+  for (const label of [`TechDebt Shortcut MS-261213120001: milestone lain (${id})`, `TechDebt Shortcut ${ms}: tanpa kurung ${id}`]) {
     text += c(label, '#') + '\n';
     commit(wt, 'app.txt', text);
     assert.ok(debt(), label);

@@ -478,6 +478,12 @@ Questions: OPEN-19.
   tersebut saat menulis tiket berikutnya, membuang yang sudah menjadi lessons
   atau komentar kode. Brief worker menyebut tiket berhubungan yang Handoff-nya
   perlu dibaca (§119).
+- **TKT-19.** Id tiket mengikuti kerjaan2: menit pembuatannya (`yymmddHHMM`)
+  dan penghitung dua digit dalam menit itu (`01`..`99`), 12 digit tanpa
+  sufiks, misalnya `261214113601`. Tiket yang dibuat ulang mendapat id baru.
+  Id hanya ada di nama berkas `<id> <judul>.md`; di dalam tiket tidak ada
+  field `id:`. Nama yang memakai id tiket (ticket log `log/<id>.jsonl`,
+  worktree, branch `agt/<id>`) mengikutinya (§122).
 
 ### 3.4 Milestone
 
@@ -495,8 +501,9 @@ Questions: OPEN-19.
 
 - **MIL-5.** Setiap tiket di `todo` wajib punya field milestone, dan tiket
   yang masuk `todo` wajib ditetapkan milestone-nya.
-- **MIL-6.** Nama bawaan milestone adalah prefiks dan waktu pembuatannya,
-  misalnya `MS-2612032121`.
+- **MIL-6.** Nama bawaan milestone adalah prefiks `MS-`, menit pembuatannya
+  (`yymmddHHMM`), dan penghitung dua digit dalam menit itu (`01`..`99`), sama
+  dengan id tiket (TKT-19), misalnya `MS-261203212101` (§122).
 
 **Penetapan**
 
@@ -530,7 +537,7 @@ Questions: OPEN-19.
   yang bertenggat di milestone itu lunas atau diterima permanen oleh owner, dan
   (c) Manual checks sudah ditinjau.
 - **MIL-15.** Label naif menyebut milestone tenggatnya, misalnya
-  `TechDebt Shortcut MS-2612032121: <alasan>` (LBL-5).
+  `TechDebt Shortcut MS-261203212101: <alasan>` (LBL-5).
 - **MIL-16.** Tiket dari utang lahir di milestone gate dengan persetujuan
   manusia.
 
@@ -882,7 +889,7 @@ dicari dan dihitung.
   `Assumption <id>: <pilihan>`, `Recommendation <id>: <usulan>`,
   `TechDebt Planned <lapis>: <alasan>`, `TechDebt Shortcut <milestone>: <alasan>`.
 - **LBL-5.** Pada `TechDebt Shortcut`, milestone adalah tenggatnya, misalnya
-  `TechDebt Shortcut MS-2612032121: <alasan>`.
+  `TechDebt Shortcut MS-261203212101: <alasan>`.
 - **LBL-6.** Id terdiri dari 6 karakter acak, dibuat alat, unik di seluruh
   kode.
 - **LBL-7.** Label lain merujuk sebuah id dengan `(:<id>)`.

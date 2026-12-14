@@ -75,7 +75,6 @@ export function create(argv) {
       fm: { type, milestone: '', light: !!opt.light, blocked_by: listArg(opt['blocked-by']), related: listArg(opt.related), created: now().slice(0, 16) },
       sections: { ...T.template(type), Background: textArg(opt.background), Request: textArg(opt.request), ...(opt.repro ? { 'How to reproduce': textArg(opt.repro) } : {}) },
     };
-    t.fm.id = t.id;
     for (const id of [...t.fm.blocked_by, ...t.fm.related]) B.findTicket(board, id);
     const status = opt.todo ? 'todo' : 'backlog';
     if (status === 'todo') {
@@ -539,6 +538,14 @@ export function doctor(argv) {
     if (t && !(B.CLOSED.includes(t.status) && merged)) continue;
     const why = t ? `${id} is ${t.status === 'cancel' ? 'cancelled' : 'done'} and ${main} holds it` : `no ticket ${id} exists${merged ? `; ${main} holds it` : `; it holds commits ${main} does not have, kept`}`;
     report(`branch ${branch}: ${why}`, merged && !worktreeBranches.has(branch) ? () => rm('branch', '-D', branch) : null);
+  }
+  // TKT-19 (§122): a markdown file in a status folder whose name is not
+  // "<12-digit id> <title>.md" is no ticket to the tool (an id with a "-2"
+  // suffix from before §122, for one); it is reported, never touched.
+  for (const status of B.STATUSES) {
+    const d = path.join(board.dir, status);
+    if (!fs.existsSync(d)) continue;
+    for (const name of fs.readdirSync(d).filter((n) => n.endsWith('.md') && !B.FILE.test(n))) report(`${path.join(d, name)}: not named "<id> <title>.md" with a 12-digit id (TKT-19), so it is not read as a ticket; rename it by hand`);
   }
   for (const name of fs.readdirSync(board.dir).filter((n) => /^\..+\.lock$/.test(n))) {
     const dir = path.join(board.dir, name);

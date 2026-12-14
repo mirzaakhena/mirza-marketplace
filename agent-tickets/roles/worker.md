@@ -205,7 +205,7 @@ complete enough that a reader never needs the ticket. Get each id from
 - `Gap <id>: <the business question>`
 - `Recommendation <id>: <a proposal the code does not depend on yet>`
 - `TechDebt Planned <layer>: <why>` / `TechDebt Shortcut <milestone>: <why>`
-  (the milestone is the deadline, e.g. `MS-2612032121`)
+  (the milestone is the deadline, e.g. `MS-261203212101`)
 - `Decision <id> (<Gap|Assumption|Recommendation>): <original question> => <the owner's answer>. <owner, date>`
 - Refer to another label with `(:<id>)`. Run `agt labels` before submit; it
   must show no MALFORMED, DUPLICATE or DANGLING line.

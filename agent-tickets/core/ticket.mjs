@@ -3,12 +3,13 @@
 import { createHash } from 'node:crypto';
 import { die } from './util.mjs';
 
-// Assumption P32XRS: the frontmatter fields are id, type, milestone, light,
+// Assumption P32XRS: the frontmatter fields are type, milestone, light,
 // blocked_by, related, created, plus two marks the tool alone sets: `ready`
 // while in todo (OPEN-10: ready is a mark, not a folder) and `passed` while
 // in review (TKT-16). Everything else about a ticket's progress is read
 // from its ticket log (REC-4), never stored twice (OPEN-1).
-export const FM_KEYS = ['id', 'type', 'milestone', 'light', 'ready', 'passed', 'blocked_by', 'related', 'created'];
+// TKT-19 (§122): no id field; the id is in the file name only.
+export const FM_KEYS = ['type', 'milestone', 'light', 'ready', 'passed', 'blocked_by', 'related', 'created'];
 export const LIST_KEYS = ['blocked_by', 'related'];
 export const TYPES = ['feature', 'bug', 'task'];
 

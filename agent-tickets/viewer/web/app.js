@@ -41,7 +41,7 @@ const tabOf = () => {
 const topOf = () => (SUB_TABS.some((t) => t.id === tabOf()) ? 'control' : tabOf());
 const DONE_CAP = 60;
 const ARCHIVE_KEY = 'agt-view:archived';
-const ID_RE = /\b\d{12}(?:-\d+)?\b/g;
+const ID_RE = /(?<!MS-)\b\d{12}\b/g; // TKT-19; not the digits of a milestone id
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const S = { agent: null, route: null, boards: null, boardsKey: '', board: null, steps: {}, running: [], ticket: null, es: null, conn: null, error: null, down: false, pickerOpen: false, tabs: {}, demo: false, demoOpen: false, demoBoard: null };

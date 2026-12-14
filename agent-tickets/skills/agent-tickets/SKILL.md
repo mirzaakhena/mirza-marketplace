@@ -236,7 +236,7 @@ are never asked.
   for a Gap asked in a ticket (`VKWTM5`), `<ticket> Q<n>` for a ticket
   question, the ticket id for an owner's choice, the milestone id for a
   gate. There are no numbers. Put the id in front of the one question, e.g.
-  `261214113611-2: coba lagi dengan pekerja yang sama, pekerja baru, atau
+  `261214113602: coba lagi dengan pekerja yang sama, pekerja baru, atau
   terima apa adanya?`, so the owner can answer by it at any time (they copy
   ids from the viewer). Take ids only from `agt questions` output as it is
   now; never invent, guess or predict one (an item asked a moment ago has
@@ -257,7 +257,7 @@ are never asked.
 - **Reminder**: while `agt questions` is not `NONE`, end every message with
   one line in the owner's language: the count that holds work with its ids
   (from `agt questions`), then the count to review, e.g.
-  `⏳ 2 menahan pekerjaan: 261214113611-2, VKWTM5 · 66 untuk ditinjau`
+  `⏳ 2 menahan pekerjaan: 261214113602, VKWTM5 · 66 untuk ditinjau`
   (a count of 0 is left out; when many hold work, name the first few ids
   and "…").
 

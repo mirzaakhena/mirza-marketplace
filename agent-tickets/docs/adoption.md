@@ -22,7 +22,7 @@ Ringkasan per 13 Desember 2026, sesudah langkah 1–3 (§111), Viewer fase 1, da
 
 | Fitur kerjaan2 | Di agent-tickets / alasan |
 |---|---|
-| Id tiket | `yymmddHHMMSS`, lalu `-2` |
+| Id tiket | `yymmddHHMM` + penghitung `01`..`99` dalam menit itu, hanya di nama berkas (TKT-19, §122); milestone `MS-` + format yang sama (MIL-6) |
 | `show`, `ls`, `status`, `history` | `agt show/ls/status/history` |
 | `k2 commit-board` | `agt commit-board` sekali per batch; init dan land meng-commit sendiri |
 | Lane naik otomatis | RAISED saat land |

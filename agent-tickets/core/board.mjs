@@ -124,7 +124,13 @@ export function withLock(board, name, fn, waitMs = 10 * 60 * 1000) {
 
 // ----- tickets -----
 
-const FILE = /^(\d{12}(?:-\d+)?) (.+)\.md$/;
+// TKT-19: a ticket file is named "<id> <title>.md"; the id lives only there.
+// Assumption 8BC9GT: §122. A board from before §122 is repaired once by a
+// script, not read by the tool: every ticket and milestone gets a new id in
+// creation order (the map is kept in the repair commit), ids are rewritten in
+// board files and code labels, git history keeps the old ids. agt doctor
+// names a file left in the old form.
+export const FILE = /^(\d{12}) (.+)\.md$/;
 
 export function listTickets(board, statuses = STATUSES) {
   const out = [];
@@ -186,14 +192,17 @@ export function save(board, t, status = t.status) {
   return t;
 }
 
-// Assumption Q8PWP0: a ticket id is yymmddHHMMSS of its creation; a second
-// ticket in the same second gets "-2", "-3", ... after it.
-export function newId(board) {
-  const base = stamp();
-  const used = new Set(listTickets(board).map((t) => t.id));
-  if (!used.has(base)) return base;
-  for (let n = 2; ; n++) if (!used.has(`${base}-${n}`)) return `${base}-${n}`;
-}
+// TKT-19 (§122), as kerjaan2's newId: a ticket id is yymmddHHMM of its
+// creation and a two-digit count within that minute, 01 to 99.
+export const counted = (taken, stampText, what) => {
+  for (let n = 1; n < 100; n++) {
+    const id = stampText + String(n).padStart(2, '0');
+    if (!taken.has(id)) return id;
+  }
+  die(`a hundred ${what} in one minute; try again in a moment`);
+};
+
+export const newId = (board) => counted(new Set(listTickets(board).map((t) => t.id)), stamp(), 'tickets');
 
 export function cleanTitle(title) {
   const t = String(title || '').replace(/[\/\\:*?"<>|\n\r]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/\.+$/, '');
@@ -233,26 +242,14 @@ export const readBoardLog = (board) => readLog(board, 'board');
 
 // ----- milestones (MIL rules) -----
 
-// Assumption GNGNJW: MIL-6. A milestone's name is MS- and the minute it was
-// created (yymmddHHMM); a second milestone made in the same minute gets
-// "-2", "-3", ... after it, so a name never runs ahead of the clock.
-export const MS_ID = /^MS-\d{10}(?:-\d+)?$/;
-const msKey = (id) => {
-  const m = String(id).match(/^MS-(\d{10})(?:-(\d+))?$/);
-  return m ? [m[1], Number(m[2] || 1)] : [String(id), 0];
-};
-export const msCompare = (a, b) => {
-  const x = msKey(a);
-  const y = msKey(b);
-  return x[0].localeCompare(y[0]) || x[1] - y[1];
-};
+// Assumption NGV627: MIL-6 (§122). kerjaan2 had no milestones, so "as
+// kerjaan2" is read as: MS-, the minute it was created (yymmddHHMM) and a
+// two-digit count within that minute, the same 12 digits as a ticket id; the
+// MS- prefix stays so a milestone id is never taken for a ticket id.
+export const MS_ID = /^MS-\d{12}$/;
+export const msCompare = (a, b) => String(a).localeCompare(String(b));
 
-export const newMilestoneId = (board) => {
-  const used = new Set(milestones(board).map((m) => m.id));
-  const base = `MS-${stamp(new Date(), false)}`;
-  if (!used.has(base)) return base;
-  for (let n = 2; ; n++) if (!used.has(`${base}-${n}`)) return `${base}-${n}`;
-};
+export const newMilestoneId = (board) => counted(new Set(milestones(board).map((m) => m.id)), `MS-${stamp()}`, 'milestones');
 
 // Every milestone named anywhere: created on the board log or named by a
 // ticket. Oldest first: the id is its creation time (MIL-6).
@@ -295,7 +292,7 @@ export function currentMilestone(board, all = milestones(board)) {
 export function resolveMilestone(board, want) {
   const all = milestones(board);
   if (want && want !== 'next' && want !== 'current') {
-    if (!MS_ID.test(want)) die(`"${want}" is not a milestone id (MS-yymmddHHMM), "current" or "next"`);
+    if (!MS_ID.test(want)) die(`"${want}" is not a milestone id (MS-yymmddHHMMnn), "current" or "next"`);
     if (!all.some((m) => m.id === want)) boardLog(board, 'milestone', { id: want });
     return want;
   }
