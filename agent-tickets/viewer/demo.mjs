@@ -18,6 +18,7 @@ import { modelName } from './transcript.mjs';
 import { resolveRun, runHead, sliceLog, runName, runQuery, RUN_NAME } from './tabs.mjs';
 import { newCount, countLines, countsOf } from '../core/testrun.mjs';
 import { dashboardOf } from './dashboard.mjs';
+import { choiceWords } from '../core/cmd-dod.mjs';
 import { now as stampOf } from '../core/util.mjs';
 
 export const STATUSES = ['backlog', 'todo', 'in_progress', 'review', 'done', 'cancel'];
@@ -638,11 +639,11 @@ function questionItems(b) {
     const stage = s.status === 'todo' ? 'DoD stage' : s.status === 'review' ? 'review' : 'work stage';
     for (let i = 1; i <= s.answered; i++) {
       const q = QUESTION_TEXTS[(i - 1) % QUESTION_TEXTS.length];
-      answered.push({ ref: `Q:${s.id}:${i}`, kind: 'question', ticket: s.id, label: null, text: `${s.id} Q${i} ${q}`, status: 'answered', answer: ANSWER_TEXTS[(i - 1) % ANSWER_TEXTS.length], q: i, gap: null, name: `${s.id} Q${i}`, where: null, item: q });
+      answered.push({ ref: `Q:${s.id}:${i}`, kind: 'question', ticket: s.id, title: s.title, label: null, text: `${s.id} Q${i} ${q}`, status: 'answered', answer: ANSWER_TEXTS[(i - 1) % ANSWER_TEXTS.length], q: i, gap: null, name: `${s.id} Q${i}`, where: null, item: q });
     }
     for (const e of x.log.filter((y) => y.event === 'owner')) {
       const item = `owner chose ${e.choice}${(e.unmet || []).length ? ` (unmet Done when ${e.unmet.join(',')})` : ''}`;
-      answered.push({ ref: `O:${s.id}:${e.choice}`, kind: 'choice', ticket: s.id, label: null, at: ms(e.t), text: `${s.id} ${item}`, status: 'answered', answer: `"${e.words}"`, name: s.id, where: null, item });
+      answered.push({ ref: `O:${s.id}:${e.choice}`, kind: 'choice', ticket: s.id, title: s.title, label: null, at: ms(e.t), text: `${s.id} ${item}`, status: 'answered', answer: `"${e.words}"`, name: s.id, where: null, item });
     }
     if (!OPEN.includes(s.status) && s.status !== 'backlog') continue;
     for (let i = 1; i <= d.questions; i++) {
@@ -652,10 +653,11 @@ function questionItems(b) {
       const head = `${s.id} Q${n} [${s.status === 'todo' ? 'DoD stage' : 'work stage'}] ${ask}`;
       const l = gap && openLabel.get(gap);
       if (l) merged.add(gap);
-      open.push({ ref: `Q:${s.id}:${n}`, kind: 'question', ticket: s.id, label: null, text: l ? `${head}; the Gap label stands at ${l.at}` : head, status: 'open', q: n, gap: l ? gap : null, name: `${s.id} Q${n}`, where: l ? l.at : null, item: ask });
+      open.push({ ref: `Q:${s.id}:${n}`, kind: 'question', group: 'holds', ticket: s.id, title: s.title, label: null, text: l ? `${head}; the Gap label stands at ${l.at}` : head, status: 'open', q: n, gap: l ? gap : null, name: `${s.id} Q${n}`, where: l ? l.at : null, item: ask });
     }
     const w = d.ownerWait;
-    const choice = (text) => open.push({ ref: `O:${s.id}:${w}`, kind: 'choice', ticket: s.id, label: null, text, status: 'open', name: s.id, where: null, item: text.slice(s.id.length + 1) });
+    const why = { stopped: 'its tests reached the time limit twice', reexamine: 'Tanpa SMS, notifikasi cukup tampil di layar kasir' }[w] || '';
+    const choice = (text) => open.push({ ref: `O:${s.id}:${w}`, kind: 'choice', group: 'holds', ticket: s.id, title: s.title, label: null, text, status: 'open', on: w, name: s.id, where: null, item: choiceWords(w, { id: s.id, title: s.title, stage, why }), cmd: text.slice(s.id.length + 1) });
     if (w === 'dod') choice(`${s.id} DoD not agreed after two round trips (DOD-32): agt owner ${s.id} agree|retry --words "..." (or agt amend)`);
     if (w === 'rejections') choice(`${s.id} rejected twice (REV-4): agt owner ${s.id} retry-same|retry-new|accept --words "..."`);
     if (w === 'stopped') choice(`${s.id} stopped [${stage}]: its tests reached the time limit twice: agt owner ${s.id} retry-same|retry-new --words "..." (or agt amend)`);
@@ -667,7 +669,7 @@ function questionItems(b) {
     const row = { ref: `L:${l.id}`, kind: 'label', ticket: null, label: l.id, text: `${l.kind} ${l.id} ${l.at} ${labelText(l)}`, name: `${l.kind} ${l.id}`, where: l.at, item: l.body };
     if (decided.has(l.id)) answered.push({ ...row, at: null, status: 'decided', answer: '"see the Decision"' });
     else if (l.answered) answered.push({ ...row, at: null, status: 'answered', answer: `"${l.answered}"` });
-    else open.push({ ...row, status: 'open' });
+    else open.push({ ...row, group: 'review', status: 'open' });
   }
   const nums = new Map();
   [...answered, ...open].forEach((r, i) => {
@@ -687,7 +689,8 @@ function projectCard(b) {
     name: b.name, path: b.name,
     counts: Object.fromEntries(STATUSES.map((st) => [st, b.specs.filter((s) => s.status === st).length])),
     atWork: b.tickets.filter((x) => workingOf(x)).length,
-    needYou: questionItems(b).open.length,
+    needYou: questionItems(b).open.filter((r) => r.group === 'holds').length,
+    toReview: questionItems(b).open.filter((r) => r.group === 'review').length,
   };
 }
 
@@ -940,7 +943,7 @@ function settingsOf(b, ov) {
 function demoDashboard(b, now) {
   const st = boardAnswer(b, now);
   const logs = new Map(b.tickets.map((x) => [x.s.id, x.log]));
-  return dashboardOf({ now, cards: st.tickets, milestones: st.milestones, logs, agents: agentRows(b, now), settings: { fast_test_threshold_seconds: 60, context_limit: 50 } });
+  return dashboardOf({ now, cards: st.tickets, milestones: st.milestones, logs, agents: agentRows(b, now), settings: { fast_test_threshold_seconds: 60, context_limit: 50 }, owner: questionRows(b) });
 }
 
 // Boards computed once per settings (and demo clock), a few kept.

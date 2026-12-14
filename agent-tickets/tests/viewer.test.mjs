@@ -373,8 +373,14 @@ test('VIEW: the tabs: tickets as a table with durations, label rows per kind, qu
     // Question: the open items with the numbers agt questions gave, then the answered
     const Q = (await getJson(s3.port, '/api/b/tabs/questions')).body.rows;
     const open = Q.filter((x) => x.status === 'open');
-    const stillListed = q.k('questions').out.split('\n').filter((l) => /^\d+\. /.test(l));
-    assert.deepEqual(open.map((x) => `${x.n}. ${x.text}`), stillListed);
+    const qout = q.k('questions').out;
+    const stillListed = qout.split('\n').filter((l) => /^\d+\. /.test(l));
+    const byN = (a, b) => parseInt(a, 10) - parseInt(b, 10);
+    assert.deepEqual(open.map((x) => `${x.n}. ${x.text}`), [...stillListed].sort(byN));
+    // PG5BBP: the groups of agt questions, row by row
+    const holdsOut = qout.split(/^TO REVIEW/m)[0].split('\n').filter((l) => /^\d+\. /.test(l));
+    assert.deepEqual(open.filter((x) => x.group === 'holds').map((x) => `${x.n}. ${x.text}`), holdsOut);
+    assert.ok(open.every((x) => (x.group === 'review') === (x.kind === 'label')));
     assert.ok(open.some((x) => x.kind === 'question' && x.ticket === busy && x.text.includes('Pakai koma')));
     assert.ok(open.some((x) => x.kind === 'label' && x.label === a));
     // the columns, as structured fields
@@ -391,10 +397,12 @@ test('VIEW: the tabs: tickets as a table with durations, label rows per kind, qu
     assert.equal(ans.n, num('Boleh kosong?'));
     assert.match(ans.answer, /boleh/);
     assert.ok(Q.some((x) => x.kind === 'label' && x.label === rc && x.status === 'answered'));
-    // Home's "need you": every open item of agt questions, the owner-queue labels too
+    // Home's "need you": the open items of agt questions that hold work; the owner-queue labels are toReview
     const card = (await getJson(s3.port, '/api/boards')).body.boards.find((x) => x.name === 'tabs');
-    assert.equal(card.needYou, stillListed.length);
-    assert.ok(open.filter((x) => x.kind === 'label').length >= 1 && card.needYou > open.filter((x) => x.kind === 'question').length);
+    assert.equal(card.needYou, holdsOut.length);
+    assert.equal(card.toReview, open.filter((x) => x.kind === 'label').length);
+    assert.ok(card.toReview >= 1 && card.needYou + card.toReview === stillListed.length);
+    assert.equal(qq.title, 'Sedang ditanya');
     // Agents: role, ticket, status, context
     const A = (await getJson(s3.port, '/api/b/tabs/agents')).body.rows;
     const ag = (x) => A.find((r) => r.agent === x);
@@ -880,7 +888,13 @@ test('VIEW DEMO: --demo parsed; boards held in memory with every status and ever
     for (const st of ['planned', 'due', 'overdue', 'accepted', 'later', 'queue', 'answered', 'decided']) assert.ok(labels.some((l) => l.status === st), st);
     for (const k of ['TechDebt', 'Gap', 'Decision', 'Assumption', 'Recommendation']) assert.ok(labels.some((l) => l.kind === k), k);
     const questions = (await getJson(d.port, '/api/b/demo-shop/questions')).body.rows;
-    assert.equal(questions.filter((q) => q.status === 'open').length, shop.needYou);
+    assert.equal(questions.filter((q) => q.status === 'open' && q.group === 'holds').length, shop.needYou);
+    assert.equal(questions.filter((q) => q.status === 'open' && q.group === 'review').length, shop.toReview);
+    assert.ok(shop.needYou > 0 && shop.toReview > 0, 'the demo shows both groups');
+    for (const on of ['dod', 'rejections', 'stopped', 'reexamine', 'raised-dod']) {
+      const c = questions.find((x) => x.status === 'open' && x.on === on);
+      assert.ok(c && c.item.startsWith(`${c.title} (${c.ticket}): `) && /Choose: /.test(c.item) && c.cmd.includes('agt '), on);
+    }
     assert.ok(questions.every((q) => Number.isInteger(q.n)));
     const agents = (await getJson(d.port, '/api/b/demo-shop/agents')).body.rows;
     for (const st of ['working', 'idle', 'retired']) assert.ok(agents.some((a) => a.status === st), st);
@@ -1081,6 +1095,7 @@ test('VIEW Dashboard: counts and medians from the ticket logs (a rejection, a la
     assert.equal(d.summary.landBackTickets, 1);
     assert.equal(d.summary.dodCount, 2);
     assert.equal(d.summary.open, 1);
+    assert.deepEqual([d.summary.waiting, d.summary.toReview, d.waiting], [0, 0, []]);
     assert.deepEqual(d.rejections.map((x) => x.n), [0, 1, 0, 0]);
     assert.deepEqual(d.dodReturns.map((x) => x.n), [2, 0, 0]);
     const la = d.landed[0];
@@ -1117,6 +1132,9 @@ test('VIEW Dashboard: counts and medians from the ticket logs (a rejection, a la
       assert.deepEqual(keys(dd.landed[0]), keys(la));
       assert.deepEqual(keys(dd.milestones[0]), keys(m));
       assert.ok(dd.summary.landed > 0 && dd.summary.landBacks > 0 && dd.fast.length > 0);
+      // Waiting for you: what holds work, up to three by ticket title, and the labels to review
+      assert.ok(dd.summary.waiting > 3 && dd.summary.toReview > 0 && dd.waiting.length === 3);
+      assert.ok(dd.waiting.every((x) => x.title && x.ticket && Number.isInteger(x.n)));
     } finally {
       await demo.close();
     }

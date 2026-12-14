@@ -205,7 +205,7 @@ function topBar() {
   const tab = topOf();
   add(top, h('nav', { class: 'tabs', 'aria-label': 'Board views' }, BOARD_TABS.map((t) => {
     const n = tabCount(t);
-    return h('a', { href: href('board', S.route.name, { tab: t.id === 'board' ? null : t.id }), 'data-nav': '', 'aria-current': t.id === tab ? 'page' : null }, t.label, n === null ? null : h('span', { class: `n${(t.id === 'question' || t.id === 'control') && n ? ' hot' : ''}` }, n));
+    return h('a', { href: href('board', S.route.name, { tab: t.id === 'board' ? null : t.id }), 'data-nav': '', 'aria-current': t.id === tab ? 'page' : null }, t.label, t.id === 'control' ? ownerCountEl() : n === null ? null : h('span', { class: 'n' }, n));
   })));
   add(top, h('span', { class: 'spacer' }));
   const c = S.conn === true ? 'on' : S.conn === false ? 'off' : '';
@@ -238,7 +238,11 @@ function themeButton() {
   }, svg(cur.icon), h('span', { class: 'tlabel' }, theme()));
 }
 const workBadge = (n, small) => (n ? h('span', { class: `badge work${small ? ' small' : ''}`, title: `${n} ticket(s) with an agent at work` }, h('i', { class: 'pulse' }), `${n} at work`) : null);
-const needBadge = (n, small) => (n ? h('span', { class: `badge need${small ? ' small' : ''}`, title: `${n} item(s) waiting for you (agt questions)` }, `${n} need you`) : null);
+// "need you": the items that hold work; the labels to review are in its
+// tooltip, or a quiet badge of their own when nothing holds work.
+const needBadge = (n, small, review = 0) => (n
+  ? h('span', { class: `badge need${small ? ' small' : ''}`, title: `${n} item(s) hold work: a ticket waits for your answer${review ? ` · ${review} label(s) to review` : ''} (agt questions)` }, `${n} need you`)
+  : review ? h('span', { class: `badge review${small ? ' small' : ''}`, title: `${review} label(s) to review; nothing holds work (agt questions)` }, `${review} to review`) : null);
 
 // F15: the other active boards, with their badges; switching keeps the tab.
 function picker() {
@@ -251,7 +255,7 @@ function picker() {
   if (S.pickerOpen) {
     const tab = S.route.q.get('tab');
     const sub = S.route.q.get('sub');
-    add(wrap, h('div', { class: 'menu', role: 'menu' }, others.map((b) => h('a', { role: 'menuitem', href: href('board', b.name, { tab, sub }), 'data-nav': '', onclick: () => { S.pickerOpen = false; } }, h('span', { class: 'name' }, b.name), workBadge(b.atWork, true), needBadge(b.needYou, true)))));
+    add(wrap, h('div', { class: 'menu', role: 'menu' }, others.map((b) => h('a', { role: 'menuitem', href: href('board', b.name, { tab, sub }), 'data-nav': '', onclick: () => { S.pickerOpen = false; } }, h('span', { class: 'name' }, b.name), workBadge(b.atWork, true), needBadge(b.needYou, true, b.toReview)))));
   }
   return wrap;
 }
@@ -292,7 +296,7 @@ function homePage() {
 // F1–F5: one card per board; counts that read at a glance.
 function projectCard(p, isArchived) {
   const card = h('article', { class: 'pcard' },
-    h('div', { class: 'head' }, h('a', { class: 'title', href: href('board', p.name), 'data-nav': '' }, p.name), workBadge(p.atWork), needBadge(p.needYou)),
+    h('div', { class: 'head' }, h('a', { class: 'title', href: href('board', p.name), 'data-nav': '' }, p.name), workBadge(p.atWork), needBadge(p.needYou, false, p.toReview)),
     p.path !== p.name && p.path !== '.' ? h('div', { class: 'path' }, p.path) : null);
   if (p.error) add(card, h('div', { class: 'err' }, p.error));
   else {
@@ -952,6 +956,25 @@ function timeline(t) {
 }
 
 // ----- the table tabs: Tickets, Question, label kinds, Agents, Tests -----
+// What waits for the owner, as agt questions groups it: the open items that
+// hold work (a ticket waits on each) and the labels to review.
+function ownerCounts() {
+  const rows = S.tabs.questions?.rows;
+  if (!rows) return null;
+  const open = rows.filter((r) => r.status === 'open');
+  const holds = open.filter((r) => r.group === 'holds').length;
+  return { holds, review: open.length - holds };
+}
+// The count on Control and Question: the items that hold work, loud; the
+// labels to review after it, quiet ("1 · 66").
+function ownerCountEl() {
+  const c = ownerCounts();
+  if (!c) return null;
+  return [
+    h('span', { class: `n${c.holds ? ' hot' : ''}`, title: `${c.holds} item(s) hold work: a ticket waits for your answer` }, c.holds),
+    c.review ? h('span', { class: 'n2', title: `${c.review} label(s) to review; they hold no work` }, `· ${c.review}`) : null,
+  ];
+}
 // Their look is skeleto explorer's queue: plain tables in a box that
 // scrolls sideways on its own, a search box that keeps the rows holding
 // the text and counts "n of all", a file path that breaks only after a
@@ -962,7 +985,7 @@ function tabCount(t) {
   if (t.id === 'board' || t.id === 'dashboard') return null;
   if (t.id === 'control') return tabCount(SUB_TABS[0]); // what waits for the owner
   if (t.id === 'tickets') return S.board ? S.board.tickets.length : null;
-  if (t.id === 'question') return S.tabs.questions?.rows ? S.tabs.questions.rows.filter((r) => r.status === 'open').length : null;
+  if (t.id === 'question') return ownerCounts()?.holds ?? null;
   // agents at work: an agent is at work exactly when a ticket has it as its working agent
   if (t.id === 'agents') return S.board ? S.board.tickets.filter((x) => x.working).length || null : null;
   if (t.id === 'tests') return S.running.length || null; // runs going now
@@ -1004,7 +1027,7 @@ function tabPage(tab) {
 const LEADS = {
   dashboard: 'How the tickets are running, read from the ticket logs: speed, where the time goes, review outcomes, milestones, workers and fast tests. Hover or focus a mark for its numbers; each chart has its table.',
   tickets: 'Every ticket of the board as a table, in the Board\'s order: its situation in the cards\' words, its times from the ticket log, rejections, land-backs, DoD returned.',
-  question: 'Everything agt questions lists, by the number the owner uses ("nomor 3"), then what was answered. An item agt questions has not listed yet has no number.',
+  question: 'Everything agt questions lists, by the number the owner uses ("nomor 3"): first what holds work, then the labels to review, then what was answered. An item agt questions has not listed yet has no number.',
   TechDebt: 'Debts in the code: Planned (a skeleton waiting for its layer) and Shortcut (a short cut due at its milestone gate).',
   Gap: 'Business gaps the owner has not decided yet. Open ones are in the owner queue.',
   Decision: 'The owner\'s answers, written where they take effect, with what they decide.',
@@ -1061,7 +1084,7 @@ function subTabs() {
   fill(nav, SUB_TABS.map((t) => {
     const n = tabCount(t);
     return h('a', { href: href('board', S.route.name, { tab: 'control', sub: t.id === 'question' ? null : t.id }), 'data-nav': '', 'aria-current': t.id === open ? 'page' : null },
-      t.label, n === null ? null : h('span', { class: `n${t.id === 'question' && n ? ' hot' : ''}` }, n));
+      t.label, t.id === 'question' ? ownerCountEl() : n === null ? null : h('span', { class: 'n' }, n));
   }));
 }
 
@@ -1132,22 +1155,45 @@ function ticketsTable(all) {
   ]));
 }
 
-const Q_KIND = { question: 'ticket question', choice: 'owner choice', label: 'code label' };
-// The Label column: a ticket's id opens its drawer.
+const Q_KIND = { question: 'ticket question', choice: 'your choice', label: 'code label' };
+// The Label column: a ticket question names its ticket by title; the id opens its drawer.
 const qName = (r) => (r.ticket
-  ? [h('button', { class: 'idlink', title: `Open ticket ${r.ticket}`, onclick: () => openTicket(r.ticket) }, r.ticket), r.q ? ` Q${r.q}` : null, r.gap ? h('div', { class: 'muted small' }, `Gap ${r.gap}`) : null]
+  ? [r.title && r.kind !== 'choice' ? h('div', { class: 'qtitle' }, r.title) : null, h('button', { class: 'idlink', title: `Open ticket ${r.ticket}`, onclick: () => openTicket(r.ticket) }, r.ticket), r.q ? ` Q${r.q}` : null, r.gap ? h('div', { class: 'muted small' }, `Gap ${r.gap}`) : null]
   : r.name || '–');
-function questionTable(rows) {
-  if (!rows.length) return none('Nothing waits for the owner, and nothing was answered yet.');
-  return table([['No.', 'num'], ['Status'], ['Kind'], ['Label', 'c-id'], ['Where', 'c-where'], ['Item', 'c-text'], ['Answer', 'c-text']], rows.map((r) => tr([
+// An owner's choice reads in plain words; the agt command is its tooltip (for the foreman).
+const qItem = (r) => (r.cmd ? h('span', { title: `agt: ${r.cmd}` }, r.item) : inline(r.item ?? r.text));
+function qTable(rows) {
+  return table([['No.', 'num'], ['Status'], ['Kind'], ['Ticket or label', 'c-id'], ['Where', 'c-where'], ['Item', 'c-text'], ['Answer', 'c-text']], rows.map((r) => tr([
     [r.n ? h('b', { class: 'qn', title: `nomor ${r.n}` }, r.n) : h('span', { class: 'muted', title: 'not listed by agt questions yet' }, '–'), 'num'],
     [h('span', { class: `st st-${r.status}` }, STATUS_WORDS[r.status] || r.status)],
     [Q_KIND[r.kind] || r.kind, 'nowrap'],
     [qName(r), 'c-id'],
     [r.where ? where(r.where) : '–', 'c-where'],
-    [inline(r.item ?? r.text), 'c-text'],
+    [qItem(r), 'c-text'],
     [r.answer ? inline(r.answer) : '–', 'c-text'],
-  ], { class: r.status === 'open' ? 'open' : null })));
+  ], { class: r.status === 'open' ? `open${r.group === 'holds' ? ' holds' : ''}` : null })));
+}
+// Assumption 530M63: the Question tab in three blocks, numbers as agt
+// questions gave them: "Holds work" (owner's choices and ticket questions)
+// on top; "To review" (the open labels) below, folded while something holds
+// work unless opened (rev=1 in the address; rev=0 folds it otherwise, and a
+// search opens it); then what was answered.
+function questionTable(rows) {
+  if (!rows.length) return none('Nothing waits for the owner, and nothing was answered yet.');
+  const open = rows.filter((r) => r.status === 'open');
+  const holds = open.filter((r) => r.group === 'holds');
+  const review = open.filter((r) => r.group !== 'holds');
+  const done = rows.filter((r) => r.status !== 'open');
+  const rev = S.route.q.get('rev');
+  const unfold = !!(S.route.q.get('q') || '').trim() || (rev ? rev === '1' : !holds.length);
+  return h('div', { class: 'qgroups' },
+    h('section', { class: `qgroup holds${holds.length ? ' hot' : ''}` },
+      h('h3', {}, 'Holds work', h('span', { class: 'qcount' }, holds.length), h('span', { class: 'qhint' }, 'a ticket waits for your answer on each')),
+      holds.length ? qTable(holds) : h('p', { class: 'empty' }, 'Nothing holds work: no ticket waits for you.')),
+    review.length ? h('details', { class: 'qgroup review', open: unfold, ontoggle: (e) => { if (e.target.open !== unfold) setParams({ rev: e.target.open ? '1' : '0' }); } },
+      h('summary', {}, h('h3', {}, 'To review (does not hold work)', h('span', { class: 'qcount' }, review.length), h('span', { class: 'qhint' }, 'labels in the code: answer when you can'))),
+      qTable(review)) : null,
+    done.length ? h('section', { class: 'qgroup done' }, h('h3', {}, 'Answered', h('span', { class: 'qcount' }, done.length)), qTable(done)) : null);
 }
 
 function labelTable(kind, rows) {
@@ -1319,6 +1365,15 @@ function refLine(w, pad, yv, words) {
   return sv('g', { class: 'ref' }, sv('line', { x1: pad.l, x2: w - pad.r, y1: yv, y2: yv }), sv('text', { x: w - pad.r, y: yv - 5, 'text-anchor': 'end' }, words));
 }
 
+// The "Waiting for you" tile: what holds work, named by ticket title (up to
+// three), the labels to review under it; the whole tile opens Control → Question.
+function waitingTile(s, items) {
+  const more = s.waiting - items.length;
+  return h('a', { class: `kpi waiting${s.waiting ? ' hot' : ''}`, href: href('board', S.route.name, { tab: 'control' }), 'data-nav': '', title: 'Open Control → Question' },
+    h('span', { class: 'kl' }, 'Waiting for you'), h('b', {}, s.waiting),
+    items.length ? h('ul', { class: 'kw' }, items.map((x) => h('li', {}, x.n ? h('span', { class: 'qn' }, `${x.n}.`) : null, ' ', x.title, h('span', { class: 'muted' }, x.kind === 'choice' ? ' · your choice' : ' · question'))), more > 0 ? h('li', { class: 'muted' }, `… and ${more} more`) : null) : null,
+    h('span', { class: 'ks' }, `${s.toReview || 0} to review`));
+}
 function kpi(label, value, sub, cls = '') {
   return h('div', { class: `kpi ${cls}` }, h('span', { class: 'kl' }, label), h('b', {}, value), h('span', { class: 'ks' }, sub));
 }
@@ -1479,7 +1534,7 @@ function dashboardView(body, d) {
     kpi('DoD stage', dur(s.dodMedian), `median to ready · ${s.dodCount} ticket(s)`),
     kpi('First pass', s.reviewed ? `${Math.round((100 * s.firstPass) / s.reviewed)}%` : '—', `${s.firstPass} of ${s.reviewed} reviewed passed without a rejection`),
     kpi('Land-backs', s.landBacks, s.landBacks ? `on ${s.landBackTickets} ticket(s)` : 'none sent back by land'),
-    kpi('Waiting for you', s.waiting, `of ${s.open} open ticket(s)`, s.waiting ? 'hot' : ''));
+    waitingTile(s, d.waiting || []));
   const nothing = (text) => h('p', { class: 'dnone' }, text);
   const days = landedDays(landed, now);
   const recent = landed.slice(-CYCLE_MAX).filter((x) => x.cycle !== null);

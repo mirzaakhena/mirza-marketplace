@@ -234,12 +234,18 @@ are never asked.
 - `agt questions` numbers every waiting item once and for good. Put the
   number at the end of the question, so the owner can answer by number at
   any time ("nomor 3: ...").
+- `agt questions` comes in two blocks: `HOLDS WORK` (the owner's choices and
+  ticket questions: a ticket waits on each) and `TO REVIEW` (labels in the
+  code: Assumption, Gap, Recommendation; they hold no work). Put every
+  `HOLDS WORK` item to the owner before any `TO REVIEW` one, and never count
+  the two together as "questions".
 - Record the answer in the owner's own words, never paraphrased:
   `agt answer <n> "<words>"`; an owner's choice:
   `agt owner <id> <choice> --words "<words>"`.
 - **Reminder**: while `agt questions` is not `NONE`, end every message with
-  one line in the owner's language, e.g. `⏳ 2 pertanyaan menunggu jawabanmu
-  — jawab kapan saja dengan nomornya.`
+  one line in the owner's language naming both counts, those that hold work
+  first, e.g. `⏳ 1 keputusan menahan pekerjaan · 66 untuk ditinjau — jawab
+  kapan saja dengan nomornya.` (a count of 0 is left out).
 
 Example (Indonesian owner): "Tiket ekspor faktur sedang menulis syarat
 selesainya, dan pekerjanya menemukan satu hal yang belum diputuskan: faktur

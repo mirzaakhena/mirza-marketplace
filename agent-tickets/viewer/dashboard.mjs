@@ -67,13 +67,15 @@ const spread = (xs, top) => Array.from({ length: top + 1 }, (_, k) => ({ label: 
 // Assumption DYY5VE: first-pass counts the landed tickets that had at
 // least one verdict (a light ticket landed without reviewer has none) and
 // passed every one of them; land-backs count every land-back event of every
-// ticket; "waiting for you" counts the open tickets that wait for the owner
-// (the cards' owner lamp), not label items; the context meters show the
+// ticket; "waiting for you" (ownerPart) counts the open items of agt
+// questions that hold work, names up to WAITING_MAX of them by ticket title,
+// and counts the labels to review apart (PG5BBP); the context meters show the
 // workers that are not retired; the fast-test trend shows the fast parts
 // of the latest FAST_MAX test runs that did not time out.
 // in: { now, cards (board state tickets), milestones (board state),
-// logs (Map id -> ticket log), agents (Agents tab rows), settings }.
-export function dashboardOf({ now, cards, milestones, logs, agents = [], settings = {} }) {
+// logs (Map id -> ticket log), agents (Agents tab rows), settings,
+// owner (the Question tab's rows) }.
+export function dashboardOf({ now, cards, milestones, logs, agents = [], settings = {}, owner = [] }) {
   const logOf = (id) => logs.get(id) || [];
   const landed = [];
   const dods = [];
@@ -129,9 +131,10 @@ export function dashboardOf({ now, cards, milestones, logs, agents = [], setting
       cycleMedian: median(landed.map((x) => x.cycle)), dodMedian: median(dods), dodCount: dods.length,
       firstPass: reviewed.filter((x) => !x.rejected).length, reviewed: reviewed.length,
       landBacks, landBackTickets,
-      waiting: cards.filter((c) => !B.CLOSED.includes(c.status) && c.ownerWait).length,
       open: cards.filter((c) => ['todo', 'in_progress', 'review'].includes(c.status)).length,
+      ...ownerPart(owner).summary,
     },
+    waiting: ownerPart(owner).waiting,
     landed: landed.map(({ reviewed: _, ...x }) => x),
     stages,
     rejections: spread(reviewed.map((x) => x.rejected), 3),
@@ -139,6 +142,19 @@ export function dashboardOf({ now, cards, milestones, logs, agents = [], setting
     milestones: ms_,
     agents: agentsPart(agents),
     fast: fast.slice(-FAST_MAX),
+  };
+}
+
+// What waits for the owner, from the Question tab's rows: the open items
+// that hold work (counted, the first WAITING_MAX named by ticket title, in
+// number order) and the labels to review (counted).
+export const WAITING_MAX = 3;
+export function ownerPart(rows) {
+  const open = rows.filter((r) => r.status === 'open');
+  const holds = open.filter((r) => r.group === 'holds');
+  return {
+    summary: { waiting: holds.length, toReview: open.length - holds.length },
+    waiting: holds.slice(0, WAITING_MAX).map((r) => ({ n: r.n ?? null, kind: r.kind, on: r.on || null, ticket: r.ticket, title: r.title || r.ticket, q: r.q || null })),
   };
 }
 

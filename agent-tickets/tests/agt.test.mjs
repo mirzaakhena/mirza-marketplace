@@ -339,7 +339,7 @@ test('§113: ask --gap and its Gap label are one numbered item; one answer marks
   assert.match(items[0], new RegExp(`^1\\. ${id} Q1 \\[work stage\\] refund dua kali\\? \\(Gap ${g}\\); the Gap label stands at gap\\.js:1$`));
   // the counts: one owner line in next, one item for the session-start hook
   assert.equal(r.k('next').out.split('\n').filter((l) => l.startsWith('OWNER ')).length, 1);
-  assert.match(r.k('status').out, /^OWNER 1 ticket\(s\)/m);
+  assert.match(r.k('status').out, /^OWNER 1 item\(s\) hold work \(1 ticket\(s\) wait for the owner\), 0 to review/m);
   const hook = sh(r.dir, AGT, ['session-start'], { input: JSON.stringify({ cwd: r.dir }) }).out;
   assert.match(hook, /1 item\(s\) wait for the owner/);
   assert.match(r.k('answer', '1', 'tidak boleh').out, new RegExp(`ANSWERED ${id} Q1[^\\n]*\\nANSWERED label ${g}`));
@@ -402,6 +402,44 @@ test('REV-18: touching sensitive paths needs a red-proof before submit', () => {
   assert.match(r.k('submit', id, '--tests', 'none', W).out, /touches sensitive paths \(pay\/fee.js\)/);
   assert.match(r.k('redproof', id, 'fee dipatahkan, t.test merah', W).out, /REDPROOF/);
   assert.match(r.k('submit', id, W).out, /SUBMITTED[\s\S]*sabotage check/);
+});
+
+// ----- PG5BBP, AY3JED: what waits for the owner, in two groups -----
+
+test('PG5BBP: agt questions shows HOLDS WORK first, then TO REVIEW, numbers unchanged; agt status counts both', () => {
+  const r = repo();
+  const a = r.k('label-id').out.trim();
+  fs.writeFileSync(path.join(r.dir, 'asumsi.js'), c(`Assumption ${a}: harga dibulatkan ke bawah.`) + '\n');
+  assert.match(r.k('questions').out, new RegExp(`^TO REVIEW 1: [^\\n]*\\n1\\. Assumption ${a} asumsi\\.js:1`, 'm'));
+  const id = todo(r, 'Cari barang lewat barcode');
+  submitted(r, id);
+  r.k('verdict', id, 'reject', '--note', 'satu', '--grounds', 'done-when:1', R);
+  r.k('submit', id, W);
+  assert.match(r.k('verdict', id, 'reject', '--note', 'dua', '--grounds', 'done-when:1', R).out, /OWNER \S+ rejections/);
+  const out = r.k('questions').out;
+  const lines = out.split('\n');
+  assert.match(lines[0], /^HOLDS WORK 1: /);
+  assert.match(lines[1], new RegExp(`^2\\. ${id} rejected twice \\(REV-4\\): agt owner ${id} retry-same\\|retry-new\\|accept`));
+  assert.match(lines[2], /^TO REVIEW 1: /);
+  assert.match(lines[3], new RegExp(`^1\\. Assumption ${a}`));
+  assert.equal(lines[4], 'TOTAL 2');
+  assert.match(r.k('status').out, /^OWNER 1 item\(s\) hold work \(1 ticket\(s\) wait for the owner\), 1 to review \(agt questions\)$/m);
+  const hook = sh(r.dir, AGT, ['session-start'], { input: JSON.stringify({ cwd: r.dir }) }).out;
+  assert.match(hook, /2 item\(s\) wait for the owner: run `agt questions` and put them to the owner, those that hold work first \(1 hold work, 1 to review\)/);
+});
+
+test('AY3JED: each owner\'s choice reads in plain words with the ticket title', async () => {
+  const { choiceWords } = await import('../core/cmd-dod.mjs');
+  const f = { id: '261214144344', title: 'Cari barang lewat barcode', stage: 'work stage', why: 'its tests reached the time limit twice' };
+  const w = (on, more = {}) => choiceWords(on, { ...f, ...more });
+  const head = 'Cari barang lewat barcode (261214144344): ';
+  assert.equal(w('rejections'), `${head}rejected twice. Choose: try again with the same worker, try again with a new worker, or accept as is (the unmet lines become debt).`);
+  assert.equal(w('dod'), `${head}the worker and the reviewer did not agree on what "done" means after two round trips. Choose: agree to the DoD as it stands, or let the worker write it again with your words (or change the ticket).`);
+  assert.equal(w('stopped'), `${head}stopped in the work stage: its tests reached the time limit twice. Choose: try again with the same agent, try again with a new one, or change the ticket.`);
+  assert.equal(w('reexamine', { why: 'tanpa SMS' }), `${head}a ticket it waited for was cancelled; the analyst proposes to change it: "tanpa SMS". Choose: change the ticket, cancel it, or keep it without the cancelled one.`);
+  assert.match(w('reexamine', { why: 'x', cancel: true }), /proposes to cancel this one too: "x"/);
+  assert.equal(w('raised-dod'), `${head}this light ticket was raised to a full review, and its reviewer finds its DoD wrong. Choose: keep the DoD as it is, or change the ticket.`);
+  for (const on of ['dod', 'rejections', 'stopped', 'reexamine', 'raised-dod']) assert.doesNotMatch(w(on), /agt |REV-|DOD-|\|/, on);
 });
 
 // ----- LIFE-T15..T18, REV-1, REV-4, REV-21, REV-13 -----

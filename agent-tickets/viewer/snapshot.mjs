@@ -141,10 +141,11 @@ export function ticketCard(board, t, log = B.readLog(board, t.id)) {
 // Per-status counts and at work, for a card on Home and the picker (the
 // server adds "need you": tabs.mjs ownerCount).
 // Assumption 9KBGRP: "N at work" counts the tickets an agent is recorded at
-// work on (agt next's WAIT lines); "N need you" counts the open items of the
-// list agt questions shows: open questions, owner choices and the open
-// owner queue in the code (Gap, Assumption, Recommendation). Milestone gates
-// are left out.
+// work on (agt next's WAIT lines); "N need you" (needYou) counts the open
+// items of the list agt questions shows that hold work (open questions and
+// owner choices), and toReview the open owner queue in the code (a Gap,
+// an Assumption, a Recommendation), as agt questions groups them (PG5BBP).
+// Milestone gates are left out.
 export function projectCard(p) {
   const card = { name: p.name, path: p.path };
   try {

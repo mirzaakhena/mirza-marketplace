@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs, run, AgtError } from '../core/util.mjs';
 import { scanProjects, isBoard, MAX_DEPTH, boardSignature, boardState, liveSteps, ticketDetail, projectCard, boardHistory, ticketRows } from './snapshot.mjs';
 import { labelRows, questionRows, agentRows, agentDetail, hasScan, ownerCount, runningOf, finishedRuns, runAnswer, runQuery, RUN_NAME } from './tabs.mjs';
-import { dashboard, agentsPart } from './dashboard.mjs';
+import { dashboard, agentsPart, ownerPart } from './dashboard.mjs';
 import { demoAnswer, demoSteps, decodeOverrides, BOARD_NAMES } from './demo.mjs';
 
 // kerjaan2's viewer answers on 4322; this one on its own port, so both can run.
@@ -117,7 +117,9 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1, lan = false,
     const hit = dashCache.get(p.name);
     const d = hit && hit.sig === sig ? hit.data : dashboard(p, state(p), []);
     dashCache.set(p.name, { sig, data: d });
-    return { ...d, now: Date.now(), agents: agentsPart(agentRows(p, state(p))) };
+    // What waits for the owner follows the label scan, not only the board.
+    const o = ownerPart(questionRows(p));
+    return { ...d, now: Date.now(), summary: { ...d.summary, ...o.summary }, waiting: o.waiting, agents: agentsPart(agentRows(p, state(p))) };
   }
   // The replay's whole history (F34): read only when a page asks for it,
   // and again only when a board file changed.
@@ -140,7 +142,10 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1, lan = false,
       const hit = cards.get(p.name);
       card = hit && hit.sig === sig ? hit.card : projectCard(p);
       cards.set(p.name, { sig, card });
-      if (!card.error) card = { ...card, needYou: ownerCount(p) };
+      if (!card.error) {
+        const o = ownerCount(p);
+        card = { ...card, needYou: o.holds, toReview: o.review };
+      }
     } catch (e) {
       card = { name: p.name, path: p.path, error: String(e.message || e) };
     }

@@ -6,7 +6,7 @@ import path from 'node:path';
 import * as B from '../core/board.mjs';
 import * as T from '../core/ticket.mjs';
 import * as L from '../core/labels.mjs';
-import { ownerItems, questionNumbers, gapOf } from '../core/cmd-dod.mjs';
+import { ownerItems, ownerGroups, questionNumbers, gapOf } from '../core/cmd-dod.mjs';
 import { labelAnswers } from '../core/cmd-board.mjs';
 import { gitTry } from '../core/util.mjs';
 import { openProject, boardSignature } from './snapshot.mjs';
@@ -41,8 +41,9 @@ export const hasScan = (p) => scans.has(p.dir);
 const scanStamp = (p) => scans.get(p.dir)?.at || 0;
 
 // Home's "need you" of a board: the open items of the list agt questions
-// shows (ownerItems), from the kept label scan; computed again only when a
-// board file changed or the scan was made again.
+// shows (ownerItems), in its two groups (ownerGroups): { holds, review },
+// from the kept label scan; computed again only when a board file changed
+// or the scan was made again.
 const owed = new Map(); // dir -> { key, n }
 export function ownerCount(p) {
   const board = openProject(p);
@@ -50,7 +51,8 @@ export function ownerCount(p) {
   const key = `${boardSignature(p)}\n${scanStamp(p)}`;
   const hit = owed.get(p.dir);
   if (hit && hit.key === key) return hit.n;
-  const n = ownerItems(board, L.check(p.dir, { answered: labelAnswers(board), scanned })).length;
+  const g = ownerGroups(ownerItems(board, L.check(p.dir, { answered: labelAnswers(board), scanned })));
+  const n = { holds: g.holds.length, review: g.review.length };
   owed.set(p.dir, { key, n });
   return n;
 }
@@ -139,10 +141,13 @@ export function questionRows(p) {
   const nums = questionNumbers(board, blog);
   const c = L.check(p.dir, { answered: labelAnswers(board), scanned: scanOf(p) });
   const labels = new Map(c.labels.map((l) => [l.id, l]));
+  // PG5BBP: an open row says its group (holds: a ticket waits on it;
+  // review: a label to review); an owner's choice reads in the owner's
+  // words (item), with the agt command for the foreman (cmd).
   const rows = ownerItems(board, c, nums).map((it) => {
-    const row = { n: nums.get(it.ref) ?? null, ref: it.ref, kind: it.label ? 'label' : it.choice ? 'choice' : 'question', ticket: it.ticket || (it.choice ? it.ref.split(':')[1] : null), label: it.label ? it.label.id : null, text: it.text, status: 'open' };
+    const row = { n: nums.get(it.ref) ?? null, ref: it.ref, kind: it.label ? 'label' : it.choice ? 'choice' : 'question', group: it.holds ? 'holds' : 'review', ticket: it.ticket || null, title: it.title || null, label: it.label ? it.label.id : null, text: it.text, status: 'open' };
     if (it.label) return { ...row, name: `${it.label.kind} ${it.label.id}`, where: it.label.at, item: bodyOf(it.label) };
-    if (it.choice) return { ...row, name: row.ticket, where: null, item: it.text.slice(row.ticket.length + 1) };
+    if (it.choice) return { ...row, on: it.on, name: row.ticket, where: null, item: it.words, cmd: it.text.slice(row.ticket.length + 1) };
     return { ...row, q: it.q, gap: it.gap || null, name: `${it.ticket} Q${it.q}`, where: it.at || null, item: it.ask };
   });
   const qnumAt = blog.filter((e) => e.event === 'qnum');
@@ -151,7 +156,7 @@ export function questionRows(p) {
       const ref = `Q:${t.id}:${q.n}`;
       const g = gapOf(q);
       rows.push({
-        n: nums.get(ref) ?? (g ? nums.get(`L:${g}`) : undefined) ?? null, ref, kind: 'question', ticket: t.id, label: null, text: `${t.id} Q${q.n} ${q.text}`, status: q.status, answer: q.sub.join(' '),
+        n: nums.get(ref) ?? (g ? nums.get(`L:${g}`) : undefined) ?? null, ref, kind: 'question', ticket: t.id, title: t.title, label: null, text: `${t.id} Q${q.n} ${q.text}`, status: q.status, answer: q.sub.join(' '),
         q: q.n, gap: g, name: `${t.id} Q${q.n}`, where: g && labels.get(g) && labels.get(g).kind !== 'Decision' ? labels.get(g).at : null, item: q.text,
       });
     }
@@ -163,7 +168,7 @@ export function questionRows(p) {
       if (hit) used.add(hit.n);
       const item = `owner chose ${e.choice}${e.on === 'stopped' ? ' after the ticket stopped' : ''}${(e.unmet || []).length ? ` (unmet Done when ${e.unmet.join(',')})` : ''}`;
       rows.push({
-        n: hit ? hit.n : null, ref: hit?.ref || null, kind: 'choice', ticket: t.id, label: null, at: ms(e.t),
+        n: hit ? hit.n : null, ref: hit?.ref || null, kind: 'choice', ticket: t.id, title: t.title, label: null, at: ms(e.t),
         text: `${t.id} ${item}`, status: 'answered', answer: e.words ? `"${e.words}"` : '', name: t.id, where: null, item,
       });
     }

@@ -98,22 +98,48 @@ export function ownerItems(board, c = L.check(board.root, { answered: labelAnswe
       const g = gapOf(q);
       const l = g && !merged.has(g) ? queued.get(g) : null;
       if (!l) {
-        items.push({ ref, ticket: t.id, q: q.n, ask: q.text, text: head });
+        items.push({ ref, holds: true, ticket: t.id, title: t.title, q: q.n, ask: q.text, text: head });
         continue;
       }
       merged.add(g);
       const lref = `L:${g}`;
-      items.push({ ref: !nums.has(ref) && nums.has(lref) ? lref : ref, refs: [ref, lref], ticket: t.id, q: q.n, ask: q.text, gap: g, at: l.at, text: `${head}; the Gap label stands at ${l.at}` });
+      items.push({ ref: !nums.has(ref) && nums.has(lref) ? lref : ref, refs: [ref, lref], holds: true, ticket: t.id, title: t.title, q: q.n, ask: q.text, gap: g, at: l.at, text: `${head}; the Gap label stands at ${l.at}` });
     }
-    if (s.owner === 'dod') items.push({ ref: `O:${t.id}:dod:${s.need}`, choice: true, text: `${t.id} DoD not agreed after two round trips (DOD-32): agt owner ${t.id} agree|retry --words "..." (or agt amend)` });
-    if (s.owner === 'rejections') items.push({ ref: `O:${t.id}:rejections:${s.need}`, choice: true, text: `${t.id} rejected twice (REV-4): agt owner ${t.id} retry-same|retry-new|accept --words "..."` });
-    if (s.owner === 'stopped') items.push({ ref: `O:${t.id}:stopped:${s.stopped.at}`, choice: true, text: `${t.id} stopped [${t.status === 'todo' ? 'DoD stage' : t.status === 'review' ? 'review' : 'work stage'}]: ${s.stopped.why}: agt owner ${t.id} retry-same|retry-new --words "..." (or agt amend)` });
-    if (s.owner === 'reexamine') items.push({ ref: `O:${t.id}:reexamine:${s.need}`, choice: true, text: reexamineText(t, s) });
-    if (s.owner === 'raised-dod') items.push({ ref: `O:${t.id}:raised-dod:${s.need}`, choice: true, text: `${t.id} the reviewer of this raised light ticket finds its DoD wrong: agt owner ${t.id} keep --words "..." or agt amend` });
+    const choice = (ref, text) => items.push({ ref, choice: true, holds: true, on: s.owner, ticket: t.id, title: t.title, words: choiceWords(s.owner, choiceFacts(t, s)), text });
+    if (s.owner === 'dod') choice(`O:${t.id}:dod:${s.need}`, `${t.id} DoD not agreed after two round trips (DOD-32): agt owner ${t.id} agree|retry --words "..." (or agt amend)`);
+    if (s.owner === 'rejections') choice(`O:${t.id}:rejections:${s.need}`, `${t.id} rejected twice (REV-4): agt owner ${t.id} retry-same|retry-new|accept --words "..."`);
+    if (s.owner === 'stopped') choice(`O:${t.id}:stopped:${s.stopped.at}`, `${t.id} stopped [${stageOf(t)}]: ${s.stopped.why}: agt owner ${t.id} retry-same|retry-new --words "..." (or agt amend)`);
+    if (s.owner === 'reexamine') choice(`O:${t.id}:reexamine:${s.need}`, reexamineText(t, s));
+    if (s.owner === 'raised-dod') choice(`O:${t.id}:raised-dod:${s.need}`, `${t.id} the reviewer of this raised light ticket finds its DoD wrong: agt owner ${t.id} keep --words "..." or agt amend`);
   }
-  for (const l of c.queue) if (!merged.has(l.id)) items.push({ ref: `L:${l.id}`, label: l, text: `${l.kind} ${l.id} ${l.at} ${l.text}` });
+  for (const l of c.queue) if (!merged.has(l.id)) items.push({ ref: `L:${l.id}`, holds: false, label: l, text: `${l.kind} ${l.id} ${l.at} ${l.text}` });
   return items;
 }
+
+const stageOf = (t) => (t.status === 'todo' ? 'DoD stage' : t.status === 'review' ? 'review' : 'work stage');
+const choiceFacts = (t, s) => ({ id: t.id, title: t.title, stage: stageOf(t), why: s.stopped?.why || s.reexamined?.why || '', cancel: s.reexamined?.result === 'cancel' });
+
+// Assumption AY3JED: what the owner reads for each owner's choice (the
+// viewer's Question tab and Dashboard): the ticket's title and id, what
+// happened, and the options in plain words, English like the rest of the
+// viewer; the agt command stays in text (the foreman's). The demo builds
+// its rows with this too.
+export function choiceWords(on, { id, title, stage = 'work stage', why = '', cancel = false }) {
+  const who = `${title || id} (${id})`;
+  if (on === 'dod') return `${who}: the worker and the reviewer did not agree on what "done" means after two round trips. Choose: agree to the DoD as it stands, or let the worker write it again with your words (or change the ticket).`;
+  if (on === 'rejections') return `${who}: rejected twice. Choose: try again with the same worker, try again with a new worker, or accept as is (the unmet lines become debt).`;
+  if (on === 'stopped') return `${who}: stopped in the ${stage}: ${why}. Choose: try again with the same agent, try again with a new one, or change the ticket.`;
+  if (on === 'reexamine') return `${who}: a ticket it waited for was cancelled; the analyst proposes ${cancel ? 'to cancel this one too' : 'to change it'}: "${why}". Choose: change the ticket, cancel it, or keep it without the cancelled one.`;
+  if (on === 'raised-dod') return `${who}: this light ticket was raised to a full review, and its reviewer finds its DoD wrong. Choose: keep the DoD as it is, or change the ticket.`;
+  return who;
+}
+
+// Assumption PG5BBP: the owner's list in two groups. "Holds work": the
+// owner's choices and the open ticket questions (a Gap asked in a ticket
+// with them), since a ticket waits on each. "To review": the open owner
+// queue in the code (an Assumption, a Recommendation, a Gap not asked in a
+// ticket), which holds no ticket. Numbers are not touched.
+export const ownerGroups = (items) => ({ holds: items.filter((it) => it.holds), review: items.filter((it) => !it.holds) });
 
 // The open ticket question that asks about Gap <id> (agt ask --gap), if any.
 export function gapQuestion(board, id) {
@@ -146,7 +172,13 @@ function numbered(board, items) {
 export function questions() {
   const board = B.openBoard();
   const items = B.withLock(board, 'board', () => numbered(board, ownerItems(board)));
-  say(...items.map((it) => `${it.n}. ${it.text}`), items.length ? `TOTAL ${items.length}` : 'NONE');
+  if (!items.length) return say('NONE');
+  const { holds, review } = ownerGroups(items);
+  say(
+    ...(holds.length ? [`HOLDS WORK ${holds.length}: a ticket waits on each; put these to the owner first`, ...holds.map((it) => `${it.n}. ${it.text}`)] : []),
+    ...(review.length ? [`TO REVIEW ${review.length}: labels in the code; they hold no work`, ...review.map((it) => `${it.n}. ${it.text}`)] : []),
+    `TOTAL ${items.length}`,
+  );
 }
 
 // ----- answer (OWN-9, TKT-14) -----

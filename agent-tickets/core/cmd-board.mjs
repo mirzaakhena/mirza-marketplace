@@ -7,7 +7,7 @@ import * as T from './ticket.mjs';
 import * as L from './labels.mjs';
 import { stateOf, phase, active, landQueue, blockers } from './state.mjs';
 import { role, WRITES } from './roles.mjs';
-import { seal } from './cmd-dod.mjs';
+import { seal, ownerItems, ownerGroups } from './cmd-dod.mjs';
 import { createHash } from 'node:crypto';
 import { die, gitTry, now, minute, parseArgs, listArg } from './util.mjs';
 
@@ -255,7 +255,8 @@ export function status() {
   const noMs = all.filter((t) => !t.fm.milestone).length;
   if (noMs) lines.push(`NO-MILESTONE ${noMs} (backlog)`);
   const owner = all.filter((t) => !B.CLOSED.includes(t.status) && stateOf(board, t).ownerWait).length;
-  lines.push(`ACTIVE ${active(board).length}/${board.settings.max_parallel}`, `OWNER ${owner} ticket(s) wait for the owner (agt questions)`);
+  const g = ownerGroups(ownerItems(board));
+  lines.push(`ACTIVE ${active(board).length}/${board.settings.max_parallel}`, `OWNER ${g.holds.length} item(s) hold work (${owner} ticket(s) wait for the owner), ${g.review.length} to review (agt questions)`);
   const q = landQueue(board);
   if (q.length) lines.push(`LAND-QUEUE ${q.map((x) => x.t.id).join(' ')}`);
   lines.push(`SINCE-GREEN-FULLTESTS ${sinceGreen(board).length} ticket(s) landed since the last green full run`);

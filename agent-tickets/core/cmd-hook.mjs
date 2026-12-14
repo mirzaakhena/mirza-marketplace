@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import * as B from './board.mjs';
 import { stateOf, debtOwed } from './state.mjs';
 import { nextLines } from './cmd-next.mjs';
-import { ownerItems } from './cmd-dod.mjs';
+import { ownerItems, ownerGroups } from './cmd-dod.mjs';
 
 function input() {
   try {
@@ -118,8 +118,12 @@ export const sessionStart = () => quietly(async (inp) => {
   }
   const live = nextLines(board).filter((l) => !/^(START|OWNER|BUSY|IDLE|OFFER-FULLTESTS|LESSONS-FULL)\b/.test(l));
   let owner = 0;
+  let split = '';
   try {
-    owner = ownerItems(board).length;
+    const items = ownerItems(board);
+    const g = ownerGroups(items);
+    owner = items.length;
+    split = ` (${g.holds.length} hold work, ${g.review.length} to review)`;
   } catch {}
   if (!live.length && !owner) return;
   let viewer = null;
@@ -129,7 +133,7 @@ export const sessionStart = () => quietly(async (inp) => {
   say([
     `agent-tickets board at ${board.dir}: work is in flight or waits for the owner. You are the foreman (skill agent-tickets).`,
     ...(live.length ? ['What to do next, from the board itself (agt next):', ...live] : []),
-    ...(owner ? [`${owner} item(s) wait for the owner: run \`agt questions\` and put them to the owner.`] : []),
+    ...(owner ? [`${owner} item(s) wait for the owner: run \`agt questions\` and put them to the owner, those that hold work first${split}.`] : []),
     'Run `agt status` for the full picture before starting anything new.',
     ...(viewer ? [viewer] : []),
   ].join('\n'));
