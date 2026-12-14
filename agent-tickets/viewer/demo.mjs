@@ -13,9 +13,9 @@
 // stream; a test run marked running started two minutes before that clock;
 // one idle worker is over the context limit; the Question numbers count
 // what was answered first, then what is open.
-import { statusAfter, phaseWords, ticketStats, ticketRow, ticketOrder, waitsFor } from './snapshot.mjs';
+import { statusAfter, phaseWords, rejectTip, ticketStats, ticketRow, ticketOrder, waitsFor } from './snapshot.mjs';
 import { modelName } from './transcript.mjs';
-import { resolveRun, runHead, sliceLog, runName, runQuery, RUN_NAME } from './tabs.mjs';
+import { resolveRun, runHead, sliceLog, runName, runQuery, RUN_NAME, qCopyId } from './tabs.mjs';
 import { newCount, countLines, countsOf } from '../core/testrun.mjs';
 import { dashboardOf } from './dashboard.mjs';
 import { choiceWords, gateWords, gateCmd } from '../core/cmd-dod.mjs';
@@ -548,7 +548,7 @@ function cardOf(b, x) {
   const land = x.log.filter((e) => e.event === 'land').at(-1);
   return {
     id: s.id, status: s.status, type: s.type, title: s.title, milestone: s.milestone, light: s.light,
-    created: x.log[0].t.slice(0, 10), phase: d.phase, phaseText: d.phaseText,
+    created: x.log[0].t.slice(0, 10), phase: d.phase, phaseText: d.phaseText, phaseTip: d.phase.startsWith('rejected:') ? rejectTip(x.log) : null,
     checks: Array.from({ length: lines }, (_, i) => met && !unmet.includes(i + 1)), met,
     questions: d.questions, ownerWait: d.ownerWait, working: workingOf(x),
     lamp: s.status !== 'review' ? null : passed ? 'land' : d.ownerWait ? 'owner' : 'review',
@@ -688,6 +688,7 @@ function questionItems(b) {
   const nums = new Map();
   [...answered, ...open].forEach((r, i) => {
     r.n = i + 1;
+    r.copyId = qCopyId(r);
     nums.set(r.ref, r.n);
     if (r.gap) nums.set(`L:${r.gap}`, r.n);
   });

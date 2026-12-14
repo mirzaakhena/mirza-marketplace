@@ -427,7 +427,7 @@ const ticketRef = (id) => h('span', { class: 'tref' }, copyId(id, { plain: true 
 // Done when: one square per line, filled once the ticket met its DoD (YDP4RV).
 const dwWords = (t) => `${t.checks.length} line${t.checks.length > 1 ? 's' : ''}${t.met ? ', met' : ', not met yet'}`;
 const checksEl = (t) => (t.checks.length ? h('span', { class: 'checks', title: `Done when: ${dwWords(t)}` }, t.checks.map((c) => h('i', { class: c ? 'on' : '' })), h('span', {}, `${t.checks.length}`)) : null);
-const phClass = (ph) => (ph.startsWith('owner:') ? 'owner' : /^(rejected|land-back|stopped)/.test(ph) ? 'bad' : '');
+const phClass = (ph) => (ph.startsWith('owner:') ? 'owner' : ph.startsWith('rejected:') ? 'rework' : /^(land-back|stopped)/.test(ph) ? 'bad' : '');
 
 function liveEl(t, step) {
   if (!t.working) return null;
@@ -454,7 +454,7 @@ function card(t) {
     t.checks.length || t.questions ? h('span', { class: 'marks' }, checksEl(t), t.questions ? h('span', { class: 'qbadge' }, `? ${t.questions} question${t.questions > 1 ? 's' : ''}`) : null) : null,
     t.status === 'done' || t.status === 'backlog' || t.status === 'cancel'
       ? h('span', { class: 'state' }, t.status === 'done' && t.landed ? ['landed ', ago(t.landed)] : null, t.status === 'cancel' && t.last ? ['cancelled ', ago(t.last)] : null, t.light ? h('span', { class: 'tag' }, 'light') : null, t.milestone ? h('span', { class: 'ms' }, t.milestone) : null)
-      : h('span', { class: 'state' }, h('span', { class: `ph ${phClass(t.phase)}` }, t.phaseText), t.light ? h('span', { class: 'tag' }, 'light') : null, t.milestone ? h('span', { class: 'ms' }, t.milestone) : null),
+      : h('span', { class: 'state' }, h('span', { class: `ph ${phClass(t.phase)}`, title: t.phaseTip || null }, t.phaseText), t.light ? h('span', { class: 'tag' }, 'light') : null, t.milestone ? h('span', { class: 'ms' }, t.milestone) : null),
     liveEl(t, step),
     testingEl(t),
     t.status === 'review' ? h('span', { class: 'lamps' }, [['review', 'in review'], ['owner', 'waits for owner'], ['land', 'passed, ready to land']].map(([k, l]) => h('span', { class: t.lamp === k ? `on ${k}` : '' }, h('i'), l))) : null);
@@ -1163,7 +1163,7 @@ function drawer(focus = false) {
       h('a', { class: 'linkbtn flowbtn', href: href('board', S.route.name, { tab: 'flow', id: t.id }), 'data-nav': '', title: 'The ticket\'s journey on the lifecycle diagram' }, 'Show flow'), close),
     h('h1', {}, t.title),
     h('div', { class: 'chips' }, h('span', { class: 'tag' }, t.type), t.light ? h('span', { class: 'tag' }, 'light') : null, t.milestone ? h('span', { class: 'tag mono' }, msName(t.milestone)) : null,
-      !['done', 'backlog', 'cancel'].includes(t.status) ? h('span', { class: `state` }, h('span', { class: `ph ${phClass(t.phase)}` }, t.phaseText)) : null,
+      !['done', 'backlog', 'cancel'].includes(t.status) ? h('span', { class: `state` }, h('span', { class: `ph ${phClass(t.phase)}`, title: t.phaseTip || null }, t.phaseText)) : null,
       t.questions ? h('span', { class: 'qbadge' }, `? ${t.questions} question${t.questions > 1 ? 's' : ''}`) : null,
       t.last ? h('span', { class: 'state' }, 'last change ', ago(t.last)) : null),
     t.working ? liveEl(t, S.steps[t.id] || t.step) : null,
@@ -1441,7 +1441,7 @@ const tsubOf = () => (STATUSES.includes(S.route.q.get('st')) ? S.route.q.get('st
 const ENDED = { done: 'landed', cancel: 'cancelled' };
 function ticketState(t) {
   if (t.status === 'done' || t.status === 'backlog' || t.status === 'cancel') return h('span', { class: 'muted' }, t.phaseText);
-  return [h('span', { class: `ph ${phClass(t.phase)}` }, t.phaseText), t.questions ? h('span', { class: 'qbadge', title: `${t.questions} open question(s)` }, `? ${t.questions}`) : null];
+  return [h('span', { class: `ph ${phClass(t.phase)}`, title: t.phaseTip || null }, t.phaseText), t.questions ? h('span', { class: 'qbadge', title: `${t.questions} open question(s)` }, `? ${t.questions}`) : null];
 }
 function ticketWork(t) {
   const run = S.running.filter((x) => x.ticket === t.id);
@@ -1456,14 +1456,21 @@ function took(t) {
   if (t.started && (t.status === 'in_progress' || t.status === 'review')) return since(t.started);
   return '–';
 }
-function ticketsTable(all) {
+// The Tickets filters "Rejected at least once" (rej=1) and "Land-back at
+// least once" (lb=1) combine with the status sub-tabs and the search; the
+// sub-tab counts follow them.
+function ticketsTable(every) {
   const st = tsubOf();
+  const rej = S.route.q.get('rej') === '1';
+  const lb = S.route.q.get('lb') === '1';
+  const all = every.filter((t) => (!rej || t.rejected > 0) && (!lb || t.landBacks > 0));
+  const box = (key, on, label) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: on ? '' : null, onchange: (e) => { setParams({ [key]: e.target.checked ? '1' : null }); tabBody(); } }), label);
   const pick = h('div', { class: 'segmented', role: 'group', 'aria-label': 'Tickets by status' }, [null, ...STATUSES].map((s) => h('button', {
     'aria-pressed': String(s === st), onclick: () => { setParams({ st: s }); tabBody(); },
   }, s ? LABEL[s] : 'All', ' ', h('span', { class: 'muted' }, s ? all.filter((t) => t.status === s).length : all.length))));
-  fill($('#toolslot'), pick);
+  fill($('#toolslot'), h('div', { class: 'agentfilters' }, box('rej', rej, 'Rejected at least once'), box('lb', lb, 'Land-back at least once'), pick));
   const rows = st ? all.filter((t) => t.status === st) : all;
-  if (!rows.length) return none(st ? `No ticket in ${LABEL[st]}.` : 'No ticket on this board yet.');
+  if (!rows.length) return none(rej || lb ? `No ticket${st ? ` in ${LABEL[st]}` : ''} matches the filters (untick ${[rej && 'Rejected', lb && 'Land-back'].filter(Boolean).join(' or ')}).` : st ? `No ticket in ${LABEL[st]}.` : 'No ticket on this board yet.');
   const heads = [['ID', 'c-id'], ['Title', 'c-text'], ['Type'], ['Light'], ['Milestone', 'c-id'], ['Situation'], ['At work'], ['Created'], ['Started'], ['Landed / cancelled'], ['Start to end', 'num'], ['Rejected', 'num'], ['Land-backs', 'num'], ['DoD returned', 'num']];
   const row = (t) => tr([
     [copyId(t.id), 'c-id'],
@@ -1483,25 +1490,27 @@ function ticketsTable(all) {
 }
 
 const Q_KIND = { question: 'ticket question', choice: 'your choice', label: 'code label', gate: 'milestone gate' };
-// The Label column: a ticket question names its ticket by title; the id opens its drawer.
-// Every id in it copies on a click; a ticket's title opens its drawer.
-const qName = (r) => {
-  if (r.ticket) {
-    return [h('button', { class: 'qtitle linkish', title: `Open ticket ${r.ticket}`, onclick: (e) => { e.stopPropagation(); openTicket(r.ticket); } }, r.title || 'Open ticket'),
-      h('div', {}, copyId(r.ticket, { plain: true }), r.q ? ` Q${r.q}` : null), r.gap ? h('div', { class: 'muted small' }, 'Gap ', copyId(r.gap, { what: 'label id', plain: true })) : null];
-  }
-  if (r.kind === 'label' && r.label) return [`${r.name.slice(0, r.name.length - r.label.length)}`, copyId(r.label, { what: 'label id', plain: true })];
-  if (r.kind === 'gate' && r.milestone) return [r.title ? h('div', { class: 'qtitle' }, r.title) : null, copyId(r.milestone, { what: 'milestone id', plain: true })];
-  return r.name || '–';
+// The ID column: the one identifier of the row (copyId from the server,
+// 9JBJQT), copied on a click to name the item to Claude.
+const Q_COPY = { label: 'label id', choice: 'ticket id', gate: 'milestone id', question: 'question id' };
+const qId = (r) => (r.copyId ? copyId(r.copyId, { what: r.gap ? 'label id' : Q_COPY[r.kind] || 'id', plain: true }) : '–');
+// The context column: a ticket's title opens its drawer; a gate shows its milestone's title.
+const qContext = (r) => {
+  if (r.ticket) return h('button', { class: 'qtitle linkish', title: `Open ticket ${r.ticket}`, onclick: (e) => { e.stopPropagation(); openTicket(r.ticket); } }, r.title || r.ticket);
+  if (r.kind === 'gate' && r.title) return h('div', { class: 'qtitle' }, r.title);
+  return '–';
 };
+// A code label says its kind (Assumption, Gap, ...); a ticket question about a Gap says so.
+const qKind = (r) => (r.kind === 'label' && r.name && !r.name.startsWith('label ') ? `${r.name.split(' ')[0]} label` : r.gap ? 'ticket question (Gap)' : Q_KIND[r.kind] || r.kind);
 // An owner's choice reads in plain words; the agt command is its tooltip (for the foreman).
 const qItem = (r) => (r.cmd ? h('span', { title: `agt: ${r.cmd}` }, r.item) : inline(r.item ?? r.text));
 function qTable(rows) {
-  return table([['No.', 'num'], ['Status'], ['Kind'], ['Ticket or label', 'c-id'], ['Where', 'c-where'], ['Item', 'c-text'], ['Answer', 'c-text']], rows.map((r) => tr([
+  return table([['No.', 'num'], ['ID', 'c-id'], ['Status'], ['Kind'], ['Ticket', 'c-text'], ['Where', 'c-where'], ['Item', 'c-text'], ['Answer', 'c-text']], rows.map((r) => tr([
     [r.n ? copyId(String(r.n), { what: `number (nomor ${r.n})`, plain: true, show: h('b', { class: 'qn' }, r.n) }) : h('span', { class: 'muted', title: 'not listed by agt questions yet' }, '–'), 'num'],
+    [qId(r), 'c-id nowrap'],
     [h('span', { class: `st st-${r.status}` }, STATUS_WORDS[r.status] || r.status)],
-    [Q_KIND[r.kind] || r.kind, 'nowrap'],
-    [qName(r), 'c-id'],
+    [qKind(r), 'nowrap'],
+    [qContext(r), 'c-text'],
     [r.where ? where(r.where) : '–', 'c-where'],
     [qItem(r), 'c-text'],
     [r.answer ? inline(r.answer) : '–', 'c-text'],
@@ -1536,22 +1545,24 @@ function labelTable(kind, rows) {
   const sorted = [...rows].sort((a, b) => (ORDER[a.status] ?? 9) - (ORDER[b.status] ?? 9) || a.at.localeCompare(b.at, undefined, { numeric: true }));
   const whereCell = (l) => [h('div', {}, where(l.at)), referrers(l)];
   if (kind === 'TechDebt') {
-    return table([['Debt'], ['Layer or deadline', 'c-id'], ['Status'], ['Reason', 'c-text'], ['Where', 'c-where'], ['Tickets', 'c-id']], sorted.map((l) => tr([
+    // LBL-4: a TechDebt has no id; its location (file:line) is what the owner copies.
+    return table([['Where', 'c-where'], ['Debt'], ['Layer or deadline', 'c-id'], ['Status'], ['Reason', 'c-text'], ['Tickets', 'c-id']], sorted.map((l) => tr([
+      [[h('div', {}, copyId(l.at, { what: 'location', plain: true, show: where(l.at) })), referrers(l)], 'c-where'],
       [l.debt],
       [l.debt === 'Planned' ? l.layer : (l.milestone ? h('span', { class: 'small', title: l.milestoneTitle || null }, copyId(l.milestone, { what: 'milestone id', plain: true })) : '–'), 'c-id'],
-      [labelStatus(l)], [inline(l.text), 'c-text'], [whereCell(l), 'c-where'], [ticketRefs(l.tickets), 'c-id'],
+      [labelStatus(l)], [inline(l.text), 'c-text'], [ticketRefs(l.tickets), 'c-id'],
     ])));
   }
   if (kind === 'Decision') {
     // A decision reads `<id> (<origin>): <question> => <decision>`: the origin says what was asked.
-    return table([['Id', 'c-id'], ['Decides', 'c-id'], ['Question', 'c-text'], ['Decision', 'c-text'], ['Where', 'c-where'], ['Tickets', 'c-id']], sorted.map((l) => tr([
+    return table([['ID', 'c-id'], ['Decides', 'c-id'], ['Question', 'c-text'], ['Decision', 'c-text'], ['Where', 'c-where'], ['Tickets', 'c-id']], sorted.map((l) => tr([
       [copyId(l.id, { what: 'label id', plain: true }), 'c-id'], [`${l.origin} ${l.id}`, 'c-id'], [inline(l.question), 'c-text'],
       [l.decision === null ? h('span', { class: 'warn' }, 'no decision written') : inline(l.decision), 'c-text'],
       [whereCell(l), 'c-where'], [ticketRefs(l.tickets), 'c-id'],
     ], { id: `l-${l.id}` })));
   }
   const head = kind === 'Gap' ? 'Question' : kind;
-  return table([['Id', 'c-id'], [head, 'c-text'], ['Status'], ['Where', 'c-where'], ['Tickets', 'c-id']], sorted.map((l) => tr([
+  return table([['ID', 'c-id'], [head, 'c-text'], ['Status'], ['Where', 'c-where'], ['Tickets', 'c-id']], sorted.map((l) => tr([
     [copyId(l.id, { what: 'label id', plain: true }), 'c-id'], [[h('div', {}, inline(l.text)), l.words ? h('div', { class: 'muted small' }, `owner said "${l.words}"`) : null], 'c-text'],
     [labelStatus(l)], [whereCell(l), 'c-where'], [ticketRefs(l.tickets), 'c-id'],
   ], { id: `l-${l.id}` })));
@@ -1559,6 +1570,8 @@ function labelTable(kind, rows) {
 
 const AGENT_WORDS = { working: 'at work', idle: 'idle', retired: 'retired' };
 const ROLES = [{ id: null, label: 'All' }, { id: 'analyst', label: 'Analyst' }, { id: 'worker', label: 'Worker' }, { id: 'reviewer', label: 'Reviewer' }];
+// A role reads by its colour: a badge with the role's name (analyst, worker, reviewer).
+const roleBadge = (role) => h('span', { class: `rolebadge r-${role}` }, role);
 const roleOf = () => (ROLES.some((r) => r.id && r.id === S.route.q.get('role')) ? S.route.q.get('role') : null);
 // Every ticket an agent served, in the order of its first dispatch; the one it serves now in bold.
 const servedLinks = (a) => (a.served || []).map((s) => h('div', { class: `served${s.id === a.ticket ? ' now' : ''}` },
@@ -1572,7 +1585,7 @@ function agentsTable(all) {
   const rows = all.filter((a) => (!role || a.role === role) && !(hideIdle && a.status === 'idle') && !(hideRetired && a.status === 'retired'));
   const filter = h('div', { class: 'segmented', role: 'group', 'aria-label': 'Filter agents by role' }, ROLES.map((r) => h('button', {
     'aria-pressed': String(r.id === role), onclick: () => { setParams({ role: r.id }); tabBody(); },
-  }, r.label, ' ', h('span', { class: 'muted' }, r.id ? all.filter((a) => a.role === r.id).length : all.length))));
+  }, r.id ? h('i', { class: `roledot r-${r.id}`, 'aria-hidden': 'true' }) : null, r.label, ' ', h('span', { class: 'muted' }, r.id ? all.filter((a) => a.role === r.id).length : all.length))));
   if (!all.length) return none('No agent recorded on this board yet (agt agent records every dispatch).');
   const open = S.route.q.get('agent');
   const box = (key, on, label) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: on ? '' : null, onchange: (e) => { setParams({ [key]: e.target.checked ? '1' : null }); tabBody(); } }), label);
@@ -1580,7 +1593,7 @@ function agentsTable(all) {
   return [rows.length ? table([['Role'], ['Agent', 'c-id'], ['Model'], ['Tickets served', 'c-text'], ['Status'], ['Doing now', 'c-text'], ['Since'], ['Context', 'num']], rows.map((a) => {
     const step = a.status === 'working' ? (S.steps[a.ticket] || a.step) : a.step;
     return tr([
-      [a.role],
+      [roleBadge(a.role)],
       [h('button', { class: 'linkish mono', title: `Show what ${a.agent} did`, onclick: (e) => { e.stopPropagation(); openAgent(a.agent); } }, a.agent.slice(0, 8)), 'c-id'],
       [modelEl(a), 'nowrap'],
       [a.served && a.served.length ? servedLinks(a) : '—', 'c-text'],
@@ -1793,10 +1806,11 @@ function drawStages(w, st) {
 }
 
 // A list of bars on one baseline, a count at each tip.
-function barList(rows, words) {
+// link(label): the address a bar's label leads to (none: plain text).
+function barList(rows, words, link = () => null) {
   const max = Math.max(1, ...rows.map((r) => r.n));
   return h('div', { class: 'blist' }, rows.map((r) => [
-    h('span', { class: 'bl' }, words(r.label)),
+    h('span', { class: 'bl' }, link(r.label) ? h('a', { href: link(r.label), 'data-nav': '', title: 'Show these tickets in the Tickets tab' }, words(r.label)) : words(r.label)),
     h('span', { class: 'bt' }, r.n ? h('span', { class: 'bb m1', style: `width:${(r.n / max) * 100}%`, ...tip(`${r.n} ticket(s)`, words(r.label)) }) : null, h('span', { class: 'bv' }, r.n)),
   ]));
 }
@@ -1867,7 +1881,7 @@ function dashboardView(body, d) {
     kpi('Start to landed', dur(s.cycleMedian), 'median per landed ticket'),
     kpi('DoD stage', dur(s.dodMedian), `median to ready · ${s.dodCount} ticket(s)`),
     kpi('First pass', s.reviewed ? `${Math.round((100 * s.firstPass) / s.reviewed)}%` : '—', `${s.firstPass} of ${s.reviewed} reviewed passed without a rejection`),
-    kpi('Land-backs', s.landBacks, s.landBacks ? `on ${s.landBackTickets} ticket(s)` : 'none sent back by land'),
+    kpi('Land-backs', s.landBacks, s.landBacks ? h('a', { href: href('board', S.route.name, { tab: 'tickets', lb: '1' }), 'data-nav': '', title: 'Show these tickets in the Tickets tab' }, `on ${s.landBackTickets} ticket(s)`) : 'none sent back by land'),
     waitingTile(s, d.waiting || []));
   const nothing = (text) => h('p', { class: 'dnone' }, text);
   const days = landedDays(landed, now);
@@ -1889,7 +1903,7 @@ function dashboardView(body, d) {
       })()) : null),
     dcard('Review outcomes', 'Rejections per landed ticket that was reviewed, and DoD returns per ticket whose DoD was sealed.',
       h('div', { class: 'two' },
-        h('div', {}, h('h4', {}, 'Rejections'), s.reviewed ? barList(d.rejections, (l) => `${l} rejection${l === '1' ? '' : 's'}`) : nothing('No reviewed ticket has landed yet.')),
+        h('div', {}, h('h4', {}, 'Rejections'), s.reviewed ? barList(d.rejections, (l) => `${l} rejection${l === '1' ? '' : 's'}`, (l) => (l === '0' ? null : href('board', S.route.name, { tab: 'tickets', rej: '1' }))) : nothing('No reviewed ticket has landed yet.')),
         h('div', {}, h('h4', {}, 'DoD returns'), s.dodCount ? barList(d.dodReturns, (l) => `${l} return${l === '1' ? '' : 's'}`) : nothing('No DoD sealed yet.')))),
     dcard('Milestones', 'Tickets of each milestone: done, open and cancelled; the current one is marked.',
       d.milestones.length ? [milestoneRows(d.milestones), h('ul', { class: 'legend' }, [['done', 'Done'], ['todo', 'Open'], ['cancel', 'Cancelled']].map(([k, l]) => h('li', {}, h('i', { class: 'sw', style: `background:var(--${k})` }), l)))] : nothing('No milestone on this board.')),
@@ -2147,7 +2161,7 @@ function agentDrawer(focus = false) {
     return;
   }
   add(head,
-    h('div', { class: 'hrow' }, h('span', { class: 'id' }, a.agent), h('span', { class: `st ag-${a.status}` }, a.status === 'working' ? h('i', { class: 'pulse' }) : null, AGENT_WORDS[a.status]), close),
+    h('div', { class: 'hrow' }, roleBadge(a.role), h('span', { class: 'id' }, a.agent), h('span', { class: `st ag-${a.status}` }, a.status === 'working' ? h('i', { class: 'pulse' }) : null, AGENT_WORDS[a.status]), close),
     h('h1', {}, `${a.role[0].toUpperCase()}${a.role.slice(1)} ${a.agent.slice(0, 8)}`),
     h('div', { class: 'chips' },
       a.model ? h('span', { class: 'tag', title: a.modelId || a.model }, a.model) : null,
@@ -2496,7 +2510,7 @@ async function demoPanel(focus = false) {
         h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: t.light, onchange: (e) => setT(t, { light: e.target.checked }) }), 'light'),
         sel('Milestone', t.milestone || '', [['', 'none'], ...d.milestones.map((m) => [m.id, `${m.id} ${m.title}`])], (v) => setT(t, { milestone: v || null })),
         sel('Blocked by', t.blocked_by[0] || '', [['', 'none'], ...others(t).map((x) => [x.id, `${x.id} ${x.title}`])], (v) => setT(t, { blocked_by: v ? [v] : [] }))),
-      h('div', { class: 'state' }, 'Card says: ', h('span', { class: `ph ${phClass(t.phase)}` }, t.phaseText))));
+      h('div', { class: 'state' }, 'Card says: ', h('span', { class: `ph ${phClass(t.phase)}`, title: t.phaseTip || null }, t.phaseText))));
   }
   const body = h('div', { class: 'pane' }, rows);
   add(panel, h('div', { class: 'dbody' }, body));

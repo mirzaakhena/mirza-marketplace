@@ -160,6 +160,7 @@ main.fill { flex: 1; min-height: 0; display: flex; flex-direction: column }
 .state .ph { color: var(--ink); font-weight: 550 }
 .state .ph.owner { color: var(--need) }
 .state .ph.bad { color: var(--bad) }
+.state .ph.rework, table.grid .ph.rework { color: var(--warn) }
 .state .ms { font-family: var(--mono); font-size: 11px }
 .tag { border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; font-size: 11px }
 .live { display: flex; flex-direction: column; gap: 2px; background: var(--work-bg); color: var(--work); border-radius: 6px; padding: 5px 8px; font-size: 12px }
@@ -587,3 +588,10 @@ a.kpi.waiting:hover, a.kpi.waiting:focus-visible { border-color: var(--need) }
 .drawer .flowbtn { margin-left: auto; text-decoration: none }
 .drawer .flowbtn + .close { margin-left: 0 }
 @media (max-width: 900px) { .fgrid { grid-template-columns: minmax(0, 1fr) } .fgrid .canvas { max-height: 62vh } .fsteps { max-height: 50vh } }
+
+/* Agent roles, each its own colour (not the warning red, not the "at work" cyan). */
+.r-analyst { --rc: var(--review) }
+.r-worker { --rc: var(--todo) }
+.r-reviewer { --rc: var(--done) }
+.rolebadge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; color: var(--rc); background: color-mix(in srgb, var(--rc) 14%, transparent); border: 1px solid color-mix(in srgb, var(--rc) 45%, transparent) }
+.roledot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--rc); margin-right: 5px; vertical-align: middle }

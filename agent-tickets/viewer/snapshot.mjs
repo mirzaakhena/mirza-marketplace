@@ -85,7 +85,20 @@ const PHASE_WORDS = {
   raised: 'raised: reviewer judges DoD and result', 'land-back-review': 'land-back review', reviewing: 'in review',
   backlog: 'backlog', done: 'done', cancel: 'cancelled',
 };
-export const phaseWords = (ph) => PHASE_WORDS[ph] || (ph.startsWith('rejected:') ? `rejected ${ph.split(':')[1]}` : ph.replace(/[:-]/g, ' '));
+// A ticket back in work after a rejection is being reworked, not failed.
+export const phaseWords = (ph) => PHASE_WORDS[ph] || (ph.startsWith('rejected:') ? `reworking · rejected ${ph.split(':')[1]}×` : ph.replace(/[:-]/g, ' '));
+// The tooltip of a reworked ticket: the last rejection's grounds and its
+// first note, shortened ("Done when 4, 5, 6; regression: <note>").
+export function rejectTip(log) {
+  const e = log.filter((x) => x.event === 'verdict' && x.result === 'reject').at(-1);
+  if (!e) return null;
+  const g = e.grounds || [];
+  const dw = g.filter((x) => x.startsWith('done-when:')).map((x) => x.split(':')[1]);
+  const grounds = [dw.length ? `Done when ${dw.join(', ')}` : null, ...g.filter((x) => !x.startsWith('done-when:'))].filter(Boolean).join('; ');
+  const note = String((e.notes || [])[0] || '').split('\n')[0];
+  const short = note.length > 160 ? `${note.slice(0, 159)}…` : note;
+  return `Rejected in round ${e.round}${grounds ? ` on ${grounds}` : ''}${short ? `: ${short}` : ''}`;
+}
 
 // Done when lines "- [ ]" / "- [x]" of the ticket file.
 export function doneWhen(t) {
@@ -131,7 +144,7 @@ export function ticketCard(board, t, log = B.readLog(board, t.id)) {
   const phaseText = ph === 'blocked' ? waitsFor(blockers(board, t)) : phaseWords(ph);
   return {
     id: t.id, status: t.status, type: t.fm.type || 'task', title: t.title, milestone: t.fm.milestone || null, light: !!t.fm.light,
-    created: t.fm.created || null, phase: ph, phaseText,
+    created: t.fm.created || null, phase: ph, phaseText, phaseTip: ph.startsWith('rejected:') ? rejectTip(log) : null,
     checks, met, questions: closed ? 0 : s.openQuestions.length, ownerWait: closed ? null : s.ownerWait,
     working: working(board, t, s, log), lamp: lampOf(t, s), landed: land ? ms(land.t) : null,
     last: log.length ? ms(log.at(-1).t) : null,

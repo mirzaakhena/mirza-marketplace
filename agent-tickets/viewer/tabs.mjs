@@ -134,7 +134,13 @@ function gapAsks(board) {
 // in the ticket logs, and the label answers on the board log.
 // Each row carries its columns: name (the Label column: "<Kind> <id>",
 // "<ticket> Q<n>", or the ticket of an owner's choice), where (file:line or
-// null), item (the text without what name and where already say).
+// null), item (the text without what name and where already say), and
+// copyId (qCopyId): the one identifier the owner copies to name the row.
+// Assumption 9JBJQT: the copied identifier of a Question row is the label
+// id for a code label and for a Gap asked in a ticket (one item, OWN-19),
+// "<ticket> Q<n>" for a ticket question without a label, the ticket id for
+// an owner's choice, and the milestone id for a gate.
+export const qCopyId = (r) => r.gap || r.label || (r.kind === 'gate' ? r.milestone : r.kind === 'choice' ? r.ticket : r.kind === 'question' ? `${r.ticket} Q${r.q}` : null);
 export function questionRows(p) {
   const board = openProject(p);
   const blog = B.readBoardLog(board);
@@ -196,6 +202,7 @@ export function questionRows(p) {
       text: `${name}: gate passed`, status: 'answered', answer: e.words ? `"${e.words}"` : '', name, where: null, item: 'gate passed',
     });
   }
+  for (const r of rows) r.copyId = qCopyId(r);
   // Open first, in number order; then the answered ones, newest number first.
   return rows.sort((a, b) => (a.status === 'open') !== (b.status === 'open') ? (a.status === 'open' ? -1 : 1)
     : a.status === 'open' ? (a.n ?? Infinity) - (b.n ?? Infinity) : (b.n ?? -1) - (a.n ?? -1));

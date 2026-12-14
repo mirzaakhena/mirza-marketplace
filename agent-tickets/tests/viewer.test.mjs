@@ -392,10 +392,13 @@ test('VIEW: the tabs: tickets as a table with durations, label rows per kind, qu
     assert.ok(!open.some((x) => x.kind === 'label' && x.label === g));
     const qg = open.find((x) => x.gap === g);
     assert.deepEqual([qg.kind, qg.ticket, qg.where, qg.item, qg.n], ['question', busy, 'src.js:1', `Nol boleh? (Gap ${g})`, num('Nol boleh?')]);
+    // 9JBJQT: one copied identifier per row
+    assert.deepEqual([qa.copyId, qq.copyId, qg.copyId], [a, `${busy} Q1`, g]);
     const ans = Q.find((x) => x.text.includes('Boleh kosong?'));
     assert.equal(ans.status, 'answered');
     assert.equal(ans.n, num('Boleh kosong?'));
     assert.match(ans.answer, /boleh/);
+    assert.equal(ans.copyId, `${ans.ticket} Q${ans.q}`);
     assert.ok(Q.some((x) => x.kind === 'label' && x.label === rc && x.status === 'answered'));
     // Home's "need you": the open items of agt questions that hold work; the owner-queue labels are toReview
     const card = (await getJson(s3.port, '/api/boards')).body.boards.find((x) => x.name === 'tabs');
@@ -428,7 +431,9 @@ test('VIEW: the tabs: tickets as a table with durations, label rows per kind, qu
     // §113: once answered, the asked Gap is still one row, answered, with its number
     assert.match(q.k('answer', String(num('Nol boleh?')), 'tidak').out, new RegExp(`ANSWERED label ${g}`));
     const Q2 = (await getJson(s3.port, '/api/b/tabs/questions')).body.rows.filter((x) => x.gap === g || x.label === g);
-    assert.deepEqual(Q2.map((x) => [x.kind, x.status, x.n, x.where]), [['question', 'answered', num('Nol boleh?'), 'src.js:1']]);
+    assert.deepEqual(Q2.map((x) => [x.kind, x.status, x.n, x.where, x.copyId]), [['question', 'answered', num('Nol boleh?'), 'src.js:1', g]]);
+    const gp = (await getJson(s3.port, '/api/b/tabs/questions')).body.rows.find((x) => x.kind === 'gate' && x.milestone === ms);
+    assert.equal(gp.copyId, ms);
   } finally {
     await s3.close();
   }
@@ -945,6 +950,10 @@ test('VIEW DEMO: --demo parsed; boards held in memory with every status and ever
     for (const t of board.tickets) assert.deepEqual(keys(t), keys(realBoard.tickets[0]), t.id);
     const phases = new Set(board.tickets.map((t) => t.phase));
     for (const ph of ['dod-stage', 'dod-proposed', 'ready', 'blocked', 'owner:question', 'owner:dod', 'owner:reexamine', 'stopped:prerequisite', 'stopped:split', 'working', 'rejected:1', 'land-back', 'amended', 'amended:dod-proposed', 'owner:stopped', 'reviewing', 'owner:rejections', 'passed', 'passed:accepted', 'raised', 'land-back-review', 'owner:raised-dod']) assert.ok(phases.has(ph), ph);
+    // a ticket back in work after a rejection reads as reworked, its last rejection in the tooltip
+    const rw = board.tickets.find((t) => t.phase === 'rejected:1');
+    assert.equal(rw.phaseText, 'reworking · rejected 1×');
+    assert.equal(rw.phaseTip, 'Rejected in round 1 on Done when 2: Done when 2: tes untuk masukan kosong tidak ada');
     assert.ok(board.tickets.some((t) => t.working?.role === 'worker') && board.tickets.some((t) => t.working?.role === 'reviewer'));
     assert.equal(shop.atWork, board.tickets.filter((t) => t.working).length);
     assert.ok(board.running.length > 0 && Object.keys(board.steps).length === shop.atWork);
@@ -998,7 +1007,13 @@ test('VIEW DEMO: --demo parsed; boards held in memory with every status and ever
     const firstOther = todoRows.findIndex((x) => x.milestone !== cur);
     assert.ok(firstOther < 0 || todoRows.slice(firstOther).every((x) => x.milestone !== cur), 'todo: the milestone in progress first');
     // Question: the columns as structured fields, with the keys a real board gives
-    for (const x of questions) assert.ok(['name', 'where', 'item'].every((k) => k in x), JSON.stringify(x));
+    for (const x of questions) assert.ok(['name', 'where', 'item', 'copyId'].every((k) => k in x), JSON.stringify(x));
+    // 9JBJQT: the copied identifier per kind, as on a real board
+    for (const x of questions) {
+      const want = x.gap || x.label || (x.kind === 'gate' ? x.milestone : x.kind === 'choice' ? x.ticket : `${x.ticket} Q${x.q}`);
+      assert.ok(want && x.copyId === want, JSON.stringify(x));
+    }
+    assert.ok(['label', 'choice', 'gate', 'question'].every((k) => questions.some((x) => x.kind === k)));
     const gapQ = questions.find((x) => x.status === 'open' && x.gap === 'R4TQ8N');
     assert.ok(gapQ && gapQ.where === 'src/returns/policy.js:14' && !questions.some((x) => x.label === 'R4TQ8N'), 'the asked Gap is one item');
     assert.equal(labels.find((l) => l.id === 'R4TQ8N').n, gapQ.n);
