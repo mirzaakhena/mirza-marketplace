@@ -160,6 +160,7 @@ atas commit `2415780`.
 | Guard tidak memberi awalan bila cwd Bash di luar repo berpapan | baru | kerjaan2 tetap memberi awalan tanpa papan; reviewer langkah §108 |
 | Dua jalan tes bernama sama bersamaan berbagi satu penanda `runs/<nama>.running`; yang selesai duluan menghapusnya (berkas `.log` juga bertabrakan sejak dulu) | baru | Jarang; reviewer viewer fase 2 |
 | Pemuatan pertama tab Agents membaca 256 KB ekor transkrip setiap agent pensiun untuk nama modelnya; sesudahnya dari cache | baru | Beban sekali saja; reviewer viewer fase 2 |
+| Item Gap gabungan bisa berganti nomor bila label Gap-nya keluar dari antrean (Decision ber-id sama dari tiket lain) sementara pertanyaan tiketnya masih terbuka | baru | Sangat jarang; reviewer §113 |
 | Proses cucu yang dilepas (`(...&) &`) lolos dari `ancestorRole` | sama dengan kerjaan2 | |
 | Error atau timeout guard membiarkan panggilan lewat | sama dengan kerjaan2 | Tidak ditemukan pemicunya |
 | `agt agent --hook` tidak mengecek siapa yang mengutus | baru | Hanya relevan untuk subagent yang punya tool Agent |

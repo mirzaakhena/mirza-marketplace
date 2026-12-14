@@ -203,7 +203,7 @@ const BASE = { type: 'task', milestone: null, light: false, agent: 'none', step:
 export function specsOf(name, ov = {}) {
   const fx = FIXTURE[name];
   const o = ov.boards?.[name] || {};
-  const presetFn = PRESET_FN[o.preset] || PRESET_FN.every;
+  const presetFn = (Object.hasOwn(PRESET_FN, o.preset) && PRESET_FN[o.preset]) || PRESET_FN.every;
   let specs = fx.tickets.map((t) => ({ ...BASE, ...t, blocked_by: [...(t.blocked_by || [])] })).map(presetFn);
   for (const a of Array.isArray(o.add) ? o.add.slice(0, 50) : []) {
     if (!a || !/^\d{12}$/.test(a.id) || specs.some((s) => s.id === a.id)) continue;
@@ -913,7 +913,7 @@ export function demoAnswer(parts, query, { T0, now = Date.now(), info = {} } = {
   if (parts[1] === 'viewer' && parts.length === 2) return ok({ viewer: 'agent-tickets', demo: true, ...info });
   if (parts[1] === 'boards' && parts.length === 2) return ok({ root: '(demo: in memory, nothing on disk)', depth: 1, demo: true, boards: BOARD_NAMES.map((n) => projectCard(demoBoard(n, ov, T0))) });
   if (parts[1] !== 'b' || !parts[2]) return no('no such address');
-  if (!FIXTURE[parts[2]]) return no(`no board named "${parts[2]}" in the demo`);
+  if (!Object.hasOwn(FIXTURE, parts[2])) return no(`no board named "${parts[2]}" in the demo`);
   const b = demoBoard(parts[2], ov, T0);
   const what = parts[3];
   if (parts.length === 4) {
@@ -941,6 +941,6 @@ export function demoAnswer(parts, query, { T0, now = Date.now(), info = {} } = {
 }
 
 // The live stream's gentle simulation: the steps of the agents at work.
-export const demoSteps = (name, ov, T0, now = Date.now()) => (FIXTURE[name] ? stepsOf(demoBoard(name, ov, T0), now) : {});
+export const demoSteps = (name, ov, T0, now = Date.now()) => (Object.hasOwn(FIXTURE, name) ? stepsOf(demoBoard(name, ov, T0), now) : {});
 // For the tests: a board's tickets with their logs.
 export const demoLogs = (name, ov, T0) => demoBoard(name, ov, T0).tickets.map((x) => ({ spec: x.s, phase: x.d.phase, log: x.log }));

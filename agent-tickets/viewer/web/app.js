@@ -1178,13 +1178,16 @@ const servedLinks = (a) => (a.served || []).map((s) => h('div', { class: `served
   s.title ? h('span', { class: 'muted small' }, ` ${s.title}`) : null));
 function agentsTable(all) {
   const role = roleOf();
-  const rows = all.filter((a) => !role || a.role === role);
+  const hideIdle = S.route.q.get('hideidle') === '1';
+  const hideRetired = S.route.q.get('hideretired') === '1';
+  const rows = all.filter((a) => (!role || a.role === role) && !(hideIdle && a.status === 'idle') && !(hideRetired && a.status === 'retired'));
   const filter = h('div', { class: 'segmented', role: 'group', 'aria-label': 'Filter agents by role' }, ROLES.map((r) => h('button', {
     'aria-pressed': String(r.id === role), onclick: () => { setParams({ role: r.id }); tabBody(); },
   }, r.label, ' ', h('span', { class: 'muted' }, r.id ? all.filter((a) => a.role === r.id).length : all.length))));
   if (!all.length) return none('No agent recorded on this board yet (agt agent records every dispatch).');
   const open = S.route.q.get('agent');
-  fill($('#toolslot'), filter);
+  const box = (key, on, label) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: on ? '' : null, onchange: (e) => { setParams({ [key]: e.target.checked ? '1' : null }); tabBody(); } }), label);
+  fill($('#toolslot'), h('div', { class: 'agentfilters' }, box('hideidle', hideIdle, 'Sembunyikan idle'), box('hideretired', hideRetired, 'Sembunyikan retired'), filter));
   return [rows.length ? table([['Role'], ['Agent', 'c-id'], ['Model'], ['Tickets served', 'c-text'], ['Status'], ['Doing now', 'c-text'], ['Since'], ['Context', 'num']], rows.map((a) => {
     const step = a.status === 'working' ? (S.steps[a.ticket] || a.step) : a.step;
     return tr([
@@ -1197,7 +1200,7 @@ function agentsTable(all) {
       [a.since ? (a.status === 'working' ? since(a.since) : ago(a.since)) : '–', 'nowrap'],
       [ctxEl(a.context), 'num'],
     ], { class: `clickable${a.status === 'retired' ? ' dim' : ''}${a.agent === open ? ' sel' : ''}`, 'data-agent': a.agent, onclick: () => openAgent(a.agent) });
-  })) : none(`No ${role} recorded on this board.`)];
+  })) : none(role && !all.some((a) => a.role === role) ? `No ${role} recorded on this board.` : 'No agent to show: the filters hide them all (untick Sembunyikan idle or Sembunyikan retired).')];
 }
 const modelEl = (a) => (a.model ? h('span', { title: a.modelId || a.model }, a.model) : '—');
 // A shortened command: a click shows the whole of it, another click shortens it again.
