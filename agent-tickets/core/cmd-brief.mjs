@@ -46,6 +46,12 @@ export function roleText(role, tags, vars, root = B.PLUGIN_ROOT) {
 }
 
 const body = (t) => fs.readFileSync(t.file, 'utf8').replace(/^---\n[\s\S]*?\n---\n/, '').trim();
+// Assumption N3K598: §117. A ticket's Background may point to shared context in
+// the board's notes (`.agent-tickets/notes/<subject>.md`); the worktree has no
+// board, so the brief names each note the ticket points to with its full path.
+const notesOf = (board, t) => [...new Set([...body(t).matchAll(/\.agent-tickets\/notes\/[A-Za-z0-9._\/-]+\.md/g)].map((m) => m[0]))]
+  .map((rel) => { const abs = path.join(board.root, rel); return `${fs.existsSync(abs) ? 'READ FIRST' : 'MISSING NOTE'} ${abs}`; });
+const ticketPart = (board, t) => { const n = notesOf(board, t); return `\n## The ticket — ${t.id} ${t.title}\n\n${n.length ? `${n.join('\n')}\n(the ticket's Background points to these notes: read them before the ticket)\n\n` : ''}${body(t)}`; };
 const nothing = (t, s, role, why = '') => die(`${t.id} is in ${t.status} (${phase(t, s)})${why}; there is nothing for a ${role} to do on it now. Change nothing, report that, and end.`, 6);
 
 export function brief(argv) {
@@ -72,7 +78,7 @@ export function brief(argv) {
     console.log(`# agt brief — analyst — job: ${job}${t ? ` — ${t.id} "${t.title}"` : ''}`);
     console.log(`Board: ${board.dir} · project language: ${st.language}`);
     console.log('\n' + roleText('analyst', briefTags('analyst', job), { language: st.language, root: board.root }));
-    if (t) console.log(`\n## The ticket — ${t.id} ${t.title}\n\n${body(t)}`);
+    if (t) console.log(ticketPart(board, t));
     if (t && job === 'reexamine') for (const c of cancelledBlockers(board, t)) console.log(`\n## Cancelled blocker — ${c.id}: the owner said "${c.words}"`);
     return;
   }
@@ -121,5 +127,5 @@ export function brief(argv) {
   for (const l of extra) console.log(l);
   const vars = { id: t.id, language: st.language, root: board.root, wt: wt || board.root, milestone: t.fm.milestone || '<milestone>', since: since || st.main_branch };
   console.log('\n' + roleText(role, briefTags(role, stage, mode), vars));
-  console.log(`\n## The ticket — ${t.id} ${t.title}\n\n${body(t)}`);
+  console.log(ticketPart(board, t));
 }

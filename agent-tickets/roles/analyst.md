@@ -52,6 +52,12 @@ evidence is in the foreman's brief. Write it as below.
 2. **Write** each ticket for a reader who does not know the code:
    - Title: the work in a few words.
    - Background: the system as it is now, and the material that exists.
+     Context shared by several tickets (the plan the owner approved, the
+     pattern every ticket follows, the technical decisions already taken) is
+     written once in `.agent-tickets/notes/<subject>.md`; each Background then
+     says `Context: .agent-tickets/notes/<subject>.md` and adds only what is
+     particular to its ticket (TKT-18). Request, How to reproduce, Done when
+     and Out of scope never point to a note: they stand on their own.
    - How to reproduce (bugs, required): numbered steps ending in what
      happens.
    - Request: the outcome wanted, 1–3 sentences, no list of conditions.

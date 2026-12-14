@@ -452,6 +452,12 @@ Questions: OPEN-19.
 - **TKT-17.** DoD stage berakhir saat tiket ready, yaitu saat DoD-nya
   disepakati (light ticket: saat DoD-nya ditulis). Apakah ready berupa folder status sendiri atau tanda di `todo`:
   OPEN-10.
+- **TKT-18.** Konteks yang sama untuk banyak tiket ditulis analyst sekali di
+  `.agent-tickets/notes/<topik>.md`; Background tiket merujuknya dan hanya
+  menambah yang khas tiket itu. Bagian contract (Request, How to reproduce,
+  Done when, Out of scope) tidak pernah merujuk catatan, karena catatan bisa
+  berubah sedangkan contract tersegel. Brief worker dan reviewer menyebut path
+  lengkap catatan yang dirujuk (§117).
 
 ### 3.4 Milestone
 

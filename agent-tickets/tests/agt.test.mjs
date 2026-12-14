@@ -1180,6 +1180,17 @@ test('help: every command explains itself', () => {
 
 const noVar = (out) => assert.doesNotMatch(out, /\{\w+\}/, 'an unreplaced {var}');
 
+test('TKT-18: the brief names with its full path each note a ticket\'s Background points to', () => {
+  const r = repo();
+  fs.mkdirSync(path.join(r.dir, '.agent-tickets', 'notes'), { recursive: true });
+  fs.writeFileSync(path.join(r.dir, '.agent-tickets', 'notes', 'rencana.md'), '# Rencana\n');
+  const id = idOf(r.k('new', 'X', '--todo', '--request', 'Y ada.', '--background', 'Context: .agent-tickets/notes/rencana.md dan .agent-tickets/notes/hilang.md', { role: 'analyst' }).out);
+  r.k('agent', id, 'worker', 'w1');
+  const o = r.k('brief', id, '--role', 'worker', W).out;
+  assert.match(o, new RegExp(`READ FIRST ${path.join(r.dir, '.agent-tickets', 'notes', 'rencana.md').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
+  assert.match(o, /MISSING NOTE .*hilang\.md/);
+});
+
 test('brief: each stage of a ticket prints its own blocks, read from the board', () => {
   const r = repo();
   const id = todo(r);
