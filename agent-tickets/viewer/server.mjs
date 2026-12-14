@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs, run, AgtError } from '../core/util.mjs';
 import { scanProjects, isBoard, MAX_DEPTH, boardSignature, boardState, liveSteps, ticketDetail, projectCard, boardHistory, ticketRows } from './snapshot.mjs';
 import { labelRows, questionRows, agentRows, agentDetail, hasScan, ownerCount, runningOf, finishedRuns, runAnswer, runQuery, RUN_NAME } from './tabs.mjs';
+import { dashboard, agentsPart } from './dashboard.mjs';
 import { demoAnswer, demoSteps, decodeOverrides, BOARD_NAMES } from './demo.mjs';
 
 // kerjaan2's viewer answers on 4322; this one on its own port, so both can run.
@@ -106,6 +107,17 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1, lan = false,
     const rows = ticketRows(p, state(p));
     ticketsCache.set(p.name, { sig, rows });
     return rows;
+  }
+  // The Dashboard: computed again only when a board file changed; the
+  // workers' context (it grows without the board changing) is read fresh,
+  // only when a page asks.
+  const dashCache = new Map();
+  function dashboardOfBoard(p) {
+    const sig = boardSignature(p);
+    const hit = dashCache.get(p.name);
+    const d = hit && hit.sig === sig ? hit.data : dashboard(p, state(p), []);
+    dashCache.set(p.name, { sig, data: d });
+    return { ...d, now: Date.now(), agents: agentsPart(agentRows(p, state(p))) };
   }
   // The replay's whole history (F34): read only when a page asks for it,
   // and again only when a board file changed.
@@ -312,8 +324,9 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1, lan = false,
             if (!a) return json(res, { error: `no test run ${q.name} on this board` }, 404);
             return json(res, a);
           }
-          if (parts.length === 4 && ['tickets', 'replay', 'labels', 'questions', 'agents', 'tests'].includes(parts[3])) {
+          if (parts.length === 4 && ['tickets', 'replay', 'labels', 'questions', 'agents', 'tests', 'dashboard'].includes(parts[3])) {
             try {
+              if (parts[3] === 'dashboard') return json(res, dashboardOfBoard(p));
               if (parts[3] === 'tickets') return json(res, { rows: ticketsOf(p) });
               if (parts[3] === 'replay') return json(res, replayOf(p));
               if (parts[3] === 'labels') return json(res, { rows: labelRows(p) });

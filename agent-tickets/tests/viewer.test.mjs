@@ -165,6 +165,10 @@ test('VIEW: todo in agt next order, a blocked ticket names its blocker, cancelle
   const z = idOf(q.k('new', 'Z', '--todo', '--request', 'Butuh Y.', '--milestone', 'current', '--blocked-by', y).out);
   const gone = todo(q, 'Gone');
   assert.equal(q.k('cancel', gone, '--words', 'tidak jadi').code, 0);
+  // a later milestone: its ticket blocks two, yet the earlier milestone leads (§120)
+  const later = q.k('milestone', 'new', '--title', 'Nanti').out.match(/MILESTONE-CREATED (\S+)/)[1];
+  const w = idOf(q.k('new', 'W', '--todo', '--request', 'Nanti.', '--milestone', later).out);
+  for (const n of ['V1', 'V2']) q.k('new', n, '--todo', '--request', 'Butuh W.', '--milestone', later, '--blocked-by', w);
   const next = q.k('next').out;
   const s2 = await startServer({ root: root2, port: 0, depth: 1 });
   try {
@@ -174,6 +178,8 @@ test('VIEW: todo in agt next order, a blocked ticket names its blocker, cancelle
     assert.ok(by[y].rank < by[x].rank);
     const lines = next.split('\n');
     assert.ok(lines.findIndex((l) => l.startsWith(`DOD ${y} `)) < lines.findIndex((l) => l.startsWith(`DOD ${x} `)), next);
+    assert.ok(by[w].rank > by[x].rank && by[w].rank > by[z].rank, 'the earlier milestone leads');
+    assert.ok(lines.findIndex((l) => l.startsWith(`DOD ${x} `)) < lines.findIndex((l) => l.startsWith(`DOD ${w} `)), next);
     assert.equal(by[z].phaseText, `waits for ${y}`);
     assert.equal(by[gone].status, 'cancel');
     assert.equal(by[gone].rank, null);
@@ -1023,5 +1029,98 @@ test('VIEW DEMO: agt view --demo touches no file: its folder stays empty; the li
     assert.match(text, /event: live\ndata: \{"\d{12}":\{"step":/);
   } finally {
     await d.close();
+  }
+});
+
+test('VIEW Dashboard: counts and medians from the ticket logs (a rejection, a land-back), milestones, workers, fast runs; cached by the board; read-only; the demo answers the same keys', async () => {
+  const root = tmpdir('agt-viewdash-');
+  const q = repo(root, 'dash');
+  const commitWt = (id, text) => {
+    const wt = path.join(q.dir, '.agent-tickets', 'worktrees', id);
+    fs.writeFileSync(path.join(wt, 'app.txt'), text);
+    sh(wt, 'git', ['add', '-A']);
+    sh(wt, 'git', ['commit', '-qm', 'edit']);
+  };
+  const a = todo(q, 'Ditolak sekali');
+  const b = todo(q, 'Dikirim balik');
+  started(q, a);
+  started(q, b);
+  // a: rejected once, then passed and landed
+  q.k('agent', a, 'worker', 'w1');
+  commitWt(a, 'one\nA\n');
+  q.k('write', a, 'Handoff', 'Baris A.', W);
+  assert.equal(q.k('submit', a, '--tests', 'true', W).code, 0);
+  q.k('agent', a, 'reviewer', 'r1');
+  assert.match(q.k('verdict', a, 'reject', '--note', 'baris salah', '--grounds', 'done-when:1', R).out, /REJECTED/);
+  q.k('agent', a, 'worker', 'w1');
+  commitWt(a, 'one\nAA\n');
+  assert.equal(q.k('submit', a, W).code, 0);
+  q.k('agent', a, 'reviewer', 'r1');
+  assert.match(q.k('verdict', a, 'pass', '--note', '1: ok', '--note', '2: ok', R).out, /PASSED/);
+  // b: passed on the same line; once a landed, its land is sent back
+  q.k('agent', b, 'worker', 'w1');
+  commitWt(b, 'one\nB\n');
+  q.k('write', b, 'Handoff', 'Baris B.', W);
+  assert.equal(q.k('submit', b, '--tests', 'true', W).code, 0);
+  q.k('agent', b, 'reviewer', 'r1');
+  assert.match(q.k('verdict', b, 'pass', '--note', '1: ok', '--note', '2: ok', R).out, /PASSED/);
+  assert.match(q.k('land', a).out, /LANDED/);
+  q.k('land', b);
+  const logB = fs.readFileSync(path.join(q.dir, '.agent-tickets', 'log', `${b}.jsonl`), 'utf8').trim().split('\n').map(JSON.parse);
+  assert.ok(logB.some((e) => e.event === 'land-back'), 'b was sent back by land');
+  const s = await startServer({ root, port: 0, depth: 1 });
+  try {
+    const before_ = files(path.join(q.dir, '.agent-tickets'));
+    const { code, body: d } = await getJson(s.port, '/api/b/dash/dashboard');
+    assert.equal(code, 200);
+    assert.equal(d.summary.landed, 1);
+    assert.equal(d.summary.landed24h, 1);
+    assert.equal(d.summary.reviewed, 1);
+    assert.equal(d.summary.firstPass, 0, 'a was rejected once');
+    assert.equal(d.summary.landBacks, 1);
+    assert.equal(d.summary.landBackTickets, 1);
+    assert.equal(d.summary.dodCount, 2);
+    assert.equal(d.summary.open, 1);
+    assert.deepEqual(d.rejections.map((x) => x.n), [0, 1, 0, 0]);
+    assert.deepEqual(d.dodReturns.map((x) => x.n), [2, 0, 0]);
+    const la = d.landed[0];
+    assert.equal(la.id, a);
+    assert.equal(la.rejected, 1);
+    assert.equal(d.summary.cycleMedian, la.cycle);
+    const logA = fs.readFileSync(path.join(q.dir, '.agent-tickets', 'log', `${a}.jsonl`), 'utf8').trim().split('\n').map(JSON.parse);
+    const t = (ev) => new Date(logA.filter((e) => e.event === ev).at(-1).t.replace(' ', 'T')).getTime();
+    assert.equal(la.cycle, t('land') - new Date(logA.find((e) => e.event === 'start').t.replace(' ', 'T')).getTime());
+    // the stages of a add up to its time from entering todo to landing
+    const total = Object.values(la.stages).reduce((n, x) => n + x, 0);
+    assert.equal(total, t('land') - new Date(logA.find((e) => e.event === 'moved' && e.to === 'todo').t.replace(' ', 'T')).getTime());
+    assert.deepEqual(d.stages.keys, ['dod', 'ready', 'work', 'review', 'land']);
+    assert.equal(d.stages.n, 1);
+    const m = d.milestones[0];
+    assert.equal(d.milestones.reduce((n, x) => n + x.done + x.open, 0), 2);
+    assert.equal(d.milestones.reduce((n, x) => n + x.done, 0), 1);
+    assert.equal(d.agents.workers, 1);
+    assert.equal(d.agents.tickets, 2);
+    assert.equal(d.agents.perWorker, 2);
+    assert.equal(d.settings.fastThreshold, 60);
+    assert.ok(d.fast.length >= 1 && d.fast.every((r) => typeof r.seconds === 'number' && r.at > 0));
+    // asked again with nothing changed: the same; nothing under the board changed; only GET and HEAD
+    assert.deepEqual({ ...(await getJson(s.port, '/api/b/dash/dashboard')).body, now: 0 }, { ...d, now: 0 });
+    assert.equal(files(path.join(q.dir, '.agent-tickets')), before_);
+    assert.equal((await ask(s.port, '/api/b/dash/dashboard', 'POST')).code, 405);
+    // the demo answers the same keys
+    const demo = await startServer({ demo: true, port: 0 });
+    try {
+      const dd = (await getJson(demo.port, '/api/b/demo-shop/dashboard')).body;
+      const keys = (o) => Object.keys(o).sort();
+      assert.deepEqual(keys(dd), keys(d));
+      for (const k of ['summary', 'stages', 'agents', 'settings']) assert.deepEqual(keys(dd[k]), keys(d[k]), k);
+      assert.deepEqual(keys(dd.landed[0]), keys(la));
+      assert.deepEqual(keys(dd.milestones[0]), keys(m));
+      assert.ok(dd.summary.landed > 0 && dd.summary.landBacks > 0 && dd.fast.length > 0);
+    } finally {
+      await demo.close();
+    }
+  } finally {
+    await s.close();
   }
 });

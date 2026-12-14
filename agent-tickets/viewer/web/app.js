@@ -10,6 +10,7 @@
 // tab=tests shows the test runs going now and the latest finished (tsub=
 // finished); run=<name of its log> with rs=<started> (a run going) or
 // ra=<end time> (a finished row) opens a test run's drawer;
+// tab=dashboard shows how the tickets are running (charts from the logs);
 // tab=tickets shows every ticket as a table, st=<status> keeping one status
 // (an old tab=history address is turned into tab=tickets).
 'use strict';
@@ -24,12 +25,13 @@ const KINDS = ['TechDebt', 'Gap', 'Decision', 'Assumption', 'Recommendation'];
 // The owner may rename the tab that holds the sub-tabs: its label is here only.
 const CONTROL_LABEL = 'Control';
 const SUB_TABS = [{ id: 'question', label: 'Question' }, ...KINDS.map((k) => ({ id: k.toLowerCase(), label: k, kind: k }))];
-const BOARD_TABS = [{ id: 'board', label: 'Board' }, { id: 'tickets', label: 'Tickets' }, { id: 'control', label: CONTROL_LABEL }, { id: 'agents', label: 'Agents' }, { id: 'tests', label: 'Tests' }];
+// Dashboard sits before Board, but Board stays the tab a board opens on.
+const BOARD_TABS = [{ id: 'dashboard', label: 'Dashboard' }, { id: 'board', label: 'Board' }, { id: 'tickets', label: 'Tickets' }, { id: 'control', label: CONTROL_LABEL }, { id: 'agents', label: 'Agents' }, { id: 'tests', label: 'Tests' }];
 const VIEWS = [...BOARD_TABS, ...SUB_TABS];
 // The view open: board, tickets, agents, tests, or the sub-tab of Control.
 const tabOf = () => {
   const tab = S.route.q.get('tab');
-  if (tab === 'tickets' || tab === 'agents' || tab === 'tests') return tab;
+  if (tab === 'tickets' || tab === 'agents' || tab === 'tests' || tab === 'dashboard') return tab;
   if (tab !== 'control') return 'board';
   const sub = S.route.q.get('sub');
   return SUB_TABS.some((t) => t.id === sub) ? sub : 'question';
@@ -954,10 +956,10 @@ function timeline(t) {
 // scrolls sideways on its own, a search box that keeps the rows holding
 // the text and counts "n of all", a file path that breaks only after a
 // slash, and "referred to n×" under a label.
-const DATA_OF = { tickets: 'tickets', question: 'questions', agents: 'agents', tests: 'tests' };
+const DATA_OF = { tickets: 'tickets', question: 'questions', agents: 'agents', tests: 'tests', dashboard: 'dashboard' };
 const dataOf = (tab) => DATA_OF[tab] || 'labels';
 function tabCount(t) {
-  if (t.id === 'board') return null;
+  if (t.id === 'board' || t.id === 'dashboard') return null;
   if (t.id === 'control') return tabCount(SUB_TABS[0]); // what waits for the owner
   if (t.id === 'tickets') return S.board ? S.board.tickets.length : null;
   if (t.id === 'question') return S.tabs.questions?.rows ? S.tabs.questions.rows.filter((r) => r.status === 'open').length : null;
@@ -988,7 +990,8 @@ function tabPage(tab) {
   if ($('.tabpage', view)?.dataset.tab !== tab) {
     const status = h('span', { class: 'count', role: 'status' });
     const search = h('input', { type: 'search', placeholder: `Search ${VIEWS.find((t) => t.id === tab).label}…`, 'aria-label': 'Search the rows', autocomplete: 'off', value: S.route.q.get('q') || '', oninput: (e) => { setParams({ q: e.target.value.trim() }); tabBody(); } });
-    fill(view, h('div', { class: 'tabpage', 'data-tab': tab }, h('div', { class: 'toolbar' }, search, status, topOf() === 'control' ? h('nav', { class: 'subtabs segtabs', id: 'subtabs', 'aria-label': `${CONTROL_LABEL} views` }) : null, h('div', { class: 'toolslot', id: 'toolslot' })), h('p', { class: 'lead', id: 'lead' }), h('div', { id: 'tabbody' })));
+    if (tab === 'dashboard') fill(view, h('div', { class: 'tabpage', 'data-tab': tab }, h('p', { class: 'lead', id: 'lead' }), h('div', { id: 'tabbody' })));
+    else fill(view, h('div', { class: 'tabpage', 'data-tab': tab }, h('div', { class: 'toolbar' }, search, status, topOf() === 'control' ? h('nav', { class: 'subtabs segtabs', id: 'subtabs', 'aria-label': `${CONTROL_LABEL} views` }) : null, h('div', { class: 'toolslot', id: 'toolslot' })), h('p', { class: 'lead', id: 'lead' }), h('div', { id: 'tabbody' })));
   }
   const fresh = !$('#tabbody').childElementCount;
   if (!S.tabs[dataOf(tab)]) loadTabs([dataOf(tab)]);
@@ -999,6 +1002,7 @@ function tabPage(tab) {
 }
 
 const LEADS = {
+  dashboard: 'How the tickets are running, read from the ticket logs: speed, where the time goes, review outcomes, milestones, workers and fast tests. Hover or focus a mark for its numbers; each chart has its table.',
   tickets: 'Every ticket of the board as a table, in the Board\'s order: its situation in the cards\' words, its times from the ticket log, rejections, land-backs, DoD returned.',
   question: 'Everything agt questions lists, by the number the owner uses ("nomor 3"), then what was answered. An item agt questions has not listed yet has no number.',
   TechDebt: 'Debts in the code: Planned (a skeleton waiting for its layer) and Shortcut (a short cut due at its milestone gate).',
@@ -1020,7 +1024,9 @@ function tabBody() {
   const lead = topOf() === 'control' ? null : LEADS[def.kind || tab];
   fill($('#lead'), lead);
   $('#lead').hidden = !lead;
-  if (tab !== 'agents' && tab !== 'tests' && tab !== 'tickets') fill($('#toolslot'));
+  if (!d && tab === 'dashboard' && body.childElementCount) return; // the last drawing stays while it loads
+  if (tab === 'dashboard' && d && !d.error) return dashboardView(body, d);
+  if (tab !== 'agents' && tab !== 'tests' && tab !== 'tickets' && tab !== 'dashboard') fill($('#toolslot'));
   const keepX = $('.tablewrap', body)?.scrollLeft || 0;
   if (!d) return fill(body, h('p', { class: 'note' }, 'Loading…'));
   if (d.error) return fill(body, h('p', { class: 'note err' }, d.error));
@@ -1258,6 +1264,285 @@ function testsTables(d) {
   fill($('#toolslot'), pick);
   return [sub === 'running' ? now : done];
 }
+
+// ----- the Dashboard tab: how the tickets are running -----
+// Inline SVG and HTML drawn by the page at the width each chart gets (again
+// when the window is resized). Colours: the categorical slots --s1..--s5 of
+// style.css (.dash), validated for light and dark; board statuses keep the
+// Board's colours. Every chart says what it shows in one line and has its
+// table; hover or focus a mark for its numbers.
+// Assumption H3EHCR: the Dashboard tab stands before Board, but a board
+// opens on Board; landed per day shows the last 14 local days; start to
+// landed the latest 40 landed tickets; the context meters the 8 workers
+// using most context; days and times are the browser's local time.
+const SVGNS = 'http://www.w3.org/2000/svg';
+function sv(tag, attrs, ...kids) {
+  const el = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs || {})) if (v !== null && v !== undefined && v !== false) el.setAttribute(k, v);
+  for (const kid of kids.flat(Infinity)) if (kid !== null && kid !== undefined && kid !== false) el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  return el;
+}
+const STAGE_WORDS = { dod: 'DoD stage', ready: 'Ready, not started', work: 'Work', review: 'In review', land: 'Passed, waiting to land' };
+const dur = (ms) => (ms === null || ms === undefined ? '—' : span(ms));
+const dayKey = (t) => {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+const dayWords = (t) => new Date(t).toLocaleDateString('en', { month: 'short', day: 'numeric' });
+const ends = (a, b) => (dayKey(a) === dayKey(b) ? [a, b].map((t) => `${pad(new Date(t).getHours())}:${pad(new Date(t).getMinutes())}`) : [dayWords(a), dayWords(b)]);
+const tip = (...lines) => ({ 'data-tip': lines.filter(Boolean).join('\n'), tabindex: '0' });
+// A clean axis: a step of 1, 2 or 5 times a power of ten, about `n` steps to cover max.
+function niceAxis(max, n = 3) {
+  const raw = Math.max(max, 1e-9) / n;
+  const p = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 5, 10].map((k) => k * p).find((s) => s >= raw);
+  const top = Math.ceil(max / step) * step || step;
+  return { top, ticks: Array.from({ length: Math.round(top / step) + 1 }, (_, i) => Math.round(i * step * 1000) / 1000) };
+}
+// A column with a 4px rounded top and a square foot.
+function colPath(x, y, w, h) {
+  const r = Math.min(4, w / 2, h);
+  return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
+}
+// The frame of a chart: hairline grid at the ticks, their labels on the left.
+function frame(w, H, pad, axis, fmt) {
+  const ih = H - pad.t - pad.b;
+  const y = (v) => pad.t + ih * (1 - v / axis.top);
+  const g = sv('g', { class: 'grid' }, axis.ticks.map((v) => [
+    sv('line', { x1: pad.l, x2: w - pad.r, y1: y(v), y2: y(v), class: v === 0 ? 'base' : 'hair' }),
+    sv('text', { x: pad.l - 6, y: y(v) + 4, 'text-anchor': 'end', class: 'tick' }, fmt(v)),
+  ]));
+  return { y, g, ih };
+}
+// A dashed reference line over the plot, ending in its name and number.
+function refLine(w, pad, yv, words) {
+  return sv('g', { class: 'ref' }, sv('line', { x1: pad.l, x2: w - pad.r, y1: yv, y2: yv }), sv('text', { x: w - pad.r, y: yv - 5, 'text-anchor': 'end' }, words));
+}
+
+function kpi(label, value, sub, cls = '') {
+  return h('div', { class: `kpi ${cls}` }, h('span', { class: 'kl' }, label), h('b', {}, value), h('span', { class: 'ks' }, sub));
+}
+function dcard(title, sub, body, twin = null, cls = '') {
+  return h('section', { class: `dcard ${cls}` }, h('h3', {}, title), h('p', { class: 'dsub' }, sub), body, twin ? h('details', { class: 'dtable' }, h('summary', {}, 'Table'), twin) : null);
+}
+
+// Landed per day: the last 14 days, today on the right.
+const DAYS = 14;
+function landedDays(landed, now) {
+  const days = [];
+  for (let i = DAYS - 1; i >= 0; i--) {
+    const d = new Date(now);
+    d.setHours(12, 0, 0, 0);
+    d.setDate(d.getDate() - i);
+    days.push({ t: d.getTime(), key: dayKey(d.getTime()), ids: [] });
+  }
+  for (const x of landed) days.find((d) => d.key === dayKey(x.at))?.ids.push(x.id);
+  return days;
+}
+function drawDays(w, days) {
+  const H = 170;
+  const pad = { t: 20, r: 8, b: 24, l: 30 };
+  const axis = niceAxis(Math.max(1, ...days.map((d) => d.ids.length)), 3);
+  const { y, g } = frame(w, H, pad, axis, (v) => (Number.isInteger(v) ? v : ''));
+  const band = (w - pad.l - pad.r) / days.length;
+  const bw = Math.max(3, Math.min(24, band - 4));
+  const max = Math.max(...days.map((d) => d.ids.length));
+  const every = Math.ceil(48 / band);
+  const s = sv('svg', { width: w, height: H, class: 'plot' }, g);
+  days.forEach((d, i) => {
+    const n = d.ids.length;
+    const x0 = pad.l + i * band;
+    const cx = x0 + band / 2;
+    if (n) add(s, sv('path', { d: colPath(cx - bw / 2, y(n), bw, y(0) - y(n)), class: 'm1' }));
+    if (n && n === max && days.findIndex((e) => e.ids.length === max) === i) add(s, sv('text', { x: cx, y: y(n) - 5, 'text-anchor': 'middle', class: 'val' }, n));
+    if ((days.length - 1 - i) % every === 0) add(s, sv('text', { x: cx, y: H - 6, 'text-anchor': 'middle', class: 'tick' }, i === days.length - 1 ? 'today' : dayWords(d.t)));
+    add(s, sv('rect', { x: x0, y: pad.t, width: band, height: H - pad.t - pad.b, class: 'hit', ...tip(`${n} landed`, dayWords(d.t), n ? d.ids.join(', ') : null) }));
+  });
+  return s;
+}
+
+// Start to landed per landed ticket, oldest left, newest right, with the median.
+const CYCLE_MAX = 40;
+function unitOf(maxMs) {
+  if (maxMs < 2 * 3600000) return { ms: 60000, sx: 'm' };
+  if (maxMs < 72 * 3600000) return { ms: 3600000, sx: 'h' };
+  return { ms: 86400000, sx: 'd' };
+}
+function drawCycle(w, rows, med) {
+  const H = 190;
+  const pad = { t: 22, r: 12, b: 24, l: 36 };
+  const u = unitOf(Math.max(...rows.map((r) => r.cycle)));
+  const axis = niceAxis(Math.max(...rows.map((r) => r.cycle)) / u.ms, 3);
+  const { y, g } = frame(w, H, pad, axis, (v) => `${v}${u.sx}`);
+  const step = (w - pad.l - pad.r) / rows.length;
+  const s = sv('svg', { width: w, height: H, class: 'plot' }, g);
+  if (med !== null) add(s, refLine(w, pad, y(med / u.ms), `median ${span(med)}`));
+  const [e0, e1] = ends(rows[0].at, rows.at(-1).at);
+  add(s, sv('text', { x: pad.l, y: H - 6, class: 'tick' }, e0), sv('text', { x: w - pad.r, y: H - 6, 'text-anchor': 'end', class: 'tick' }, `${e1} (newest)`));
+  rows.forEach((r, i) => {
+    const cx = pad.l + step * (i + 0.5);
+    const cy = y(r.cycle / u.ms);
+    add(s, sv('circle', { cx, cy, r: 4, class: 'dot m1' }));
+    add(s, sv('circle', { cx, cy, r: Math.max(8, Math.min(14, step / 2)), class: 'hit', ...tip(span(r.cycle), `${r.id} ${r.title}`, `landed ${dayWords(r.at)}`, r.rejected ? `${r.rejected} rejection(s)` : null, r.landBacks ? `${r.landBacks} land-back(s)` : null) }));
+  });
+  return s;
+}
+
+// Where the time of the landed tickets went: one whole, split by stage.
+function drawStages(w, st) {
+  const total = st.keys.reduce((n, k) => n + st.total[k], 0);
+  const parts = st.keys.map((k, i) => ({ k, i: i + 1, v: st.total[k] })).filter((p) => p.v > 0);
+  const room = w - 2 * (parts.length - 1);
+  const bar = h('div', { class: 'seg tall' }, parts.map((p) => {
+    const share = p.v / total;
+    const pct = `${Math.round(share * 100)}%`;
+    const fits = share * room >= pct.length * 8 + 12;
+    return h('div', { class: `s${p.i}`, style: `flex-grow:${p.v}`, ...tip(pct, STAGE_WORDS[p.k], `median ${dur(st.median[p.k])} per ticket`) }, fits ? pct : null);
+  }));
+  const legend = h('ul', { class: 'legend' }, st.keys.map((k, i) => h('li', {}, h('i', { class: `sw s${i + 1}` }), STAGE_WORDS[k], h('span', { class: 'muted' }, ` · median ${dur(st.median[k])}`))));
+  return h('div', {}, bar, legend);
+}
+
+// A list of bars on one baseline, a count at each tip.
+function barList(rows, words) {
+  const max = Math.max(1, ...rows.map((r) => r.n));
+  return h('div', { class: 'blist' }, rows.map((r) => [
+    h('span', { class: 'bl' }, words(r.label)),
+    h('span', { class: 'bt' }, r.n ? h('span', { class: 'bb m1', style: `width:${(r.n / max) * 100}%`, ...tip(`${r.n} ticket(s)`, words(r.label)) }) : null, h('span', { class: 'bv' }, r.n)),
+  ]));
+}
+
+// The fast part of the latest test runs against fast_test_threshold_seconds.
+function drawFast(w, runs, limit) {
+  const H = 190;
+  const pad = { t: 22, r: 12, b: 24, l: 36 };
+  const top = Math.max(limit || 0, ...runs.map((r) => r.seconds));
+  const axis = niceAxis(top * 1.05, 3);
+  const { y, g } = frame(w, H, pad, axis, (v) => `${v}s`);
+  const step = runs.length > 1 ? (w - pad.l - pad.r) / (runs.length - 1) : 0;
+  const x = (i) => (runs.length > 1 ? pad.l + i * step : (pad.l + w - pad.r) / 2);
+  const s = sv('svg', { width: w, height: H, class: 'plot' }, g);
+  if (limit) add(s, refLine(w, pad, y(limit), `threshold ${limit} s`));
+  add(s, sv('polyline', { points: runs.map((r, i) => `${x(i)},${y(r.seconds)}`).join(' '), class: 'line l1' }));
+  const last = runs.at(-1);
+  add(s, sv('circle', { cx: x(runs.length - 1), cy: y(last.seconds), r: 4, class: 'dot m1' }));
+  add(s, sv('text', { x: x(runs.length - 1) - 8, y: y(last.seconds) - 8, 'text-anchor': 'end', class: 'val' }, `${last.seconds} s`));
+  const [e0, e1] = ends(runs[0].at, last.at);
+  add(s, sv('text', { x: pad.l, y: H - 6, class: 'tick' }, e0), sv('text', { x: w - pad.r, y: H - 6, 'text-anchor': 'end', class: 'tick' }, `${e1} (newest)`));
+  const band = Math.max(step, 8);
+  runs.forEach((r, i) => add(s, sv('rect', { x: x(i) - band / 2, y: pad.t, width: band, height: H - pad.t - pad.b, class: 'hit col', ...tip(`${r.seconds} s`, `${r.ticket}`, dayClock(r.at), r.ok ? null : 'the run failed') })));
+  return s;
+}
+
+const GATE_WORDS = { passed: 'gate passed', waiting: 'all done · gate waits', 'in progress': 'in progress', later: 'later' };
+function milestoneRows(ms) {
+  return h('div', { class: 'mlist' }, ms.map((m) => {
+    const total = m.done + m.open + m.cancel;
+    return h('div', { class: `mrow${m.current ? ' cur' : ''}` },
+      h('div', { class: 'mhead' }, h('b', {}, m.title || m.id), m.current ? h('span', { class: 'chip' }, 'current') : null, m.title ? h('span', { class: 'muted small' }, ` ${m.id}`) : null),
+      h('div', { class: 'seg thin', ...tip(`${m.done} done, ${m.open} open, ${m.cancel} cancelled`, m.title || m.id) }, total ? [['done', m.done], ['todo', m.open], ['cancel', m.cancel]].filter(([, n]) => n).map(([k, n]) => h('div', { style: `flex-grow:${n};background:var(--${k})` })) : h('div', { class: 'empty-seg' })),
+      h('div', { class: 'mfoot' }, h('span', {}, `${m.done} of ${total - m.cancel} done`, m.cancel ? ` · ${m.cancel} cancelled` : ''), h('span', { class: `gate g-${m.gate.replace(' ', '-')}` }, GATE_WORDS[m.gate] || m.gate)));
+  }));
+}
+
+// The workers using the most context; the rest are counted.
+const CTX_SHOWN = 8;
+function contextRows(ctx, limit) {
+  if (!ctx.length) return h('p', { class: 'muted small' }, 'No worker that is not retired has a context reading.');
+  const shown = ctx.slice(0, CTX_SHOWN);
+  return h('div', {}, h('div', { class: 'meters' }, shown.map((c) => {
+    const over = limit !== null && c.pct > limit;
+    return h('div', { class: 'meter' },
+      h('span', { class: 'ml' }, h('code', {}, c.agent.slice(0, 9)), ' ', h('span', { class: 'muted small' }, c.status === 'working' ? `at work on ${c.ticket}` : `idle · last ${c.ticket || '—'}`)),
+      h('span', { class: 'mt', ...tip(`${c.pct}% of the context window`, over ? `over the limit of ${limit}%` : `limit ${limit}%`, c.agent) },
+        h('span', { class: `mf${over ? ' over' : ''}`, style: `width:${Math.min(100, c.pct)}%` }),
+        limit !== null ? h('span', { class: 'mlim', style: `left:${limit}%` }) : null),
+      h('span', { class: 'mv' }, `${c.pct}%`, over ? h('span', { class: 'overw' }, ' over limit') : null));
+  })), ctx.length > shown.length ? h('p', { class: 'muted small' }, `… and ${ctx.length - shown.length} more with less context (Agents tab).`) : null);
+}
+
+let dashDraws = [];
+function dashboardView(body, d) {
+  const s = d.summary;
+  const now = Date.now();
+  const landed = d.landed || [];
+  const day24 = landed.filter((x) => x.at > now - 86400000).length;
+  dashDraws = [];
+  const chart = (label, fn) => {
+    const el = h('div', { class: 'chart', role: 'img', 'aria-label': label });
+    dashDraws.push([el, fn]);
+    return el;
+  };
+  const kpis = h('div', { class: 'kpis' },
+    kpi('Landed', s.landed, `${day24} in the last 24 h`),
+    kpi('Start to landed', dur(s.cycleMedian), 'median per landed ticket'),
+    kpi('DoD stage', dur(s.dodMedian), `median to ready · ${s.dodCount} ticket(s)`),
+    kpi('First pass', s.reviewed ? `${Math.round((100 * s.firstPass) / s.reviewed)}%` : '—', `${s.firstPass} of ${s.reviewed} reviewed passed without a rejection`),
+    kpi('Land-backs', s.landBacks, s.landBacks ? `on ${s.landBackTickets} ticket(s)` : 'none sent back by land'),
+    kpi('Waiting for you', s.waiting, `of ${s.open} open ticket(s)`, s.waiting ? 'hot' : ''));
+  const nothing = (text) => h('p', { class: 'dnone' }, text);
+  const days = landedDays(landed, now);
+  const recent = landed.slice(-CYCLE_MAX).filter((x) => x.cycle !== null);
+  const fast = d.fast || [];
+  const limit = d.settings?.contextLimit ?? null;
+  const cards = [
+    dcard('Landed per day', `Tickets landed on each of the last ${DAYS} days.`,
+      landed.length ? chart(`Tickets landed per day, last ${DAYS} days`, (w) => drawDays(w, days)) : nothing('No ticket has landed yet.'),
+      landed.length ? table([['Day'], ['Landed', 'num'], ['Tickets', 'c-text']], days.slice().reverse().filter((x) => x.ids.length).map((x) => tr([[dayWords(x.t), 'nowrap'], [x.ids.length, 'num'], [ticketLinks(x.ids), 'c-text']]))) : null),
+    dcard('Start to landed', `Time from first start to landing, per landed ticket (latest ${CYCLE_MAX}), newest right.`,
+      recent.length ? chart('Start to landed per ticket', (w) => drawCycle(w, recent, d.summary.cycleMedian)) : nothing('No landed ticket with a start yet.'),
+      recent.length ? table([['Landed'], ['Ticket', 'c-id'], ['Title', 'c-text'], ['Start to landed', 'num'], ['Rejections', 'num'], ['Land-backs', 'num']], recent.slice().reverse().map((x) => tr([[dayClock(x.at), 'mono nowrap'], [ticketLinks([x.id]), 'c-id'], [x.title, 'c-text'], [span(x.cycle), 'num nowrap'], [x.rejected, 'num'], [x.landBacks, 'num']]))) : null),
+    dcard('Where the time goes', `Share of all time the ${d.stages.n} landed ticket(s) spent in each stage, from entering todo to landing.`,
+      d.stages.n ? chart('Share of time per stage', (w) => drawStages(w, d.stages)) : nothing('No ticket has landed yet.'),
+      d.stages.n ? table([['Stage'], ['Share', 'num'], ['Median per ticket', 'num'], ['Total', 'num']], (() => {
+        const total = d.stages.keys.reduce((n, k) => n + d.stages.total[k], 0) || 1;
+        return d.stages.keys.map((k) => tr([[STAGE_WORDS[k]], [`${Math.round((100 * d.stages.total[k]) / total)}%`, 'num'], [dur(d.stages.median[k]), 'num'], [dur(d.stages.total[k]), 'num']]));
+      })()) : null),
+    dcard('Review outcomes', 'Rejections per landed ticket that was reviewed, and DoD returns per ticket whose DoD was sealed.',
+      h('div', { class: 'two' },
+        h('div', {}, h('h4', {}, 'Rejections'), s.reviewed ? barList(d.rejections, (l) => `${l} rejection${l === '1' ? '' : 's'}`) : nothing('No reviewed ticket has landed yet.')),
+        h('div', {}, h('h4', {}, 'DoD returns'), s.dodCount ? barList(d.dodReturns, (l) => `${l} return${l === '1' ? '' : 's'}`) : nothing('No DoD sealed yet.')))),
+    dcard('Milestones', 'Tickets of each milestone: done, open and cancelled; the current one is marked.',
+      d.milestones.length ? [milestoneRows(d.milestones), h('ul', { class: 'legend' }, [['done', 'Done'], ['todo', 'Open'], ['cancel', 'Cancelled']].map(([k, l]) => h('li', {}, h('i', { class: 'sw', style: `background:var(--${k})` }), l)))] : nothing('No milestone on this board.')),
+    dcard('Workers', `Workers recorded against the tickets they served, and the context each worker not retired uses against the limit (${limit ?? '—'}%).`,
+      [h('p', { class: 'reuse' }, h('b', {}, d.agents.workers), ` worker${d.agents.workers === 1 ? '' : 's'} for `, h('b', {}, d.agents.tickets), ` ticket${d.agents.tickets === 1 ? '' : 's'}`, d.agents.perWorker !== null ? h('span', { class: 'muted' }, ` · ${d.agents.perWorker} tickets per worker`) : null), contextRows(d.agents.context, limit)]),
+    dcard('Fast test runs', `Seconds of the fast part of the latest ${fast.length || ''} test run(s), against fast_test_threshold_seconds.`,
+      fast.length ? chart('Fast test run seconds against the threshold', (w) => drawFast(w, fast, d.settings?.fastThreshold)) : nothing('No fast test run recorded yet.'),
+      fast.length ? table([['Time'], ['Ticket', 'c-id'], ['Seconds', 'num'], ['Result']], fast.slice().reverse().map((r) => tr([[dayClock(r.at), 'mono nowrap'], [ticketLinks([r.ticket]), 'c-id'], [r.seconds, 'num'], [r.ok ? 'pass' : 'fail']]))) : null),
+  ];
+  const open = new Set([...body.querySelectorAll('details.dtable[open]')].map((x) => x.closest('.dcard')?.querySelector('h3')?.textContent));
+  fill(body, h('div', { class: 'dash' }, kpis, h('div', { class: 'dgrid' }, cards)));
+  for (const c of body.querySelectorAll('.dcard')) if (open.has(c.querySelector('h3').textContent)) c.querySelector('details')?.setAttribute('open', '');
+  drawDash();
+}
+function drawDash() {
+  for (const [el, fn] of dashDraws) if (el.isConnected) fill(el, fn(Math.max(240, Math.floor(el.clientWidth))));
+}
+let dashResize = null;
+window.addEventListener('resize', () => {
+  clearTimeout(dashResize);
+  dashResize = setTimeout(() => { if (S.route?.page === 'board' && tabOf() === 'dashboard') drawDash(); }, 150);
+});
+// One tooltip for every mark of the dashboard: on hover and on keyboard focus.
+function dashTip(e, show) {
+  const el = e.target.closest?.('.dash [data-tip]');
+  let t = $('#dtip');
+  if (!show || !el) return t && (t.hidden = true);
+  if (!t) document.body.append(t = h('div', { id: 'dtip', class: 'dtip', role: 'tooltip' }));
+  const [first, ...rest] = el.dataset.tip.split('\n');
+  fill(t, h('b', {}, first), rest.map((l) => h('div', {}, l)));
+  t.hidden = false;
+  const r = el.getBoundingClientRect();
+  const x = e.clientX ?? r.left + r.width / 2;
+  const y = e.clientY ?? r.top;
+  const tw = t.offsetWidth;
+  t.style.left = `${Math.max(6, Math.min(window.innerWidth - tw - 6, x - tw / 2))}px`;
+  t.style.top = `${Math.max(6, y - t.offsetHeight - 12)}px`;
+}
+document.addEventListener('pointermove', (e) => dashTip(e, true));
+document.addEventListener('focusin', (e) => dashTip(e, true));
+document.addEventListener('focusout', (e) => dashTip(e, false));
+document.addEventListener('scroll', () => { const t = $('#dtip'); if (t) t.hidden = true; }, true);
 
 // ----- the test drawer: one run, its counts and its output, live while it runs -----
 // A row of the Tests tab opens it; the run is in the address (run, rs or ra).
@@ -1555,7 +1840,7 @@ function connect(name) {
       replayPaint(false);
     }
     await loadBoard();
-    loadTabs(['questions', ...(tabOf() === 'tickets' || S.tabs.tickets ? ['tickets'] : []), ...(tabOf() === 'agents' ? ['agents'] : []), ...(tabOf() === 'tests' ? ['tests'] : [])]);
+    loadTabs(['questions', ...(tabOf() === 'tickets' || S.tabs.tickets ? ['tickets'] : []), ...(tabOf() === 'agents' ? ['agents'] : []), ...(tabOf() === 'tests' ? ['tests'] : []), ...(tabOf() === 'dashboard' ? ['dashboard'] : [])]);
     if (S.route.q.get('t')) loadTicket();
     refreshAgent();
   });
@@ -1637,7 +1922,7 @@ async function route() {
     if (!same) await loadBoard();
     else boardPage();
     // The label tabs and Question show their counts on every tab.
-    loadTabs(['labels', 'questions', ...(tabOf() === 'tickets' ? ['tickets'] : []), ...(tabOf() === 'agents' ? ['agents'] : []), ...(tabOf() === 'tests' ? ['tests'] : [])]);
+    loadTabs(['labels', 'questions', ...(tabOf() === 'tickets' ? ['tickets'] : []), ...(tabOf() === 'agents' ? ['agents'] : []), ...(tabOf() === 'tests' ? ['tests'] : []), ...(tabOf() === 'dashboard' ? ['dashboard'] : [])]);
     loadTicket();
     loadAgent();
     if (runKey() !== (S.run?.key || null)) loadRun();
@@ -1714,7 +1999,7 @@ async function demoChanged() {
     connect(S.route.name);
     await loadBoard();
     const tab = tabOf();
-    loadTabs(['labels', 'questions', ...(tab === 'tickets' || S.tabs.tickets ? ['tickets'] : []), ...(tab === 'agents' ? ['agents'] : []), ...(tab === 'tests' ? ['tests'] : [])]);
+    loadTabs(['labels', 'questions', ...(tab === 'tickets' || S.tabs.tickets ? ['tickets'] : []), ...(tab === 'agents' ? ['agents'] : []), ...(tab === 'tests' ? ['tests'] : []), ...(tab === 'dashboard' ? ['dashboard'] : [])]);
     loadTicket();
     loadAgent();
   }

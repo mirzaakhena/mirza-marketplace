@@ -1,0 +1,163 @@
+// The Dashboard tab: how the tickets of a board are running, computed from
+// the ticket logs (the same lines the Tickets and Tests tabs read), the
+// board's cards and milestones, and the Agents tab's rows. Pure: the real
+// board (dashboard) and the demo (demo.mjs) give it their own inputs, so
+// both answer the same shape. Nothing here writes.
+import * as B from '../core/board.mjs';
+import { statusAfter, ticketStats, openProject } from './snapshot.mjs';
+
+const ms = (t) => (t ? new Date(String(t).replace(' ', 'T')).getTime() : null);
+const H = 3600000;
+export const STAGES = ['dod', 'ready', 'work', 'review', 'land'];
+// The latest fast runs the trend shows.
+export const FAST_MAX = 60;
+
+export function median(xs) {
+  const v = xs.filter((x) => Number.isFinite(x)).sort((a, b) => a - b);
+  if (!v.length) return null;
+  const m = Math.floor(v.length / 2);
+  return v.length % 2 ? v[m] : Math.round((v[m - 1] + v[m]) / 2);
+}
+
+// Assumption BM8ZNA: the time of a landed ticket is split by where it
+// stood, walking its log up to its last land: in todo before its DoD was
+// sealed "dod" (the DoD stage), in todo after the seal "ready" (waiting
+// to start), in_progress "work", in review until a pass "review", in
+// review after a pass (a verdict pass, or a submit that passed without
+// reviewer) "land" (waiting to land). A move to todo, or an amend of a
+// landed ticket, starts a new DoD stage; a reject, a land-back, an amend
+// or a new submit ends the "passed" time. Columns follow the replay's
+// rule (snapshot.mjs statusAfter). Backlog time is not counted.
+export function stagesOf(log) {
+  const ev = log.filter((e) => typeof e.event === 'string').map((e) => ({ ...e, at: ms(e.t) })).filter((e) => Number.isFinite(e.at));
+  const end = ev.map((e) => e.event).lastIndexOf('land');
+  if (end < 0) return null;
+  const out = Object.fromEntries(STAGES.map((k) => [k, 0]));
+  let col = null;
+  let sealed = false;
+  let passed = false;
+  let bucket = null;
+  for (let i = 0; i <= end; i++) {
+    const e = ev[i];
+    if (bucket && i > 0) out[bucket] += Math.max(0, e.at - ev[i - 1].at);
+    if (e.event === 'seal') sealed = true;
+    if ((e.event === 'moved' && e.to === 'todo') || (e.event === 'amend' && e.from === 'done')) sealed = false;
+    if ((e.event === 'verdict' && e.result === 'pass') || (e.event === 'submit' && e.passed)) passed = true;
+    else if (['verdict', 'land-back', 'amend', 'submit'].includes(e.event)) passed = false;
+    col = statusAfter(e, ev.slice(i + 1), 'done') || col;
+    bucket = col === 'todo' ? (sealed ? 'ready' : 'dod') : col === 'in_progress' ? 'work' : col === 'review' ? (passed ? 'land' : 'review') : null;
+  }
+  return out;
+}
+
+// The first DoD stage of a ticket: from its move to todo (the last one
+// before its first seal) to that seal; null when never sealed.
+export function dodTime(log) {
+  const i = log.findIndex((e) => e.event === 'seal');
+  if (i < 0) return null;
+  const from = log.slice(0, i).filter((e) => (e.event === 'moved' && e.to === 'todo') || (e.event === 'created' && e.status === 'todo')).at(-1);
+  const a = ms(from?.t);
+  const b = ms(log[i].t);
+  return a !== null && b !== null ? Math.max(0, b - a) : null;
+}
+
+// What a bar list of counts shows: how many tickets had 0, 1, ... top+ of something.
+const spread = (xs, top) => Array.from({ length: top + 1 }, (_, k) => ({ label: k === top ? `${top}+` : String(k), n: xs.filter((x) => (k === top ? x >= top : x === k)).length }));
+
+// Assumption DYY5VE: first-pass counts the landed tickets that had at
+// least one verdict (a light ticket landed without reviewer has none) and
+// passed every one of them; land-backs count every land-back event of every
+// ticket; "waiting for you" counts the open tickets that wait for the owner
+// (the cards' owner lamp), not label items; the context meters show the
+// workers that are not retired; the fast-test trend shows the fast parts
+// of the latest FAST_MAX test runs that did not time out.
+// in: { now, cards (board state tickets), milestones (board state),
+// logs (Map id -> ticket log), agents (Agents tab rows), settings }.
+export function dashboardOf({ now, cards, milestones, logs, agents = [], settings = {} }) {
+  const logOf = (id) => logs.get(id) || [];
+  const landed = [];
+  const dods = [];
+  let landBacks = 0;
+  let landBackTickets = 0;
+  const dodReturns = [];
+  for (const c of cards) {
+    const log = logOf(c.id);
+    const st = ticketStats(log);
+    landBacks += st.landBacks;
+    if (st.landBacks) landBackTickets++;
+    const d = dodTime(log);
+    if (d !== null) dods.push(d);
+    if (log.some((e) => e.event === 'seal')) dodReturns.push(st.dodReturned);
+    if (c.status !== 'done') continue;
+    const land = log.filter((e) => e.event === 'land').at(-1);
+    const at = ms(land?.t);
+    if (!at) continue;
+    landed.push({
+      id: c.id, title: c.title, at, cycle: st.started ? Math.max(0, at - st.started) : null,
+      stages: stagesOf(log), rejected: st.rejected, landBacks: st.landBacks, dodReturned: st.dodReturned,
+      reviewed: log.some((e) => e.event === 'verdict'),
+    });
+  }
+  landed.sort((a, b) => a.at - b.at);
+  const reviewed = landed.filter((x) => x.reviewed);
+  const withStages = landed.filter((x) => x.stages);
+  const stages = {
+    keys: STAGES,
+    total: Object.fromEntries(STAGES.map((k) => [k, withStages.reduce((s, x) => s + x.stages[k], 0)])),
+    median: Object.fromEntries(STAGES.map((k) => [k, median(withStages.map((x) => x.stages[k]))])),
+    n: withStages.length,
+  };
+  const ms_ = milestones.map((m) => {
+    const own = cards.filter((c) => c.milestone === m.id);
+    const done = own.filter((c) => c.status === 'done').length;
+    const cancel = own.filter((c) => c.status === 'cancel').length;
+    return { id: m.id, title: m.title || '', current: !!m.current, passed: !!m.passed, reached: !!m.reached, done, cancel, open: own.length - done - cancel, gate: m.passed ? 'passed' : m.reached ? 'waiting' : m.current ? 'in progress' : 'later' };
+  });
+  const fast = [];
+  for (const c of cards) {
+    for (const e of logOf(c.id)) {
+      if (e?.event !== 'test') continue;
+      for (const p of e.parts || []) if (p.kind === 'fast' && typeof p.seconds === 'number' && !p.timedOut) fast.push({ at: ms(e.t), seconds: p.seconds, ticket: c.id, ok: p.exit === 0 });
+    }
+  }
+  fast.sort((a, b) => a.at - b.at);
+  return {
+    now,
+    settings: { fastThreshold: settings.fast_test_threshold_seconds ?? null, contextLimit: settings.context_limit ?? null },
+    summary: {
+      landed: landed.length, landed24h: landed.filter((x) => x.at > now - 24 * H).length,
+      cycleMedian: median(landed.map((x) => x.cycle)), dodMedian: median(dods), dodCount: dods.length,
+      firstPass: reviewed.filter((x) => !x.rejected).length, reviewed: reviewed.length,
+      landBacks, landBackTickets,
+      waiting: cards.filter((c) => !B.CLOSED.includes(c.status) && c.ownerWait).length,
+      open: cards.filter((c) => ['todo', 'in_progress', 'review'].includes(c.status)).length,
+    },
+    landed: landed.map(({ reviewed: _, ...x }) => x),
+    stages,
+    rejections: spread(reviewed.map((x) => x.rejected), 3),
+    dodReturns: spread(dodReturns, 2),
+    milestones: ms_,
+    agents: agentsPart(agents),
+    fast: fast.slice(-FAST_MAX),
+  };
+}
+
+// Workers used against tickets worked, and the context of the workers not
+// retired against the limit.
+export function agentsPart(agents) {
+  const workers = agents.filter((a) => a.role === 'worker');
+  const workedOn = new Set(workers.flatMap((a) => a.tickets || []));
+  return {
+    workers: workers.length, tickets: workedOn.size, perWorker: workers.length ? Math.round((workedOn.size / workers.length) * 10) / 10 : null,
+    context: workers.filter((a) => a.status !== 'retired' && a.context).map((a) => ({ agent: a.agent, ticket: a.ticket || null, status: a.status, pct: a.context.pct, limit: a.context.limit })).sort((a, b) => b.pct - a.pct),
+  };
+}
+
+// The real board's dashboard: the board-derived part is the caller's to
+// cache by board signature; agents are passed in fresh (their context
+// grows without the board changing).
+export function dashboard(p, state, agents) {
+  const board = openProject(p);
+  const logs = new Map(state.tickets.map((c) => [c.id, B.readLog(board, c.id)]));
+  return dashboardOf({ now: Date.now(), cards: state.tickets, milestones: state.milestones, logs, agents, settings: board.settings });
+}

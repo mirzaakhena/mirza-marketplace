@@ -17,6 +17,7 @@ import { statusAfter, phaseWords, ticketStats, ticketRow, ticketOrder, waitsFor 
 import { modelName } from './transcript.mjs';
 import { resolveRun, runHead, sliceLog, runName, runQuery, RUN_NAME } from './tabs.mjs';
 import { newCount, countLines, countsOf } from '../core/testrun.mjs';
+import { dashboardOf } from './dashboard.mjs';
 import { now as stampOf } from '../core/util.mjs';
 
 export const STATUSES = ['backlog', 'todo', 'in_progress', 'review', 'done', 'cancel'];
@@ -307,7 +308,7 @@ function logOf(s, ctx) {
   let commits = 0;
   let head = null;
   const slug = s.id.slice(-6);
-  const part = (kind, exit, extra = {}) => ({ kind, command: kind === 'specific' || kind === 'own' ? `node --test test/t${slug}.test.js` : 'npm test', exit, seconds: kind === 'fast' ? 38.2 : 4.6, failed: exit && exit !== 124 ? [`${s.title.toLowerCase()} menolak masukan kosong`] : [], log: `.agent-tickets/runs/${s.id}-${extra.run || 'test'}-${kind}.log`, ...(exit === 124 ? { timedOut: true } : {}) });
+  const part = (kind, exit, extra = {}) => ({ kind, command: kind === 'specific' || kind === 'own' ? `node --test test/t${slug}.test.js` : 'npm test', exit, seconds: kind === 'fast' ? Math.round(320 + (hash(`${s.id}:${extra.run}:${commits}`) % 160)) / 10 : 4.6, failed: exit && exit !== 124 ? [`${s.title.toLowerCase()} menolak masukan kosong`] : [], log: `.agent-tickets/runs/${s.id}-${extra.run || 'test'}-${kind}.log`, ...(exit === 124 ? { timedOut: true } : {}) });
   const testRun = (kind, by, exit = 0) => e('test', { kind, counts: kind !== 'test', exit, parts: kind === 'test' ? [part('own', exit)] : [part('specific', 0, { run: kind }), part('fast', exit, { run: kind })] }, by);
   const timeout = (by) => {
     testRun('test', by, 124);
@@ -790,7 +791,7 @@ function agentRows(b, now, role = null) {
     const closed = a.tickets.length && a.tickets.every((id) => CLOSED.includes(statusOf(id)));
     const st = w ? 'working' : retired.has(a.agent) || (a.role === 'reviewer' && closed) || (a.role === 'analyst' && analysts[0] !== a) ? 'retired' : 'idle';
     const ticket = w ? w.s.id : a.ticket;
-    const pct = a.agent === over && st !== 'working' ? 86.4 : 8 + (hash(a.agent) % 600) / 10;
+    const pct = a.agent === over && st !== 'working' ? 56.4 : 8 + (hash(a.agent) % 400) / 10;
     const modelId = MODELS[a.role === 'analyst' ? 0 : hash(a.agent) % MODELS.length];
     const lastStep = STEP_LINES[a.role === 'reviewer' ? 'reviewer' : 'worker'][hash(a.agent) % 5].replace('{id}', ticket || '');
     return {
@@ -798,7 +799,7 @@ function agentRows(b, now, role = null) {
       tickets: a.tickets, served: a.tickets.map((id) => ({ id, title: titleOf(id), status: statusOf(id), first: a.firstAt[id] })),
       status: st, since: w ? workingOf(w).since : a.last, first: a.first, dispatches: a.dispatches,
       step: w ? steps[w.s.id] : st === 'retired' ? null : { step: lastStep, tool: 'Bash', at: a.last },
-      context: st === 'retired' ? null : { pct, tokens: Math.round(pct * 10000), window: 1000000, limit: 80, retire: pct > 80 },
+      context: st === 'retired' ? null : { pct, tokens: Math.round(pct * 10000), window: 1000000, limit: 50, retire: pct > 50 },
       session: 'demo-session', model: modelName(modelId), modelId,
     };
   }).sort((p, q) => ({ working: 0, idle: 1, retired: 2 }[p.status] - { working: 0, idle: 1, retired: 2 }[q.status]) || q.since - p.since);
@@ -934,6 +935,14 @@ function settingsOf(b, ov) {
   };
 }
 
+// The Dashboard tab (dashboard.mjs) from the demo logs; the demo's
+// settings are the defaults of agt init.
+function demoDashboard(b, now) {
+  const st = boardAnswer(b, now);
+  const logs = new Map(b.tickets.map((x) => [x.s.id, x.log]));
+  return dashboardOf({ now, cards: st.tickets, milestones: st.milestones, logs, agents: agentRows(b, now), settings: { fast_test_threshold_seconds: 60, context_limit: 50 } });
+}
+
 // Boards computed once per settings (and demo clock), a few kept.
 const memo = new Map();
 export function demoBoard(name, ov, T0) {
@@ -967,6 +976,7 @@ export function demoAnswer(parts, query, { T0, now = Date.now(), info = {} } = {
       const role = query.get('role');
       return ok({ rows: agentRows(b, now, ['analyst', 'worker', 'reviewer'].includes(role) ? role : null), now });
     }
+    if (what === 'dashboard') return ok(demoDashboard(b, now));
     if (what === 'demo') return ok(settingsOf(b, ov));
     if (what === 'run') {
       const q = runQuery(query);
