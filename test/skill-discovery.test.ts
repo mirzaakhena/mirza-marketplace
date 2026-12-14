@@ -57,5 +57,5 @@ test("the skill names the order, the explorer commands and the handed-over files
     assert.ok(text.includes(word), `SKILL.md must mention ${word}`);
   }
   assert.ok(["Dart", "TypeScript", "Python"].every((l) => text.includes(l)), "examples must cover more than one language");
-  assert.ok(!/\bharus (memakai|menggunakan) (React|Flutter|TypeScript|Dart)/i.test(text));
+  assert.ok(!/\bmust (use|be written in) (React|Flutter|TypeScript|Dart)/i.test(text));
 });

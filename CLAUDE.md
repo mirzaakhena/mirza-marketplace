@@ -184,7 +184,7 @@ Letak berkas terlihat dari `src/` dan `test/`. Yang tidak terlihat dari kode:
 - Class hanya `Skeleto` dan `FuncInstanceMetadata`, karena keduanya bagian API publik. Selain itu tidak ada class, termasuk untuk pengurut dependency.
 - Tidak ada `default export`. Tidak ada `console.log` di `src/`.
 - Lebar baris sekitar 180 karakter, dua spasi, titik koma, kutip ganda.
-- Identifier, komentar kode, pesan error, dan nama tes dalam bahasa Inggris. Dokumen untuk AI (berkas ini) dalam bahasa Indonesia. `README.md` dalam bahasa Inggris karena untuk publik.
+- Identifier, komentar kode, pesan error, dan nama tes dalam bahasa Inggris. Dokumen untuk AI (berkas ini) dalam bahasa Indonesia. Skill dan agent (`skills/`, `agents/`) dalam bahasa Inggris (keputusan pemilik, 2026-12-14). `README.md` dalam bahasa Inggris karena untuk publik.
 - Komentar menjelaskan **alasan**, bukan mengulang kode.
 
 ## 8. Testing

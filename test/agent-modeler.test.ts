@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 const repo = fileURLToPath(new URL("..", import.meta.url));
 const definition = readFileSync(`${repo}agents/modeler.md`, "utf8");
 
-type Row = { name: string; kind: "entity" | "use case"; evidence: string; needle: string; certainty: "dari repository" | "disimpulkan dari layar, mohon dikonfirmasi" };
+type Row = { name: string; kind: "entity" | "use case"; evidence: string; needle: string; certainty: "from repository" | "inferred from screens, please confirm" };
 type Case = { language: string; prototype: Record<string, string>; proposal: Record<string, string>; report: Row[] };
 
 const error = `/** A rejection the business gives; \`gap\` is the id of the open question (only with \`tech_debt\`). */
@@ -142,10 +142,10 @@ export type TicketStatus =
     ]),
   },
   report: [
-    { name: "Ticket", kind: "entity", evidence: "proto/src/repository.ts:5", needle: "TicketRow", certainty: "dari repository" },
-    { name: "OpenTicket", kind: "use case", evidence: "proto/src/repository.ts:8", needle: "openTicket", certainty: "dari repository" },
-    { name: "CloseTicket", kind: "use case", evidence: "proto/src/repository.ts:9", needle: "closeTicket", certainty: "dari repository" },
-    { name: "EscalateTicket", kind: "use case", evidence: "proto/src/screen.ts:1", needle: "onEscalateClick", certainty: "disimpulkan dari layar, mohon dikonfirmasi" },
+    { name: "Ticket", kind: "entity", evidence: "proto/src/repository.ts:5", needle: "TicketRow", certainty: "from repository" },
+    { name: "OpenTicket", kind: "use case", evidence: "proto/src/repository.ts:8", needle: "openTicket", certainty: "from repository" },
+    { name: "CloseTicket", kind: "use case", evidence: "proto/src/repository.ts:9", needle: "closeTicket", certainty: "from repository" },
+    { name: "EscalateTicket", kind: "use case", evidence: "proto/src/screen.ts:1", needle: "onEscalateClick", certainty: "inferred from screens, please confirm" },
   ],
 };
 
@@ -203,10 +203,10 @@ export type Rental = {
     "src/controller/payments.ts": controller("payments", [{ name: "PayRental", method: "post" }]),
   },
   report: [
-    { name: "Rental", kind: "entity", evidence: "proto/lib/bike_repository.dart:4", needle: "ReturnBikeResponse", certainty: "dari repository" },
-    { name: "RentBike", kind: "use case", evidence: "proto/lib/bike_repository.dart:7", needle: "rentBike", certainty: "dari repository" },
-    { name: "ReturnBike", kind: "use case", evidence: "proto/lib/bike_repository.dart:8", needle: "returnBike", certainty: "dari repository" },
-    { name: "PayRental", kind: "use case", evidence: "proto/lib/pay_screen.dart:4", needle: "Pay for ride", certainty: "disimpulkan dari layar, mohon dikonfirmasi" },
+    { name: "Rental", kind: "entity", evidence: "proto/lib/bike_repository.dart:4", needle: "ReturnBikeResponse", certainty: "from repository" },
+    { name: "RentBike", kind: "use case", evidence: "proto/lib/bike_repository.dart:7", needle: "rentBike", certainty: "from repository" },
+    { name: "ReturnBike", kind: "use case", evidence: "proto/lib/bike_repository.dart:8", needle: "returnBike", certainty: "from repository" },
+    { name: "PayRental", kind: "use case", evidence: "proto/lib/pay_screen.dart:4", needle: "Pay for ride", certainty: "inferred from screens, please confirm" },
   ],
 };
 
@@ -271,12 +271,12 @@ for (const prototype of [typescript, dart]) {
   });
 }
 
-test("the two prototypes are in different languages, and both have a lapis repository plus a screen-only item", () => {
+test("the two prototypes are in different languages, and both have a repository layer plus a screen-only item", () => {
   assert.ok(Object.keys(typescript.prototype).every((path) => path.endsWith(".ts")));
   assert.ok(Object.keys(dart.prototype).every((path) => path.endsWith(".dart")));
   for (const prototype of [typescript, dart]) {
-    assert.ok(prototype.report.some((row) => row.certainty === "dari repository"));
-    assert.ok(prototype.report.some((row) => row.certainty === "disimpulkan dari layar, mohon dikonfirmasi"));
+    assert.ok(prototype.report.some((row) => row.certainty === "from repository"));
+    assert.ok(prototype.report.some((row) => row.certainty === "inferred from screens, please confirm"));
   }
 });
 
@@ -289,14 +289,14 @@ test("the definition names the agent and is where a plugin finds it", () => {
 });
 
 test("the definition states the method: repository first, evidence on every item, the two certainty marks, any language, no change to the prototype", () => {
-  for (const phrase of ["DEV-16", "satu metode repository sama dengan satu use case", "berkas dan baris", "dari repository", "disimpulkan dari layar, mohon dikonfirmasi", "bahasa dan kerangka", "tidak mengubah prototipe"]) {
+  for (const phrase of ["DEV-16", "one repository method equals one use case", "file and line", "from repository", "inferred from screens, please confirm", "language and framework", "do not change the prototype"]) {
     assert.ok(definition.includes(phrase), `the definition must contain: ${phrase}`);
   }
-  assert.ok(/apa adanya/.test(definition), "the prototype is read as it is, in any language");
+  assert.ok(/as it is/.test(definition), "the prototype is read as it is, in any language");
 });
 
 test("the definition states the forms that apply, and refers to rules by number instead of copying them", () => {
-  for (const form of ["@UseCase", "@Entity", "@State", "@Ref", "baris pertama", "Planned", `throw new BusinessError("tech_debt"`, "// TechDebt Planned <layer>", "(:<id>)", "agt label-id", "agt labels", "agent-tickets", "skeleto-explorer check", "@Area", "src/usecase/<area>/<area>.ts", "src/controller/<area>.ts", "// TechDebt Planned Controller", "skeleto-express"]) {
+  for (const form of ["@UseCase", "@Entity", "@State", "@Ref", "first line", "Planned", `throw new BusinessError("tech_debt"`, "// TechDebt Planned <layer>", "(:<id>)", "agt label-id", "agt labels", "agent-tickets", "skeleto-explorer check", "@Area", "src/usecase/<area>/<area>.ts", "src/controller/<area>.ts", "// TechDebt Planned Controller", "skeleto-express"]) {
     assert.ok(definition.includes(form), `the definition must contain: ${form}`);
   }
   for (const rule of ["UTG-1", "UTG-5", "UC-17", "ENT-10", "ENT-14", "KOM-13", "DEV-5", "DEV-17"]) assert.ok(definition.includes(rule), `the definition must cite ${rule}`);

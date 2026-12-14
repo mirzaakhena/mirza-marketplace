@@ -1,59 +1,59 @@
 ---
 name: discovery
-description: Tahap depan sebelum Skeleto. Pakai saat pengguna memulai aplikasi baru atau bagian besar baru dari sebuah cerita pengguna, menunjukkan gambar layar sebagai petunjuk, atau minta diwawancarai, area bisnisnya diklasifikasi (Core, Supporting, Generic), dibuatkan draf dan prototipe, atau usulan entity dan use case disiapkan untuk diperiksa. Skill ini bekerja dalam percakapan dengan pemilik; setelah usulan disetujui, kerja dilanjutkan oleh skill skeleto.
+description: The front stage before Skeleto. Use it when the user starts a new application, or a large new part, from a user story, shows screenshots as hints, or asks to be interviewed, to have the business areas classified (Core, Supporting, Generic), to have a draft and a prototype made, or to have an entity and use case proposal prepared for review. This skill works in conversation with the owner; once the proposal is approved, the work continues with the skeleto skill.
 ---
 
-# Discovery (tahap depan)
+# Discovery (the front stage)
 
-Skill ini membimbing percakapan dengan pemilik dari cerita pengguna sampai **usulan yang disetujui pemilik**. Aturannya tidak ditulis di sini: semuanya ada di [docs/proses/tahap-depan.md](docs/proses/tahap-depan.md), bernomor `DEV-1` sampai `DEV-6`, `DEV-16` sampai `DEV-18`, dan `DEV-25` sampai `DEV-31`; satu-satunya yang di luar berkas itu adalah aturan draf, `DEV-20`, di [docs/proses/pengembangan.md](docs/proses/pengembangan.md). Baca keduanya lebih dulu; kalau isi skill ini berbeda dengannya, yang berlaku dokumen itu.
+This skill guides the conversation with the owner from a user story to a **proposal approved by the owner**. The rules are not written here: they all live in [docs/proses/tahap-depan.md](docs/proses/tahap-depan.md), numbered `DEV-1` to `DEV-6`, `DEV-16` to `DEV-18`, and `DEV-25` to `DEV-31`; the only one outside that file is the draft rule, `DEV-20`, in [docs/proses/pengembangan.md](docs/proses/pengembangan.md). Both are written in Indonesian. Read them first; if this skill and those documents differ, the documents apply.
 
-Skill ini berbicara dengan pemilik, jadi ia dijalankan di sesi percakapan, bukan di latar belakang. Pemilik yang memutuskan; kamu hanya mengusulkan (DEV-4).
+This skill talks with the owner, so it runs in a conversation session, not in the background. The owner decides; you only propose (DEV-4).
 
-## Urutan kerja
+## Order of work
 
-1. **Cerita.** Minta pemilik menceritakan apa yang dibangun, siapa pemakainya, dan cara kerjanya (DEV-1).
-2. **Wawancara.** Bertanya dalam bahasa bisnis sampai area bisnis bisa disebut; jangan merancang sebelum itu. Catat kata benda dan kata kerja sebagai kandidat, belum resmi. Gambar layar diterima sebagai petunjuk, lalu gali use case di baliknya (DEV-1, DEV-2). Istilah yang artinya hanya di kepala pemilik ditanyakan dan dicatat menurut DEV-6.
-3. **Klasifikasi.** Usulkan Core, Supporting, atau Generic untuk setiap area **dengan alasannya**, lalu tunggu jawaban pemilik; jawabannya adalah klasifikasinya (DEV-3, DEV-4).
-4. **Draf teks.** Tulis hasilnya sebagai draf plaintext yang sementara, bukan dokumen hidup (DEV-20).
-5. **Nasib kode prototipe.** Sebelum menulis prototipe, tanyakan kepada pemilik, dengan kata-kata awam: nanti kode prototipe ini dipakai terus sebagai aplikasi yang sesungguhnya, atau hanya contoh yang dibuang setelah dipelajari? Jelaskan akibat tiap jawaban: kalau dipakai terus, prototipe dibangun dalam bentuk yang lebih ketat supaya data contohnya kelak bisa dicabut sekaligus. Catat jawaban pemilik, dengan nama dan tanggalnya, di `CLAUDE.md` di akar repo aplikasi (DEV-25). Kalau `CLAUDE.md` itu sudah memuat jawabannya, jangan bertanya lagi.
-6. **Prototipe.** Buat prototipe dalam bahasa dan kerangka kerja yang cocok untuk pemilik, di repo aplikasi, dengan batasan minimal DEV-16: data lewat repository tiruan dan satu metode untuk satu use case; tiruan itu boleh menjalankan logika bisnis, dan logika yang ada saat titik jenuh adalah aturan yang disepakati. Layar prototipe boleh punya logikanya sendiri dan memeriksa isian yang sederhana (CTL-7); proses bisnis yang ditiru tinggal di repository tiruan, karena di aplikasi jadi ia milik backend (CTL-8). Jelajahi bersama pemilik, perbarui draf, ulangi (DEV-2, DEV-16). Kalau jawaban langkah 5 adalah dipakai terus, bangun dalam bentuk di bagian "Prototipe yang dipakai terus" di bawah sejak berkas pertama.
-7. **Titik jenuh.** Pastikan setiap layar dan setiap aksinya, termasuk yang tanpa layar, sudah disepakati; pemilik yang menyatakannya (DEV-18).
-8. **Agent inferensi.** Panggil agent `modeler` ([agents/modeler.md](../../agents/modeler.md)) untuk menyimpulkan entity dan use case dari kode prototipe. Beri tahu agent itu jawaban langkah 5: kalau prototipe dipakai terus, ia juga mencatat setiap aturan yang dijalankan dummy di kerangka, untuk dikonfirmasi pemilik (DEV-29).
-9. **Usulan ke pemilik.** Bawa usulannya ke pemilik; untuk memeriksanya, bangun halaman viewer statis dengan `skeleto-explorer build <dir> <out>`. Jalankan `skeleto-explorer check <dir>` sebelum menyerahkan.
-10. **Serahkan.** Setelah pemilik menyetujui, lanjutkan dengan skill `skeleto`.
+1. **Story.** Ask the owner to tell what is being built, who uses it, and how it works (DEV-1).
+2. **Interview.** Ask in business language until the business areas can be named; do not design before that. Note nouns and verbs as candidates, not yet official. Screenshots are accepted as hints; then dig for the use cases behind them (DEV-1, DEV-2). Terms whose meaning lives only in the owner's head are asked about and recorded per DEV-6.
+3. **Classification.** Propose Core, Supporting or Generic for every area **with its reason**, then wait for the owner's answer; the answer is the classification (DEV-3, DEV-4).
+4. **Text draft.** Write the result as a temporary plaintext draft, not a living document (DEV-20).
+5. **Fate of the prototype code.** Before writing the prototype, ask the owner, in plain words: will this prototype code be carried on into the real application, or is it only an example to throw away once it has been studied? Explain what each answer leads to: if it is carried on, the prototype is built in a stricter shape so its sample data can later be pulled out in one go. Record the owner's answer, with name and date, in `CLAUDE.md` at the root of the application repository (DEV-25). If that `CLAUDE.md` already holds the answer, do not ask again.
+6. **Prototype.** Build the prototype in a language and framework that suit the owner, in the application repository, with the minimal DEV-16 constraints: data through a dummy repository and one method per use case; that dummy may run business logic, and the logic present at the saturation point is the agreed rule. The prototype's screens may have their own logic and check simple input (CTL-7); the business process being imitated lives in the dummy repository, because in the finished application it belongs to the backend (CTL-8). Explore it with the owner, update the draft, repeat (DEV-2, DEV-16). If the answer in step 5 was to carry it on, build it in the shape of the section "A prototype carried on into the application" below from the first file on.
+7. **Saturation point.** Make sure every screen and every action on it, including those without a screen, has been agreed; the owner is the one who declares it (DEV-18).
+8. **Inference agent.** Call the `modeler` agent ([agents/modeler.md](../../agents/modeler.md)) to infer entities and use cases from the prototype code. Tell that agent the answer of step 5: if the prototype is carried on, it also records every rule the dummy runs in the skeleton, for the owner to confirm (DEV-29).
+9. **Proposal to the owner.** Take the proposal to the owner; to examine it, build the static viewer pages with `skeleto-explorer build <dir> <out>`. Run `skeleto-explorer check <dir>` before handing over.
+10. **Hand over.** Once the owner approves, continue with the skill `skeleto`.
 
-Kembali ke langkah sebelumnya kapan saja kalau prototipe membuka celah di draf. Jangan menulis kode aplikasi Skeleto sebelum titik jenuh.
+Go back to an earlier step whenever the prototype opens a gap in the draft. Do not write Skeleto application code before the saturation point.
 
-## Yang diserahkan
+## What is handed over
 
-Usulan terdiri dari tiga hal, dan hanya itu (lihat bagian "Yang diserahkan ke tahap berikutnya" di [docs/proses/tahap-depan.md](docs/proses/tahap-depan.md)):
+The proposal consists of three things, and only those (see the section "Yang diserahkan ke tahap berikutnya" in [docs/proses/tahap-depan.md](docs/proses/tahap-depan.md)):
 
-- **kerangka kode** untuk entity dan use case: penanda JSON, `Planned` pada use case yang belum dibangun, dan id label dari `agt label-id` (agent-tickets);
-- **berkas area** untuk setiap area, `src/usecase/<area>/<area>.ts`, hanya komentar: klasifikasi, alasannya, dan keputusan pemilik (DEV-5);
-- **kerangka controller** REST untuk setiap area yang punya use case, `src/controller/<area>.ts`, yang sudah memanggil use case-nya; pertanyaan terbuka batas HTTP ada di sana sebagai `TechDebt` (DEV-17).
+- **code skeletons** for entities and use cases: JSON markers, `Planned` on use cases not built yet, and label ids from `agt label-id` (agent-tickets);
+- **an area file** for every area, `src/usecase/<area>/<area>.ts`, comments only: classification, its reason, and the owner's decisions (DEV-5);
+- **a REST controller skeleton** for every area that has use cases, `src/controller/<area>.ts`, which already calls its use cases; the open questions of the HTTP boundary sit there as `TechDebt` (DEV-17).
 
-Berkas area dan controller ada di kode, jadi tidak ada yang diarsipkan. Draf kerja tidak ikut diserahkan.
+The area files and controllers are in the code, so nothing is archived. The working draft is not handed over.
 
-## Prototipe: bahasa bebas
+## Prototype: any language
 
-Skill tidak mewajibkan bahasa atau kerangka kerja. Yang dijaga hanya bentuknya (DEV-16), misalnya:
+The skill requires no language or framework. Only the shape is enforced (DEV-16), for example:
 
 ```text
 Dart:        abstract class OrderRepository { Future<PlaceOrderResponse> placeOrder(PlaceOrderRequest r); }
-             class DummyOrderRepository implements OrderRepository { ... }   // memutar data contoh, boleh dengan logika bisnis
+             class DummyOrderRepository implements OrderRepository { ... }   // serves sample data, may hold business logic
 TypeScript:  type OrderRepository = { placeOrder(r: PlaceOrderRequest): Promise<PlaceOrderResponse> };
 Python:      class OrderRepository(Protocol): def place_order(self, r: PlaceOrderRequest) -> PlaceOrderResponse: ...
 ```
 
-Satu metode, satu use case; nama metode dan tipe Request dan Response sama dengan use case yang kelak menanganinya.
+One method, one use case; the method name and the Request and Response types are the same as the use case that will later handle it.
 
-## Prototipe yang dipakai terus
+## A prototype carried on into the application
 
-Hanya kalau pemilik menjawab di langkah 5 bahwa kode prototipe dipakai terus sebagai aplikasi (DEV-25). Kalau tidak, cukup bentuk di bagian sebelumnya. Bangun sejak berkas pertama, dalam bahasa apa pun:
+Only if the owner answered in step 5 that the prototype code is carried on into the application (DEV-25). Otherwise the shape in the previous section is enough. Build it from the first file on, in any language:
 
-- **Empat bagian dengan nasib berbeda** (DEV-26): bagian layar dan bagian kontrak (antarmuka repository beserta tipe datanya) tetap; bagian dummy (seluruh data contoh dan logika tiruan, dalam satu folder saja) nanti dihapus; bagian API (yang kelak memanggil backend) tetap. Tipe, formatter, dan kalimat layar tidak diletakkan di folder dummy, walaupun pertama kali dibutuhkan oleh dummy.
-- **Satu tempat yang memilih dummy** (DEV-27): layar menerima repository dari satu titik perakitan di awal aplikasi frontend, dan tes layar memakai tiruannya sendiri, bukan dummy.
-- **Penjaga impor** (DEV-28): pada commit pertama sudah ada tes yang merah bila berkas mana pun selain titik perakitan mengimpor dari folder dummy; tunjukkan sekali bahwa ia memang bisa merah.
-- **Ke depan**: setiap aturan yang dijalankan dummy dicatat di kode backend saat titik jenuh, lalu tes backend berangkat dari catatan itu (DEV-29); aplikasi jadi tidak punya mode demo, dan demo untuk client diambil dari tag git (DEV-30); integrasi selesai bila cukup menghapus folder dummy dan mengganti titik perakitan, dengan semua tes tetap hijau (DEV-31). Sebelum folder itu boleh dihapus, pemilik harus sudah menjawab semua catatan aturan tadi, termasuk bila jawabannya "aturan ini tidak jadi dipakai" (tetap ditulis), dan yang ia benarkan sudah dites di backend.
+- **Four parts with different fates** (DEV-26): the screen part and the contract part (the repository interface with its data types) stay; the dummy part (all sample data and dummy logic, in one folder only) is deleted later; the API part (which will call the backend) stays. Types, formatters and screen wording are not put in the dummy folder, even when the dummy is the first to need them.
+- **One place that chooses the dummy** (DEV-27): screens receive the repository from one assembly point at the start of the frontend application, and screen tests use their own fakes, not the dummy.
+- **Import guard** (DEV-28): from the first commit there is a test that turns red when any file other than the assembly point imports from the dummy folder; show once that it really can turn red.
+- **Later on**: every rule the dummy runs is recorded in the backend code at the saturation point, and backend tests start from those records (DEV-29); the finished application has no demo mode, and demos for the client are taken from git tags (DEV-30); integration is done when it takes only deleting the dummy folder and replacing the assembly point, with every test still green (DEV-31). Before that folder may be deleted, the owner must have answered every one of those rule records, including when the answer is "this rule will not be used" (it is still written), and the ones they confirmed must be tested in the backend.
 
-Jelaskan kepada pemilik bahwa yang dibuang hanya data contohnya; alur, aturan, dan susunan kalimat layar tetap diambil dari prototipe.
+Explain to the owner that only the sample data is thrown away; the flows, the rules and the screen wording are still taken from the prototype.

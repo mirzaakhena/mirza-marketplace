@@ -2,7 +2,7 @@
 # Installs Skeleto, skeleto-explorer and skeleto-express into the application in the current directory, built from the repository this skill lives in.
 # All three packages are packed into ./vendor and installed from there, so the application keeps the exact versions it was built against.
 # `npm test` of the application is set to run the usual terminal reporter and, beside it, the live viewer of skeleto-explorer (a page on a free local port, address printed once, closed when the run ends); SKELETO_LIVE=0 switches the viewer off.
-# The explorer gives the application the `skeleto-explorer` command (check, build, id); skeleto-express turns use cases into Express routes for the controllers.
+# The explorer gives the application the `skeleto-explorer` command (check, build, affected, read); skeleto-express turns use cases into Express routes for the controllers.
 set -e
 here=$(cd "$(dirname "$0")" && pwd -P)
 repo=$(cd "$here/../../.." && pwd -P)
