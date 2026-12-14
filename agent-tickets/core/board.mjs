@@ -19,7 +19,8 @@ export const BRANCH_PREFIX = 'agt/';
 export const PLUGIN_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
 // Assumption N3S1C4: project settings and their defaults. SET-1 context_limit
-// is a percentage of context_window tokens; SET-2 lessons_limit counts lines;
+// is a percentage of context_window tokens (1,000,000 by default: the window
+// of the current Claude models; 80% since §114); SET-2 lessons_limit counts lines;
 // SET-3 language; SET-4 sensitive_paths are .gitignore-style globs; SET-5
 // fast_test_threshold_seconds. light_max_files answers OPEN-17 and
 // max_parallel OPEN-16. main_branch, worktree_setup and test_timeout_minutes
@@ -28,8 +29,8 @@ export const PLUGIN_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.u
 export const DEFAULTS = {
   language: 'Bahasa Indonesia',
   main_branch: 'main',
-  context_limit: 60,
-  context_window: 200000,
+  context_limit: 80,
+  context_window: 1000000,
   lessons_limit: 30,
   fast_test_command: '',
   full_test_command: '',

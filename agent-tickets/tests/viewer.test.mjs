@@ -315,7 +315,7 @@ test('VIEW: the tabs: tickets as a table with durations, label rows per kind, qu
   const num = (text) => Number(listed.split('\n').find((l) => l.includes(text)).split('.')[0]);
   assert.match(q.k('answer', String(num('Boleh kosong?')), 'boleh').out, /ANSWERED/);
   assert.match(q.k('answer', String(num(`Recommendation ${rc}`)), 'setuju').out, /ANSWERED/);
-  // a transcript for wx2 so its context is measured (100000 of 200000 tokens)
+  // a transcript for wx2 so its context is measured (100000 of the default 1000000 tokens)
   const tdir = path.join(CLAUDE, 'projects', 'p', 's', 'subagents');
   fs.mkdirSync(tdir, { recursive: true });
   fs.writeFileSync(path.join(tdir, 'agent-wx2.jsonl'), `${JSON.stringify({ type: 'assistant', timestamp: new Date().toISOString(), message: { content: [{ type: 'tool_use', name: 'Bash', input: { description: 'Run the tests' } }], usage: { input_tokens: 10, cache_creation_input_tokens: 99990, cache_read_input_tokens: 0 } } })}\n`);
@@ -399,7 +399,7 @@ test('VIEW: the tabs: tickets as a table with durations, label rows per kind, qu
     assert.equal(ag('rx1').status, 'retired'); // its only ticket landed
     assert.equal(ag('wx2').ticket, busy);
     assert.equal(ag('wx2').status, 'idle'); // its ticket waits for the owner's answer
-    assert.equal(ag('wx2').context.pct, 50);
+    assert.equal(ag('wx2').context.pct, 10);
     assert.equal(ag('wx2').context.retire, false);
     assert.equal(ag('wx2').step.step, 'Run the tests');
     // files changed of an agent: a landed ticket's from its land event

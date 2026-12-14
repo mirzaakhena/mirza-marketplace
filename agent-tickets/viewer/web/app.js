@@ -1222,7 +1222,7 @@ function expandable(tag, cls, text, full) {
   el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(e); } });
   return el;
 }
-const ctxEl = (c, working = false) => (c ? h('span', { class: `ctx${c.retire ? ' over' : ''}`, title: `${c.tokens} of ${c.window} tokens; limit ${c.limit}%` }, h('span', { class: 'meter' }, h('i', { style: `width:${Math.min(100, c.pct)}%` })), `${c.pct}%`, c.retire ? h('b', { title: working ? 'Over the context limit: it finishes this job, then a new agent takes its place (AGT-47)' : 'Over the context limit: a new agent takes its place when it is next needed (AGT-45)' }, working ? ' retire after this job' : ' RETIRE') : null) : '—');
+const ctxEl = (c, working = false) => (c ? h('span', { class: `ctx${c.retire ? ' over' : ''}`, title: `${c.tokens} of ${c.window} tokens; limit ${c.limit}%` }, h('span', { class: 'meter' }, h('i', { style: `width:${Math.min(100, c.pct)}%` })), `${c.pct}%`, c.retire ? h('b', { title: working ? 'Over the context limit: it finishes this job, then a new agent takes its place (AGT-47)' : 'Over the context limit: a new agent takes its place when it is next needed (AGT-45)' }, working ? 'retire after this job' : 'RETIRE') : null) : '—');
 
 // ----- Tests: runs going now and the latest finished (F28) -----
 const shortCmd = (c) => (String(c).length > 70 ? `${String(c).slice(0, 69)}…` : String(c));

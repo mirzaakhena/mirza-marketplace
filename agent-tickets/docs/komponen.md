@@ -93,7 +93,7 @@ ticket log, pemeriksaan label).
 | worker report | Satu baris status penutup kerja worker, ditambah paling banyak tiga baris catatan | REC-9 |
 | lessons | Pelajaran umum dari worker yang pernah terjebak dan menemukan jalan keluarnya, di `lessons.md` | REC-5 |
 | worker reuse | Memakai lagi worker yang sudah mengerjakan sebuah tiket untuk tiket yang berhubungan | AGT-40 |
-| context limit | Batas konteks subagent saat akan dipakai lagi; project settings, bawaan 60% | AGT-45, SET-1 |
+| context limit | Batas konteks subagent saat akan dipakai lagi; project settings, bawaan 80% dari jendela konteks 1.000.000 token | AGT-45, SET-1 |
 | retire | Subagent di atas context limit berhenti dipakai dan diganti agent baru | AGT-45 |
 | worker boundaries | Yang tidak boleh dilakukan worker | AGT-27 |
 | prerequisite | Sesuatu yang harus masuk main lebih dulu sebelum sebuah tiket bisa dikerjakan | DOD-19 |
@@ -366,7 +366,8 @@ belajar dari nol.
 - **AGT-47.** Pemeriksaan dilakukan di antara tiket atau review round, tidak
   di tengah pekerjaan: subagent yang masih bekerja dibiarkan selesai meski
   melewati batasnya, baru sesudah itu ia retire.
-- **AGT-48.** Angka context limit adalah project settings, bawaan 60% (SET-1).
+- **AGT-48.** Angka context limit adalah project settings, bawaan 80% dari
+  jendela konteks model, bawaan 1.000.000 token (SET-1, §114).
 
 **Alasan.** Pemeriksaan di antara pekerjaan tidak memotong hasil kerja siapa
 pun.
@@ -1031,7 +1032,7 @@ nilai itu disebut di aturannya.
 
 | Id | Setting | Bawaan | Dipakai di | Sebutan |
 |---|---|---|---|---|
-| SET-1 | Context limit | 60% | AGT-45 sampai AGT-48 | "project settings, bawaan 60%" |
+| SET-1 | Context limit | 80% dari 1.000.000 token | AGT-45 sampai AGT-48 | "project settings, bawaan 60%"; diubah owner menjadi 80% dan jendela 1 juta (§114) |
 | SET-2 | Batas jumlah lessons di `lessons.md` | belum ditetapkan | REC-8 | "batas jumlah (project settings)" |
 | SET-3 | Bahasa proyek (isi tiket, ticket record, code labels) | belum ditetapkan | OWN-17 | "ditetapkan sebagai project settings" |
 | SET-4 | Sensitive paths | belum ditetapkan; contoh jenisnya: uang, login, hak akses, data yang tidak bisa dipulihkan | REV-17, REV-18, DOD-29 | Disebut "ditetapkan proyek", tidak disebut "project settings" |

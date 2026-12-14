@@ -750,7 +750,7 @@ function agentRows(b, now, role = null) {
     const closed = a.tickets.length && a.tickets.every((id) => CLOSED.includes(statusOf(id)));
     const st = w ? 'working' : retired.has(a.agent) || (a.role === 'reviewer' && closed) || (a.role === 'analyst' && analysts[0] !== a) ? 'retired' : 'idle';
     const ticket = w ? w.s.id : a.ticket;
-    const pct = a.agent === over && st !== 'working' ? 72.4 : 8 + (hash(a.agent) % 480) / 10;
+    const pct = a.agent === over && st !== 'working' ? 86.4 : 8 + (hash(a.agent) % 600) / 10;
     const modelId = MODELS[a.role === 'analyst' ? 0 : hash(a.agent) % MODELS.length];
     const lastStep = STEP_LINES[a.role === 'reviewer' ? 'reviewer' : 'worker'][hash(a.agent) % 5].replace('{id}', ticket || '');
     return {
@@ -758,7 +758,7 @@ function agentRows(b, now, role = null) {
       tickets: a.tickets, served: a.tickets.map((id) => ({ id, title: titleOf(id), status: statusOf(id), first: a.firstAt[id] })),
       status: st, since: w ? workingOf(w).since : a.last, first: a.first, dispatches: a.dispatches,
       step: w ? steps[w.s.id] : st === 'retired' ? null : { step: lastStep, tool: 'Bash', at: a.last },
-      context: st === 'retired' ? null : { pct, tokens: Math.round(pct * 2000), window: 200000, limit: 60, retire: pct > 60 },
+      context: st === 'retired' ? null : { pct, tokens: Math.round(pct * 10000), window: 1000000, limit: 80, retire: pct > 80 },
       session: 'demo-session', model: modelName(modelId), modelId,
     };
   }).sort((p, q) => ({ working: 0, idle: 1, retired: 2 }[p.status] - { working: 0, idle: 1, retired: 2 }[q.status]) || q.since - p.since);

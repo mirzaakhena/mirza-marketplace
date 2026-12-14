@@ -274,7 +274,8 @@ table.grid code.path { background: none; border: 0; padding: 0; color: var(--mut
 .ag-working { background: var(--work-bg); border-color: transparent; color: var(--work) }
 .step { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere }
 details.refs summary { cursor: pointer; color: var(--muted); font-size: 12px }
-.ctx { display: inline-flex; align-items: center; gap: 6px; justify-content: flex-end }
+.ctx { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; justify-content: flex-end; max-width: 9.5em }
+.ctx b { flex-basis: 100%; text-align: right; font-size: 12px; white-space: nowrap }
 .ctx .meter { width: 56px; height: 6px; border-radius: 3px; background: var(--sunk); overflow: hidden; display: inline-block }
 .ctx .meter i { display: block; height: 100%; background: var(--ok) }
 .ctx.over { color: var(--bad); font-weight: 700 }

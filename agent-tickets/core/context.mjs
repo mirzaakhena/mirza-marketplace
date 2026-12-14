@@ -9,7 +9,7 @@ import path from 'node:path';
 // (AGT_CLAUDE_DIR, else ~/.claude); failing that, any .jsonl under
 // projects/ whose name holds the id. Its context is the last assistant
 // turn's input_tokens + cache_creation_input_tokens + cache_read_input_tokens,
-// as a share of the setting context_window (default 200000).
+// as a share of the setting context_window (default 1000000).
 export function findTranscript(agentId, claudeDir = process.env.AGT_CLAUDE_DIR || path.join(os.homedir(), '.claude')) {
   const projects = path.join(claudeDir, 'projects');
   if (!/^[A-Za-z0-9_-]+$/.test(agentId) || !fs.existsSync(projects)) return null;
