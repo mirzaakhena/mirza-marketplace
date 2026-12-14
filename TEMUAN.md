@@ -622,11 +622,11 @@ Dokumen di `docs/` dibaca di repo aplikasi, tempat TEMUAN.md dan tiket tidak ada
 
 ## 38. Tes kombinasi dan halamannya dihapus, 2026-12-08
 
-Keputusan pemilik 2026-12-08 membalik keputusan 2026-12-02 yang menambahkan tes kombinasi (arah awalnya di bagian 21 butir 10): pembantu `assertCombination`, halaman Combinations di viewer, dan semua penyebutannya di aturan dan alat dihapus (tiket 261208233601). Alasannya: audit pemakaian menemukan tidak satu pun tes kombinasi ditulis di aplikasi mana pun (`AUDIT_PEMAKAIAN.md`). Tes perpindahan (`assertTransition`, UC-22) tetap dan perilakunya tidak berubah.
+Keputusan pemilik 2026-12-08 membalik keputusan 2026-12-02 yang menambahkan tes kombinasi (arah awalnya di bagian 21 butir 10): pembantu `assertCombination`, halaman Combinations di viewer, dan semua penyebutannya di aturan dan alat dihapus (tiket 261208233601). Alasannya: audit pemakaian menemukan tidak satu pun tes kombinasi ditulis di aplikasi mana pun (`audit/AUDIT_PEMAKAIAN.md`). Tes perpindahan (`assertTransition`, UC-22) tetap dan perilakunya tidak berubah.
 
 ## 38. Pemangkasan pertama aturan bernomor, 2026-12-08
 
-- **Keputusan pemilik (2026-12-08, tiket 261208220201):** aturan dipangkas bertahap, mulai dari yang tidak punya jejak pemakaian (`AUDIT_PEMAKAIAN.md`).
+- **Keputusan pemilik (2026-12-08, tiket 261208220201):** aturan dipangkas bertahap, mulai dari yang tidak punya jejak pemakaian (`audit/AUDIT_PEMAKAIAN.md`).
 - **Dihapus:** WRP-6 (opsional), beserta contoh wrapper pengamat gateway di README. Fitur `@Wrapper`, wrapper transaksi, dan wrapper audit tetap. Catatan lama yang menyebut wrapper itu (temuan 12) adalah riwayat.
 - **Digabung:** UC-15 ke dalam KOM-15; DEV-15 ke dalam DEV-20.
 - **Tetap:** DEV-20, ENT-9, GW-14, DEV-19.
