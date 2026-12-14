@@ -161,6 +161,10 @@ reviewer and analyst likewise. The board has already moved: run `agt next`.
   <!-- Assumption HBJ2CD: REC-6. A project rule agreed by the owner reaches CLAUDE.md as a light ticket written by the analyst, because land is the only way into main (LIFE-5). -->
 - Analyst `CREATED`: tell the owner, in a report, which milestone each
   ticket went into.
+- A milestone that grows past roughly ten tickets, or holds several areas
+  the owner would check separately (MIL-17): brief the analyst to split it by
+  outcome before work spreads, keeping `blocked_by` as it is; tell the owner
+  the new milestones.
 
 ## The owner's requests
 

@@ -68,6 +68,14 @@ evidence is in the foreman's brief. Write it as below.
    of one request stay together: the first gets its milestone (the
    `CREATED` line names it), and every later ticket of the same request
    names it: `--milestone <that MS-id>` or `--same-as <first ticket id>`.
+   **A big request is split over several milestones** (MIL-17): each
+   milestone is one outcome the owner can check at its gate (one area, one
+   side of the app, one layer), roughly ten tickets at most. Create them in
+   order with `agt milestone new --title "<outcome>"`, put each ticket in the
+   milestone of its outcome, and keep `--blocked-by` across them; the last
+   milestone holds the clean-up that needs all the others. Report each
+   milestone with its title and ticket count.
+   <!-- Assumption 6MH416: MIL-17 (§116). "Roughly ten tickets" is the size the owner's real case showed was too big at 42; it is guidance for the analyst, not a count the tool enforces. -->
 4. **Order and relations**: `--blocked-by <ids>` for what must land first;
    `--related <ids>` for tickets touching the same outcome or code (the
    foreman reuses their worker). Later: `agt set <id> blocked_by=... related=...`.

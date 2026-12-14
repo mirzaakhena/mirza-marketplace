@@ -483,6 +483,12 @@ Questions: OPEN-19.
   milestone itu.
 - **MIL-11.** Milestone sebuah tiket adalah rekomendasi: ia bisa dipindah ke
   milestone lain kapan saja.
+- **MIL-17.** Permintaan besar dipecah analyst ke beberapa milestone berurutan:
+  setiap milestone satu hasil yang bisa owner periksa di gate-nya (satu area,
+  satu sisi aplikasi, satu lapisan), kira-kira paling banyak sepuluh tiket.
+  Ketergantungan antar tiket tetap lewat `blocked_by`; pembersihan yang butuh
+  semuanya ada di milestone terakhir. Foreman meminta analyst memecah milestone
+  yang tumbuh melewati ukuran itu (§116).
 
 #### Milestone gate
 
