@@ -755,7 +755,7 @@ function fly(id, el, from) {
 // the default speed is 1 min/s as the board's replay; the diagram's own
 // colours are kept and given dark values with the page's theme; a
 // cancelled ticket is marked on the box it was cancelled from.
-const FL = { doc: null, docErr: null, docLoading: false, key: null, data: null, err: null, model: null, v: 0, playing: false, played: false, speed: 60, wait: 0, last: 0, raf: 0, dragging: false, shown: -2 };
+const FL = { doc: null, docErr: null, docLoading: false, key: null, data: null, err: null, model: null, v: 0, playing: false, played: false, speed: 60, wait: 0, last: 0, raf: 0, dragging: false, shown: -2, mk: null, route: [], walk: 0 };
 const flowId = () => S.route.q.get('id') || null;
 function flowStop() {
   cancelAnimationFrame(FL.raf);
@@ -937,6 +937,86 @@ function flowJump(i) {
   flowPaint(false, true);
 }
 
+// The marker's place at rest: inside its box, bottom left.
+const flowRest = (b) => ({ x: b.x + 14, y: b.y + b.h - 14 });
+function flowPlace(mk, p) {
+  mk.setAttribute('transform', `translate(${p.x} ${p.y})`);
+  mk.style.transform = `translate(${p.x}px, ${p.y}px)`;
+}
+// The points the marker goes through from step `from` to step `to`: out of
+// its box to the arrow taken, along the arrow (its drawn wire), into the
+// next box, each step in turn. Between a box and an arrow it moves square
+// to the arrow's end (one corner), never across the drawing; a move with
+// no arrow in the diagram turns one corner from box to box.
+function flowRoute(svgEl, steps, from, to, rest) {
+  const pts = FL.route;
+  const corner = (p, r, flat) => {
+    const c = flat ? { x: r.x, y: p.y } : { x: p.x, y: r.y };
+    if (Math.abs(c.x - p.x) + Math.abs(c.y - p.y) > 1 && Math.abs(c.x - r.x) + Math.abs(c.y - r.y) > 1) pts.push(c);
+  };
+  let here = pts.at(-1) || FL.mk;
+  for (let i = from + 1; i <= to; i++) {
+    const s = steps[i];
+    if (s.node === 'cancel' || s.node === steps[i - 1]?.node) continue;
+    const b = i < to ? boxOf(svgEl, s.node) : null;
+    const next = b ? flowRest(b) : i === to ? rest : null;
+    if (!next) continue;
+    const wire = s.edge && svgEl.querySelector(`[data-edge="${CSS.escape(s.edge)}"] path.wire`);
+    if (wire) {
+      const len = wire.getTotalLength();
+      const n = Math.max(2, Math.ceil(len / 6));
+      const w = [];
+      for (let k = 0; k <= n; k++) {
+        const q = wire.getPointAtLength((len * k) / n);
+        w.push({ x: q.x, y: q.y });
+      }
+      const flat = (a, c) => Math.abs(c.x - a.x) >= Math.abs(c.y - a.y);
+      corner(w[0], here, flat(w[0], w[1]));
+      pts.push(...w);
+      corner(w.at(-1), next, flat(w.at(-2), w.at(-1)));
+    } else {
+      corner(here, next, true);
+    }
+    pts.push(next);
+    here = next;
+  }
+  if (pts.at(-1) !== rest) pts.push(rest);
+}
+// Moves the marker along FL.route, fast enough to finish what is left in
+// under a second, so a run of quick steps never falls behind the clock.
+function flowWalk() {
+  cancelAnimationFrame(FL.walk);
+  let last = 0;
+  const step = (ts) => {
+    const mk = $('#f-marker');
+    if (!mk || !FL.mk || !FL.route.length) return;
+    const dt = last ? Math.min(ts - last, 50) : 16;
+    last = ts;
+    let left = 0;
+    let p0 = FL.mk;
+    for (const p of FL.route) {
+      left += Math.hypot(p.x - p0.x, p.y - p0.y);
+      p0 = p;
+    }
+    let d = Math.max(0.5, left / 900) * dt;
+    while (d > 0 && FL.route.length) {
+      const p = FL.route[0];
+      const seg = Math.hypot(p.x - FL.mk.x, p.y - FL.mk.y);
+      if (seg <= d) {
+        FL.mk = p;
+        FL.route.shift();
+        d -= seg;
+      } else {
+        FL.mk = { x: FL.mk.x + ((p.x - FL.mk.x) * d) / seg, y: FL.mk.y + ((p.y - FL.mk.y) * d) / seg };
+        d = 0;
+      }
+    }
+    flowPlace(mk, FL.mk);
+    if (FL.route.length) FL.walk = requestAnimationFrame(step);
+  };
+  FL.walk = requestAnimationFrame(step);
+}
+
 // The diagram, the step list and the bar at the clock's position.
 function flowPaint(animate, scroll = false) {
   const t = FL.data;
@@ -975,6 +1055,7 @@ function flowPaint(animate, scroll = false) {
     if (note.textContent !== text) note.textContent = text;
   }
   if (idx === FL.shown) return;
+  const before = FL.shown;
   FL.shown = idx;
   // The path up to the step: boxes passed, arrows taken, visits.
   for (const el of svgEl.querySelectorAll('.seen, .went, .here')) el.classList.remove('seen', 'went', 'here');
@@ -1004,7 +1085,6 @@ function flowPaint(animate, scroll = false) {
   const mk = $('#f-marker');
   const b = where && boxOf(svgEl, where);
   mk.replaceChildren();
-  mk.classList.toggle('moving', !!animate && !matchMedia('(prefers-reduced-motion: reduce)').matches);
   if (!b || idx < 0) {
     mk.style.display = 'none';
   } else {
@@ -1012,8 +1092,23 @@ function flowPaint(animate, scroll = false) {
     const s = t.steps[idx];
     const label = `${stamp(s.t).slice(5, 16)}${cancelled ? ' · cancelled' : ''}`;
     mk.append(sv2('circle', { cx: 0, cy: 0, r: 9, class: 'fdot' }), sv2('rect', { x: 14, y: -11, width: label.length * 7.4 + 12, height: 22, rx: 11, class: `fpill${cancelled ? ' bad' : ''}` }), sv2('text', { x: 20, y: 4, class: 'fptx' }, label));
-    mk.setAttribute('transform', `translate(${b.x + 14} ${b.y + b.h - 14})`);
-    mk.style.transform = `translate(${b.x + 14}px, ${b.y + b.h - 14}px)`;
+    const rest = flowRest(b);
+    // While it plays forward the marker walks along the arrows it took;
+    // anything else (a jump, a scrub, a redraw) puts it on its box at once.
+    if (animate && FL.mk && before >= 0 && idx > before && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      flowRoute(svgEl, t.steps, before, idx, rest);
+      flowWalk();
+    } else {
+      cancelAnimationFrame(FL.walk);
+      FL.route = [];
+      FL.mk = rest;
+      flowPlace(mk, rest);
+    }
+  }
+  if (!b || idx < 0) {
+    cancelAnimationFrame(FL.walk);
+    FL.route = [];
+    FL.mk = null;
   }
   // The list: the step on show, the ones still to come.
   for (const el of document.querySelectorAll('#f-steps button[data-i]')) {
