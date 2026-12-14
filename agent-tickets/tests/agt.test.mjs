@@ -734,12 +734,20 @@ test('guard: subagents get their role in Bash, and are denied git surgery and ed
   for (const inp of [{ tool_name: 'Bash', tool_input: { command: 'git push' } }, { tool_name: 'Bash', tool_input: { command: `agt submit ${id}` } }, { tool_name: 'Edit', tool_input: { file_path: path.join(r.dir, 'app.txt') } }]) {
     assert.equal(sh(r.dir, AGT, ['guard'], { input: JSON.stringify({ cwd: r.dir, agent_id: 'b1', agent_type: 'worker', ...inp }) }).out, '');
   }
-  // A repo without a board: no output at all.
+  // A session folder without a board (another repo, or none): the role still
+  // travels on Bash calls (§115), git surgery is still refused, edits get no answer.
   const plain = tmpdir('agt-plain-');
   sh(plain, 'git', ['init', '-q']);
-  for (const inp of [{ tool_name: 'Bash', tool_input: { command: 'git push' } }, { tool_name: 'Bash', tool_input: { command: 'agt submit 1' } }, { tool_name: 'Bash', tool_input: { command: 'sudo rm -rf /' } }, { tool_name: 'Edit', tool_input: { file_path: path.join(plain, 'a.js') } }]) {
-    assert.equal(sh(plain, AGT, ['guard'], { input: JSON.stringify({ cwd: plain, ...worker, ...inp }) }).out, '', JSON.stringify(inp));
+  const out = (cwd, inp) => sh(cwd, AGT, ['guard'], { input: JSON.stringify({ cwd, ...worker, ...inp }) }).out.trim();
+  for (const cwd of [plain, tmpdir('agt-norepo-')]) {
+    const o = JSON.parse(out(cwd, { tool_name: 'Bash', tool_input: { command: `cd ${r.dir} && agt submit 1` } })).hookSpecificOutput;
+    assert.equal(o.permissionDecision, undefined);
+    assert.equal(o.updatedInput.command, `export AGT_ROLE=worker AGT_AGENT=w1; cd ${r.dir} && agt submit 1`);
+    assert.equal(JSON.parse(out(cwd, { tool_name: 'Bash', tool_input: { command: 'git push' } })).hookSpecificOutput.permissionDecision, 'deny');
+    assert.equal(out(cwd, { tool_name: 'Edit', tool_input: { file_path: path.join(cwd, 'a.js') } }), '');
   }
+  // and agt, reached that way, knows the caller: a worker may not land
+  assert.equal(sh(plain, 'sh', ['-c', `export AGT_ROLE=worker AGT_AGENT=w1; cd ${r.dir} && ${AGT} land`]).code, 6);
 });
 
 test('agent --hook: an Agent call naming a ticket is recorded; a SendMessage resumes the same agent', () => {
@@ -1323,7 +1331,8 @@ test('hang guard: commands that never end are denied to our agents in any repo; 
   const fine = ['for i in 1 2 3; do sleep 1; done', 'i=0; while [ $i -lt 5 ]; do sleep 1; i=$((i+1)); done', 'tail -n 50 run.log', "cat > notes.txt <<'EOF'\nhalo\nEOF", 'cat app.txt | tee copy.txt', 'git commit -m "tail -f is gone"'];
   for (const c of fine) {
     assert.notEqual(g(wt, c)?.permissionDecision, 'deny', c);
-    assert.equal(g(plain, c), null, c);
+    // outside a board's repo a normal command gets only the role prefix (§115)
+    assert.equal(g(plain, c)?.permissionDecision, undefined, c);
   }
 });
 

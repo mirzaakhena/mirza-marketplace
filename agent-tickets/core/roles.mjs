@@ -249,10 +249,21 @@ export function guardDecision(inp) {
   }
   const cwd = inp.cwd || process.cwd();
   const rr = run('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd });
-  if (rr.code !== 0) return null; // not in a git repo
-  const root = real(path.dirname(rr.out));
-  const boardDir = path.join(root, B.BOARD_DIR);
-  if (!fs.existsSync(path.join(boardDir, 'settings.json'))) return null; // a repo without a board
+  const root = rr.code === 0 ? real(path.dirname(rr.out)) : null;
+  const boardDir = root && path.join(root, B.BOARD_DIR);
+  // Assumption 2QJ8VW: §115, as kerjaan2 did: the session may sit in a folder
+  // without a board (another repo, or none) while its agents cd into the
+  // board's repo. Their Bash calls still carry the role (without AGT_BOARD,
+  // which names a board), so agt refuses what is not theirs and logs who
+  // acted; AGT-30's git refusals hold too. The checks that need a board
+  // (writes into it, the main tree, other worktrees) run only where the
+  // session's folder has one.
+  if (!boardDir || !fs.existsSync(path.join(boardDir, 'settings.json'))) {
+    if (inp.tool_name !== 'Bash' || typeof ti.command !== 'string' || !ti.command.trim()) return null;
+    const bad = gitRefusal(ti.command);
+    if (bad) return { deny: `agent-tickets: ${bad} is not the ${r}'s to do (AGT-30). Land and the board do that; say what you need in your report.` };
+    return { updatedInput: { ...ti, command: `export AGT_ROLE=${r} AGT_AGENT=${agent}; ${ti.command}` } };
+  }
   const wtRoot = path.join(boardDir, 'worktrees');
   if (inp.tool_name === 'Bash') {
     if (typeof ti.command !== 'string' || !ti.command.trim()) return null;
