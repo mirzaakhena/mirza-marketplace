@@ -145,7 +145,9 @@ export function questionRows(p) {
   // review: a label to review); an owner's choice reads in the owner's
   // words (item), with the agt command for the foreman (cmd).
   const rows = ownerItems(board, c, nums).map((it) => {
-    const row = { n: nums.get(it.ref) ?? null, ref: it.ref, kind: it.label ? 'label' : it.choice ? 'choice' : 'question', group: it.holds ? 'holds' : 'review', ticket: it.ticket || null, title: it.title || null, label: it.label ? it.label.id : null, text: it.text, status: 'open' };
+    const row = { n: nums.get(it.ref) ?? null, ref: it.ref, kind: it.label ? 'label' : it.choice ? 'choice' : it.gate ? 'gate' : 'question', group: it.holds ? 'holds' : 'review', ticket: it.ticket || null, title: it.title || null, label: it.label ? it.label.id : null, text: it.text, status: 'open' };
+    // 23JXDZ: a milestone gate waiting for the owner.
+    if (it.gate) return { ...row, milestone: it.gate, name: it.title ? `${it.title} (${it.gate})` : it.gate, where: null, item: it.words, cmd: it.cmd };
     if (it.label) return { ...row, name: `${it.label.kind} ${it.label.id}`, where: it.label.at, item: bodyOf(it.label) };
     if (it.choice) return { ...row, on: it.on, name: row.ticket, where: null, item: it.words, cmd: it.text.slice(row.ticket.length + 1) };
     return { ...row, q: it.q, gap: it.gap || null, name: `${it.ticket} Q${it.q}`, where: it.at || null, item: it.ask };
@@ -183,6 +185,15 @@ export function questionRows(p) {
       text: l ? `${l.kind} ${l.id} ${l.at} ${l.text}` : `label ${e.id} (no longer in the code)`,
       status: !l ? 'gone' : l.kind === 'Decision' ? 'decided' : 'answered', answer: `"${e.words}"`,
       name: l ? `${l.kind} ${l.id}` : `label ${e.id}`, where: l ? l.at : null, item: l ? bodyOf(l) : '(no longer in the code)',
+    });
+  }
+  // A gate the owner passed: answered, with the owner's words.
+  const msTitle = new Map(B.milestones(board).map((m) => [m.id, m.title]));
+  for (const e of blog.filter((x) => x.event === 'gate-passed')) {
+    const name = msTitle.get(e.id) ? `${msTitle.get(e.id)} (${e.id})` : e.id;
+    rows.push({
+      n: nums.get(`G:${e.id}`) ?? null, ref: `G:${e.id}`, kind: 'gate', ticket: null, title: msTitle.get(e.id) || null, label: null, milestone: e.id, at: ms(e.t),
+      text: `${name}: gate passed`, status: 'answered', answer: e.words ? `"${e.words}"` : '', name, where: null, item: 'gate passed',
     });
   }
   // Open first, in number order; then the answered ones, newest number first.

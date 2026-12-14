@@ -6,7 +6,7 @@ import * as T from './ticket.mjs';
 import * as L from './labels.mjs';
 import { stateOf, blockers, cancelledBlockers } from './state.mjs';
 import { role, ownTicket } from './roles.mjs';
-import { labelAnswers, textArg } from './cmd-board.mjs';
+import { labelAnswers, textArg, gateConditions } from './cmd-board.mjs';
 import { die, today, minute, parseArgs, gitTry } from './util.mjs';
 
 const say = (...lines) => console.log(lines.filter((l) => l !== null && l !== undefined && l !== '').join('\n'));
@@ -113,8 +113,26 @@ export function ownerItems(board, c = L.check(board.root, { answered: labelAnswe
     if (s.owner === 'raised-dod') choice(`O:${t.id}:raised-dod:${s.need}`, `${t.id} the reviewer of this raised light ticket finds its DoD wrong: agt owner ${t.id} keep --words "..." or agt amend`);
   }
   for (const l of c.queue) if (!merged.has(l.id)) items.push({ ref: `L:${l.id}`, holds: false, label: l, text: `${l.kind} ${l.id} ${l.at} ${l.text}` });
+  const blog = B.readBoardLog(board);
+  for (const m of B.milestones(board).filter((x) => x.reached && !x.passed)) {
+    const cond = gateConditions(board, m, c, blog);
+    const words = gateWords(m, cond);
+    items.push({ ref: `G:${m.id}`, holds: false, gate: m.id, title: m.title || '', cond, words, cmd: gateCmd(m.id, cond), text: `${words} ${gateCmd(m.id, cond)}` });
+  }
   return items;
 }
+
+// Assumption 23JXDZ: a milestone reached whose gate the owner has not
+// passed is one item in the owner's list, in "to review" (it holds no
+// ticket), ref G:<MS-id>; it leaves the list when agt milestone pass
+// records the gate passed. Its words: the milestone, and the three
+// conditions of MIL-14 as agt milestone pass checks them.
+export const gateWords = (m, { tests, debts, manual }) => `${m.title ? `${m.title} (${m.id})` : m.id}: all tickets done; the gate waits for you. Full tests: ${tests} · Debts due: ${debts} unpaid · Manual checks: ${manual} not reviewed.`;
+export const gateCmd = (id, { tests, debts, manual }) => [
+  tests !== 'green' ? `agt fulltest ${id}` : null,
+  manual ? `agt milestone checked ${id} --words "..."` : null,
+  `agt milestone pass ${id} --words "..."${debts ? ' --accept-debts <debt>,...' : ''}`,
+].filter(Boolean).join(', then ');
 
 const stageOf = (t) => (t.status === 'todo' ? 'DoD stage' : t.status === 'review' ? 'review' : 'work stage');
 const choiceFacts = (t, s) => ({ id: t.id, title: t.title, stage: stageOf(t), why: s.stopped?.why || s.reexamined?.why || '', cancel: s.reexamined?.result === 'cancel' });
@@ -138,7 +156,8 @@ export function choiceWords(on, { id, title, stage = 'work stage', why = '', can
 // owner's choices and the open ticket questions (a Gap asked in a ticket
 // with them), since a ticket waits on each. "To review": the open owner
 // queue in the code (an Assumption, a Recommendation, a Gap not asked in a
-// ticket), which holds no ticket. Numbers are not touched.
+// ticket), which holds no ticket, and a milestone gate waiting for the
+// owner (23JXDZ). Numbers are not touched.
 export const ownerGroups = (items) => ({ holds: items.filter((it) => it.holds), review: items.filter((it) => !it.holds) });
 
 // The open ticket question that asks about Gap <id> (agt ask --gap), if any.
@@ -176,7 +195,7 @@ export function questions() {
   const { holds, review } = ownerGroups(items);
   say(
     ...(holds.length ? [`HOLDS WORK ${holds.length}: a ticket waits on each; put these to the owner first`, ...holds.map((it) => `${it.n}. ${it.text}`)] : []),
-    ...(review.length ? [`TO REVIEW ${review.length}: labels in the code; they hold no work`, ...review.map((it) => `${it.n}. ${it.text}`)] : []),
+    ...(review.length ? [`TO REVIEW ${review.length}: labels in the code and milestone gates; they hold no work`, ...review.map((it) => `${it.n}. ${it.text}`)] : []),
     `TOTAL ${items.length}`,
   );
 }
@@ -199,6 +218,7 @@ export function answer(argv) {
     else die('usage: agt answer <number from agt questions> "<owner\'s words>"  |  agt answer <ticket> Q<n> "<words>"  |  agt answer <labelId> "<words>"');
     const said = T.oneLine(rest.join(' ')) || die('the owner\'s words are needed, as said (OWN-9)');
     const [kind, a, b] = ref.split(':');
+    if (kind === 'G') die(`that one is the gate of milestone ${a}: the owner passes it with agt milestone pass ${a} --words "${said}" (agt milestone show ${a} lists what it waits for)`);
     if (kind === 'O') die(`that one is the owner's choice for ticket ${a}: record it with agt owner ${a} <choice> --words "${said}"`);
     // DPT39Y: a Gap asked in a ticket is one item; its answer goes to both places.
     const answered = labelAnswers(board);

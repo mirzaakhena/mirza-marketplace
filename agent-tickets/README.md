@@ -3,6 +3,7 @@
 A Claude Code plugin where software is built by agents working tickets, each
 ticket in its own git worktree, bounded by a Definition of Done agreed before
 any code is written. The spec is [`docs/komponen.md`](docs/komponen.md).
+Ticket lifecycle diagram: [`docs/alur-tiket.html`](docs/alur-tiket.html).
 
 ## Install
 

@@ -18,7 +18,7 @@ import { modelName } from './transcript.mjs';
 import { resolveRun, runHead, sliceLog, runName, runQuery, RUN_NAME } from './tabs.mjs';
 import { newCount, countLines, countsOf } from '../core/testrun.mjs';
 import { dashboardOf } from './dashboard.mjs';
-import { choiceWords } from '../core/cmd-dod.mjs';
+import { choiceWords, gateWords, gateCmd } from '../core/cmd-dod.mjs';
 import { now as stampOf } from '../core/util.mjs';
 
 export const STATUSES = ['backlog', 'todo', 'in_progress', 'review', 'done', 'cancel'];
@@ -98,13 +98,14 @@ const SHOP = [
   T('261210100000', 'Metode bayar tunai dan kartu', 'done', 'done', { milestone: M2, born: 98, last: 51 * 60, w: 4, rejects: 1, answered: 1, retire: 'worker' }),
   T('261210120000', 'Peringatan stok lewat SMS', 'cancel', 'cancel', { milestone: M2, born: 96, last: 60 * 60, w: 4 }),
 ];
-const MS_QUIET = [{ id: 'MS-2612050900', title: 'Versi pertama', passed: false, at: 220 }];
+// Versi pertama: all its tickets done, full tests green, the gate waits for the owner (23JXDZ).
+const MS_QUIET = [{ id: 'MS-2612050900', title: 'Versi pertama', passed: false, at: 220, green: 158 }, { id: 'MS-2612070900', title: 'Versi kedua', passed: false, at: 152 }];
 const QUIET = [
   T('261205100000', 'Catat pengeluaran harian', 'done', 'done', { milestone: MS_QUIET[0].id, born: 216, last: 200 * 60, w: 0 }),
   T('261205110000', 'Kategori pengeluaran', 'done', 'done', { milestone: MS_QUIET[0].id, born: 214, last: 190 * 60, w: 0, rejects: 1 }),
   T('261206090000', 'Ringkasan bulanan', 'done', 'done', { milestone: MS_QUIET[0].id, born: 190, last: 170 * 60, w: 1 }),
   T('261206100000', 'Ubah format tanggal', 'done', 'done', { milestone: MS_QUIET[0].id, light: true, born: 188, last: 160 * 60, w: 1 }),
-  T('261207090000', 'Ekspor ke CSV', 'todo', 'ready', { milestone: MS_QUIET[0].id, born: 150, last: 140 * 60, w: 0 }),
+  T('261207090000', 'Ekspor ke CSV', 'todo', 'ready', { milestone: MS_QUIET[1].id, born: 150, last: 140 * 60, w: 0 }),
   T('261207100000', 'Anggaran per kategori', 'backlog', 'backlog', { born: 140 }),
 ];
 
@@ -523,8 +524,9 @@ function boardOf(name, ov, T0) {
   const acceptedDebts = fx.labels.filter((l) => l.accepted);
   for (const m of fx.milestones.filter((x) => x.passed)) {
     bl.push({ t: at(m.at - 32), event: 'fulltest', milestone: m.id, commit: sha(`ft:${m.id}`).slice(0, 12), exit: 0, seconds: 212.4, log: `.agent-tickets/runs/fulltest-${m.id}.log`, by: 'foreman' });
-    bl.push({ t: at(m.at - 33), event: 'gate-passed', id: m.id, accepted: acceptedDebts.filter((l) => l.milestone === m.id).map((l) => `${l.at} TechDebt Shortcut ${l.milestone}: ${l.body}`), by: 'foreman' });
+    bl.push({ t: at(m.at - 33), event: 'gate-passed', id: m.id, words: 'Lanjut, fondasinya sudah cukup', accepted: acceptedDebts.filter((l) => l.milestone === m.id).map((l) => `${l.at} TechDebt Shortcut ${l.milestone}: ${l.body}`), by: 'foreman' });
   }
+  for (const m of fx.milestones.filter((x) => !x.passed && x.green)) bl.push({ t: at(m.green), event: 'fulltest', milestone: m.id, commit: sha(`ft:${m.id}`).slice(0, 12), exit: 0, seconds: 64.2, log: `.agent-tickets/runs/fulltest-${m.id}.log`, by: 'foreman' });
   if (name === 'demo-shop') bl.push({ t: at(40), event: 'fulltest', milestone: M2, commit: sha('ft:fail').slice(0, 12), exit: 1, seconds: 198.7, log: '.agent-tickets/runs/fulltest-fail.log', by: 'foreman' });
   bl.sort((a, b) => a.t.localeCompare(b.t));
   return { name, fx, specs, byId, tickets, tById, milestones, msById, boardLog: bl, analysts, T0 };
@@ -670,6 +672,17 @@ function questionItems(b) {
     if (decided.has(l.id)) answered.push({ ...row, at: null, status: 'decided', answer: '"see the Decision"' });
     else if (l.answered) answered.push({ ...row, at: null, status: 'answered', answer: `"${l.answered}"` });
     else open.push({ ...row, group: 'review', status: 'open' });
+  }
+  // 23JXDZ: a milestone reached whose gate waits for the owner; a gate passed is answered.
+  for (const m of b.milestones) {
+    const name = `${m.title} (${m.id})`;
+    const e = b.boardLog.find((x) => x.event === 'gate-passed' && x.id === m.id);
+    if (e) answered.push({ ref: `G:${m.id}`, kind: 'gate', ticket: null, title: m.title, label: null, milestone: m.id, at: ms(e.t), text: `${name}: gate passed`, status: 'answered', answer: e.words ? `"${e.words}"` : '', name, where: null, item: 'gate passed' });
+    if (!m.reached || m.passed) continue;
+    const full = b.boardLog.filter((x) => x.event === 'fulltest' && x.milestone === m.id).at(-1);
+    const cond = { tests: !full ? 'not run since the last landing' : full.exit === 0 ? 'green' : 'red', debts: b.fx.labels.filter((l) => l.kind === 'TechDebt' && l.milestone === m.id && !l.accepted).length, manual: 0 };
+    const words = gateWords(m, cond);
+    open.push({ ref: `G:${m.id}`, kind: 'gate', group: 'review', ticket: null, title: m.title, label: null, milestone: m.id, text: `${words} ${gateCmd(m.id, cond)}`, status: 'open', name, where: null, item: words, cmd: gateCmd(m.id, cond) });
   }
   const nums = new Map();
   [...answered, ...open].forEach((r, i) => {

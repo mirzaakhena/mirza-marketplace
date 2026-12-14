@@ -335,8 +335,7 @@ export function milestone(argv) {
     if (role()) die('a milestone gate is passed by the owner, through the foreman', 6);
     if (!opt.words) die('the owner\'s words: --words "<what the owner said>"');
     if (!m.reached) die(`${m.id} is not reached: not all its tickets are done (MIL-12)`);
-    const lastLand = B.readBoardLog(board).filter((e) => e.event === 'land' && e.milestone === m.id).at(-1);
-    if (!full || full.exit !== 0 || (lastLand && lastLand.t > full.t)) die(`${m.id}: full tests have not passed since its last landing (MIL-14 a). Run agt fulltest ${m.id}`);
+    if (gateConditions(board, m).tests !== 'green') die(`${m.id}: full tests have not passed since its last landing (MIL-14 a). Run agt fulltest ${m.id}`);
     // MIL-14 (b): debts due here are paid, or the owner accepts them for good
     // in the words of this pass, each named (KM5Q6A).
     // Assumption NVT8J4: a TechDebt label carries no id of its own (LBL-4),
@@ -373,15 +372,25 @@ export const acceptedDebts = (board, blog = B.readBoardLog(board)) => {
 // MIL-14: what the gate of a milestone still waits for, besides full tests.
 const manualPrint = (t) => createHash('sha256').update(T.oneLine(T.section(t, 'Manual checks'))).digest('hex').slice(0, 16);
 
-export function gateState(board, m) {
-  const blog = B.readBoardLog(board);
-  const code = L.check(board.root);
+export function gateState(board, m, code = L.check(board.root), blog = B.readBoardLog(board)) {
   const due = code.debts.filter((d) => d.milestone === m.id);
   const accepted = acceptedDebts(board, blog).filter((e) => e.milestone === m.id);
   const unlabelled = accepted.filter((d) => !code.labels.some((l) => L.namesDebt(l, d.ticket, d.milestone)));
   const seen = new Set(blog.filter((e) => e.event === 'manual-reviewed').flatMap((e) => e.tickets.map((x) => `${x.id}:${x.print}`)));
   const manual = m.tickets.filter((t) => T.section(t, 'Manual checks')).map((t) => ({ t, reviewed: seen.has(`${t.id}:${manualPrint(t)}`) }));
   return { due, accepted, unlabelled, manual };
+}
+
+// MIL-14, for the owner's list: the gate's three conditions as agt
+// milestone pass checks them. tests: green, red, or "not run since the
+// last landing"; debts: the debts due not paid (labelled ones and those
+// accepted as is without a label yet); manual: Manual checks not reviewed.
+export function gateConditions(board, m, code = L.check(board.root), blog = B.readBoardLog(board)) {
+  const g = gateState(board, m, code, blog);
+  const full = blog.filter((e) => e.event === 'fulltest' && e.milestone === m.id).at(-1);
+  const lastLand = blog.filter((e) => e.event === 'land' && e.milestone === m.id).at(-1);
+  const tests = !full || (lastLand && lastLand.t > full.t) ? 'not run since the last landing' : full.exit === 0 ? 'green' : 'red';
+  return { tests, debts: g.due.length + g.unlabelled.length, manual: g.manual.filter((x) => !x.reviewed).length };
 }
 
 // ----- lessons (REC-5..8) -----

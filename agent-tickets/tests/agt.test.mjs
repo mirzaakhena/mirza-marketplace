@@ -1123,6 +1123,32 @@ test('MIL-14: the gate waits for unpaid Shortcut debts (or the owner accepting t
   assert.match(o.out, /GATE-PASSED[\s\S]*ACCEPTED-FOR-GOOD slow\.js:1[\s\S]*ACCEPTED-FOR-GOOD slow\.js:2/);
 });
 
+test('23JXDZ: a milestone reached and not passed is one TO REVIEW item with its gate conditions, numbered; it leaves once the gate passes', () => {
+  const r = repo();
+  const id = todo(r);
+  const wt = started(r, id);
+  const ms = fs.readFileSync(ticketFile(r, id), 'utf8').match(/milestone: (\S+)/)[1];
+  commit(wt, 'slow.js', c(`TechDebt Shortcut ${ms}: query belum diindeks.`) + '\nmodule.exports = 1;\n');
+  r.k('write', id, 'Handoff', 'x', W);
+  r.k('write', id, 'Manual checks', '- [ ] tampilan di ponsel', W);
+  r.k('submit', id, '--tests', 'none', W);
+  r.k('verdict', id, 'pass', '--note', 'ok', R);
+  assert.equal(r.k('questions').out.trim(), 'NONE');
+  assert.match(r.k('land').out, /LANDED[\s\S]*FULLTESTS PASS/);
+  const want = `${ms}: all tickets done; the gate waits for you. Full tests: green · Debts due: 1 unpaid · Manual checks: 1 not reviewed.`;
+  let out = r.k('questions').out;
+  assert.match(out, /^TO REVIEW 1: /m);
+  assert.ok(out.includes(`1. ${want} agt milestone checked ${ms} --words "...", then agt milestone pass ${ms} --words "..." --accept-debts <debt>,...`), out);
+  assert.equal(r.k('questions').out, out, 'numbered once');
+  assert.match(r.k('status').out, /^OWNER 0 item\(s\) hold work \(0 ticket\(s\) wait for the owner\), 1 to review \(agt questions\)$/m);
+  assert.match(r.k('answer', '1', 'lolos').out, /agt milestone pass/);
+  r.k('milestone', 'checked', ms, '--words', 'sudah saya cek');
+  assert.ok(r.k('questions').out.includes(`1. ${ms}: all tickets done; the gate waits for you. Full tests: green · Debts due: 1 unpaid · Manual checks: 0 not reviewed.`));
+  assert.match(r.k('milestone', 'pass', ms, '--words', 'lolos', '--accept-debts', 'slow.js:1').out, /GATE-PASSED/);
+  assert.equal(r.k('questions').out.trim(), 'NONE');
+  assert.match(r.k('status').out, /, 0 to review \(agt questions\)$/m);
+});
+
 test('guard: Bash writes into the board, the main tree, other worktrees, git in the main tree and AGT_ROLE changes are denied', () => {
   const r = repo();
   const id = todo(r);

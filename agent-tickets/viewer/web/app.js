@@ -241,8 +241,8 @@ const workBadge = (n, small) => (n ? h('span', { class: `badge work${small ? ' s
 // "need you": the items that hold work; the labels to review are in its
 // tooltip, or a quiet badge of their own when nothing holds work.
 const needBadge = (n, small, review = 0) => (n
-  ? h('span', { class: `badge need${small ? ' small' : ''}`, title: `${n} item(s) hold work: a ticket waits for your answer${review ? ` · ${review} label(s) to review` : ''} (agt questions)` }, `${n} need you`)
-  : review ? h('span', { class: `badge review${small ? ' small' : ''}`, title: `${review} label(s) to review; nothing holds work (agt questions)` }, `${review} to review`) : null);
+  ? h('span', { class: `badge need${small ? ' small' : ''}`, title: `${n} item(s) hold work: a ticket waits for your answer${review ? ` · ${review} to review` : ''} (agt questions)` }, `${n} need you`)
+  : review ? h('span', { class: `badge review${small ? ' small' : ''}`, title: `${review} to review (labels, milestone gates); nothing holds work (agt questions)` }, `${review} to review`) : null);
 
 // F15: the other active boards, with their badges; switching keeps the tab.
 function picker() {
@@ -392,21 +392,32 @@ function todoGroups(items) {
 }
 
 const shortId = (id) => h('span', { class: 'id' }, id.slice(0, 6), '·', h('b', {}, id.slice(6)));
-// A card's id: a click copies it (and does not open the card).
-function copyId(id) {
-  const el = h('span', { class: 'id copyid', title: 'Click to copy the ticket id' }, id.slice(0, 6), '·', h('b', {}, id.slice(6)));
-  el.addEventListener('click', async (e) => {
+// A card's id: a click copies it (and does not open the card). Also the
+// ids of the Control sub-tabs (labels, tickets, milestones, question
+// numbers): what is the kind of id, for the tooltip; plain: shown as is
+// (a ticket id is split for reading). Enter or Space copies too.
+function copyId(id, { what = 'ticket id', plain = false, show = null } = {}) {
+  const tip = `Click to copy the ${what}`;
+  const el = h('span', { class: `id copyid${plain ? ' plain' : ''}`, title: tip, role: 'button', tabindex: '0', 'aria-label': `Copy ${what} ${id}` },
+    show ?? (plain ? id : [id.slice(0, 6), '·', h('b', {}, id.slice(6))]));
+  const copy = async (e) => {
     e.stopPropagation();
     e.preventDefault();
     try {
       await navigator.clipboard.writeText(id);
       el.classList.add('copied');
       el.title = 'Copied';
-      setTimeout(() => { el.classList.remove('copied'); el.title = 'Click to copy the ticket id'; }, 1200);
+      setTimeout(() => { el.classList.remove('copied'); el.title = tip; }, 1200);
     } catch {}
-  });
+  };
+  el.addEventListener('click', copy);
+  el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') copy(e); });
   return el;
 }
+// A ticket named in a Control table: its id copies; the small arrow after
+// it opens its drawer.
+const ticketRef = (id) => h('span', { class: 'tref' }, copyId(id, { plain: true }),
+  h('button', { class: 'idlink open', title: `Open ticket ${id}`, 'aria-label': `Open ticket ${id}`, onclick: (e) => { e.stopPropagation(); openTicket(id); } }, '↗'));
 // Done when: one square per line, filled once the ticket met its DoD (YDP4RV).
 const dwWords = (t) => `${t.checks.length} line${t.checks.length > 1 ? 's' : ''}${t.met ? ', met' : ', not met yet'}`;
 const checksEl = (t) => (t.checks.length ? h('span', { class: 'checks', title: `Done when: ${dwWords(t)}` }, t.checks.map((c) => h('i', { class: c ? 'on' : '' })), h('span', {}, `${t.checks.length}`)) : null);
@@ -972,7 +983,7 @@ function ownerCountEl() {
   if (!c) return null;
   return [
     h('span', { class: `n${c.holds ? ' hot' : ''}`, title: `${c.holds} item(s) hold work: a ticket waits for your answer` }, c.holds),
-    c.review ? h('span', { class: 'n2', title: `${c.review} label(s) to review; they hold no work` }, `· ${c.review}`) : null,
+    c.review ? h('span', { class: 'n2', title: `${c.review} to review (labels, milestone gates); they hold no work` }, `· ${c.review}`) : null,
   ];
 }
 // Their look is skeleto explorer's queue: plain tables in a box that
@@ -1027,7 +1038,7 @@ function tabPage(tab) {
 const LEADS = {
   dashboard: 'How the tickets are running, read from the ticket logs: speed, where the time goes, review outcomes, milestones, workers and fast tests. Hover or focus a mark for its numbers; each chart has its table.',
   tickets: 'Every ticket of the board as a table, in the Board\'s order: its situation in the cards\' words, its times from the ticket log, rejections, land-backs, DoD returned.',
-  question: 'Everything agt questions lists, by the number the owner uses ("nomor 3"): first what holds work, then the labels to review, then what was answered. An item agt questions has not listed yet has no number.',
+  question: 'Everything agt questions lists, by the number the owner uses ("nomor 3"): first what holds work, then what is to review (labels in the code, milestone gates waiting for you), then what was answered. An item agt questions has not listed yet has no number.',
   TechDebt: 'Debts in the code: Planned (a skeleton waiting for its layer) and Shortcut (a short cut due at its milestone gate).',
   Gap: 'Business gaps the owner has not decided yet. Open ones are in the owner queue.',
   Decision: 'The owner\'s answers, written where they take effect, with what they decide.',
@@ -1098,6 +1109,8 @@ const none = (text) => h('p', { class: 'empty' }, text);
 // A path breaks only after a slash.
 const where = (at) => h('code', { class: 'path' }, String(at).split('/').flatMap((part, i, all) => (i < all.length - 1 ? [`${part}/`, h('wbr')] : [part])));
 const ticketLinks = (ids) => (ids && ids.length ? ids.flatMap((id, i) => [i ? ' ' : null, h('button', { class: 'idlink', title: `Open ticket ${id}`, onclick: () => openTicket(id) }, id)]) : '—');
+// In the label sub-tabs: each id copies, its arrow opens the ticket.
+const ticketRefs = (ids) => (ids && ids.length ? ids.flatMap((id, i) => [i ? ' ' : null, ticketRef(id)]) : '—');
 const STATUS_WORDS = { queue: 'in owner queue', answered: 'answered', decided: 'decided', planned: 'planned', due: 'due now', overdue: 'overdue', accepted: 'accepted for good', later: 'later', open: 'open', gone: 'gone' };
 // Owner decision A: a label in the owner queue says so loudly, with its number.
 const labelStatus = (l) => (l.status === 'queue'
@@ -1155,16 +1168,23 @@ function ticketsTable(all) {
   ]));
 }
 
-const Q_KIND = { question: 'ticket question', choice: 'your choice', label: 'code label' };
+const Q_KIND = { question: 'ticket question', choice: 'your choice', label: 'code label', gate: 'milestone gate' };
 // The Label column: a ticket question names its ticket by title; the id opens its drawer.
-const qName = (r) => (r.ticket
-  ? [r.title && r.kind !== 'choice' ? h('div', { class: 'qtitle' }, r.title) : null, h('button', { class: 'idlink', title: `Open ticket ${r.ticket}`, onclick: () => openTicket(r.ticket) }, r.ticket), r.q ? ` Q${r.q}` : null, r.gap ? h('div', { class: 'muted small' }, `Gap ${r.gap}`) : null]
-  : r.name || '–');
+// Every id in it copies on a click; a ticket's title opens its drawer.
+const qName = (r) => {
+  if (r.ticket) {
+    return [h('button', { class: 'qtitle linkish', title: `Open ticket ${r.ticket}`, onclick: (e) => { e.stopPropagation(); openTicket(r.ticket); } }, r.title || 'Open ticket'),
+      h('div', {}, copyId(r.ticket, { plain: true }), r.q ? ` Q${r.q}` : null), r.gap ? h('div', { class: 'muted small' }, 'Gap ', copyId(r.gap, { what: 'label id', plain: true })) : null];
+  }
+  if (r.kind === 'label' && r.label) return [`${r.name.slice(0, r.name.length - r.label.length)}`, copyId(r.label, { what: 'label id', plain: true })];
+  if (r.kind === 'gate' && r.milestone) return [r.title ? h('div', { class: 'qtitle' }, r.title) : null, copyId(r.milestone, { what: 'milestone id', plain: true })];
+  return r.name || '–';
+};
 // An owner's choice reads in plain words; the agt command is its tooltip (for the foreman).
 const qItem = (r) => (r.cmd ? h('span', { title: `agt: ${r.cmd}` }, r.item) : inline(r.item ?? r.text));
 function qTable(rows) {
   return table([['No.', 'num'], ['Status'], ['Kind'], ['Ticket or label', 'c-id'], ['Where', 'c-where'], ['Item', 'c-text'], ['Answer', 'c-text']], rows.map((r) => tr([
-    [r.n ? h('b', { class: 'qn', title: `nomor ${r.n}` }, r.n) : h('span', { class: 'muted', title: 'not listed by agt questions yet' }, '–'), 'num'],
+    [r.n ? copyId(String(r.n), { what: `number (nomor ${r.n})`, plain: true, show: h('b', { class: 'qn' }, r.n) }) : h('span', { class: 'muted', title: 'not listed by agt questions yet' }, '–'), 'num'],
     [h('span', { class: `st st-${r.status}` }, STATUS_WORDS[r.status] || r.status)],
     [Q_KIND[r.kind] || r.kind, 'nowrap'],
     [qName(r), 'c-id'],
@@ -1191,7 +1211,7 @@ function questionTable(rows) {
       h('h3', {}, 'Holds work', h('span', { class: 'qcount' }, holds.length), h('span', { class: 'qhint' }, 'a ticket waits for your answer on each')),
       holds.length ? qTable(holds) : h('p', { class: 'empty' }, 'Nothing holds work: no ticket waits for you.')),
     review.length ? h('details', { class: 'qgroup review', open: unfold, ontoggle: (e) => { if (e.target.open !== unfold) setParams({ rev: e.target.open ? '1' : '0' }); } },
-      h('summary', {}, h('h3', {}, 'To review (does not hold work)', h('span', { class: 'qcount' }, review.length), h('span', { class: 'qhint' }, 'labels in the code: answer when you can'))),
+      h('summary', {}, h('h3', {}, 'To review (does not hold work)', h('span', { class: 'qcount' }, review.length), h('span', { class: 'qhint' }, 'labels in the code and milestone gates: answer when you can'))),
       qTable(review)) : null,
     done.length ? h('section', { class: 'qgroup done' }, h('h3', {}, 'Answered', h('span', { class: 'qcount' }, done.length)), qTable(done)) : null);
 }
@@ -1204,22 +1224,22 @@ function labelTable(kind, rows) {
   if (kind === 'TechDebt') {
     return table([['Debt'], ['Layer or deadline', 'c-id'], ['Status'], ['Reason', 'c-text'], ['Where', 'c-where'], ['Tickets', 'c-id']], sorted.map((l) => tr([
       [l.debt],
-      [l.debt === 'Planned' ? l.layer : h('span', { class: 'mono small', title: l.milestoneTitle || null }, l.milestone), 'c-id'],
-      [labelStatus(l)], [inline(l.text), 'c-text'], [whereCell(l), 'c-where'], [ticketLinks(l.tickets), 'c-id'],
+      [l.debt === 'Planned' ? l.layer : (l.milestone ? h('span', { class: 'small', title: l.milestoneTitle || null }, copyId(l.milestone, { what: 'milestone id', plain: true })) : '–'), 'c-id'],
+      [labelStatus(l)], [inline(l.text), 'c-text'], [whereCell(l), 'c-where'], [ticketRefs(l.tickets), 'c-id'],
     ])));
   }
   if (kind === 'Decision') {
     // A decision reads `<id> (<origin>): <question> => <decision>`: the origin says what was asked.
     return table([['Id', 'c-id'], ['Decides', 'c-id'], ['Question', 'c-text'], ['Decision', 'c-text'], ['Where', 'c-where'], ['Tickets', 'c-id']], sorted.map((l) => tr([
-      [h('code', {}, l.id), 'c-id'], [`${l.origin} ${l.id}`, 'c-id'], [inline(l.question), 'c-text'],
+      [copyId(l.id, { what: 'label id', plain: true }), 'c-id'], [`${l.origin} ${l.id}`, 'c-id'], [inline(l.question), 'c-text'],
       [l.decision === null ? h('span', { class: 'warn' }, 'no decision written') : inline(l.decision), 'c-text'],
-      [whereCell(l), 'c-where'], [ticketLinks(l.tickets), 'c-id'],
+      [whereCell(l), 'c-where'], [ticketRefs(l.tickets), 'c-id'],
     ], { id: `l-${l.id}` })));
   }
   const head = kind === 'Gap' ? 'Question' : kind;
   return table([['Id', 'c-id'], [head, 'c-text'], ['Status'], ['Where', 'c-where'], ['Tickets', 'c-id']], sorted.map((l) => tr([
-    [h('code', {}, l.id), 'c-id'], [[h('div', {}, inline(l.text)), l.words ? h('div', { class: 'muted small' }, `owner said "${l.words}"`) : null], 'c-text'],
-    [labelStatus(l)], [whereCell(l), 'c-where'], [ticketLinks(l.tickets), 'c-id'],
+    [copyId(l.id, { what: 'label id', plain: true }), 'c-id'], [[h('div', {}, inline(l.text)), l.words ? h('div', { class: 'muted small' }, `owner said "${l.words}"`) : null], 'c-text'],
+    [labelStatus(l)], [whereCell(l), 'c-where'], [ticketRefs(l.tickets), 'c-id'],
   ], { id: `l-${l.id}` })));
 }
 

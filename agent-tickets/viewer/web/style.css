@@ -395,6 +395,12 @@ code.cmd.small { font-size: 11px; color: var(--muted) }
 .copyid { cursor: copy; border-radius: 4px }
 .copyid:hover { background: color-mix(in srgb, var(--ink) 10%, transparent) }
 .copyid.copied::after { content: ' copied'; font-weight: 600; color: var(--good, #2e9d6a) }
+.copyid.plain { font-family: var(--mono) }
+.copyid:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
+.tref { white-space: nowrap }
+.idlink.open { text-decoration: none; margin-left: 2px; font-size: .85em }
+button.qtitle.linkish { background: none; border: 0; padding: 0; text-align: left; cursor: pointer; color: inherit; display: block }
+button.qtitle.linkish:hover { text-decoration: underline; color: var(--accent) }
 
 /* Control's sub-tabs sit on the right of the search, as segmented buttons */
 .toolbar .segtabs { margin-left: auto; border: 1px solid var(--line); border-bottom: 1px solid var(--line); border-radius: 9px; padding: 2px; gap: 2px; background: var(--panel) }

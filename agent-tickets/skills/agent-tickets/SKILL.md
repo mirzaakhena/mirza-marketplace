@@ -236,7 +236,9 @@ are never asked.
   any time ("nomor 3: ...").
 - `agt questions` comes in two blocks: `HOLDS WORK` (the owner's choices and
   ticket questions: a ticket waits on each) and `TO REVIEW` (labels in the
-  code: Assumption, Gap, Recommendation; they hold no work). Put every
+  code: Assumption, Gap, Recommendation; and each milestone whose tickets
+  are all done but whose gate the owner has not passed, with its three
+  conditions; they hold no work). Put every
   `HOLDS WORK` item to the owner before any `TO REVIEW` one, and never count
   the two together as "questions".
 - Record the answer in the owner's own words, never paraphrased:
@@ -316,7 +318,9 @@ is not reviewed.
 
 Report to the owner, in a message without questions: what landed, what was
 sent back and why, which milestone each new ticket went into, assumptions
-that landed, and how many items wait for them (`agt questions`).
+that landed, and how many items wait for them (`agt questions`). A
+milestone gate waiting (also at `GATE`) is named within the "to review"
+count, e.g. `· 3 untuk ditinjau (termasuk gerbang milestone Laporan)`.
 
 ## Never
 

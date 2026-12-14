@@ -380,7 +380,7 @@ test('VIEW: the tabs: tickets as a table with durations, label rows per kind, qu
     // PG5BBP: the groups of agt questions, row by row
     const holdsOut = qout.split(/^TO REVIEW/m)[0].split('\n').filter((l) => /^\d+\. /.test(l));
     assert.deepEqual(open.filter((x) => x.group === 'holds').map((x) => `${x.n}. ${x.text}`), holdsOut);
-    assert.ok(open.every((x) => (x.group === 'review') === (x.kind === 'label')));
+    assert.ok(open.every((x) => (x.group === 'review') === ['label', 'gate'].includes(x.kind)));
     assert.ok(open.some((x) => x.kind === 'question' && x.ticket === busy && x.text.includes('Pakai koma')));
     assert.ok(open.some((x) => x.kind === 'label' && x.label === a));
     // the columns, as structured fields
@@ -400,7 +400,7 @@ test('VIEW: the tabs: tickets as a table with durations, label rows per kind, qu
     // Home's "need you": the open items of agt questions that hold work; the owner-queue labels are toReview
     const card = (await getJson(s3.port, '/api/boards')).body.boards.find((x) => x.name === 'tabs');
     assert.equal(card.needYou, holdsOut.length);
-    assert.equal(card.toReview, open.filter((x) => x.kind === 'label').length);
+    assert.equal(card.toReview, open.filter((x) => ['label', 'gate'].includes(x.kind)).length);
     assert.ok(card.toReview >= 1 && card.needYou + card.toReview === stillListed.length);
     assert.equal(qq.title, 'Sedang ditanya');
     // Agents: role, ticket, status, context
@@ -891,6 +891,12 @@ test('VIEW DEMO: --demo parsed; boards held in memory with every status and ever
     assert.equal(questions.filter((q) => q.status === 'open' && q.group === 'holds').length, shop.needYou);
     assert.equal(questions.filter((q) => q.status === 'open' && q.group === 'review').length, shop.toReview);
     assert.ok(shop.needYou > 0 && shop.toReview > 0, 'the demo shows both groups');
+    // 23JXDZ: demo-quiet's first milestone is reached and its gate waits: one "to review" row
+    const gate = (await getJson(d.port, '/api/b/demo-quiet/questions')).body.rows.find((x) => x.kind === 'gate' && x.status === 'open');
+    assert.equal(gate.group, 'review');
+    assert.equal(gate.name, 'Versi pertama (MS-2612050900)');
+    assert.match(gate.item, /all tickets done; the gate waits for you\. Full tests: green · Debts due: 0 unpaid · Manual checks: 0 not reviewed\./);
+    assert.ok(questions.some((x) => x.kind === 'gate' && x.status === 'answered'), 'a gate passed is answered');
     for (const on of ['dod', 'rejections', 'stopped', 'reexamine', 'raised-dod']) {
       const c = questions.find((x) => x.status === 'open' && x.on === on);
       assert.ok(c && c.item.startsWith(`${c.title} (${c.ticket}): `) && /Choose: /.test(c.item) && c.cmd.includes('agt '), on);
