@@ -259,6 +259,8 @@ export function status() {
   const q = landQueue(board);
   if (q.length) lines.push(`LAND-QUEUE ${q.map((x) => x.t.id).join(' ')}`);
   lines.push(`SINCE-GREEN-FULLTESTS ${sinceGreen(board).length} ticket(s) landed since the last green full run`);
+  const fr = fastRuns(board);
+  if (fr.length) lines.push(`FAST-TESTS last ${fr.length} run(s): ${fr.map((x) => `${x.seconds}s`).join(', ')} of fast_test_threshold_seconds ${board.settings.fast_test_threshold_seconds}`);
   say(...lines);
 }
 
@@ -543,4 +545,29 @@ export function doctor(argv) {
   }
   if (!found) return say('OK nothing to clean');
   if (!opt.fix) process.exitCode = 1;
+}
+
+// Assumption VA5PS8: SET-5 (§118). The last three fast runs on the board (any
+// ticket, any kind) all above 80% of fast_test_threshold_seconds: the
+// threshold is coming, and the foreman offers the owner to revisit the split
+// between fast and full tests before runs turn SLOW.
+export function fastRuns(board, n = 3) {
+  const runs = [];
+  let names = [];
+  try {
+    names = fs.readdirSync(board.logDir).filter((x) => x.endsWith('.jsonl') && x !== 'board.jsonl');
+  } catch {}
+  for (const name of names) {
+    for (const e of B.readLog(board, name.slice(0, -6))) {
+      if (e?.event !== 'test') continue;
+      for (const p of e.parts || []) if (p.kind === 'fast' && typeof p.seconds === 'number' && !p.timedOut) runs.push({ t: e.t, seconds: p.seconds });
+    }
+  }
+  return runs.sort((a, b) => String(a.t).localeCompare(String(b.t))).slice(-n);
+}
+export function fastNearing(board) {
+  const limit = board.settings.fast_test_threshold_seconds;
+  const last = fastRuns(board);
+  if (last.length < 3 || !last.every((x) => x.seconds > 0.8 * limit)) return null;
+  return `NEARING fast tests: the last ${last.length} runs took ${last.map((x) => `${x.seconds}s`).join(', ')} of fast_test_threshold_seconds ${limit} (SET-5): tell the foreman; the owner may revisit what runs as fast and what waits for the milestone's full tests`;
 }

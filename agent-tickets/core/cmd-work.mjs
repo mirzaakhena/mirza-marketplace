@@ -8,7 +8,7 @@ import * as L from './labels.mjs';
 import { stateOf, blockers, active, landQueue, debtOwed } from './state.mjs';
 import { ownTicket } from './roles.mjs';
 import { review, seal, needReviewer, recordStop } from './cmd-dod.mjs';
-import { sinceGreen } from './cmd-board.mjs';
+import { sinceGreen, fastNearing } from './cmd-board.mjs';
 import { runCommand, failureText, failingTests, rerunCommand, testEnv, limitMs } from './testrun.mjs';
 import { die, git, gitTry, run, parseArgs, tail, globHit, shellQuote } from './util.mjs';
 
@@ -140,9 +140,14 @@ function report(board, results) {
     // Assumption P0FFJH: a fast run over the threshold still runs and counts;
     // the tool only reports it as SLOW, for the foreman to bring up.
     if (r.kind === 'fast' && r.seconds > board.settings.fast_test_threshold_seconds) out.push(`SLOW fast tests took ${r.seconds}s, over fast_test_threshold_seconds ${board.settings.fast_test_threshold_seconds} (SET-5): tell the foreman`);
+    else if (r.kind === 'fast') {
+      const near = fastNearing(board);
+      if (near) out.push(near);
+    }
   }
   return out;
 }
+
 
 const logRun = (board, t, kind, counts, results, fp) => B.log(board, t.id, 'test', {
   kind, counts, fingerprint: fp || null, exit: results.find((r) => r.exit !== 0)?.exit ?? 0,

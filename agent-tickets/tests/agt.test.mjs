@@ -1180,6 +1180,19 @@ test('help: every command explains itself', () => {
 
 const noVar = (out) => assert.doesNotMatch(out, /\{\w+\}/, 'an unreplaced {var}');
 
+test('SET-5: three fast runs above 80% of the threshold print NEARING; agt status shows the last fast runs', async () => {
+  const r = repo({ fast_test_threshold_seconds: 10 });
+  const id = todo(r);
+  const log = path.join(r.dir, '.agent-tickets', 'log', `${id}.jsonl`);
+  for (const sec of [9, 8.5, 9.2]) fs.appendFileSync(log, JSON.stringify({ t: `2026-12-14 10:0${sec}`, event: 'test', kind: 'submit', parts: [{ kind: 'fast', command: 'x', exit: 0, seconds: sec }] }) + '\n');
+  assert.match(r.k('status').out, /FAST-TESTS last 3 run\(s\): .*of fast_test_threshold_seconds 10/);
+  const B = await import('../core/board.mjs');
+  const { fastNearing } = await import('../core/cmd-board.mjs');
+  assert.match(fastNearing(B.openBoard({ cwd: r.dir })), /^NEARING fast tests: the last 3 runs took .* of fast_test_threshold_seconds 10/);
+  fs.appendFileSync(log, JSON.stringify({ t: '2026-12-14 10:10', event: 'test', kind: 'submit', parts: [{ kind: 'fast', command: 'x', exit: 0, seconds: 2 }] }) + '\n');
+  assert.equal(fastNearing(B.openBoard({ cwd: r.dir })), null); // a quick run ends the warning
+});
+
 test('propose: several --done-when flags keep every line', () => {
   const r = repo();
   const id = todo(r);
