@@ -3,6 +3,7 @@
 // on stdout. A hook never fails the session: any error here ends quietly.
 import fs from 'node:fs';
 import http from 'node:http';
+import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import * as B from './board.mjs';
@@ -32,13 +33,14 @@ const quietly = (fn) => {
 const VIEWER_PORT = 4380; // viewer/server.mjs DEFAULT_PORT (not imported: the hook stays light)
 const RUN = fileURLToPath(new URL('./run.mjs', import.meta.url));
 
-// What answers on the port, asked for at most `ms`: 'viewer' (an agent-tickets
-// viewer), 'free' (nothing listens) or 'other'.
-function probe(port, ms = 300) {
+// What answers on the port, asked for at most `ms`: { kind: 'viewer', info }
+// (an agent-tickets viewer and its /api/viewer answer), 'free' (nothing
+// listens), 'slow' (no answer in time) or 'other'.
+function probe(port, ms = 1000) {
   return new Promise((resolve) => {
     let done = false;
-    const end = (v) => { if (!done) { done = true; resolve(v); } };
-    const timer = setTimeout(() => { req.destroy(); end('other'); }, ms);
+    const end = (v) => { if (!done) { done = true; resolve(typeof v === 'string' ? { kind: v } : v); } };
+    const timer = setTimeout(() => { req.destroy(); end('slow'); }, ms);
     const req = http.get({ host: '127.0.0.1', port, path: '/api/viewer', headers: { host: `127.0.0.1:${port}` } }, (res) => {
       let body = '';
       res.setEncoding('utf8');
@@ -46,7 +48,8 @@ function probe(port, ms = 300) {
       res.on('end', () => {
         clearTimeout(timer);
         try {
-          if (res.statusCode === 200 && JSON.parse(body).viewer === 'agent-tickets') return end('viewer');
+          const info = JSON.parse(body);
+          if (res.statusCode === 200 && info.viewer === 'agent-tickets') return end({ kind: 'viewer', info });
         } catch {}
         end('other');
       });
@@ -56,13 +59,25 @@ function probe(port, ms = 300) {
   });
 }
 
+// Whether a viewer's root and depth reach this board (kerjaan2's serves()).
+function serves(info, boardRoot) {
+  if (!info || !info.root) return false;
+  const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
+  const rel = path.relative(real(info.root), real(boardRoot));
+  if (rel === '') return true;
+  if (rel.startsWith('..') || path.isAbsolute(rel)) return false;
+  return rel.split(path.sep).length <= (Number(info.depth) || 1);
+}
+
 // Assumption Y41S29: as kerjaan2's ensureViewer did, a session that starts on
 // a board with work in flight makes sure a viewer answers on the default
 // port (AGT_VIEWER_PORT for the tests; "off" starts none), showing the
 // folder the repo sits in. A viewer already there is reused; nothing
 // listening: `agt view` is started cut loose from the session and is not
 // waited for; anything else on the port: none is started. The question
-// takes at most 300 ms and nothing here can fail the hook. Once started
+// takes at most 1 s and nothing here can fail the hook. A viewer is reused only
+// when its root and depth reach this board (as kerjaan2's serves() did);
+// otherwise the owner is told how to start one for it. Once started
 // the viewer runs until it is stopped by hand.
 export async function ensureViewer(board) {
   const env = process.env.AGT_VIEWER_PORT;
@@ -70,8 +85,12 @@ export async function ensureViewer(board) {
   const port = Number(env) || VIEWER_PORT;
   const url = `http://127.0.0.1:${port}/`;
   const seen = await probe(port);
-  if (seen === 'viewer') return `Viewer: ${url} (read-only, already running; give the owner this address)`;
-  if (seen === 'other') return `Viewer: port ${port} answers as something else, so none was started; \`agt view --port <another>\` starts one by hand`;
+  if (seen.kind === 'viewer') {
+    if (serves(seen.info, board.root)) return `Viewer: ${url} (read-only, already running; give the owner this address)`;
+    return `Viewer: the one on ${url} shows the boards under ${seen.info.root}, not this one; \`agt view --port <another>\` in this repo starts one for it`;
+  }
+  if (seen.kind === 'slow') return `Viewer: port ${port} did not answer in time, so none was started; if no viewer is up, \`agt view\` starts one`;
+  if (seen.kind === 'other') return `Viewer: port ${port} answers as something else, so none was started; \`agt view --port <another>\` starts one by hand`;
   const childEnv = { ...process.env };
   for (const k of ['AGT_ROLE', 'AGT_AGENT', 'AGT_VIEWER_PORT']) delete childEnv[k];
   const child = spawn(process.execPath, [RUN, 'view', '--port', String(port)], { cwd: board.root, env: childEnv, detached: true, stdio: 'ignore' });

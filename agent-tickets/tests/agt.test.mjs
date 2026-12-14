@@ -1772,6 +1772,19 @@ test('F91: session-start starts the viewer in the background when work is in fli
     h = await ss(other.address().port);
     assert.match(h.ctx, /^Viewer: port \d+ answers as something else, so none was started/m);
     other.close();
+    // a viewer whose root does not reach this board is not reused
+    const elsewhere = http.createServer((q, s) => { s.setHeader('content-type', 'application/json'); s.end(JSON.stringify({ viewer: 'agent-tickets', pid: 1, root: '/nonexistent-root', depth: 1 })); }).listen(0, '127.0.0.1');
+    await new Promise((res) => elsewhere.once('listening', res));
+    h = await ss(elsewhere.address().port);
+    assert.match(h.ctx, /^Viewer: the one on http:\/\/127\.0\.0\.1:\d+\/ shows the boards under \/nonexistent-root, not this one/m);
+    elsewhere.close();
+    // a port that does not answer in time
+    const mute = http.createServer(() => {}).listen(0, '127.0.0.1');
+    await new Promise((res) => mute.once('listening', res));
+    h = await ss(mute.address().port);
+    assert.match(h.ctx, /^Viewer: port \d+ did not answer in time/m);
+    mute.closeAllConnections?.();
+    mute.close();
     // off: nothing is said about a viewer
     const o = await shAsync(r.dir, ['session-start'], { input: JSON.stringify({ cwd: r.dir }), env: { AGT_VIEWER_PORT: 'off' } });
     assert.doesNotMatch(o.out, /Viewer:/);
