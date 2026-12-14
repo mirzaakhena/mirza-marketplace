@@ -754,7 +754,7 @@ function fly(id, el, from) {
 // (Play starts it from the first step); a click on a step pauses there;
 // the default speed is 1 min/s as the board's replay; the diagram's own
 // colours are kept and given dark values with the page's theme; a
-// cancelled ticket is marked on the box it was cancelled from.
+// cancelled ticket ends in the Cancel box, its pill saying so.
 const FL = { doc: null, docErr: null, docLoading: false, key: null, data: null, err: null, model: null, v: 0, playing: false, played: false, speed: 60, wait: 0, last: 0, raf: 0, dragging: false, shown: -2, mk: null, route: [], walk: 0 };
 const flowId = () => S.route.q.get('id') || null;
 function flowStop() {
@@ -983,7 +983,7 @@ function flowRoute(svgEl, steps, from, to, rest) {
   let here = pts.at(-1) || FL.mk;
   for (let i = from + 1; i <= to; i++) {
     const s = steps[i];
-    if (s.node === 'cancel' || s.node === steps[i - 1]?.node) continue;
+    if (s.node === steps[i - 1]?.node) continue;
     const b = i < to ? boxOf(svgEl, s.node) : null;
     const next = b ? flowRest(b) : i === to ? rest : null;
     if (!next) continue;
@@ -1110,9 +1110,9 @@ function flowPaint(animate, scroll = false) {
   for (let i = 0; i <= idx; i++) {
     const s = t.steps[i];
     if (s.edge) for (const el of svgEl.querySelectorAll(`[data-edge="${CSS.escape(s.edge)}"]`)) el.classList.add('went');
-    if (s.node !== prev && s.node !== 'cancel') visits.set(s.node, (visits.get(s.node) || 0) + 1);
+    if (s.node !== prev) visits.set(s.node, (visits.get(s.node) || 0) + 1);
     if (i === 0) svgEl.querySelector(`[data-node="${s.edge?.startsWith('start-todo->') ? 'start-todo' : 'start'}"]`)?.classList.add('seen');
-    if (s.node !== 'cancel') where = s.node;
+    where = s.node;
     prev = s.node;
   }
   for (const n of visits.keys()) svgEl.querySelector(`[data-node="${CSS.escape(n)}"]`)?.classList.add('seen');

@@ -725,7 +725,7 @@ test('VIEW Flow tab: the diagram read from docs/alur-tiket.html with its markers
     assert.equal(doc.code, 200);
     const html = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'docs', 'alur-tiket.html'), 'utf8');
     assert.ok(html.includes(doc.body.svg), 'the svg is the document\'s own');
-    for (const n of ['start', 'start-todo', 'backlog', 'blocked', 'dod-stage', 'owner-question-dod', 'prerequisite', 'dod-proposed', 'owner-dod', 'ready', 'split', 'working', 'owner-gap', 'stopped-work', 'reviewing', 'owner-rejections', 'stopped-review', 'owner-raised-dod', 'passed', 'done', 'gate']) {
+    for (const n of ['start', 'start-todo', 'backlog', 'blocked', 'dod-stage', 'owner-question-dod', 'prerequisite', 'dod-proposed', 'owner-dod', 'ready', 'split', 'working', 'owner-gap', 'stopped-work', 'reviewing', 'owner-rejections', 'stopped-review', 'owner-raised-dod', 'passed', 'done', 'gate', 'cancel']) {
       assert.match(doc.body.svg, new RegExp(`data-node="${n}"`), n);
     }
     assert.ok(doc.body.edges.includes('reviewing->working') && doc.body.edges.includes('passed->done'));
@@ -759,6 +759,13 @@ test('VIEW Flow tab: the diagram read from docs/alur-tiket.html with its markers
       const f = (await getJson(sD.port, `/api/b/demo-shop/flow/${t.id}`)).body;
       assert.deepEqual(Object.keys(f).sort(), Object.keys(body).sort(), t.id);
       assert.ok(!f.steps.some((s) => s.event === 'now'), `${t.id} (${t.phase}) ends where its log leads`);
+    }
+    // LIFE-T27: a cancelled ticket ends in the Cancel box, by its status's arrow
+    for (const t of st.tickets.filter((x) => x.status === 'cancel')) {
+      const last = (await getJson(sD.port, `/api/b/demo-shop/flow/${t.id}`)).body.steps.at(-1);
+      assert.equal(last.node, 'cancel');
+      assert.match(last.edge, /^(todo|in_progress|review)->cancel$/);
+      assert.ok(doc.body.edges.includes(last.edge));
     }
     const rej = st.tickets.find((t) => t.phase === 'owner:rejections');
     assert.equal((await getJson(sD.port, `/api/b/demo-shop/flow/${rej.id}`)).body.current, 'owner-rejections');

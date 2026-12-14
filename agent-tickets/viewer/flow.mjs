@@ -306,9 +306,12 @@ export function flowSteps({ log, status, light = false, phase: ph = null, blocke
           go(e, 'done', `Landed in main; full tests ${e.fulltests.exit === 0 ? 'green' : e.fulltests.exit === 'timeout' ? 'cut short' : 'red, errors become bug tickets'}`);
         } else go(e, 'done', 'Landed in main');
         break;
-      case 'cancelled':
-        go(e, 'cancel', 'Cancelled by the owner', null);
+      case 'cancelled': {
+        // LIFE-T27: the arrow from its status's frame to Cancel (Backlog has none drawn)
+        const was = e.from || from;
+        go(e, 'cancel', 'Cancelled by the owner', ['todo', 'in_progress', 'review'].includes(was) ? `${was}->cancel` : null);
         break;
+      }
       default:
     }
   });
