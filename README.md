@@ -1,5 +1,7 @@
 # Skeleto
 
+Most application code is now written by AI, and AI is not deterministic: two sessions given the same problem can arrange the code in two different ways, so every review starts by working out how this particular code is laid out. Skeleto gives that code **one standard structure that a machine enforces**, instead of relying on how careful the reviewer is. When every application has the same shape, a reviewer knows what to look for and where, and a broken structure is rejected at startup rather than caught, or missed, in review. The structure is not the point in itself; having one standard is.
+
 Skeleto wires up an application made of plain functions. You mark a function with `@Config`, `@Wrapper`, `@UseCase` or `@Gateway` in its JSDoc comment; Skeleto reads the TypeScript sources, works out which function needs which, calls each one once with its dependencies, puts every wrapper around every action, and hands you the results in a container.
 
 ## What it does, and what it leaves out
@@ -22,6 +24,21 @@ It deliberately does **not** know about HTTP, routing, validation, OpenAPI, data
 | `@UseCase` | an async function `(ctx, input) => result` that carries out one business operation | `@Gateway` |
 
 `@UseCase` and `@Gateway` are the two kinds of action: each is wrapped by every wrapper, and what is injected into another component is the wrapped one. Every action of an application is one of the two, so no action escapes these rules. A function carries exactly one of the four markers. Any other dependency, and any circular one, stops startup, so the structure is one straight line, controller -> use case -> gateway -> config: a use case depends on gateways only (never on a config or another use case), and a gateway depends on configs only (never on another gateway or a use case). A business parameter (a limit, a fee rate, a feature flag) reaches a use case through a gateway that reads it, or is a constant of the entity. Code shared by several gateways is a config (an HTTP client) or a plain function that is not a component, never another gateway. A gateway that needs the current time or a new id gets it in its input, which the use case asks for once, at its start. One gateway cannot call another: the sender of an outbox is a separate process, a controller that calls a use case. Configs are created first, then wrappers, then all gateways, then all use cases; each is created after what it depends on.
+
+## Why functions, not classes
+
+Skeleto began from one property of closures: a function that returns a function is an object with exactly one method. The outer function plays the constructor, taking the dependencies as parameters; the function it returns is the only method, and the dependencies it captured cannot be swapped from outside. There is no `this`, no class and no decorator. Each action is written in this shape and returns an alias of `ActionHandler<Request, Response>`: one component, one operation. The aim is the single responsibility principle, made the default shape of the code rather than a guideline.
+
+What this buys:
+
+- **Binding without reflection.** The dependencies are written as parameter types, so Skeleto only has to read the source text to know who needs what. Nothing runs at load time to discover it.
+- **Narrow dependencies.** A component that depends on a gateway sees one function, not a class with ten methods. In a test, a fake gateway is a single function.
+- **One shape everywhere.** Every use case and gateway has the same signature, `(ctx, input) => result`, so a reader, a wrapper and a tool can treat all of them alike.
+- **Complexity that can be measured.** Because a use case is one function that only orchestrates (its dependencies are gateways, its rules live in the entity), its weight shows in its own body: branches, loops, gateway calls, domain calls, rejections and open notes. `skeleto-explorer` counts these into a complexity score per use case. A use case whose score keeps growing is carrying too much and is a candidate for refactoring. Without a fixed structure, the same logic would be spread over methods and classes, and there would be no single place to count.
+
+What it costs: operations that a class would group together (`find`, `save`, `lock` on one repository) become separate gateways, and whatever they share moves up into a config. An application has many small files. That price is accepted on purpose: each file has one role, and the reviewer knows which.
+
+One function does not guarantee one responsibility on its own. The layer rules do the guarding (a use case only orchestrates, a gateway only reaches outside, dependencies run in one straight line), and the closure shape makes a breach visible: in its parameter list, and in its score.
 
 ## Example
 
