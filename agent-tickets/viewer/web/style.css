@@ -396,3 +396,14 @@ code.cmd.small { font-size: 11px; color: var(--muted) }
 .demo-f label > span { color: var(--muted); font-size: 11px }
 .demo-f label.chk { flex-direction: row; align-items: center; gap: 4px; align-self: flex-end }
 .demo-f select { max-width: 260px }
+
+/* Label sub-tabs: a label waiting for the owner stands out (owner decision A) */
+.st-waiting { background: var(--need-bg); border-color: var(--need-bg); color: var(--need-ink) }
+table.grid tr:has(.st-waiting) td { background: color-mix(in srgb, var(--need) 7%, transparent) }
+
+/* Tickets: the board as a table */
+table.grid .ph { font-weight: 550 }
+table.grid .ph.owner { color: var(--need) }
+table.grid .ph.bad { color: var(--bad) }
+table.grid .qbadge { margin-left: 6px }
+table.grid .live, table.grid .testing { display: inline-flex; padding: 1px 7px; margin: 0 4px 2px 0 }

@@ -77,19 +77,51 @@ export function ask(argv) {
 // choices (DoD after two round trips, two rejections, a raised light
 // ticket's DoD) and the open owner queue in the code. c: a label check
 // already made (the viewer passes its cached scan).
-export function ownerItems(board, c = L.check(board.root, { answered: labelAnswers(board) })) {
+// Assumption DPT39Y: §113. A ticket question asked with --gap <id> (its
+// text ends "(Gap <id>)") and the Gap label of that id in the open owner
+// queue are one item for the owner: one number, its text naming the ticket
+// and where the label stands. Its ref is the ticket question's, unless only
+// the label's ref already had a number (given before the question was
+// asked); so a number given is kept. Answering it records both: the
+// ticket's Questions entry and the label answer.
+const GAP_OF = /\(Gap ([0-9A-Z]{6})\)$/;
+export const gapOf = (q) => String(q.text || '').match(GAP_OF)?.[1] || null;
+export function ownerItems(board, c = L.check(board.root, { answered: labelAnswers(board) }), nums = questionNumbers(board)) {
   const items = [];
+  const queued = new Map(c.queue.map((l) => [l.id, l]));
+  const merged = new Set();
   for (const t of B.loadAll(board, ['backlog', 'todo', 'in_progress', 'review'])) {
     const s = stateOf(board, t);
-    for (const q of s.openQuestions) items.push({ ref: `Q:${t.id}:${q.n}`, text: `${t.id} Q${q.n} [${t.status === 'todo' ? 'DoD stage' : 'work stage'}] ${q.text}` });
+    for (const q of s.openQuestions) {
+      const ref = `Q:${t.id}:${q.n}`;
+      const head = `${t.id} Q${q.n} [${t.status === 'todo' ? 'DoD stage' : 'work stage'}] ${q.text}`;
+      const g = gapOf(q);
+      const l = g && !merged.has(g) ? queued.get(g) : null;
+      if (!l) {
+        items.push({ ref, ticket: t.id, q: q.n, ask: q.text, text: head });
+        continue;
+      }
+      merged.add(g);
+      const lref = `L:${g}`;
+      items.push({ ref: !nums.has(ref) && nums.has(lref) ? lref : ref, refs: [ref, lref], ticket: t.id, q: q.n, ask: q.text, gap: g, at: l.at, text: `${head}; the Gap label stands at ${l.at}` });
+    }
     if (s.owner === 'dod') items.push({ ref: `O:${t.id}:dod:${s.need}`, choice: true, text: `${t.id} DoD not agreed after two round trips (DOD-32): agt owner ${t.id} agree|retry --words "..." (or agt amend)` });
     if (s.owner === 'rejections') items.push({ ref: `O:${t.id}:rejections:${s.need}`, choice: true, text: `${t.id} rejected twice (REV-4): agt owner ${t.id} retry-same|retry-new|accept --words "..."` });
     if (s.owner === 'stopped') items.push({ ref: `O:${t.id}:stopped:${s.stopped.at}`, choice: true, text: `${t.id} stopped [${t.status === 'todo' ? 'DoD stage' : t.status === 'review' ? 'review' : 'work stage'}]: ${s.stopped.why}: agt owner ${t.id} retry-same|retry-new --words "..." (or agt amend)` });
     if (s.owner === 'reexamine') items.push({ ref: `O:${t.id}:reexamine:${s.need}`, choice: true, text: reexamineText(t, s) });
     if (s.owner === 'raised-dod') items.push({ ref: `O:${t.id}:raised-dod:${s.need}`, choice: true, text: `${t.id} the reviewer of this raised light ticket finds its DoD wrong: agt owner ${t.id} keep --words "..." or agt amend` });
   }
-  for (const l of c.queue) items.push({ ref: `L:${l.id}`, text: `${l.kind} ${l.id} ${l.at} ${l.text}` });
+  for (const l of c.queue) if (!merged.has(l.id)) items.push({ ref: `L:${l.id}`, label: l, text: `${l.kind} ${l.id} ${l.at} ${l.text}` });
   return items;
+}
+
+// The open ticket question that asks about Gap <id> (agt ask --gap), if any.
+export function gapQuestion(board, id) {
+  for (const t of B.loadAll(board, ['todo', 'in_progress', 'review'])) {
+    const q = T.questions(t).find((x) => x.status === 'open' && gapOf(x) === id);
+    if (q) return { t, q };
+  }
+  return null;
 }
 
 // What the owner decides for a re-examined ticket, and how each answer is recorded.
@@ -136,26 +168,46 @@ export function answer(argv) {
     const said = T.oneLine(rest.join(' ')) || die('the owner\'s words are needed, as said (OWN-9)');
     const [kind, a, b] = ref.split(':');
     if (kind === 'O') die(`that one is the owner's choice for ticket ${a}: record it with agt owner ${a} <choice> --words "${said}"`);
+    // DPT39Y: a Gap asked in a ticket is one item; its answer goes to both places.
+    const answered = labelAnswers(board);
+    const labelAnswer = (id, via) => {
+      if (answered.has(id)) return null;
+      B.boardLog(board, 'label-answer', { id, words: said, via });
+      return `ANSWERED label ${id}: a Decision label with the same id replaces it where it stands (LBL-8, LBL-22)`;
+    };
     // Assumption E842B8: an answer to a label in the owner queue is kept on
     // the board log until a worker writes the Decision label in its place;
     // agt labels shows it as ANSWERED meanwhile.
     if (kind === 'L') {
-      if (!L.scan(board.root).labels.some((l) => l.id === a)) die(`no label ${a} in the code`);
-      B.boardLog(board, 'label-answer', { id: a, words: said });
-      return say(`ANSWERED label ${a}: a Decision label with the same id replaces it where it stands (LBL-8, LBL-22)`);
+      const partner = gapQuestion(board, a);
+      if (!partner && !L.scan(board.root).labels.some((l) => l.id === a)) die(`no label ${a} in the code`);
+      if (!partner) {
+        B.boardLog(board, 'label-answer', { id: a, words: said });
+        return say(`ANSWERED label ${a}: a Decision label with the same id replaces it where it stands (LBL-8, LBL-22)`);
+      }
+      return say(labelAnswer(a, `Q:${partner.t.id}:${partner.q.n}`), answerQuestion(board, partner.t, partner.q.n, said));
     }
     const t = B.get(board, a);
-    const qs = T.questions(t);
-    const q = qs.find((x) => x.n === Number(b)) || die(`${t.id} has no Q${b}`);
-    if (q.status !== 'open') die(`${t.id} Q${b} is already ${q.status}`);
-    q.status = 'answered';
-    q.sub.push(`→ "${said}" (owner, ${today()})`);
-    T.writeQuestions(t, qs);
-    B.save(board, t);
-    B.log(board, t.id, 'answer', { n: q.n, words: said });
-    const left = qs.filter((x) => x.status === 'open').length;
-    say(`ANSWERED ${t.id} Q${q.n}${left ? `; ${left} question(s) still open` : `; its worker continues${t.status === 'in_progress' ? ', writing a Decision label where the answer takes effect (TKT-14)' : ''}`}`);
+    const q = T.questions(t).find((x) => x.n === Number(b));
+    const out = answerQuestion(board, t, Number(b), said);
+    const g = q && gapOf(q);
+    say(out, g ? labelAnswer(g, `Q:${t.id}:${q.n}`) : null);
   });
+}
+
+// Marks a ticket question answered with the owner's words (TKT-14); the
+// line to say. The caller holds the board lock.
+function answerQuestion(board, t, n, said) {
+  const qs = T.questions(t);
+  const q = qs.find((x) => x.n === n) || die(`${t.id} has no Q${n}`);
+  if (q.status !== 'open') die(`${t.id} Q${n} is already ${q.status}`);
+  q.status = 'answered';
+  q.sub.push(`→ "${said}" (owner, ${today()})`);
+  T.writeQuestions(t, qs);
+  B.save(board, t);
+  B.log(board, t.id, 'answer', { n: q.n, words: said });
+  const left = qs.filter((x) => x.status === 'open').length;
+  return `ANSWERED ${t.id} Q${q.n}${left ? `; ${left} question(s) still open` : `; its worker continues${t.status === 'in_progress' ? ', writing a Decision label where the answer takes effect (TKT-14)' : ''}`}`;
 }
 
 // ----- stop (LIFE-T5, LIFE-T6) -----

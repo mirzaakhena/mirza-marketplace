@@ -980,6 +980,10 @@ agent lain tetap bekerja dalam lingkupnya sendiri.
 - **OWN-7.** Laporan tidak digabung dengan pertanyaan.
 - **OWN-8.** Yang memblokir pekerjaan didahulukan.
 - **OWN-9.** Jawaban dicatat dengan kata-kata owner.
+- **OWN-19.** Di daftar bernomor `agt questions`, `Gap` yang ditanyakan di
+  tiket (`agt ask --gap`) dan label `Gap`-nya adalah satu butir dengan satu
+  nomor; jawabannya dicatat di Questions tiket dan sebagai jawaban label
+  (§113).
 
 ### 9.3 What may be asked
 

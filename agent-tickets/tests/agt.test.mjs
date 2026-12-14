@@ -305,6 +305,41 @@ test('LIFE-T13: in the work stage only a Gap waits for the owner; submit is refu
   assert.match(r.k('next').out, new RegExp(`WORK ${id} resume w1 owner answered`));
 });
 
+// §113: a Gap asked in a ticket and its label in the owner queue are one item.
+test('§113: ask --gap and its Gap label are one numbered item; one answer marks both', () => {
+  const r = repo();
+  const id = todo(r);
+  started(r, id);
+  const g = r.k('label-id').out.trim();
+  fs.writeFileSync(path.join(r.dir, 'gap.js'), c(`Gap ${g}: refund dua kali boleh? (${id})`) + '\n');
+  assert.match(r.k('ask', id, 'refund dua kali?', '--gap', g, W).out, /ASKED \S+ Q1/);
+  let items = r.k('questions').out.split('\n').filter((l) => /^\d+\. /.test(l));
+  assert.equal(items.length, 1, items.join('\n'));
+  assert.match(items[0], new RegExp(`^1\\. ${id} Q1 \\[work stage\\] refund dua kali\\? \\(Gap ${g}\\); the Gap label stands at gap\\.js:1$`));
+  // the counts: one owner line in next, one item for the session-start hook
+  assert.equal(r.k('next').out.split('\n').filter((l) => l.startsWith('OWNER ')).length, 1);
+  assert.match(r.k('status').out, /^OWNER 1 ticket\(s\)/m);
+  const hook = sh(r.dir, AGT, ['session-start'], { input: JSON.stringify({ cwd: r.dir }) }).out;
+  assert.match(hook, /1 item\(s\) wait for the owner/);
+  assert.match(r.k('answer', '1', 'tidak boleh').out, new RegExp(`ANSWERED ${id} Q1[^\\n]*\\nANSWERED label ${g}`));
+  assert.match(r.k('show', id).out, /Q1 \[answered\] refund dua kali\? .*\n\s+→ "tidak boleh"/);
+  assert.match(r.k('labels').out, new RegExp(`^ANSWERED Gap ${g} gap\\.js:1: owner said "tidak boleh"`, 'm'));
+  assert.equal(r.k('questions').out.trim(), 'NONE');
+  // a label numbered before the question keeps its number; answering the label answers the question too
+  const id2 = todo(r, 'Kedua');
+  started(r, id2, { worker: { role: 'worker', agent: 'w2' } });
+  const g2 = r.k('label-id').out.trim();
+  fs.appendFileSync(path.join(r.dir, 'gap.js'), c(`Gap ${g2}: data pelanggan disimpan berapa lama?`) + '\n');
+  assert.match(r.k('questions').out, new RegExp(`^2\\. Gap ${g2} gap\\.js:2`, 'm'));
+  assert.match(r.k('ask', id2, 'berapa lama?', '--gap', g2, { role: 'worker', agent: 'w2' }).out, /ASKED/);
+  items = r.k('questions').out.split('\n').filter((l) => /^\d+\. /.test(l));
+  assert.deepEqual(items.map((l) => l.split(' ')[0]), ['2.']);
+  assert.match(items[0], new RegExp(`${id2} Q1 .*the Gap label stands at gap\\.js:2`));
+  assert.match(r.k('answer', '2', 'setahun').out, new RegExp(`ANSWERED label ${g2}[^\\n]*\\nANSWERED ${id2} Q1`));
+  assert.match(r.k('show', id2).out, /Q1 \[answered\]/);
+  assert.equal(r.k('questions').out.trim(), 'NONE');
+});
+
 test('LIFE-T14: submit needs a clean worktree, a Handoff, an unchanged contract; failing tests are named', () => {
   const r = repo();
   const id = todo(r);

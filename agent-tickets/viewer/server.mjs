@@ -8,8 +8,8 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, run, AgtError } from '../core/util.mjs';
-import { scanProjects, isBoard, MAX_DEPTH, boardSignature, boardState, liveSteps, ticketDetail, projectCard, boardHistory } from './snapshot.mjs';
-import { history, labelRows, questionRows, agentRows, agentDetail, hasScan, ownerCount, runningOf, finishedRuns } from './tabs.mjs';
+import { scanProjects, isBoard, MAX_DEPTH, boardSignature, boardState, liveSteps, ticketDetail, projectCard, boardHistory, ticketRows } from './snapshot.mjs';
+import { labelRows, questionRows, agentRows, agentDetail, hasScan, ownerCount, runningOf, finishedRuns } from './tabs.mjs';
 import { demoAnswer, demoSteps, decodeOverrides, BOARD_NAMES } from './demo.mjs';
 
 // kerjaan2's viewer answers on 4322; this one on its own port, so both can run.
@@ -96,14 +96,15 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1, lan = false,
     runsCache.set(p.name, { sig, rows });
     return rows;
   }
-  // History, too, is computed again only when a board file changed.
-  const histCache = new Map();
-  function historyOf(p) {
+  // The Tickets tab's rows (the board's cards with what their logs add),
+  // too, are computed again only when a board file changed.
+  const ticketsCache = new Map();
+  function ticketsOf(p) {
     const sig = boardSignature(p);
-    const hit = histCache.get(p.name);
+    const hit = ticketsCache.get(p.name);
     if (hit && hit.sig === sig) return hit.rows;
-    const rows = history(p);
-    histCache.set(p.name, { sig, rows });
+    const rows = ticketRows(p, state(p));
+    ticketsCache.set(p.name, { sig, rows });
     return rows;
   }
   // The replay's whole history (F34): read only when a page asks for it,
@@ -301,9 +302,9 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1, lan = false,
             if (!d) return json(res, { error: `no agent ${parts[4]} on this board` }, 404);
             return json(res, { ...d, now: Date.now() });
           }
-          if (parts.length === 4 && ['history', 'replay', 'labels', 'questions', 'agents', 'tests'].includes(parts[3])) {
+          if (parts.length === 4 && ['tickets', 'replay', 'labels', 'questions', 'agents', 'tests'].includes(parts[3])) {
             try {
-              if (parts[3] === 'history') return json(res, { rows: historyOf(p) });
+              if (parts[3] === 'tickets') return json(res, { rows: ticketsOf(p) });
               if (parts[3] === 'replay') return json(res, replayOf(p));
               if (parts[3] === 'labels') return json(res, { rows: labelRows(p) });
               if (parts[3] === 'questions') return json(res, { rows: questionRows(p) });

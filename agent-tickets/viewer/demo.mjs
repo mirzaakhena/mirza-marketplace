@@ -13,7 +13,7 @@
 // stream; a test run marked running started two minutes before that clock;
 // one idle worker is over the context limit; the Question numbers count
 // what was answered first, then what is open.
-import { statusAfter, phaseWords } from './snapshot.mjs';
+import { statusAfter, phaseWords, ticketStats, ticketRow, ticketOrder } from './snapshot.mjs';
 import { modelName } from './transcript.mjs';
 import { now as stampOf } from '../core/util.mjs';
 
@@ -621,45 +621,62 @@ function labelRows(b) {
 const labelText = (l) => (l.kind === 'Decision' ? `Decision ${l.id} (${l.origin}): ${l.body}` : `${l.kind} ${l.id}: ${l.body}`);
 
 // The list agt questions shows (ownerItems), numbered: what was answered
-// first (it was asked earlier), then what is open.
+// first (it was asked earlier), then what is open. A Gap asked in a ticket
+// and its open label are one item (DPT39Y). Each row carries its columns:
+// name, where, item (tabs.mjs questionRows).
 function questionItems(b) {
   const open = [];
   const answered = [];
+  const decided = new Set(b.fx.labels.filter((l) => l.kind === 'Decision').map((l) => l.id));
+  const openLabel = new Map(b.fx.labels.filter((l) => ['Gap', 'Assumption', 'Recommendation'].includes(l.kind) && !decided.has(l.id) && !l.answered).map((l) => [l.id, l]));
+  const merged = new Set();
   for (const x of b.tickets) {
     const { s, d } = x;
     const stage = s.status === 'todo' ? 'DoD stage' : s.status === 'review' ? 'review' : 'work stage';
-    for (let i = 1; i <= s.answered; i++) answered.push({ ref: `Q:${s.id}:${i}`, kind: 'question', ticket: s.id, text: `${s.id} Q${i} ${QUESTION_TEXTS[(i - 1) % QUESTION_TEXTS.length]}`, status: 'answered', answer: ANSWER_TEXTS[(i - 1) % ANSWER_TEXTS.length] });
-    for (const e of x.log.filter((y) => y.event === 'owner')) answered.push({ ref: `O:${s.id}:${e.choice}`, kind: 'choice', ticket: s.id, at: ms(e.t), text: `${s.id} owner chose ${e.choice}${(e.unmet || []).length ? ` (unmet Done when ${e.unmet.join(',')})` : ''}`, status: 'answered', answer: `"${e.words}"` });
+    for (let i = 1; i <= s.answered; i++) {
+      const q = QUESTION_TEXTS[(i - 1) % QUESTION_TEXTS.length];
+      answered.push({ ref: `Q:${s.id}:${i}`, kind: 'question', ticket: s.id, label: null, text: `${s.id} Q${i} ${q}`, status: 'answered', answer: ANSWER_TEXTS[(i - 1) % ANSWER_TEXTS.length], q: i, gap: null, name: `${s.id} Q${i}`, where: null, item: q });
+    }
+    for (const e of x.log.filter((y) => y.event === 'owner')) {
+      const item = `owner chose ${e.choice}${(e.unmet || []).length ? ` (unmet Done when ${e.unmet.join(',')})` : ''}`;
+      answered.push({ ref: `O:${s.id}:${e.choice}`, kind: 'choice', ticket: s.id, label: null, at: ms(e.t), text: `${s.id} ${item}`, status: 'answered', answer: `"${e.words}"`, name: s.id, where: null, item });
+    }
     if (!OPEN.includes(s.status) && s.status !== 'backlog') continue;
     for (let i = 1; i <= d.questions; i++) {
       const n = s.answered + i;
-      open.push({ ref: `Q:${s.id}:${n}`, kind: 'question', ticket: s.id, text: `${s.id} Q${n} [${s.status === 'todo' ? 'DoD stage' : 'work stage'}] ${QUESTION_TEXTS[(n - 1) % QUESTION_TEXTS.length]}`, status: 'open' });
+      const gap = s.gap && i === 1 ? s.gap : null;
+      const ask = QUESTION_TEXTS[(n - 1) % QUESTION_TEXTS.length] + (gap ? ` (Gap ${gap})` : '');
+      const head = `${s.id} Q${n} [${s.status === 'todo' ? 'DoD stage' : 'work stage'}] ${ask}`;
+      const l = gap && openLabel.get(gap);
+      if (l) merged.add(gap);
+      open.push({ ref: `Q:${s.id}:${n}`, kind: 'question', ticket: s.id, label: null, text: l ? `${head}; the Gap label stands at ${l.at}` : head, status: 'open', q: n, gap: l ? gap : null, name: `${s.id} Q${n}`, where: l ? l.at : null, item: ask });
     }
     const w = d.ownerWait;
-    const choice = (text) => open.push({ ref: `O:${s.id}:${w}`, kind: 'choice', ticket: s.id, text, status: 'open' });
+    const choice = (text) => open.push({ ref: `O:${s.id}:${w}`, kind: 'choice', ticket: s.id, label: null, text, status: 'open', name: s.id, where: null, item: text.slice(s.id.length + 1) });
     if (w === 'dod') choice(`${s.id} DoD not agreed after two round trips (DOD-32): agt owner ${s.id} agree|retry --words "..." (or agt amend)`);
     if (w === 'rejections') choice(`${s.id} rejected twice (REV-4): agt owner ${s.id} retry-same|retry-new|accept --words "..."`);
     if (w === 'stopped') choice(`${s.id} stopped [${stage}]: its tests reached the time limit twice: agt owner ${s.id} retry-same|retry-new --words "..." (or agt amend)`);
     if (w === 'reexamine') choice(`${s.id} re-examined after a cancelled blocker: the analyst proposes an amend: "Tanpa SMS, notifikasi cukup tampil di layar kasir": agt amend ${s.id} --words "..." | agt cancel ${s.id} --words "..." | keep it: agt set ${s.id} blocked_by=<without the cancelled one>`);
     if (w === 'raised-dod') choice(`${s.id} the reviewer of this raised light ticket finds its DoD wrong: agt owner ${s.id} keep --words "..." or agt amend`);
   }
-  const decided = new Set(b.fx.labels.filter((l) => l.kind === 'Decision').map((l) => l.id));
   for (const l of b.fx.labels.filter((x) => ['Gap', 'Assumption', 'Recommendation'].includes(x.kind))) {
-    const text = `${l.kind} ${l.id} ${l.at} ${labelText(l)}`;
-    if (decided.has(l.id)) answered.push({ ref: `L:${l.id}`, kind: 'label', ticket: null, label: l.id, text, status: 'decided', answer: '"see the Decision"' });
-    else if (l.answered) answered.push({ ref: `L:${l.id}`, kind: 'label', ticket: null, label: l.id, text, status: 'answered', answer: `"${l.answered}"` });
-    else open.push({ ref: `L:${l.id}`, kind: 'label', ticket: null, label: l.id, text, status: 'open' });
+    if (merged.has(l.id)) continue;
+    const row = { ref: `L:${l.id}`, kind: 'label', ticket: null, label: l.id, text: `${l.kind} ${l.id} ${l.at} ${labelText(l)}`, name: `${l.kind} ${l.id}`, where: l.at, item: l.body };
+    if (decided.has(l.id)) answered.push({ ...row, at: null, status: 'decided', answer: '"see the Decision"' });
+    else if (l.answered) answered.push({ ...row, at: null, status: 'answered', answer: `"${l.answered}"` });
+    else open.push({ ...row, status: 'open' });
   }
   const nums = new Map();
   [...answered, ...open].forEach((r, i) => {
     r.n = i + 1;
     nums.set(r.ref, r.n);
+    if (r.gap) nums.set(`L:${r.gap}`, r.n);
   });
   return { open, answered, nums };
 }
 function questionRows(b) {
   const { open, answered } = questionItems(b);
-  return [...open.map((r) => ({ label: null, ...r })), ...answered.reverse()];
+  return [...open, ...answered.reverse()];
 }
 
 function projectCard(b) {
@@ -671,20 +688,11 @@ function projectCard(b) {
   };
 }
 
-function historyRows(b) {
-  return b.tickets.filter((x) => x.s.status === 'done').map((x) => {
-    const land = x.log.filter((e) => e.event === 'land').at(-1);
-    const start = x.log.find((e) => e.event === 'start');
-    const landed = ms(land?.t);
-    const started = ms(start?.t);
-    return {
-      id: x.s.id, title: x.s.title, type: x.s.type, light: x.s.light, milestone: x.s.milestone,
-      landed, started, took: landed && started ? landed - started : null,
-      rejected: x.log.filter((e) => e.event === 'verdict' && e.result !== 'pass').length,
-      landBacks: x.log.filter((e) => e.event === 'land-back').length,
-      dodReturned: x.log.filter((e) => e.event === 'dod-verdict' && e.result === 'return').length,
-    };
-  }).sort((a, c) => (c.landed || 0) - (a.landed || 0) || c.id.localeCompare(a.id));
+// The Tickets tab (snapshot.mjs ticketRows), from the demo logs.
+function ticketsRows(b) {
+  const rank = ranks(b);
+  const cur = b.milestones.find((m) => m.current)?.id;
+  return ticketOrder(b.tickets.map((x) => ticketRow({ ...cardOf(b, x), rank: rank.has(x.s.id) ? rank.get(x.s.id) : null }, ticketStats(x.log))), cur);
 }
 
 function finishedRuns(b) {
@@ -910,7 +918,7 @@ export function demoAnswer(parts, query, { T0, now = Date.now(), info = {} } = {
   const what = parts[3];
   if (parts.length === 4) {
     if (what === 'board') return ok(boardAnswer(b, now));
-    if (what === 'history') return ok({ rows: historyRows(b) });
+    if (what === 'tickets') return ok({ rows: ticketsRows(b) });
     if (what === 'replay') return ok(replayOf(b, now));
     if (what === 'labels') return ok({ rows: labelRows(b) });
     if (what === 'questions') return ok({ rows: questionRows(b) });

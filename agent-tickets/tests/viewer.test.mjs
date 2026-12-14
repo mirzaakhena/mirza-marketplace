@@ -252,7 +252,7 @@ test('VIEW: agt view is refused to no role and checks its options', () => {
 // Label fixtures are written as c('...') so this file itself holds no label.
 const c = (text) => `// ${text}`;
 
-test('VIEW: the tabs: history with durations, label rows per kind, questions numbered as agt questions, agents', async () => {
+test('VIEW: the tabs: tickets as a table with durations, label rows per kind, questions numbered as agt questions, agents', async () => {
   const root3 = tmpdir('agt-view3-');
   const q = repo(root3, 'tabs');
   const WX = { role: 'worker', agent: 'wx1' };
@@ -308,6 +308,8 @@ test('VIEW: the tabs: history with durations, label rows per kind, questions num
     c(`TechDebt Shortcut ${ms}: tanpa validasi tanggal (${busy}).`),
     c(`TechDebt Shortcut ${ms}: tanpa cache.`),
     'module.exports = 1;', ''].join('\n'));
+  // §113: a Gap asked in a ticket is one item with its label
+  assert.equal(q.k('ask', busy, 'Nol boleh?', '--gap', g, { role: 'worker', agent: 'wx2' }).code, 0);
   // agt questions numbers the items; the owner answers one
   const listed = q.k('questions').out;
   const num = (text) => Number(listed.split('\n').find((l) => l.includes(text)).split('.')[0]);
@@ -321,15 +323,22 @@ test('VIEW: the tabs: history with durations, label rows per kind, questions num
   const s3 = await startServer({ root: root3, port: 0, depth: 1 });
   try {
     const before_ = files(path.join(q.dir, '.agent-tickets'));
-    // History
-    const h = (await getJson(s3.port, '/api/b/tabs/history')).body.rows;
-    assert.equal(h.length, 1);
-    assert.equal(h[0].id, id);
-    assert.ok(h[0].took >= 0 && h[0].landed >= h[0].started, JSON.stringify(h[0]));
-    assert.equal(h[0].rejected, 1);
-    assert.equal(h[0].landBacks, 0);
-    assert.equal(h[0].dodReturned, 1);
-    assert.match(h[0].milestone, /^MS-\d{10}/);
+    // Tickets: every ticket, in the Board's order (todo before done), with what its log adds
+    const h = (await getJson(s3.port, '/api/b/tabs/tickets')).body.rows;
+    assert.deepEqual(h.map((x) => [x.id, x.status]), [[busy, 'todo'], [id, 'done']]);
+    const landed = h[1];
+    assert.ok(landed.took >= 0 && landed.landed >= landed.started && landed.started >= landed.createdAt, JSON.stringify(landed));
+    assert.equal(landed.rejected, 1);
+    assert.equal(landed.landBacks, 0);
+    assert.equal(landed.dodReturned, 1);
+    assert.match(landed.milestone, /^MS-\d{10}/);
+    assert.equal(h[0].phaseText, 'waits for owner: question');
+    assert.equal(h[0].started, null);
+    assert.equal(h[0].took, null);
+    assert.equal(h[0].questions, 2);
+    // the same card fields as the board's tickets
+    const boardT = (await getJson(s3.port, '/api/b/tabs/board')).body.tickets;
+    for (const k of Object.keys(boardT[0])) assert.ok(k in h[0], `ticket row key ${k}`);
     // Labels, one row per label with kind, file:line, status, tickets
     const L = (await getJson(s3.port, '/api/b/tabs/labels')).body.rows;
     const by = (k) => L.filter((l) => l.kind === k);
@@ -339,6 +348,7 @@ test('VIEW: the tabs: history with durations, label rows per kind, questions num
     assert.deepEqual(by('Gap')[0].tickets, [id]);
     assert.equal(by('Gap')[0].status, 'queue');
     assert.equal(by('Gap')[0].n, num(`Gap ${g}`));
+    assert.equal(by('Gap')[0].n, num('Nol boleh?'));
     assert.deepEqual(by('Assumption')[0].refs, ['src.js:3']);
     assert.equal(by('Recommendation')[0].status, 'answered');
     assert.equal(by('Recommendation')[0].words, 'setuju');
@@ -361,6 +371,15 @@ test('VIEW: the tabs: history with durations, label rows per kind, questions num
     assert.deepEqual(open.map((x) => `${x.n}. ${x.text}`), stillListed);
     assert.ok(open.some((x) => x.kind === 'question' && x.ticket === busy && x.text.includes('Pakai koma')));
     assert.ok(open.some((x) => x.kind === 'label' && x.label === a));
+    // the columns, as structured fields
+    const qa = open.find((x) => x.label === a);
+    assert.deepEqual([qa.name, qa.where, qa.item], [`Assumption ${a}`, 'src.js:2', 'kategori diurutkan menurut kemunculan.']);
+    const qq = open.find((x) => x.text.includes('Pakai koma'));
+    assert.deepEqual([qq.name, qq.where, qq.item, qq.ticket, qq.q], [`${busy} Q1`, null, 'Pakai koma atau titik?', busy, 1]);
+    // §113: the Gap and its ticket question are one row, naming both
+    assert.ok(!open.some((x) => x.kind === 'label' && x.label === g));
+    const qg = open.find((x) => x.gap === g);
+    assert.deepEqual([qg.kind, qg.ticket, qg.where, qg.item, qg.n], ['question', busy, 'src.js:1', `Nol boleh? (Gap ${g})`, num('Nol boleh?')]);
     const ans = Q.find((x) => x.text.includes('Boleh kosong?'));
     assert.equal(ans.status, 'answered');
     assert.equal(ans.n, num('Boleh kosong?'));
@@ -369,7 +388,7 @@ test('VIEW: the tabs: history with durations, label rows per kind, questions num
     // Home's "need you": every open item of agt questions, the owner-queue labels too
     const card = (await getJson(s3.port, '/api/boards')).body.boards.find((x) => x.name === 'tabs');
     assert.equal(card.needYou, stillListed.length);
-    assert.ok(open.filter((x) => x.kind === 'label').length >= 2 && card.needYou > open.filter((x) => x.kind === 'question').length);
+    assert.ok(open.filter((x) => x.kind === 'label').length >= 1 && card.needYou > open.filter((x) => x.kind === 'question').length);
     // Agents: role, ticket, status, context
     const A = (await getJson(s3.port, '/api/b/tabs/agents')).body.rows;
     const ag = (x) => A.find((r) => r.agent === x);
@@ -392,6 +411,10 @@ test('VIEW: the tabs: history with durations, label rows per kind, questions num
     fs.appendFileSync(path.join(q.dir, '.agent-tickets', 'log', 'board.jsonl'), `${JSON.stringify({ t: '2026-12-13 10:00:00', event: 'gate-passed', id: ms, words: 'lolos', accepted: [`src.js:7 TechDebt Shortcut ${ms}: tanpa cache.`] })}\n`);
     const L2 = (await getJson(s3.port, '/api/b/tabs/labels')).body.rows.filter((l) => l.debt === 'Shortcut');
     assert.deepEqual(L2.map((l) => [l.at, l.status]), [['src.js:6', 'overdue'], ['src.js:7', 'accepted']]);
+    // §113: once answered, the asked Gap is still one row, answered, with its number
+    assert.match(q.k('answer', String(num('Nol boleh?')), 'tidak').out, new RegExp(`ANSWERED label ${g}`));
+    const Q2 = (await getJson(s3.port, '/api/b/tabs/questions')).body.rows.filter((x) => x.gap === g || x.label === g);
+    assert.deepEqual(Q2.map((x) => [x.kind, x.status, x.n, x.where]), [['question', 'answered', num('Nol boleh?'), 'src.js:1']]);
   } finally {
     await s3.close();
   }
@@ -775,8 +798,26 @@ test('VIEW DEMO: --demo parsed; boards held in memory with every status and ever
     for (const k of ['files', 'agt', 'latest', 'perTicket', 'transcript', 'calls']) assert.ok(k in agent, k);
     const tests = (await getJson(d.port, '/api/b/demo-shop/tests')).body;
     for (const res of ['pass', 'fail', 'timeout']) assert.ok(tests.finished.some((x) => x.result === res), res);
-    const hist = (await getJson(d.port, '/api/b/demo-shop/history')).body.rows;
-    assert.equal(hist.length, shop.counts.done);
+    // Tickets: every ticket, status by status in the Board's order, with the keys of a real board's rows
+    const trows = (await getJson(d.port, '/api/b/demo-shop/tickets')).body.rows;
+    const realRows = (await getJson(srv.port, '/api/b/shop/tickets')).body.rows;
+    assert.equal(trows.length, board.tickets.length);
+    for (const x of trows) assert.deepEqual(keys(x), keys(realRows[0]), x.id);
+    const STS = ['backlog', 'todo', 'in_progress', 'review', 'done', 'cancel'];
+    assert.deepEqual(trows.map((x) => STS.indexOf(x.status)), [...trows.map((x) => STS.indexOf(x.status))].sort((a, b) => a - b));
+    const done = trows.filter((x) => x.status === 'done');
+    assert.equal(done.length, shop.counts.done);
+    assert.ok(done.every((x, i) => !i || done[i - 1].landed >= x.landed) && done.every((x) => x.took > 0));
+    assert.ok(trows.some((x) => x.rejected) && trows.some((x) => x.landBacks) && trows.some((x) => x.dodReturned));
+    const cur = board.milestones.find((m) => m.current).id;
+    const todoRows = trows.filter((x) => x.status === 'todo');
+    const firstOther = todoRows.findIndex((x) => x.milestone !== cur);
+    assert.ok(firstOther < 0 || todoRows.slice(firstOther).every((x) => x.milestone !== cur), 'todo: the milestone in progress first');
+    // Question: the columns as structured fields, with the keys a real board gives
+    for (const x of questions) assert.ok(['name', 'where', 'item'].every((k) => k in x), JSON.stringify(x));
+    const gapQ = questions.find((x) => x.status === 'open' && x.gap === 'R4TQ8N');
+    assert.ok(gapQ && gapQ.where === 'src/returns/policy.js:14' && !questions.some((x) => x.label === 'R4TQ8N'), 'the asked Gap is one item');
+    assert.equal(labels.find((l) => l.id === 'R4TQ8N').n, gapQ.n);
     const rhist = (await getJson(srv.port, '/api/b/shop/replay')).body;
     const replay = (await getJson(d.port, '/api/b/demo-shop/replay')).body;
     assert.deepEqual(keys(replay), keys(rhist));

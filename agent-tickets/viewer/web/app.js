@@ -7,25 +7,27 @@
 // worker|reviewer> keeps one role and agent=<id> opens an agent's detail
 // (apane=<files|agt|calls>, none: tickets served)
 // (an old tab=control&sub=agents address is turned into tab=agents);
-// tab=tests shows the test runs going now and the latest finished.
+// tab=tests shows the test runs going now and the latest finished;
+// tab=tickets shows every ticket as a table, st=<status> keeping one status
+// (an old tab=history address is turned into tab=tickets).
 'use strict';
 
 const STATUSES = ['backlog', 'todo', 'in_progress', 'review', 'done', 'cancel'];
 const LABEL = { backlog: 'Backlog', todo: 'Todo', in_progress: 'In progress', review: 'Review', done: 'Done', cancel: 'Cancel' };
 // Cancelled tickets stay out of sight until asked for, as in kerjaan2's viewer.
 const HIDDEN_BY_DEFAULT = ['cancel'];
-// Board tabs (§112): Board, History (F58), Control, whose sub-tabs are
+// Board tabs (§112): Board, Tickets (the board as a table), Control, whose sub-tabs are
 // Question and one per label kind, Agents, and Tests (owner's idea #3).
 const KINDS = ['TechDebt', 'Gap', 'Decision', 'Assumption', 'Recommendation'];
 // The owner may rename the tab that holds the sub-tabs: its label is here only.
 const CONTROL_LABEL = 'Control';
 const SUB_TABS = [{ id: 'question', label: 'Question' }, ...KINDS.map((k) => ({ id: k.toLowerCase(), label: k, kind: k }))];
-const BOARD_TABS = [{ id: 'board', label: 'Board' }, { id: 'history', label: 'History' }, { id: 'control', label: CONTROL_LABEL }, { id: 'agents', label: 'Agents' }, { id: 'tests', label: 'Tests' }];
+const BOARD_TABS = [{ id: 'board', label: 'Board' }, { id: 'tickets', label: 'Tickets' }, { id: 'control', label: CONTROL_LABEL }, { id: 'agents', label: 'Agents' }, { id: 'tests', label: 'Tests' }];
 const VIEWS = [...BOARD_TABS, ...SUB_TABS];
-// The view open: board, history, or the sub-tab of Control.
+// The view open: board, tickets, agents, tests, or the sub-tab of Control.
 const tabOf = () => {
   const tab = S.route.q.get('tab');
-  if (tab === 'history' || tab === 'agents' || tab === 'tests') return tab;
+  if (tab === 'tickets' || tab === 'agents' || tab === 'tests') return tab;
   if (tab !== 'control') return 'board';
   const sub = S.route.q.get('sub');
   return SUB_TABS.some((t) => t.id === sub) ? sub : 'question';
@@ -944,17 +946,17 @@ function timeline(t) {
   ])) }];
 }
 
-// ----- the table tabs: History, Question, label kinds, Agents -----
+// ----- the table tabs: Tickets, Question, label kinds, Agents, Tests -----
 // Their look is skeleto explorer's queue: plain tables in a box that
 // scrolls sideways on its own, a search box that keeps the rows holding
 // the text and counts "n of all", a file path that breaks only after a
 // slash, and "referred to n×" under a label.
-const DATA_OF = { history: 'history', question: 'questions', agents: 'agents', tests: 'tests' };
+const DATA_OF = { tickets: 'tickets', question: 'questions', agents: 'agents', tests: 'tests' };
 const dataOf = (tab) => DATA_OF[tab] || 'labels';
 function tabCount(t) {
   if (t.id === 'board') return null;
   if (t.id === 'control') return tabCount(SUB_TABS[0]); // what waits for the owner
-  if (t.id === 'history') return S.board ? S.board.tickets.filter((x) => x.status === 'done').length : null;
+  if (t.id === 'tickets') return S.board ? S.board.tickets.length : null;
   if (t.id === 'question') return S.tabs.questions?.rows ? S.tabs.questions.rows.filter((r) => r.status === 'open').length : null;
   // agents at work: an agent is at work exactly when a ticket has it as its working agent
   if (t.id === 'agents') return S.board ? S.board.tickets.filter((x) => x.working).length || null : null;
@@ -994,7 +996,7 @@ function tabPage(tab) {
 }
 
 const LEADS = {
-  history: 'Every landed ticket, newest first, from its ticket log: time from its first start to landing, rejections, land-backs, DoD returned.',
+  tickets: 'Every ticket of the board as a table, in the Board\'s order: its situation in the cards\' words, its times from the ticket log, rejections, land-backs, DoD returned.',
   question: 'Everything agt questions lists, by the number the owner uses ("nomor 3"), then what was answered. An item agt questions has not listed yet has no number.',
   TechDebt: 'Debts in the code: Planned (a skeleton waiting for its layer) and Shortcut (a short cut due at its milestone gate).',
   Gap: 'Business gaps the owner has not decided yet. Open ones are in the owner queue.',
@@ -1015,11 +1017,11 @@ function tabBody() {
   const lead = topOf() === 'control' ? null : LEADS[def.kind || tab];
   fill($('#lead'), lead);
   $('#lead').hidden = !lead;
-  if (tab !== 'agents' && tab !== 'tests') fill($('#toolslot'));
+  if (tab !== 'agents' && tab !== 'tests' && tab !== 'tickets') fill($('#toolslot'));
   const keepX = $('.tablewrap', body)?.scrollLeft || 0;
   if (!d) return fill(body, h('p', { class: 'note' }, 'Loading…'));
   if (d.error) return fill(body, h('p', { class: 'note err' }, d.error));
-  const built = tab === 'history' ? historyTable(d.rows) : tab === 'question' ? questionTable(d.rows) : tab === 'agents' ? agentsTable(d.rows) : tab === 'tests' ? testsTables(d) : labelTable(def.kind, d.rows.filter((r) => r.kind === def.kind));
+  const built = tab === 'tickets' ? ticketsTable(d.rows) : tab === 'question' ? questionTable(d.rows) : tab === 'agents' ? agentsTable(d.rows) : tab === 'tests' ? testsTables(d) : labelTable(def.kind, d.rows.filter((r) => r.kind === def.kind));
   fill(body, built);
   // The search: rows without the text are hidden; a day row stays while a row under it shows.
   const q = (S.route.q.get('q') || '').trim().toLowerCase();
@@ -1065,42 +1067,76 @@ const none = (text) => h('p', { class: 'empty' }, text);
 const where = (at) => h('code', { class: 'path' }, String(at).split('/').flatMap((part, i, all) => (i < all.length - 1 ? [`${part}/`, h('wbr')] : [part])));
 const ticketLinks = (ids) => (ids && ids.length ? ids.flatMap((id, i) => [i ? ' ' : null, h('button', { class: 'idlink', title: `Open ticket ${id}`, onclick: () => openTicket(id) }, id)]) : '—');
 const STATUS_WORDS = { queue: 'in owner queue', answered: 'answered', decided: 'decided', planned: 'planned', due: 'due now', overdue: 'overdue', accepted: 'accepted for good', later: 'later', open: 'open', gone: 'gone' };
-const labelStatus = (l) => h('span', { class: `st st-${l.status}`, title: l.words ? `Owner said: "${l.words}"` : null }, STATUS_WORDS[l.status] || l.status, l.n ? ` · nomor ${l.n}` : null);
+// Owner decision A: a label in the owner queue says so loudly, with its number.
+const labelStatus = (l) => (l.status === 'queue'
+  ? h('span', { class: 'st st-waiting', title: l.n ? `In the owner queue: agt answer ${l.n} "<words>"` : 'In the owner queue; agt questions has not given it a number yet' }, 'waiting for you', l.n ? ` · nomor ${l.n}` : null)
+  : h('span', { class: `st st-${l.status}`, title: l.words ? `Owner said: "${l.words}"` : null }, STATUS_WORDS[l.status] || l.status, l.n ? ` · nomor ${l.n}` : null));
 function referrers(l) {
   if (!l.id) return null;
   if (!l.refs.length) return h('div', { class: 'muted small' }, 'not referred to');
   return h('details', { class: 'refs' }, h('summary', {}, `referred to ${l.refs.length}×`), l.refs.map((r) => h('div', {}, where(r))));
 }
 
-function historyTable(rows) {
-  if (!rows.length) return none('Nothing has landed on main yet.');
-  const days = new Map();
-  for (const r of rows) {
-    const d = r.landed ? new Date(r.landed) : null;
-    const day = d ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` : 'undated';
-    (days.get(day) || days.set(day, []).get(day)).push(r);
-  }
-  const heads = [['Landed'], ['Ticket', 'c-text'], ['ID', 'c-id'], ['Type'], ['Light'], ['Milestone', 'c-id'], ['Start to landed', 'num'], ['Rejected', 'num'], ['Land-backs', 'num'], ['DoD returned', 'num']];
-  return table(heads, [...days.entries()].map(([day, list]) => [
-    h('tr', { class: 'day' }, h('td', { colspan: heads.length }, day, h('span', { class: 'muted' }, ` · ${list.length} landed`))),
-    list.map((r) => tr([
-      [r.landed ? `${pad(new Date(r.landed).getHours())}:${pad(new Date(r.landed).getMinutes())}` : '–', 'mono'],
-      [h('button', { class: 'linkish', onclick: () => openTicket(r.id) }, r.title), 'c-text'],
-      [shortId(r.id), 'c-id'], [r.type], [r.light ? 'light' : '–'], [r.milestone ? h('span', { class: 'mono small', title: msName(r.milestone) }, r.milestone) : '–', 'c-id'],
-      [r.took !== null ? span(r.took) : '–', 'num'], [r.rejected || '–', `num${r.rejected ? ' bad' : ''}`], [r.landBacks || '–', `num${r.landBacks ? ' bad' : ''}`],
-      [r.dodReturned ? (r.dodReturned > 1 ? `yes, ${r.dodReturned}×` : 'yes') : '–', `num${r.dodReturned ? ' warn' : ''}`],
-    ])),
+// The Tickets tab: every ticket as a row, a sub-tab per status (st=, none: All).
+const tsubOf = () => (STATUSES.includes(S.route.q.get('st')) ? S.route.q.get('st') : null);
+const ENDED = { done: 'landed', cancel: 'cancelled' };
+function ticketState(t) {
+  if (t.status === 'done' || t.status === 'backlog' || t.status === 'cancel') return h('span', { class: 'muted' }, t.phaseText);
+  return [h('span', { class: `ph ${phClass(t.phase)}` }, t.phaseText), t.questions ? h('span', { class: 'qbadge', title: `${t.questions} open question(s)` }, `? ${t.questions}`) : null];
+}
+function ticketWork(t) {
+  const run = S.running.filter((x) => x.ticket === t.id);
+  const bits = [
+    t.working ? h('div', { class: 'live' }, h('span', { class: 'who' }, h('i', { class: 'pulse' }), `${t.working.role} at work`, t.working.since ? [' · ', since(t.working.since)] : null)) : null,
+    run.length ? h('div', { class: 'testing' }, h('i', { class: 'pulse' }), h('span', {}, 'tests running', run[0].started ? [' · ', since(run[0].started)] : null)) : null,
+  ].filter(Boolean);
+  return bits.length ? bits : '–';
+}
+function took(t) {
+  if (t.took !== null && t.took !== undefined) return span(t.took);
+  if (t.started && (t.status === 'in_progress' || t.status === 'review')) return since(t.started);
+  return '–';
+}
+function ticketsTable(all) {
+  const st = tsubOf();
+  const pick = h('div', { class: 'segmented', role: 'group', 'aria-label': 'Tickets by status' }, [null, ...STATUSES].map((s) => h('button', {
+    'aria-pressed': String(s === st), onclick: () => { setParams({ st: s }); tabBody(); },
+  }, s ? LABEL[s] : 'All', ' ', h('span', { class: 'muted' }, s ? all.filter((t) => t.status === s).length : all.length))));
+  fill($('#toolslot'), pick);
+  const rows = st ? all.filter((t) => t.status === st) : all;
+  if (!rows.length) return none(st ? `No ticket in ${LABEL[st]}.` : 'No ticket on this board yet.');
+  const heads = [['ID', 'c-id'], ['Title', 'c-text'], ['Type'], ['Light'], ['Milestone', 'c-id'], ['Situation'], ['At work'], ['Created'], ['Started'], ['Landed / cancelled'], ['Start to end', 'num'], ['Rejected', 'num'], ['Land-backs', 'num'], ['DoD returned', 'num']];
+  const row = (t) => tr([
+    [copyId(t.id), 'c-id'],
+    [h('button', { class: 'linkish', onclick: () => openTicket(t.id) }, t.title), 'c-text'],
+    [t.type], [t.light ? 'light' : '–'], [t.milestone ? h('span', { class: 'mono small', title: msName(t.milestone) }, t.milestone) : '–', 'c-id'],
+    [ticketState(t), 'nowrap'], [ticketWork(t), 'nowrap'],
+    [dayClock(t.createdAt), 'mono nowrap small'], [dayClock(t.started), 'mono nowrap small'],
+    [ENDED[t.status] ? h('span', { title: ENDED[t.status] }, dayClock(t.status === 'done' ? t.landed : t.cancelled || t.last)) : '–', 'mono nowrap small'],
+    [took(t), 'num'], [t.rejected || '–', `num${t.rejected ? ' bad' : ''}`], [t.landBacks || '–', `num${t.landBacks ? ' bad' : ''}`],
+    [t.dodReturned ? (t.dodReturned > 1 ? `yes, ${t.dodReturned}×` : 'yes') : '–', `num${t.dodReturned ? ' warn' : ''}`],
+  ], { class: `${S.route.q.get('t') === t.id ? 'sel' : ''}${t.ownerWait ? ' open' : ''}`.trim() || null });
+  // In All the rows are grouped by status, in the Board's order.
+  return table(heads, st ? rows.map(row) : STATUSES.filter((s) => rows.some((t) => t.status === s)).map((s) => [
+    h('tr', { class: 'day' }, h('td', { colspan: heads.length }, LABEL[s], h('span', { class: 'muted' }, ` · ${rows.filter((t) => t.status === s).length}`))),
+    rows.filter((t) => t.status === s).map(row),
   ]));
 }
 
 const Q_KIND = { question: 'ticket question', choice: 'owner choice', label: 'code label' };
+// The Label column: a ticket's id opens its drawer.
+const qName = (r) => (r.ticket
+  ? [h('button', { class: 'idlink', title: `Open ticket ${r.ticket}`, onclick: () => openTicket(r.ticket) }, r.ticket), r.q ? ` Q${r.q}` : null, r.gap ? h('div', { class: 'muted small' }, `Gap ${r.gap}`) : null]
+  : r.name || '–');
 function questionTable(rows) {
   if (!rows.length) return none('Nothing waits for the owner, and nothing was answered yet.');
-  return table([['No.', 'num'], ['Status'], ['Kind'], ['Item', 'c-text'], ['Answer', 'c-text']], rows.map((r) => tr([
+  return table([['No.', 'num'], ['Status'], ['Kind'], ['Label', 'c-id'], ['Where', 'c-where'], ['Item', 'c-text'], ['Answer', 'c-text']], rows.map((r) => tr([
     [r.n ? h('b', { class: 'qn', title: `nomor ${r.n}` }, r.n) : h('span', { class: 'muted', title: 'not listed by agt questions yet' }, '–'), 'num'],
     [h('span', { class: `st st-${r.status}` }, STATUS_WORDS[r.status] || r.status)],
     [Q_KIND[r.kind] || r.kind, 'nowrap'],
-    [inline(r.text), 'c-text'],
+    [qName(r), 'c-id'],
+    [r.where ? where(r.where) : '–', 'c-where'],
+    [inline(r.item ?? r.text), 'c-text'],
     [r.answer ? inline(r.answer) : '–', 'c-text'],
   ], { class: r.status === 'open' ? 'open' : null })));
 }
@@ -1360,7 +1396,7 @@ function connect(name) {
       replayPaint(false);
     }
     await loadBoard();
-    loadTabs(['questions', ...(tabOf() === 'history' || S.tabs.history ? ['history'] : []), ...(tabOf() === 'agents' ? ['agents'] : []), ...(tabOf() === 'tests' ? ['tests'] : [])]);
+    loadTabs(['questions', ...(tabOf() === 'tickets' || S.tabs.tickets ? ['tickets'] : []), ...(tabOf() === 'agents' ? ['agents'] : []), ...(tabOf() === 'tests' ? ['tests'] : [])]);
     if (S.route.q.get('t')) loadTicket();
     refreshAgent();
   });
@@ -1374,11 +1410,12 @@ function connect(name) {
     if (S.board && !R) columns();
     topBar();
     if (tabOf() === 'tests') loadTabs(['tests']);
+    if (tabOf() === 'tickets' && S.tabs.tickets) tabBody();
   });
   es.addEventListener('live', (ev) => {
     try { S.steps = JSON.parse(ev.data); } catch {}
     if (S.board && !R) columns();
-    if (tabOf() === 'agents' && S.tabs.agents) tabBody();
+    if ((tabOf() === 'agents' && S.tabs.agents) || (tabOf() === 'tickets' && S.tabs.tickets)) tabBody();
     if (S.ticket && !S.ticket.error) drawer();
     refreshAgent();
   });
@@ -1420,6 +1457,7 @@ async function route() {
   const prev = S.route;
   S.route = readRoute();
   if (S.route.page === 'board' && S.route.q.get('tab') === 'control' && S.route.q.get('sub') === 'agents') setParams({ tab: 'agents', sub: null });
+  if (S.route.page === 'board' && S.route.q.get('tab') === 'history') setParams({ tab: 'tickets' });
   S.pickerOpen = false;
   clearInterval(timer);
   if (S.route.page === 'board') {
@@ -1440,7 +1478,7 @@ async function route() {
     if (!same) await loadBoard();
     else boardPage();
     // The label tabs and Question show their counts on every tab.
-    loadTabs(['labels', 'questions', ...(tabOf() === 'history' ? ['history'] : []), ...(tabOf() === 'agents' ? ['agents'] : []), ...(tabOf() === 'tests' ? ['tests'] : [])]);
+    loadTabs(['labels', 'questions', ...(tabOf() === 'tickets' ? ['tickets'] : []), ...(tabOf() === 'agents' ? ['agents'] : []), ...(tabOf() === 'tests' ? ['tests'] : [])]);
     loadTicket();
     loadAgent();
   } else {
@@ -1515,7 +1553,7 @@ async function demoChanged() {
     connect(S.route.name);
     await loadBoard();
     const tab = tabOf();
-    loadTabs(['labels', 'questions', ...(tab === 'history' || S.tabs.history ? ['history'] : []), ...(tab === 'agents' ? ['agents'] : []), ...(tab === 'tests' ? ['tests'] : [])]);
+    loadTabs(['labels', 'questions', ...(tab === 'tickets' || S.tabs.tickets ? ['tickets'] : []), ...(tab === 'agents' ? ['agents'] : []), ...(tab === 'tests' ? ['tests'] : [])]);
     loadTicket();
     loadAgent();
   }

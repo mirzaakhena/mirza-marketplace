@@ -1,12 +1,12 @@
-// The data of the board tabs past Board: History, Question, one tab per
-// label kind, and Agents. Computed with the code agt uses (labels.mjs,
+// The data of the board tabs past Board: Question, one tab per label kind,
+// Agents and Tests (the Tickets tab is snapshot.mjs ticketRows). Computed with the code agt uses (labels.mjs,
 // cmd-dod.mjs ownerItems, context.mjs); nothing here writes.
 import fs from 'node:fs';
 import path from 'node:path';
 import * as B from '../core/board.mjs';
 import * as T from '../core/ticket.mjs';
 import * as L from '../core/labels.mjs';
-import { ownerItems, questionNumbers } from '../core/cmd-dod.mjs';
+import { ownerItems, questionNumbers, gapOf } from '../core/cmd-dod.mjs';
 import { labelAnswers } from '../core/cmd-board.mjs';
 import { gitTry } from '../core/util.mjs';
 import { openProject, boardSignature } from './snapshot.mjs';
@@ -16,31 +16,6 @@ import { runningTests } from '../core/testrun.mjs';
 const ms = (t) => (t ? new Date(String(t).replace(' ', 'T')).getTime() : null);
 const TICKET_ID = /\b\d{12}(?:-\d+)?\b/g;
 export const KINDS = ['TechDebt', 'Gap', 'Decision', 'Assumption', 'Recommendation'];
-
-// ----- History (F58) -----
-
-// One row per landed ticket: when it landed, how long from its first
-// `start` to its last `land`, how often it was rejected or sent back by
-// land, and whether its DoD was ever returned.
-export function history(p) {
-  const board = openProject(p);
-  const rows = [];
-  for (const t of B.loadAll(board, ['done'])) {
-    const log = B.readLog(board, t.id);
-    const land = log.filter((e) => e.event === 'land').at(-1);
-    const start = log.find((e) => e.event === 'start');
-    const landed = ms(land?.t);
-    const started = ms(start?.t);
-    rows.push({
-      id: t.id, title: t.title, type: t.fm.type || 'task', light: !!t.fm.light, milestone: t.fm.milestone || null,
-      landed, started, took: landed && started ? landed - started : null,
-      rejected: log.filter((e) => e.event === 'verdict' && e.result !== 'pass').length,
-      landBacks: log.filter((e) => e.event === 'land-back').length,
-      dodReturned: log.filter((e) => e.event === 'dod-verdict' && e.result === 'return').length,
-    });
-  }
-  return rows.sort((a, b) => (b.landed || 0) - (a.landed || 0) || b.id.localeCompare(a.id));
-}
 
 // ----- code labels -----
 
@@ -104,6 +79,13 @@ export function labelRows(p) {
   const answered = new Map(c.answered.map((l) => [l.id, l.words]));
   const decided = new Set(c.labels.filter((l) => l.kind === 'Decision').map((l) => l.id));
   const gates = blog.filter((e) => e.event === 'gate-passed');
+  const asked = gapAsks(board);
+  // DPT39Y: a Gap asked in a ticket has the number of that one item.
+  const numOf = (id) => {
+    const q = asked.get(id);
+    const ref = q && (nums.has(q) || !nums.has(`L:${id}`)) ? q : `L:${id}`;
+    return nums.get(ref);
+  };
   const acceptedAtGate = (l) => gates.some((g) => g.id === l.milestone && (g.accepted || []).some((x) => x === `${l.at} ${l.text}` || x.endsWith(` ${l.text}`)));
   return c.labels.map((l) => {
     const [file, line] = [l.at.slice(0, l.at.lastIndexOf(':')), Number(l.at.slice(l.at.lastIndexOf(':') + 1))];
@@ -126,10 +108,19 @@ export function labelRows(p) {
     } else {
       row.status = queued.has(l.id) ? 'queue' : answered.has(l.id) ? 'answered' : decided.has(l.id) ? 'decided' : 'queue';
       if (answered.has(l.id)) row.words = answered.get(l.id);
-      if (nums.has(`L:${l.id}`)) row.n = nums.get(`L:${l.id}`);
+      if (numOf(l.id) !== undefined) row.n = numOf(l.id);
     }
     return row;
   });
+}
+
+// The open ticket questions asked about a Gap (agt ask --gap): Gap id -> ref.
+function gapAsks(board) {
+  const out = new Map();
+  for (const t of B.loadAll(board, ['backlog', 'todo', 'in_progress', 'review'])) {
+    for (const q of T.questions(t)) if (q.status === 'open' && gapOf(q) && !out.has(gapOf(q))) out.set(gapOf(q), `Q:${t.id}:${q.n}`);
+  }
+  return out;
 }
 
 // ----- Question -----
@@ -139,21 +130,30 @@ export function labelRows(p) {
 // an item no agt questions has listed yet shows no number. Answered items
 // are the ticket questions marked otherwise than open, the owner's choices
 // in the ticket logs, and the label answers on the board log.
+// Each row carries its columns: name (the Label column: "<Kind> <id>",
+// "<ticket> Q<n>", or the ticket of an owner's choice), where (file:line or
+// null), item (the text without what name and where already say).
 export function questionRows(p) {
   const board = openProject(p);
   const blog = B.readBoardLog(board);
   const nums = questionNumbers(board, blog);
   const c = L.check(p.dir, { answered: labelAnswers(board), scanned: scanOf(p) });
-  const kindOf = (ref) => ({ Q: 'question', O: 'choice', L: 'label' }[ref[0]]);
-  const rows = ownerItems(board, c).map((it) => ({
-    n: nums.get(it.ref) ?? null, ref: it.ref, kind: kindOf(it.ref), ticket: it.ref[0] === 'L' ? null : it.ref.split(':')[1],
-    label: it.ref[0] === 'L' ? it.ref.slice(2) : null, text: it.text, status: 'open',
-  }));
+  const labels = new Map(c.labels.map((l) => [l.id, l]));
+  const rows = ownerItems(board, c, nums).map((it) => {
+    const row = { n: nums.get(it.ref) ?? null, ref: it.ref, kind: it.label ? 'label' : it.choice ? 'choice' : 'question', ticket: it.ticket || (it.choice ? it.ref.split(':')[1] : null), label: it.label ? it.label.id : null, text: it.text, status: 'open' };
+    if (it.label) return { ...row, name: `${it.label.kind} ${it.label.id}`, where: it.label.at, item: bodyOf(it.label) };
+    if (it.choice) return { ...row, name: row.ticket, where: null, item: it.text.slice(row.ticket.length + 1) };
+    return { ...row, q: it.q, gap: it.gap || null, name: `${it.ticket} Q${it.q}`, where: it.at || null, item: it.ask };
+  });
   const qnumAt = blog.filter((e) => e.event === 'qnum');
   for (const t of B.loadAll(board)) {
     for (const q of T.questions(t).filter((x) => x.status !== 'open')) {
       const ref = `Q:${t.id}:${q.n}`;
-      rows.push({ n: nums.get(ref) ?? null, ref, kind: 'question', ticket: t.id, text: `${t.id} Q${q.n} ${q.text}`, status: q.status, answer: q.sub.join(' ') });
+      const g = gapOf(q);
+      rows.push({
+        n: nums.get(ref) ?? (g ? nums.get(`L:${g}`) : undefined) ?? null, ref, kind: 'question', ticket: t.id, label: null, text: `${t.id} Q${q.n} ${q.text}`, status: q.status, answer: q.sub.join(' '),
+        q: q.n, gap: g, name: `${t.id} Q${q.n}`, where: g && labels.get(g) && labels.get(g).kind !== 'Decision' ? labels.get(g).at : null, item: q.text,
+      });
     }
     // An owner's choice made: the number its item had is the oldest one
     // given for this ticket's choices before it was made and not yet used.
@@ -161,22 +161,23 @@ export function questionRows(p) {
     for (const e of B.readLog(board, t.id).filter((x) => x.event === 'owner')) {
       const hit = qnumAt.find((q) => q.ref.startsWith(`O:${t.id}:`) && !used.has(q.n) && String(q.t) <= String(e.t));
       if (hit) used.add(hit.n);
+      const item = `owner chose ${e.choice}${e.on === 'stopped' ? ' after the ticket stopped' : ''}${(e.unmet || []).length ? ` (unmet Done when ${e.unmet.join(',')})` : ''}`;
       rows.push({
-        n: hit ? hit.n : null, ref: hit?.ref || null, kind: 'choice', ticket: t.id, at: ms(e.t),
-        text: `${t.id} owner chose ${e.choice}${e.on === 'stopped' ? ' after the ticket stopped' : ''}${(e.unmet || []).length ? ` (unmet Done when ${e.unmet.join(',')})` : ''}`,
-        status: 'answered', answer: e.words ? `"${e.words}"` : '',
+        n: hit ? hit.n : null, ref: hit?.ref || null, kind: 'choice', ticket: t.id, label: null, at: ms(e.t),
+        text: `${t.id} ${item}`, status: 'answered', answer: e.words ? `"${e.words}"` : '', name: t.id, where: null, item,
       });
     }
   }
-  const labels = new Map(c.labels.map((l) => [l.id, l]));
   const open = new Set(c.queue.map((l) => l.id));
   for (const e of blog.filter((x) => x.event === 'label-answer')) {
-    if (open.has(e.id)) continue;
+    // DPT39Y: a label answered with its ticket question shows as that question.
+    if (open.has(e.id) || e.via) continue;
     const l = labels.get(e.id);
     rows.push({
       n: nums.get(`L:${e.id}`) ?? null, ref: `L:${e.id}`, kind: 'label', ticket: null, label: e.id, at: ms(e.t),
       text: l ? `${l.kind} ${l.id} ${l.at} ${l.text}` : `label ${e.id} (no longer in the code)`,
       status: !l ? 'gone' : l.kind === 'Decision' ? 'decided' : 'answered', answer: `"${e.words}"`,
+      name: l ? `${l.kind} ${l.id}` : `label ${e.id}`, where: l ? l.at : null, item: l ? bodyOf(l) : '(no longer in the code)',
     });
   }
   // Open first, in number order; then the answered ones, newest number first.

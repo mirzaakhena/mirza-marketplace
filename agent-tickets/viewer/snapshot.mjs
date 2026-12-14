@@ -178,6 +178,48 @@ export function boardState(p) {
   };
 }
 
+// ----- the Tickets tab: the board as a table (F58) -----
+
+// What a ticket's log adds to its card for the Tickets tab: when it was
+// created, first started and cancelled, and how often it was rejected,
+// sent back by land, or had its DoD returned.
+export function ticketStats(log) {
+  const first = (ev) => ms(log.find((e) => e.event === ev)?.t);
+  const count = (f) => log.filter(f).length;
+  return {
+    createdAt: first('created'), started: first('start'), cancelled: ms(log.filter((e) => e.event === 'cancelled').at(-1)?.t),
+    rejected: count((e) => e.event === 'verdict' && e.result !== 'pass'),
+    landBacks: count((e) => e.event === 'land-back'),
+    dodReturned: count((e) => e.event === 'dod-verdict' && e.result === 'return'),
+  };
+}
+// One row: the card (with its rank) and its stats; took is from the first
+// start to landing (done) or cancelling (cancel), null otherwise.
+export function ticketRow(card, stats) {
+  const end = card.status === 'done' ? card.landed : card.status === 'cancel' ? stats.cancelled || card.last : null;
+  const createdAt = stats.createdAt ?? ms(card.created);
+  return { ...card, ...stats, createdAt, took: end && stats.started ? end - stats.started : null };
+}
+// The rows in the Board's order: status by status as its columns stand;
+// todo by milestone (the one in progress first, none last) and agt next's
+// rank inside; done newest landed first; cancel newest first; the others
+// by id.
+export function ticketOrder(rows, current) {
+  const group = (m) => (m && m === current ? '0' : !m ? '2' : `1${m}`);
+  const cmp = {
+    todo: (a, b) => group(a.milestone).localeCompare(group(b.milestone)) || (a.rank ?? Infinity) - (b.rank ?? Infinity) || a.id.localeCompare(b.id),
+    done: (a, b) => (b.landed || 0) - (a.landed || 0) || b.id.localeCompare(a.id),
+    cancel: (a, b) => (b.last || 0) - (a.last || 0) || b.id.localeCompare(a.id),
+  };
+  return B.STATUSES.flatMap((st) => rows.filter((r) => r.status === st).sort(cmp[st] || ((a, b) => a.id.localeCompare(b.id))));
+}
+// Every ticket of a board state, as rows of the Tickets tab.
+export function ticketRows(p, state) {
+  const board = openProject(p);
+  const cur = state.milestones.find((m) => m.current)?.id;
+  return ticketOrder(state.tickets.map((c) => ticketRow(c, ticketStats(B.readLog(board, c.id)))), cur);
+}
+
 // What an agent at work is doing now (F90): its last tool call, read fresh.
 export function liveSteps(state) {
   const steps = {};
