@@ -1101,7 +1101,8 @@ test('VIEW Dashboard: counts and medians from the ticket logs (a rejection, a la
     assert.equal(d.summary.landBackTickets, 1);
     assert.equal(d.summary.dodCount, 2);
     assert.equal(d.summary.open, 1);
-    assert.deepEqual([d.summary.waiting, d.summary.toReview, d.waiting], [0, 0, []]);
+    // nothing holds work; a's milestone is reached and its gate waits: one to review (23JXDZ)
+    assert.deepEqual([d.summary.waiting, d.summary.toReview, d.waiting], [0, 1, []]);
     assert.deepEqual(d.rejections.map((x) => x.n), [0, 1, 0, 0]);
     assert.deepEqual(d.dodReturns.map((x) => x.n), [2, 0, 0]);
     const la = d.landed[0];

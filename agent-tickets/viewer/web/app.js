@@ -414,8 +414,11 @@ function copyId(id, { what = 'ticket id', plain = false, show = null } = {}) {
   el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') copy(e); });
   return el;
 }
-// A ticket named in a Control table: its id copies; the small arrow after
-// it opens its drawer.
+// Assumption NT8BGS: in the Control sub-tabs every id copies on a
+// click (or Enter, Space): label, ticket and milestone ids and the
+// question number. A ticket that opened its drawer from its id opens it
+// now from its title (Question tab) or from a small arrow after the id
+// (the label tabs' Tickets column, where no title is shown).
 const ticketRef = (id) => h('span', { class: 'tref' }, copyId(id, { plain: true }),
   h('button', { class: 'idlink open', title: `Open ticket ${id}`, 'aria-label': `Open ticket ${id}`, onclick: (e) => { e.stopPropagation(); openTicket(id); } }, '↗'));
 // Done when: one square per line, filled once the ticket met its DoD (YDP4RV).
