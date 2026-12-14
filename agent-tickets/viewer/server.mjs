@@ -11,6 +11,7 @@ import { parseArgs, run, AgtError } from '../core/util.mjs';
 import { scanProjects, isBoard, MAX_DEPTH, boardSignature, boardState, liveSteps, ticketDetail, projectCard, boardHistory, ticketRows } from './snapshot.mjs';
 import { labelRows, questionRows, agentRows, agentDetail, hasScan, ownerCount, runningOf, finishedRuns, runAnswer, runQuery, RUN_NAME } from './tabs.mjs';
 import { dashboard, agentsPart, ownerPart } from './dashboard.mjs';
+import { flowDoc, ticketFlow } from './flow.mjs';
 import { demoAnswer, demoSteps, decodeOverrides, BOARD_NAMES } from './demo.mjs';
 
 // kerjaan2's viewer answers on 4322; this one on its own port, so both can run.
@@ -130,6 +131,19 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1, lan = false,
     if (hit && hit.sig === sig) return { ...hit.data, now: Date.now() };
     const data = boardHistory(p);
     replayCache.set(p.name, { sig, data });
+    return data;
+  }
+  // The Flow tab's path of one ticket: computed again only when a board
+  // file changed (its blockers' logs and the board log are board files).
+  const flowCache = new Map();
+  function flowOf(p, id) {
+    const sig = boardSignature(p);
+    const key = `${p.name}|${id}`;
+    const hit = flowCache.get(key);
+    if (hit && hit.sig === sig) return hit.data && { ...hit.data, now: Date.now() };
+    const data = ticketFlow(p, id);
+    if (flowCache.size > 50) flowCache.delete(flowCache.keys().next().value);
+    flowCache.set(key, { sig, data });
     return data;
   }
   // A board's card for Home and the picker, computed again only when a
@@ -280,6 +294,8 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1, lan = false,
         return send(res, 400, 'bad address', 'text/plain; charset=utf-8');
       }
       if (parts[0] === 'assets') return asset(res, parts.slice(1).join('/'));
+      // The Flow tab's diagram, read from docs/alur-tiket.html (demo or not).
+      if (parts[0] === 'api' && parts[1] === 'flow' && parts.length === 2) return json(res, flowDoc());
       // F98: the same data the page uses.
       if (parts[0] === 'api' && demo) {
         if (parts[1] === 'b' && parts[3] === 'events' && parts.length === 4 && BOARD_NAMES.includes(parts[2])) return demoEvents(req, res, parts[2], url.searchParams);
@@ -312,6 +328,12 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1, lan = false,
               labels = labelRows(p).filter((l) => l.tickets.includes(t.id));
             } catch {}
             return json(res, { ...t, labels });
+          }
+          // The Flow tab: the boxes of the diagram one ticket went through.
+          if (parts[3] === 'flow' && parts.length === 5) {
+            const f = flowOf(p, parts[4]);
+            if (!f) return json(res, { error: `no ticket ${parts[4]}` }, 404);
+            return json(res, f);
           }
           // What one agent did, read from its transcript.
           if (parts[3] === 'agent' && parts.length === 5) {

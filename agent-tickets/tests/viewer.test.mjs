@@ -686,6 +686,78 @@ test('VIEW: the replay\'s history: every log line in order, the columns a ticket
   }
 });
 
+test('VIEW Flow tab: the diagram read from docs/alur-tiket.html with its markers; a ticket walked through DoD, work, a rejection, review, pass and land gives its boxes in order; read-only; the demo answers alike', async () => {
+  const rootF = tmpdir('agt-viewflow-');
+  const q = repo(rootF, 'flow');
+  const id = todo(q, 'Jalurnya digambar');
+  started(q, id);
+  const wt = path.join(q.dir, '.agent-tickets', 'worktrees', id);
+  const commitWt = (text) => {
+    fs.writeFileSync(path.join(wt, 'app.txt'), text);
+    sh(wt, 'git', ['add', '-A']);
+    sh(wt, 'git', ['commit', '-qm', 'edit']);
+  };
+  q.k('agent', id, 'worker', 'w1');
+  commitWt('one\ntwo\n');
+  q.k('write', id, 'Handoff', 'Baris dua ditambah.', W);
+  assert.equal(q.k('submit', id, '--tests', 'true', W).code, 0);
+  q.k('agent', id, 'reviewer', 'r1');
+  assert.match(q.k('verdict', id, 'reject', '--note', 'baris salah', '--grounds', 'done-when:1', R).out, /REJECTED/);
+  q.k('agent', id, 'worker', 'w1');
+  commitWt('one\ntwo\nthree\n');
+  assert.equal(q.k('submit', id, W).code, 0);
+  q.k('agent', id, 'reviewer', 'r1');
+  assert.match(q.k('verdict', id, 'pass', '--note', '1: ok', '--note', '2: ok', R).out, /PASSED/);
+  assert.match(q.k('land', id).out, /LANDED/);
+  const idea = idOf(q.k('new', 'Ide saja').out);
+  const sF = await startServer({ root: rootF, port: 0, depth: 1 });
+  let sD;
+  try {
+    const before_ = files(path.join(q.dir, '.agent-tickets'));
+    // the diagram: one source, its boxes and arrows marked for the page
+    const doc = await getJson(sF.port, '/api/flow');
+    assert.equal(doc.code, 200);
+    const html = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'docs', 'alur-tiket.html'), 'utf8');
+    assert.ok(html.includes(doc.body.svg), 'the svg is the document\'s own');
+    for (const n of ['backlog', 'blocked', 'dod-stage', 'owner-question-dod', 'prerequisite', 'dod-proposed', 'owner-dod', 'ready', 'split', 'working', 'owner-gap', 'stopped-work', 'reviewing', 'owner-rejections', 'stopped-review', 'owner-raised-dod', 'passed', 'done', 'gate']) {
+      assert.match(doc.body.svg, new RegExp(`data-node="${n}"`), n);
+    }
+    assert.ok(doc.body.edges.includes('reviewing->working') && doc.body.edges.includes('passed->done'));
+    assert.ok(doc.body.legend.length === 3 && doc.body.notes.length >= 3 && doc.body.title);
+    assert.match(doc.body.css, /^\.flowdoc /m);
+    // the ticket's path
+    const { code, body } = await getJson(sF.port, `/api/b/flow/flow/${id}`);
+    assert.equal(code, 200);
+    const moved = body.steps.filter((s, i) => i === 0 || s.node !== body.steps[i - 1].node);
+    assert.deepEqual(moved.map((s) => s.node), ['backlog', 'dod-stage', 'dod-proposed', 'ready', 'working', 'reviewing', 'working', 'reviewing', 'passed', 'done']);
+    assert.equal(body.current, 'done');
+    assert.ok(body.steps.some((s) => s.edge === 'reviewing->working' && /Rejected/.test(s.words)));
+    assert.ok(body.steps.every((s) => !s.edge || doc.body.edges.includes(s.edge)), 'every arrow named is drawn');
+    assert.ok(body.steps.every((s, i) => i === 0 || body.steps[i - 1].t <= s.t));
+    assert.deepEqual((await getJson(sF.port, `/api/b/flow/flow/${idea}`)).body.steps.map((s) => s.node), ['backlog']);
+    assert.equal((await getJson(sF.port, '/api/b/flow/flow/000000000000')).code, 404);
+    // asked again: the same; nothing under the board changed; only GET and HEAD
+    assert.deepEqual((await getJson(sF.port, `/api/b/flow/flow/${id}`)).body.steps, body.steps);
+    assert.equal(files(path.join(q.dir, '.agent-tickets')), before_);
+    assert.equal((await ask(sF.port, `/api/b/flow/flow/${id}`, 'POST')).code, 405);
+    assert.equal((await ask(sF.port, '/api/flow', 'HEAD')).code, 200);
+    // the demo: the same keys, and every ticket ends where its card says
+    sD = await startServer({ port: 0, demo: true });
+    assert.equal((await getJson(sD.port, '/api/flow')).body.svg, doc.body.svg);
+    const st = (await getJson(sD.port, '/api/b/demo-shop/board')).body;
+    for (const t of st.tickets) {
+      const f = (await getJson(sD.port, `/api/b/demo-shop/flow/${t.id}`)).body;
+      assert.deepEqual(Object.keys(f).sort(), Object.keys(body).sort(), t.id);
+      assert.ok(!f.steps.some((s) => s.event === 'now'), `${t.id} (${t.phase}) ends where its log leads`);
+    }
+    const rej = st.tickets.find((t) => t.phase === 'owner:rejections');
+    assert.equal((await getJson(sD.port, `/api/b/demo-shop/flow/${rej.id}`)).body.current, 'owner-rejections');
+  } finally {
+    await sF.close();
+    await sD?.close();
+  }
+});
+
 test('VIEW Tests tab (F28): runs going now from the markers of runs/ (a dead pid ignored), the latest finished from the ticket logs and the board log; a tests event when the markers change', async () => {
   const root7 = tmpdir('agt-view7-');
   const q = repo(root7, 'runs');

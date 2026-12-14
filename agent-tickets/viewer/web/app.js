@@ -12,6 +12,8 @@
 // ra=<end time> (a finished row) opens a test run's drawer;
 // tab=dashboard shows how the tickets are running (charts from the logs);
 // tab=tickets shows every ticket as a table, st=<status> keeping one status
+// tab=flow shows the ticket lifecycle diagram, with id=<ticket> that
+// ticket's journey on it (the drawer's Show flow opens it);
 // (an old tab=history address is turned into tab=tickets).
 'use strict';
 
@@ -26,12 +28,12 @@ const KINDS = ['TechDebt', 'Gap', 'Decision', 'Assumption', 'Recommendation'];
 const CONTROL_LABEL = 'Control';
 const SUB_TABS = [{ id: 'question', label: 'Question' }, ...KINDS.map((k) => ({ id: k.toLowerCase(), label: k, kind: k }))];
 // Dashboard sits before Board, but Board stays the tab a board opens on.
-const BOARD_TABS = [{ id: 'dashboard', label: 'Dashboard' }, { id: 'board', label: 'Board' }, { id: 'tickets', label: 'Tickets' }, { id: 'control', label: CONTROL_LABEL }, { id: 'agents', label: 'Agents' }, { id: 'tests', label: 'Tests' }];
+const BOARD_TABS = [{ id: 'dashboard', label: 'Dashboard' }, { id: 'board', label: 'Board' }, { id: 'tickets', label: 'Tickets' }, { id: 'control', label: CONTROL_LABEL }, { id: 'agents', label: 'Agents' }, { id: 'tests', label: 'Tests' }, { id: 'flow', label: 'Flow' }];
 const VIEWS = [...BOARD_TABS, ...SUB_TABS];
 // The view open: board, tickets, agents, tests, or the sub-tab of Control.
 const tabOf = () => {
   const tab = S.route.q.get('tab');
-  if (tab === 'tickets' || tab === 'agents' || tab === 'tests' || tab === 'dashboard') return tab;
+  if (tab === 'tickets' || tab === 'agents' || tab === 'tests' || tab === 'dashboard' || tab === 'flow') return tab;
   if (tab !== 'control') return 'board';
   const sub = S.route.q.get('sub');
   return SUB_TABS.some((t) => t.id === sub) ? sub : 'question';
@@ -326,9 +328,10 @@ const hidden = () => new Set(S.route.q.has('hide') ? S.route.q.get('hide').split
 function boardPage() {
   const view = $('#view');
   const tab = tabOf();
+  if (tab !== 'flow') flowStop();
   if (tab !== 'board') {
     closeReplay(false);
-    return tabPage(tab);
+    return tab === 'flow' ? flowPage() : tabPage(tab);
   }
   view.className = 'fill';
   if (!S.board) return fill(view, h('p', { class: 'note' }, S.error ? '' : 'Loading…'));
@@ -478,13 +481,10 @@ const HOLD = 1200; // ms the empty board, or the start played again, is held bef
 const SKIP_SAID = 10 * 60000;
 let R = null; // { model, v, playing, speed, wait, last, raf, dragging, sig, shown, flying, newer, error }
 
-function replayModel(hist) {
-  const tickets = new Map(hist.tickets.map((t) => [t.id, t]));
-  const events = hist.events.filter((e) => Number.isFinite(e.at) && (!e.ticket || tickets.has(e.ticket)));
-  const times = [...new Set([...events.map((e) => e.at), ...hist.tickets.flatMap((t) => t.steps.map((s) => s.at))])].sort((a, b) => a - b);
-  const first = times.length ? times[0] : hist.now;
-  const start = first - LEAD;
-  const end = times.length ? times.at(-1) : first;
+// The replay's clock over the given moments (real ms): v counts real time,
+// a stretch with no moment counting at most QUIET. Used by the board's
+// replay and the Flow tab's.
+function clockOf(times, start, end) {
   const pieces = [];
   let v = 0;
   let prev = start;
@@ -513,11 +513,27 @@ function replayModel(hist) {
     const p = piece('v', x);
     return p.t0 + ((x - p.v0) / (p.v1 - p.v0)) * (p.t1 - p.t0);
   };
+  // The clock's position of real time t.
+  const vOf = (t) => {
+    if (!pieces.length || t <= start) return 0;
+    if (t >= end) return length;
+    const p = piece('t', t);
+    return p.v0 + ((t - p.t0) / (p.t1 - p.t0)) * (p.v1 - p.v0);
+  };
   const quietAt = (x) => {
     if (!pieces.length || x <= 0 || x >= length) return null;
     const p = piece('v', x);
     return p.quiet ? { from: p.t0, to: p.t1 } : null;
   };
+  return { start, end, length, real, vOf, quietAt };
+}
+
+function replayModel(hist) {
+  const tickets = new Map(hist.tickets.map((t) => [t.id, t]));
+  const events = hist.events.filter((e) => Number.isFinite(e.at) && (!e.ticket || tickets.has(e.ticket)));
+  const times = [...new Set([...events.map((e) => e.at), ...hist.tickets.flatMap((t) => t.steps.map((s) => s.at))])].sort((a, b) => a - b);
+  const first = times.length ? times[0] : hist.now;
+  const clock = clockOf(times, first - LEAD, times.length ? times.at(-1) : first);
   const mine = new Map();
   for (const e of events) (mine.get(e.ticket || '') || mine.set(e.ticket || '', []).get(e.ticket || '')).push(e);
   const lastOf = (list, t) => {
@@ -535,7 +551,7 @@ function replayModel(hist) {
     }
     return out;
   }
-  return { start, end, length, real, quietAt, at, tickets, events, boardAt: (t) => lastOf(mine.get(''), t) };
+  return { ...clock, at, tickets, events, boardAt: (t) => lastOf(mine.get(''), t) };
 }
 
 const stamp = (t) => {
@@ -726,6 +742,300 @@ function fly(id, el, from) {
   a.oncancel = done;
 }
 
+// ----- the Flow tab -----
+// The ticket lifecycle diagram of docs/alur-tiket.html (/api/flow, read
+// once per page; the server reads the file again when it changed) and,
+// with id=<ticket>, the boxes that ticket went through
+// (/api/b/<name>/flow/<id>): the box it stands in now lit, the arrows and
+// boxes it passed drawn strong with their visits counted, its steps listed
+// beside, and a replay of its journey on the same clock as the board's
+// replay (quiet stretches shortened and said). Nothing runs unless it plays.
+// Assumption SKAXFG: the journey opens showing the whole path up to now
+// (Play starts it from the first step); a click on a step pauses there;
+// the default speed is 1 min/s as the board's replay; the diagram's own
+// colours are kept and given dark values with the page's theme; a
+// cancelled ticket is marked on the box it was cancelled from.
+const FL = { doc: null, docErr: null, docLoading: false, key: null, data: null, err: null, model: null, v: 0, playing: false, played: false, speed: 60, wait: 0, last: 0, raf: 0, dragging: false, shown: -2 };
+const flowId = () => S.route.q.get('id') || null;
+function flowStop() {
+  cancelAnimationFrame(FL.raf);
+  FL.playing = false;
+}
+async function loadFlowDoc() {
+  if (FL.doc || FL.docLoading) return;
+  FL.docLoading = true;
+  try {
+    FL.doc = await api('/api/flow');
+    FL.docErr = null;
+  } catch (e) {
+    FL.docErr = e.message;
+  }
+  FL.docLoading = false;
+  if (tabOf() === 'flow') flowPage(true);
+}
+// The ticket's path, asked again when the board changed (not while it plays).
+async function loadFlow() {
+  const id = flowId();
+  if (!id || tabOf() !== 'flow' || FL.playing) return;
+  const key = `${S.route.name}|${id}`;
+  try {
+    const d = await api(`/api/b/${encodeURIComponent(S.route.name)}/flow/${encodeURIComponent(id)}`);
+    if (key !== `${S.route.name}|${flowId()}`) return;
+    const atEnd = !FL.model || FL.v >= FL.model.length;
+    FL.data = d;
+    FL.err = null;
+    const times = d.steps.map((x) => x.t).filter(Number.isFinite);
+    FL.model = times.length ? clockOf(times, times[0] - LEAD, times.at(-1)) : null;
+    if (atEnd && FL.model) FL.v = FL.model.length;
+  } catch (e) {
+    FL.err = e.message;
+  }
+  FL.shown = -2;
+  if (tabOf() === 'flow') flowPage(true);
+}
+
+// The box of a node in the diagram's own units: { x, y, w, h }.
+function boxOf(svgEl, node) {
+  const g = svgEl.querySelector(`[data-node="${CSS.escape(node)}"]`);
+  if (!g) return null;
+  const r = g.querySelector('rect.box');
+  if (r) return { x: +r.getAttribute('x'), y: +r.getAttribute('y'), w: +r.getAttribute('width'), h: +r.getAttribute('height') };
+  const c = g.querySelector('circle');
+  if (!c) return null;
+  const rr = +c.getAttribute('r');
+  return { x: +c.getAttribute('cx') - rr, y: +c.getAttribute('cy') - rr, w: 2 * rr, h: 2 * rr };
+}
+const sv2 = (tag, attrs, text) => {
+  const el = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  if (text !== undefined) el.textContent = text;
+  return el;
+};
+
+function flowPage(force = false) {
+  const view = $('#view');
+  view.className = '';
+  const id = flowId();
+  const key = `${S.route.name}|${id || ''}`;
+  if (FL.key !== key) {
+    flowStop();
+    Object.assign(FL, { key, data: null, err: null, model: null, v: 0, played: false, shown: -2 });
+    force = true;
+  }
+  if (!FL.doc && !FL.docErr) loadFlowDoc();
+  if (id && !FL.data && !FL.err) loadFlow();
+  if (!force && $('.flowpage', view)) return;
+  const d = FL.doc;
+  if (!d) return fill(view, h('div', { class: 'tabpage flowpage' }, h('p', { class: FL.docErr ? 'note err' : 'note' }, FL.docErr || 'Loading the diagram…')));
+  let css = $('#flowcss');
+  if (!css) document.head.append(css = h('style', { id: 'flowcss' }));
+  if (css.textContent !== d.css) css.textContent = d.css;
+  const prose = (ps) => ps.map((p) => (p.code ? h('code', {}, p.text) : p.b ? h('b', {}, p.text) : p.text));
+  const tpl = document.createElement('template');
+  tpl.innerHTML = d.svg;
+  const svgEl = tpl.content.querySelector('svg');
+  const legend = h('div', { class: 'legend' }, d.legend.map((l) => h('span', {}, h('i', { class: l.kind }), l.text)));
+  const canvas = h('div', { class: 'canvas', id: 'f-canvas' }, svgEl);
+  const notes = h('ul', { class: 'fnotes' }, d.notes.map((n) => h('li', {}, prose(n))));
+  if (!id) {
+    fill(view, h('div', { class: 'tabpage flowpage' },
+      h('p', { class: 'lead' }, 'How a ticket travels through agent-tickets, from backlog to done. To see one ticket\'s journey on it, open the ticket and choose Show flow. The diagram is docs/alur-tiket.html, in the project\'s language.'),
+      h('div', { class: 'flowdoc' }, h('h2', { class: 'ftitle' }, d.title), h('p', { class: 'fsub' }, prose(d.intro)), legend, canvas, notes)));
+    return;
+  }
+  const t = FL.data;
+  const back = h('a', { class: 'linkbtn', href: href('board', S.route.name, { tab: 'flow' }), 'data-nav': '' }, 'General flow');
+  if (!t) {
+    fill(view, h('div', { class: 'tabpage flowpage' }, h('div', { class: 'fhead' }, h('span', { class: 'mono' }, id), back), h('p', { class: FL.err ? 'note err' : 'note' }, FL.err || 'Loading the ticket\'s journey…')));
+    return;
+  }
+  svgEl.append(sv2('g', { class: 'fvisits', id: 'f-visits' }), sv2('g', { class: 'fmarker', id: 'f-marker' }));
+  const head = h('div', { class: 'fhead' },
+    copyId(t.id), h('span', { class: 'spill', style: `--c:var(--${t.status})` }, LABEL[t.status]),
+    h('b', { class: 'ftt' }, t.title),
+    h('span', { class: 'fnow' }, 'now: ', t.phaseText),
+    h('span', { class: 'spacer' }),
+    h('button', { class: 'linkbtn', onclick: () => openTicket(t.id) }, 'Open ticket'), back);
+  const list = h('ol', { class: 'fsteps', id: 'f-steps', 'aria-label': 'Steps of the ticket' });
+  let day = '';
+  t.steps.forEach((s, i) => {
+    const st = stamp(s.t);
+    if (st.slice(0, 10) !== day) {
+      day = st.slice(0, 10);
+      add(list, h('li', { class: 'fday' }, day));
+    }
+    add(list, h('li', {}, h('button', { 'data-i': i, title: 'Show the ticket at this step', onclick: () => flowJump(i) }, h('time', {}, st.slice(11, 16)), h('span', {}, s.words))));
+  });
+  fill(view, h('div', { class: 'tabpage flowpage' }, head,
+    flowBar(),
+    h('div', { class: 'fgrid' }, h('div', { class: 'flowdoc trip' }, legend, canvas), h('aside', { class: 'fside' }, h('h3', {}, `Steps · ${t.steps.length}`), list)),
+    h('details', { class: 'flowdoc fabout' }, h('summary', {}, `About this diagram: ${d.title}`), h('p', { class: 'fsub' }, prose(d.intro)), notes)));
+  FL.shown = -2;
+  flowPaint(false, true);
+}
+
+function flowBar() {
+  if (!FL.model) return h('div', { class: 'replay fbar' }, h('span', { class: 'rnote' }, 'No step with a time in its log.'));
+  return h('div', { class: 'replay fbar', role: 'group', 'aria-label': 'Replay of the ticket\'s journey' },
+    h('span', { class: 'rtag' }, 'Journey'),
+    h('button', { class: 'linkbtn', id: 'f-play', onclick: flowPlayPause }),
+    h('button', { class: 'linkbtn', id: 'f-restart', onclick: flowRestart }, '↺ Restart'),
+    h('select', { id: 'f-speed', 'aria-label': 'Speed', onchange: (e) => { FL.speed = Number(e.target.value); } }, SPEEDS.map(([v, label]) => h('option', { value: v, selected: v === FL.speed }, label))),
+    h('span', { class: 'rclock', id: 'f-clock' }),
+    h('input', {
+      type: 'range', id: 'f-pos', min: 0, max: Math.max(1, Math.round(FL.model.length)), step: 1000, value: Math.round(FL.v), 'aria-label': 'Point in the journey',
+      oninput: (e) => { FL.v = Number(e.target.value); FL.played = true; flowPaint(false); },
+      onpointerdown: () => { FL.dragging = true; },
+    }),
+    h('span', { class: 'rnote', id: 'f-note', 'aria-live': 'polite' }));
+}
+for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, () => { FL.dragging = false; });
+
+function flowRun() {
+  cancelAnimationFrame(FL.raf);
+  FL.last = 0;
+  const step = (ts) => {
+    if (!FL.model || !FL.playing || tabOf() !== 'flow') return;
+    const dt = FL.last ? ts - FL.last : 0;
+    if (FL.wait > 0) FL.wait -= dt;
+    else if (!FL.dragging) FL.v = Math.min(FL.model.length, FL.v + dt * FL.speed);
+    FL.last = ts;
+    if (FL.v >= FL.model.length) FL.playing = false;
+    flowPaint(true);
+    if (FL.playing) FL.raf = requestAnimationFrame(step);
+  };
+  FL.raf = requestAnimationFrame(step);
+}
+function flowRestart() {
+  if (!FL.model) return;
+  FL.v = 0;
+  FL.wait = HOLD;
+  FL.playing = true;
+  FL.played = true;
+  flowPaint(false);
+  flowRun();
+}
+function flowPlayPause() {
+  if (!FL.model) return;
+  if (FL.playing) {
+    flowStop();
+    return flowPaint(false);
+  }
+  if (FL.v >= FL.model.length) return flowRestart();
+  FL.playing = true;
+  FL.played = true;
+  flowRun();
+  flowPaint(false);
+}
+function flowJump(i) {
+  const s = FL.data?.steps[i];
+  if (!s || !FL.model) return;
+  flowStop();
+  FL.played = true;
+  FL.v = FL.model.vOf(s.t);
+  FL.pick = i; // several steps at one moment: the one clicked
+  flowPaint(false, true);
+}
+
+// The diagram, the step list and the bar at the clock's position.
+function flowPaint(animate, scroll = false) {
+  const t = FL.data;
+  const svgEl = $('#f-canvas svg');
+  if (!t || !svgEl) return;
+  const m = FL.model;
+  const at = m ? m.real(FL.v) : Infinity;
+  let idx = t.steps.length - 1;
+  if (m && FL.v < m.length) {
+    idx = -1;
+    t.steps.forEach((s, i) => { if (s.t <= at) idx = i; });
+  }
+  if (FL.pick !== undefined && FL.pick !== null) {
+    if (t.steps[FL.pick] && t.steps[FL.pick].t === t.steps[Math.max(0, idx)]?.t) idx = FL.pick;
+    if (FL.playing) FL.pick = null;
+  }
+  const pb = $('#f-play');
+  if (pb) {
+    const label = FL.playing ? 'Pause' : !m || FL.v >= m.length || !FL.played ? 'Play' : 'Resume';
+    pb.textContent = `${FL.playing ? '❚❚' : '▶'} ${label}`;
+    pb.setAttribute('aria-label', label);
+  }
+  const c = $('#f-clock');
+  if (c) c.textContent = idx >= 0 ? stamp(Math.min(at, t.steps.at(-1).t)) : m ? stamp(m.start + LEAD) : '';
+  const pos = $('#f-pos');
+  if (pos && !FL.dragging) pos.value = Math.round(FL.v);
+  const note = $('#f-note');
+  if (note && m) {
+    const q = m.quietAt(FL.v);
+    const parts = [
+      FL.playing && q && q.to - q.from >= SKIP_SAID ? `⏩ skipped ${span(q.to - q.from)} with no step` : null,
+      idx >= 0 ? t.steps[idx].words : 'Before its first step',
+      FL.v >= m.length ? 'This is where the ticket stands now.' : null,
+    ].filter(Boolean);
+    const text = parts.join(' · ');
+    if (note.textContent !== text) note.textContent = text;
+  }
+  if (idx === FL.shown) return;
+  FL.shown = idx;
+  // The path up to the step: boxes passed, arrows taken, visits.
+  for (const el of svgEl.querySelectorAll('.seen, .went, .here')) el.classList.remove('seen', 'went', 'here');
+  const visits = new Map();
+  let prev = null;
+  let where = null;
+  for (let i = 0; i <= idx; i++) {
+    const s = t.steps[i];
+    if (s.edge) for (const el of svgEl.querySelectorAll(`[data-edge="${CSS.escape(s.edge)}"]`)) el.classList.add('went');
+    if (s.node !== prev && s.node !== 'cancel') visits.set(s.node, (visits.get(s.node) || 0) + 1);
+    if (i === 0) svgEl.querySelector('[data-node="start"]')?.classList.add('seen');
+    if (s.node !== 'cancel') where = s.node;
+    prev = s.node;
+  }
+  for (const n of visits.keys()) svgEl.querySelector(`[data-node="${CSS.escape(n)}"]`)?.classList.add('seen');
+  const cancelled = idx >= 0 && t.steps[idx].node === 'cancel';
+  if (where) svgEl.querySelector(`[data-node="${CSS.escape(where)}"]`)?.classList.add('here');
+  const vg = $('#f-visits');
+  vg.replaceChildren();
+  for (const [n, k] of visits) {
+    const b = boxOf(svgEl, n);
+    if (!b || k < 2) continue;
+    const x = b.x + b.w - 34;
+    vg.append(sv2('rect', { x, y: b.y - 11, width: 40, height: 20, rx: 10, class: 'fvbg' }), sv2('text', { x: x + 20, y: b.y + 3, 'text-anchor': 'middle', class: 'fvtx' }, `×${k}`));
+  }
+  // The marker: on the box it stands in, with the time of the step.
+  const mk = $('#f-marker');
+  const b = where && boxOf(svgEl, where);
+  mk.replaceChildren();
+  mk.classList.toggle('moving', !!animate && !matchMedia('(prefers-reduced-motion: reduce)').matches);
+  if (!b || idx < 0) {
+    mk.style.display = 'none';
+  } else {
+    mk.style.display = '';
+    const s = t.steps[idx];
+    const label = `${stamp(s.t).slice(5, 16)}${cancelled ? ' · cancelled' : ''}`;
+    mk.append(sv2('circle', { cx: 0, cy: 0, r: 9, class: 'fdot' }), sv2('rect', { x: 14, y: -11, width: label.length * 7.4 + 12, height: 22, rx: 11, class: `fpill${cancelled ? ' bad' : ''}` }), sv2('text', { x: 20, y: 4, class: 'fptx' }, label));
+    mk.setAttribute('transform', `translate(${b.x + 14} ${b.y + b.h - 14})`);
+    mk.style.transform = `translate(${b.x + 14}px, ${b.y + b.h - 14}px)`;
+  }
+  // The list: the step on show, the ones still to come.
+  for (const el of document.querySelectorAll('#f-steps button[data-i]')) {
+    const i = Number(el.dataset.i);
+    el.classList.toggle('cur', i === idx);
+    el.classList.toggle('later', i > idx);
+    if (i === idx) el.setAttribute('aria-current', 'step');
+    else el.removeAttribute('aria-current');
+  }
+  // Keep the marker and its step in sight while it plays, or on a jump.
+  if ((animate || scroll) && b) {
+    const canvas = $('#f-canvas');
+    const k = svgEl.getBoundingClientRect().width / svgEl.viewBox.baseVal.width;
+    const cx = (b.x + b.w / 2) * k;
+    const cy = (b.y + b.h / 2) * k;
+    canvas.scrollTo({ left: cx - canvas.clientWidth / 2, top: cy - canvas.clientHeight / 2, behavior: animate ? 'smooth' : 'auto' });
+    const cur = $('#f-steps button.cur');
+    const list = $('#f-steps');
+    if (cur && list && list.scrollHeight > list.clientHeight) list.scrollTop = cur.offsetTop - list.offsetTop - list.clientHeight / 2;
+  }
+}
+
 // ----- the ticket drawer -----
 function openTicket(id) {
   S.lastFocus = id;
@@ -849,7 +1159,8 @@ function drawer(focus = false) {
   const pane = PANES.some((p) => p.id === S.route.q.get('pane')) ? S.route.q.get('pane') : 'contract';
   const openQ = (t.questionList || []).filter((q) => q.status === 'open').length;
   add(head, 
-    h('div', { class: 'hrow' }, h('span', { class: 'id' }, t.id), copy, h('span', { class: 'spill', style: `--c:var(--${t.status})` }, LABEL[t.status]), close),
+    h('div', { class: 'hrow' }, h('span', { class: 'id' }, t.id), copy, h('span', { class: 'spill', style: `--c:var(--${t.status})` }, LABEL[t.status]),
+      h('a', { class: 'linkbtn flowbtn', href: href('board', S.route.name, { tab: 'flow', id: t.id }), 'data-nav': '', title: 'The ticket\'s journey on the lifecycle diagram' }, 'Show flow'), close),
     h('h1', {}, t.title),
     h('div', { class: 'chips' }, h('span', { class: 'tag' }, t.type), t.light ? h('span', { class: 'tag' }, 'light') : null, t.milestone ? h('span', { class: 'tag mono' }, msName(t.milestone)) : null,
       !['done', 'backlog', 'cancel'].includes(t.status) ? h('span', { class: `state` }, h('span', { class: `ph ${phClass(t.phase)}` }, t.phaseText)) : null,
@@ -996,7 +1307,7 @@ function ownerCountEl() {
 const DATA_OF = { tickets: 'tickets', question: 'questions', agents: 'agents', tests: 'tests', dashboard: 'dashboard' };
 const dataOf = (tab) => DATA_OF[tab] || 'labels';
 function tabCount(t) {
-  if (t.id === 'board' || t.id === 'dashboard') return null;
+  if (t.id === 'board' || t.id === 'dashboard' || t.id === 'flow') return null;
   if (t.id === 'control') return tabCount(SUB_TABS[0]); // what waits for the owner
   if (t.id === 'tickets') return S.board ? S.board.tickets.length : null;
   if (t.id === 'question') return ownerCounts()?.holds ?? null;
@@ -1920,6 +2231,7 @@ function connect(name) {
     await loadBoard();
     loadTabs(['questions', ...(tabOf() === 'tickets' || S.tabs.tickets ? ['tickets'] : []), ...(tabOf() === 'agents' ? ['agents'] : []), ...(tabOf() === 'tests' ? ['tests'] : []), ...(tabOf() === 'dashboard' ? ['dashboard'] : [])]);
     if (S.route.q.get('t')) loadTicket();
+    if (tabOf() === 'flow') loadFlow();
     refreshAgent();
   });
   es.addEventListener('labels', () => {

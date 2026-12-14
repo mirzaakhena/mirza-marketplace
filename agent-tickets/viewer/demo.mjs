@@ -20,6 +20,7 @@ import { newCount, countLines, countsOf } from '../core/testrun.mjs';
 import { dashboardOf } from './dashboard.mjs';
 import { choiceWords, gateWords, gateCmd } from '../core/cmd-dod.mjs';
 import { now as stampOf } from '../core/util.mjs';
+import { flowSteps } from './flow.mjs';
 
 export const STATUSES = ['backlog', 'todo', 'in_progress', 'review', 'done', 'cancel'];
 const CLOSED = ['done', 'cancel'];
@@ -937,6 +938,18 @@ function replayOf(b, now) {
   return { name: b.name, now, end: last, tickets, events };
 }
 
+// The Flow tab's path of one ticket (flow.mjs ticketFlow), from the demo logs.
+function demoFlow(b, x, now) {
+  const { s, d } = x;
+  const blockers = s.blocked_by.map((id) => {
+    const land = b.tById.get(id)?.log.filter((e) => e.event === 'land').at(-1);
+    return { id, land: land ? ms(land.t) : null };
+  });
+  const gates = s.milestone ? b.boardLog.filter((e) => e.event === 'gate-passed' && e.id === s.milestone).map((e) => ms(e.t)) : [];
+  const { steps, current } = flowSteps({ log: x.log, status: s.status, light: s.light, phase: d.phase, blockers, gates });
+  return { id: s.id, title: s.title, status: s.status, light: s.light, milestone: s.milestone || null, phase: d.phase, phaseText: d.phaseText, steps, current, now };
+}
+
 // What the demo settings panel needs: each ticket as it is set, what its
 // card says, and the choices.
 function settingsOf(b, ov) {
@@ -1004,6 +1017,10 @@ export function demoAnswer(parts, query, { T0, now = Date.now(), info = {} } = {
   if (parts.length === 5 && what === 'ticket') {
     const x = b.tById.get(parts[4]);
     return x ? ok(ticketDetail(b, x, now)) : no(`no ticket ${parts[4]}`);
+  }
+  if (parts.length === 5 && what === 'flow') {
+    const x = b.tById.get(parts[4]);
+    return x ? ok(demoFlow(b, x, now)) : no(`no ticket ${parts[4]}`);
   }
   if (parts.length === 5 && what === 'agent') {
     const d = agentDetail(b, now, parts[4]);
