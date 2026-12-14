@@ -887,7 +887,7 @@ function flowBar() {
   return h('div', { class: 'replay fbar', role: 'group', 'aria-label': 'Replay of the ticket\'s journey' },
     h('span', { class: 'rtag' }, 'Journey'),
     h('button', { class: 'linkbtn', id: 'f-play', onclick: flowPlayPause }),
-    h('button', { class: 'linkbtn', id: 'f-restart', onclick: flowRestart }, '↺ Restart'),
+    h('button', { class: 'linkbtn', id: 'f-stop', title: 'Stop the journey and show it as it opened; Play starts it again from the first step', onclick: flowStopBtn }, '■ Stop'),
     h('select', { id: 'f-speed', 'aria-label': 'Speed', onchange: (e) => { FL.speed = Number(e.target.value); } }, SPEEDS.map(([v, label]) => h('option', { value: v, selected: v === FL.speed }, label))),
     h('span', { class: 'rclock', id: 'f-clock' }),
     h('input', {
@@ -922,6 +922,17 @@ function flowRestart() {
   FL.played = true;
   flowPaint(false);
   flowRun();
+}
+// Stop: the journey back to how it opened (the whole path up to now, the
+// button Play); it moves again only on Play, from its first step.
+function flowStopBtn() {
+  if (!FL.model) return;
+  flowStop();
+  FL.v = FL.model.length;
+  FL.wait = 0;
+  FL.played = false;
+  FL.pick = null;
+  flowPaint(false, true);
 }
 function flowPlayPause() {
   if (!FL.model) return;
@@ -1058,6 +1069,8 @@ function flowPaint(animate, scroll = false) {
     if (t.steps[FL.pick] && t.steps[FL.pick].t === t.steps[Math.max(0, idx)]?.t) idx = FL.pick;
     if (FL.playing) FL.pick = null;
   }
+  const sb = $('#f-stop');
+  if (sb) sb.disabled = !FL.played;
   const pb = $('#f-play');
   if (pb) {
     const label = FL.playing ? 'Pause' : !m || FL.v >= m.length || !FL.played ? 'Play' : 'Resume';
