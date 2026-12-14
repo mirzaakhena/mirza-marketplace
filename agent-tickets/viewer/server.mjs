@@ -2,13 +2,14 @@
 // (F86, F87). One process, no dependencies, GET and HEAD only: it never takes
 // a lock and never writes.
 import http from 'node:http';
+import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, run, AgtError } from '../core/util.mjs';
 import { scanProjects, isBoard, MAX_DEPTH, boardSignature, boardState, liveSteps, ticketDetail, projectCard, boardHistory } from './snapshot.mjs';
-import { history, labelRows, questionRows, agentRows, agentDetail, hasScan, ownerCount } from './tabs.mjs';
+import { history, labelRows, questionRows, agentRows, agentDetail, hasScan, ownerCount, runningOf, finishedRuns } from './tabs.mjs';
 
 // kerjaan2's viewer answers on 4322; this one on its own port, so both can run.
 export const DEFAULT_PORT = 4380;
@@ -21,10 +22,32 @@ const hash = (s) => createHash('sha1').update(s).digest('hex');
 // shows the Agents tab or an agent's detail, each with up to a third more
 // at random so boards are not looked at in the same moment. `every` is
 // for the tests.
-const EVERY = { labels: 30000, agents: 15000 };
-const later = (ms) => Date.now() + ms * (1 + Math.random() / 3);
+// Assumption XM6Y17: the step an agent at work is on (the tail of its
+// transcript) is read every 5 s, with up to a fifth more at random; the
+// board itself and the test-run markers of runs/ (a folder listing and a
+// few small files) are looked at every second.
+const EVERY = { labels: 30000, agents: 15000, live: 5000 };
+const later = (ms, share = 1 / 3) => Date.now() + ms * (1 + Math.random() * share);
 
-export function startServer({ root, port = DEFAULT_PORT, depth = 1, every = {} } = {}) {
+// F93: the names this machine is reached by. A page of another site that
+// made a name of its own point here (DNS rebinding) arrives under that name
+// and is refused, with --lan as without (kerjaan2's host check).
+export function hostAllowed(header, lan) {
+  const name = String(header || '').toLowerCase().replace(/:\d+$/, '');
+  if (['127.0.0.1', 'localhost', '[::1]'].includes(name)) return true;
+  if (!lan || !name) return false;
+  const mine = os.hostname().toLowerCase();
+  const names = new Set([mine, mine.replace(/\.local$/, ''), `${mine.replace(/\.local$/, '')}.local`]);
+  for (const list of Object.values(os.networkInterfaces())) for (const a of list || []) names.add(a.family === 'IPv6' ? `[${a.address.toLowerCase()}]` : a.address);
+  return names.has(name);
+}
+export function lanAddresses() {
+  const out = [];
+  for (const list of Object.values(os.networkInterfaces())) for (const a of list || []) if (a.family === 'IPv4' && !a.internal) out.push(a.address);
+  return out;
+}
+
+export function startServer({ root, port = DEFAULT_PORT, depth = 1, lan = false, every = {} } = {}) {
   every = { ...EVERY, ...every };
   root = fs.realpathSync(path.resolve(root));
   const send = (res, code, body, type = 'application/json; charset=utf-8', extra = {}) => {
@@ -57,7 +80,17 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1, every = {} }
     cache.set(p.name, { sig, state: st });
     return st;
   }
-  const withLive = (st) => ({ ...st, now: Date.now(), steps: liveSteps(st) });
+  const withLive = (st, p) => ({ ...st, now: Date.now(), steps: liveSteps(st), running: runningOf(p) });
+  // Finished test runs, read again only when a board file changed.
+  const runsCache = new Map();
+  function finishedOf(p) {
+    const sig = boardSignature(p);
+    const hit = runsCache.get(p.name);
+    if (hit && hit.sig === sig) return hit.rows;
+    const rows = finishedRuns(p);
+    runsCache.set(p.name, { sig, rows });
+    return rows;
+  }
   // History, too, is computed again only when a board file changed.
   const histCache = new Map();
   function historyOf(p) {
@@ -104,11 +137,16 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1, every = {} }
     let sig = 'unreadable';
     let error = null;
     let steps = null;
+    let running = null;
     try {
       const p = project(name);
       if (!p) throw new Error(`no board named "${name}" under ${root}`);
       sig = hash(boardSignature(p));
-      steps = liveSteps(state(p));
+      running = runningOf(p);
+      if (Date.now() >= w.liveDue) {
+        w.liveDue = later(every.live, 1 / 5);
+        steps = liveSteps(state(p));
+      }
     } catch (e) {
       error = String(e.message || e);
     }
@@ -148,6 +186,13 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1, every = {} }
         w.live = s;
       }
     }
+    if (running) {
+      const r = hash(JSON.stringify(running));
+      if (r !== w.tests) {
+        if (w.tests !== undefined) say(`event: tests\ndata: ${JSON.stringify(running)}\n\n`);
+        w.tests = r;
+      }
+    }
     if (++w.beat % 20 === 0) say(': still here\n\n');
   }
   function events(req, res, name, wantAgents) {
@@ -156,7 +201,7 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1, every = {} }
     res.write('retry: 2000\n\nevent: hello\ndata: {}\n\n');
     let w = watches.get(name);
     if (!w) {
-      w = { pages: new Set(), board: undefined, live: undefined, labels: undefined, agents: undefined, beat: 0, labelsDue: 0, agentsDue: 0 };
+      w = { pages: new Set(), board: undefined, live: undefined, tests: undefined, labels: undefined, agents: undefined, beat: 0, labelsDue: 0, agentsDue: 0, liveDue: 0 };
       look(name, w); // where things stand now; only what changes after is said
       w.timer = setInterval(() => look(name, w), 1000);
       watches.set(name, w);
@@ -181,6 +226,7 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1, every = {} }
   const server = http.createServer((req, res) => {
     try {
       if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'the viewer only reads', 'text/plain; charset=utf-8', { allow: 'GET, HEAD' });
+      if (!hostAllowed(req.headers.host, lan)) return send(res, 403, lan ? 'this viewer answers under this machine\'s own addresses and name only: open it by the address it printed when it started' : 'this viewer answers on 127.0.0.1 only; start it with --lan to reach it from another device', 'text/plain; charset=utf-8');
       const url = new URL(req.url, 'http://x');
       let parts;
       try {
@@ -191,6 +237,8 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1, every = {} }
       if (parts[0] === 'assets') return asset(res, parts.slice(1).join('/'));
       // F98: the same data the page uses.
       if (parts[0] === 'api') {
+        // What answers here, for the SessionStart hook that reuses a running viewer (F91).
+        if (parts[1] === 'viewer' && parts.length === 2) return json(res, { viewer: 'agent-tickets', pid: process.pid, root, depth, lan });
         if (parts[1] === 'boards' && parts.length === 2) return json(res, { root, depth, boards: scan().map(cardOf) });
         if (parts[1] === 'b' && parts[2]) {
           const p = project(parts[2]);
@@ -198,7 +246,7 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1, every = {} }
           if (parts[3] === 'board' && parts.length === 4) {
             // A board that cannot be read is a state of the board, said in the answer (F4, F18).
             try {
-              return json(res, withLive(state(p)));
+              return json(res, withLive(state(p), p));
             } catch (e) {
               return json(res, { name: p.name, path: p.path, error: String(e.message || e) });
             }
@@ -221,12 +269,13 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1, every = {} }
             if (!d) return json(res, { error: `no agent ${parts[4]} on this board` }, 404);
             return json(res, { ...d, now: Date.now() });
           }
-          if (parts.length === 4 && ['history', 'replay', 'labels', 'questions', 'agents'].includes(parts[3])) {
+          if (parts.length === 4 && ['history', 'replay', 'labels', 'questions', 'agents', 'tests'].includes(parts[3])) {
             try {
               if (parts[3] === 'history') return json(res, { rows: historyOf(p) });
               if (parts[3] === 'replay') return json(res, replayOf(p));
               if (parts[3] === 'labels') return json(res, { rows: labelRows(p) });
               if (parts[3] === 'questions') return json(res, { rows: questionRows(p) });
+              if (parts[3] === 'tests') return json(res, { running: runningOf(p), finished: finishedOf(p), now: Date.now() });
               const role = url.searchParams.get('role');
               return json(res, { rows: agentRows(p, state(p), ['analyst', 'worker', 'reviewer'].includes(role) ? role : null), now: Date.now() });
             } catch (e) {
@@ -247,29 +296,35 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1, every = {} }
 
   return new Promise((resolve, reject) => {
     server.once('error', reject);
-    server.listen(port, '127.0.0.1', () => {
+    server.listen(port, lan ? '0.0.0.0' : '127.0.0.1', () => {
       const at = server.address().port;
       resolve({
-        server, port: at, root, depth, url: `http://127.0.0.1:${at}/`,
+        server, port: at, root, depth, lan, url: `http://127.0.0.1:${at}/`,
         close: () => new Promise((r) => { for (const w of watches.values()) clearInterval(w.timer); watches.clear(); server.closeAllConnections?.(); server.close(() => r()); }),
       });
     });
   });
 }
 
-const usage = `agt view [--root <folder>] [--port ${DEFAULT_PORT}] [--depth 1-${MAX_DEPTH}]`;
+const usage = `agt view [--root <folder>] [--port ${DEFAULT_PORT}] [--depth 1-${MAX_DEPTH}] [--lan]`;
+
+// The options of agt view; throws AgtError on a bad one.
+export function viewArgs(argv) {
+  const { pos, opt } = parseArgs(argv, { values: ['root', 'port', 'depth'], bools: ['lan'] });
+  if (pos.length) throw new AgtError(`view takes no argument ("${pos[0]}"): ${usage}`);
+  if (opt.port !== undefined && (!/^\d{1,5}$/.test(String(opt.port)) || Number(opt.port) > 65535)) throw new AgtError(`--port must be a number from 0 to 65535, not "${opt.port}"`);
+  const port = opt.port === undefined ? DEFAULT_PORT : Number(opt.port);
+  if (opt.depth !== undefined && !new RegExp(`^[1-${MAX_DEPTH}]$`).test(String(opt.depth))) throw new AgtError(`--depth must be 1 to ${MAX_DEPTH} (how many levels under the folder are searched for boards), not "${opt.depth}"`);
+  const depth = opt.depth === undefined ? 1 : Number(opt.depth);
+  return { root: opt.root || null, port, depth, lan: !!opt.lan };
+}
 
 // The command. It runs as long as the server does; errors are said, not thrown.
 export async function view(argv) {
   try {
-    const { pos, opt } = parseArgs(argv, { values: ['root', 'port', 'depth'] });
-    if (pos.length) throw new AgtError(`view takes no argument ("${pos[0]}"): ${usage}`);
-    if (opt.port !== undefined && (!/^\d{1,5}$/.test(String(opt.port)) || Number(opt.port) > 65535)) throw new AgtError(`--port must be a number from 0 to 65535, not "${opt.port}"`);
-    const port = opt.port === undefined ? DEFAULT_PORT : Number(opt.port);
-    if (opt.depth !== undefined && !new RegExp(`^[1-${MAX_DEPTH}]$`).test(String(opt.depth))) throw new AgtError(`--depth must be 1 to ${MAX_DEPTH} (how many levels under the folder are searched for boards), not "${opt.depth}"`);
-    const depth = opt.depth === undefined ? 1 : Number(opt.depth);
+    const { port, depth, lan, ...o } = viewArgs(argv);
     // With no folder named: the folder this repo sits in, so its neighbours show too.
-    let root = opt.root;
+    let root = o.root;
     if (!root) {
       const r = run('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: process.cwd() });
       root = r.code === 0 ? path.dirname(path.dirname(r.out)) : process.cwd();
@@ -277,7 +332,7 @@ export async function view(argv) {
     if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) throw new AgtError(`${root} is not a folder`);
     let s;
     try {
-      s = await startServer({ root, port, depth });
+      s = await startServer({ root, port, depth, lan });
     } catch (e) {
       if (e.code === 'EADDRINUSE') throw new AgtError(`port ${port} is taken (a viewer may already be running: open http://127.0.0.1:${port}/). Choose another with --port.`);
       throw e;
@@ -285,6 +340,10 @@ export async function view(argv) {
     const found = scanProjects(s.root, depth);
     console.log(`VIEW ${s.url}`);
     console.log(`BOARDS under ${s.root}${depth > 1 ? ` (${depth} levels down)` : ''}: ${found.length ? found.map((p) => (p.path.includes(path.sep) ? `${p.name} (${p.path})` : p.name)).join(', ') : 'none yet (a board appears as soon as `agt init` makes one)'}`);
+    if (lan) {
+      for (const a of lanAddresses()) console.log(`on your network: http://${a}:${s.port}/`);
+      console.log('WARNING: --lan has no password. Anyone on this network can read every ticket, every agent command and the output of test runs, which may contain secrets. It answers under the addresses above and this machine\'s name only.');
+    }
     console.log('Read-only. Ctrl-C stops it.');
   } catch (e) {
     if (!(e instanceof AgtError)) throw e;

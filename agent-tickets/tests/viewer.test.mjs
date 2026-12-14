@@ -24,7 +24,7 @@ const CLAUDE = tmpdir('agt-claude-');
 process.env.AGT_CLAUDE_DIR = CLAUDE; // no real transcripts are read
 
 function sh(cwd, cmd, args, { env = {} } = {}) {
-  const e = { ...process.env, AGT_CLAUDE_DIR: CLAUDE, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t', ...env };
+  const e = { ...process.env, AGT_VIEWER_PORT: 'off', AGT_CLAUDE_DIR: CLAUDE, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t', ...env };
   for (const k of ['AGT_ROLE', 'AGT_AGENT', 'CLAUDE_SESSION_ID', 'CLAUDE_CODE_SESSION_ID', 'NODE_TEST_CONTEXT']) if (!(k in env)) delete e[k];
   const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', env: e });
   return { code: r.status, out: (r.stdout || '') + (r.stderr || '') };
@@ -647,4 +647,83 @@ test('VIEW: the replay\'s history: every log line in order, the columns a ticket
   } finally {
     await s5.close();
   }
+});
+
+test('VIEW Tests tab (F28): runs going now from the markers of runs/ (a dead pid ignored), the latest finished from the ticket logs and the board log; a tests event when the markers change', async () => {
+  const root7 = tmpdir('agt-view7-');
+  const q = repo(root7, 'runs');
+  const id = todo(q, 'Diuji');
+  started(q, id);
+  const wt = path.join(q.dir, '.agent-tickets', 'worktrees', id);
+  fs.writeFileSync(path.join(wt, 'app.txt'), 'one\ntwo\n');
+  sh(wt, 'git', ['add', '-A']);
+  sh(wt, 'git', ['commit', '-qm', 'edit']);
+  q.k('write', id, 'Handoff', 'Baris dua.', W);
+  assert.equal(q.k('test', id, '--', 'sh', '-c', 'echo "not ok 1 - baris dua ada"; exit 1', W).code, 1);
+  assert.equal(q.k('submit', id, '--tests', 'true', W).code, 0);
+  assert.match(q.k('fulltest').out, /FULLTESTS PASS/);
+  const runs = path.join(q.dir, '.agent-tickets', 'runs');
+  assert.deepEqual(fs.readdirSync(runs).filter((n) => n.endsWith('.running')), [], 'no marker left after the runs');
+  const dead = spawnSync('true').pid;
+  fs.writeFileSync(path.join(runs, `${id}-test-fast.running`), JSON.stringify({ ticket: id, kind: 'test', part: 'fast', command: 'npm test', pid: process.pid, by: 'worker:w1', started: Date.now() - 5000 }));
+  fs.writeFileSync(path.join(runs, 'fulltest.running'), JSON.stringify({ milestone: null, kind: 'fulltest', command: 'x', pid: dead, started: Date.now() }));
+  const s7 = await startServer({ root: root7, port: 0, depth: 1 });
+  try {
+    const before_ = files(path.join(q.dir, '.agent-tickets'));
+    const { code, body } = await getJson(s7.port, '/api/b/runs/tests');
+    assert.equal(code, 200);
+    assert.deepEqual(body.running.map((x) => [x.ticket, x.kind, x.part, x.command, x.by]), [[id, 'test', 'fast', 'npm test', 'worker:w1']]);
+    const f = body.finished;
+    const full = f.find((x) => x.kind === 'fulltest');
+    assert.equal(full.result, 'pass');
+    assert.equal(full.ticket, null);
+    assert.match(full.log, /runs\/fulltest\.log$/);
+    const failed = f.find((x) => x.kind === 'test');
+    assert.equal(failed.ticket, id);
+    assert.equal(failed.result, 'fail');
+    assert.deepEqual(failed.failed, ['baris dua ada']);
+    assert.equal(failed.commands[0].part, 'own');
+    assert.equal(failed.by, 'worker:w1');
+    const sub = f.find((x) => x.kind === 'submit');
+    assert.equal(sub.result, 'pass');
+    assert.ok(sub.counts);
+    assert.ok(f.every((x, i) => i === 0 || f[i - 1].at >= x.at), 'newest first');
+    // the board carries the runs going now, for the cards
+    const b = (await getJson(s7.port, '/api/b/runs/board')).body;
+    assert.deepEqual(b.running.map((x) => x.ticket), [id]);
+    // a page on the stream is told when a run ends
+    const told = follow(s7.port, '/api/b/runs/events', 2600);
+    await wait(500);
+    fs.rmSync(path.join(runs, `${id}-test-fast.running`));
+    assert.match(await told, /event: tests\ndata: \[\]/);
+    fs.rmSync(path.join(runs, 'fulltest.running'));
+    // read-only: nothing else under the board changed (the markers were the test's own)
+    assert.equal(files(path.join(q.dir, '.agent-tickets')).split('\n').filter((l) => !l.includes('.running')).join('\n'), before_.split('\n').filter((l) => !l.includes('.running')).join('\n'));
+  } finally {
+    await s7.close();
+  }
+});
+
+test('VIEW LAN (F93): --lan parsed; the host check answers under 127.0.0.1 and localhost, refuses other names, and with --lan takes this machine\'s own addresses', async () => {
+  const { viewArgs, hostAllowed, lanAddresses } = await import('../viewer/server.mjs');
+  assert.equal(viewArgs([]).lan, false);
+  assert.deepEqual(viewArgs(['--lan', '--port', '0', '--root', '/x']), { root: '/x', port: 0, depth: 1, lan: true });
+  assert.throws(() => viewArgs(['--lan=yes', 'extra']), /no argument/);
+  assert.ok(hostAllowed('127.0.0.1:4380', false));
+  assert.ok(hostAllowed('localhost:1', true));
+  assert.ok(!hostAllowed('evil.example:4380', false));
+  assert.ok(!hostAllowed('evil.example:4380', true));
+  assert.ok(!hostAllowed('', false));
+  for (const a of lanAddresses()) {
+    assert.ok(hostAllowed(`${a}:4380`, true), a);
+    assert.ok(!hostAllowed(`${a}:4380`, false), a);
+  }
+  assert.ok(hostAllowed(`${os.hostname()}:4380`, true));
+  // a page under another name is refused by a running viewer
+  const r403 = await new Promise((resolve, reject) => {
+    const req = http.get({ host: '127.0.0.1', port: srv.port, path: '/api/boards', headers: { host: 'rebind.example' } }, (res) => { res.resume(); resolve(res.statusCode); });
+    req.on('error', reject);
+  });
+  assert.equal(r403, 403);
+  assert.equal((await getJson(srv.port, '/api/viewer')).body.viewer, 'agent-tickets');
 });

@@ -5,7 +5,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawnSync, spawn } from 'node:child_process';
+import net from 'node:net';
+import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 
@@ -20,7 +22,7 @@ const tmpdir = (p) => {
 const CLAUDE = tmpdir('agt-claude-'); // no real transcripts are read
 
 function sh(cwd, cmd, args, { input, env = {} } = {}) {
-  const e = { ...process.env, AGT_CLAUDE_DIR: CLAUDE, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t', ...env };
+  const e = { ...process.env, AGT_VIEWER_PORT: 'off', AGT_CLAUDE_DIR: CLAUDE, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t', ...env };
   for (const k of ['AGT_ROLE', 'AGT_AGENT', 'CLAUDE_SESSION_ID', 'CLAUDE_CODE_SESSION_ID', 'NODE_TEST_CONTEXT']) if (!(k in env)) delete e[k];
   const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', input, env: e });
   return { code: r.status, out: (r.stdout || '') + (r.stderr || '') };
@@ -1665,4 +1667,115 @@ test('OPEN-19: Review entries carry their local date and time (YYYY-MM-DD HH:MM)
   assert.equal(entries.length, 2, review);
   assert.match(entries[0], /^- \d{4}-\d{2}-\d{2} \d{2}:\d{2} DoD agreed$/);
   assert.match(entries[1], /^- \d{4}-\d{2}-\d{2} \d{2}:\d{2} Round 1 at \w{7}: passed$/);
+});
+
+// ----- the "tests running" marker (F28) and the viewer's auto-start (F91) -----
+
+test('F28: a test run leaves runs/<name>.running while it runs (ticket or milestone, kind, command, pid, who, when) and removes it after, also after a timeout; a marker of a dead agt is ignored', async () => {
+  const r = repo();
+  const id = todo(r);
+  started(r, id);
+  const out = tmpdir('agt-mark-');
+  const runs = path.join(r.dir, '.agent-tickets', 'runs');
+  const grab = (to) => `cat "$AGT_MAIN_TREE"/.agent-tickets/runs/*.running > ${to}`;
+  let o = r.k('test', id, '--', grab(path.join(out, 'own.json')), W);
+  assert.equal(o.code, 0, o.out);
+  const m = JSON.parse(fs.readFileSync(path.join(out, 'own.json'), 'utf8'));
+  assert.equal(m.ticket, id);
+  assert.equal(m.kind, 'test');
+  assert.equal(m.part, 'own');
+  assert.equal(m.command, grab(path.join(out, 'own.json')));
+  assert.equal(m.by, 'worker:w1');
+  assert.ok(Number.isInteger(m.pid) && m.pid > 0);
+  assert.ok(Math.abs(Date.now() - m.started) < 60000);
+  assert.match(m.log, new RegExp(`runs/${id}-test-own\\.log$`));
+  const marks = () => fs.readdirSync(runs).filter((n) => n.endsWith('.running'));
+  assert.deepEqual(marks(), []);
+  // full tests: the milestone's run
+  const f = path.join(r.dir, '.agent-tickets', 'settings.json');
+  fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, 'utf8')), full_test_command: grab(path.join(out, 'full.json')) }, null, 2));
+  o = r.k('fulltest', 'MS-1');
+  assert.equal(o.code, 0, o.out);
+  const fm = JSON.parse(fs.readFileSync(path.join(out, 'full.json'), 'utf8'));
+  assert.deepEqual([fm.kind, fm.milestone, fm.by], ['fulltest', 'MS-1', 'foreman']);
+  assert.deepEqual(marks(), []);
+  // a run stopped at the time limit takes its marker away too
+  o = r.k('test', id, '--', 'sleep 5', { ...W, env: { AGT_TEST_TIMEOUT_SECONDS: '1' } });
+  assert.match(o.out, /TIMED OUT/);
+  assert.deepEqual(marks(), []);
+  // readers: a marker whose agt is gone is stale
+  const { runningTests } = await import('../core/testrun.mjs');
+  const dead = spawnSync('true').pid;
+  fs.writeFileSync(path.join(runs, 'a.running'), JSON.stringify({ ticket: id, pid: dead, started: 1 }));
+  fs.writeFileSync(path.join(runs, 'b.running'), JSON.stringify({ ticket: id, pid: process.pid, started: 2 }));
+  fs.writeFileSync(path.join(runs, 'c.running'), '{ half');
+  assert.deepEqual(runningTests(runs).map((x) => x.name), ['b']);
+  assert.deepEqual(runningTests(path.join(out, 'none')), []);
+});
+
+const freePort = () => new Promise((resolve) => {
+  const s = net.createServer().listen(0, '127.0.0.1', () => {
+    const { port } = s.address();
+    s.close(() => resolve(port));
+  });
+});
+const answer = (port, p, timeout = 500) => new Promise((resolve) => {
+  const req = http.get({ host: '127.0.0.1', port, path: p, timeout }, (res) => {
+    let b = '';
+    res.on('data', (c) => { b += c; });
+    res.on('end', () => { try { resolve(JSON.parse(b)); } catch { resolve(null); } });
+  });
+  req.on('timeout', () => req.destroy());
+  req.on('error', () => resolve(null));
+});
+const shAsync = (cwd, args, { input, env = {} } = {}) => new Promise((resolve) => {
+  const e = { ...process.env, AGT_CLAUDE_DIR: CLAUDE, ...env };
+  for (const k of ['AGT_ROLE', 'AGT_AGENT', 'NODE_TEST_CONTEXT']) delete e[k];
+  const c = spawn(AGT, args, { cwd, env: e });
+  let out = '';
+  c.stdout.on('data', (d) => { out += d; });
+  c.stderr.on('data', (d) => { out += d; });
+  c.on('close', (code) => resolve({ code, out }));
+  c.stdin.end(input || '');
+});
+
+test('F91: session-start starts the viewer in the background when work is in flight, reuses one already answering, and starts none when the port holds something else', async () => {
+  const r = repo();
+  const id = todo(r);
+  r.k('agent', id, 'worker', 'w1');
+  const port = await freePort();
+  const ss = async (p = port) => {
+    const o = await shAsync(r.dir, ['session-start'], { input: JSON.stringify({ cwd: r.dir }), env: { AGT_VIEWER_PORT: String(p) } });
+    assert.equal(o.code, 0, o.out);
+    return { ctx: JSON.parse(o.out).hookSpecificOutput.additionalContext };
+  };
+  let pid = null;
+  try {
+    let h = await ss();
+    assert.match(h.ctx, new RegExp(`^Viewer: http://127\\.0\\.0\\.1:${port}/ \\(read-only, started in the background`, 'm'));
+    assert.match(h.ctx, new RegExp(`WAIT ${id} worker w1`));
+    let v = null;
+    for (let i = 0; i < 50 && !v; i++) {
+      await new Promise((res) => setTimeout(res, 100));
+      v = await answer(port, '/api/viewer');
+    }
+    assert.equal(v?.viewer, 'agent-tickets', 'the viewer answers');
+    pid = v.pid;
+    assert.equal(v.root, path.dirname(r.dir), 'it shows the folder the repo sits in');
+    assert.ok((await answer(port, '/api/boards', 15000))?.boards.some((b) => b.name === path.basename(r.dir)));
+    h = await ss();
+    assert.match(h.ctx, new RegExp(`^Viewer: http://127\\.0\\.0\\.1:${port}/ \\(read-only, already running`, 'm'));
+    assert.equal((await answer(port, '/api/viewer')).pid, pid, 'the same viewer, none started beside it');
+    // something else on a port: no viewer is started there
+    const other = http.createServer((q, s) => s.end('hello')).listen(0, '127.0.0.1');
+    await new Promise((res) => other.once('listening', res));
+    h = await ss(other.address().port);
+    assert.match(h.ctx, /^Viewer: port \d+ answers as something else, so none was started/m);
+    other.close();
+    // off: nothing is said about a viewer
+    const o = await shAsync(r.dir, ['session-start'], { input: JSON.stringify({ cwd: r.dir }), env: { AGT_VIEWER_PORT: 'off' } });
+    assert.doesNotMatch(o.out, /Viewer:/);
+  } finally {
+    if (pid) try { process.kill(pid); } catch {}
+  }
 });

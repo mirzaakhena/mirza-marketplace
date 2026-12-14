@@ -33,13 +33,22 @@ batch for the rest. Then talk to Claude about what you want built.
 ## Watch the board
 
 ```
-agt view [--root <folder>] [--port 4380] [--depth 1-3]
+agt view [--root <folder>] [--port 4380] [--depth 1-3] [--lan]
 ```
 
 starts a read-only web viewer on http://127.0.0.1:4380/: every board under
 the folder (by default the folder your repo sits in), each as a kanban that
-updates live, with a drawer per ticket (contract, record, timeline) and what
-an agent at work is doing now. It only reads; Ctrl-C stops it.
+updates live, with a drawer per ticket (contract, record, timeline), what
+an agent at work is doing now, which tickets have tests running, and tabs
+History, Control, Agents and Tests. It only reads; Ctrl-C stops it.
+
+You rarely need to start it yourself: when a Claude session starts on a repo
+whose board has work in flight, the plugin starts one in the background on
+port 4380 (or reuses the one already there) and Claude gives you its address.
+
+`--lan` makes it reachable from other devices on your network (it prints the
+addresses). There is no password: anyone on that network can read every
+ticket, agent command and test output.
 
 ## The four agents
 

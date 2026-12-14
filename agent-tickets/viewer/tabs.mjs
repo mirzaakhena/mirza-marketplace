@@ -11,6 +11,7 @@ import { labelAnswers } from '../core/cmd-board.mjs';
 import { gitTry } from '../core/util.mjs';
 import { openProject, boardSignature } from './snapshot.mjs';
 import { lastStep, lastTokens, lastTurn, modelName, transcriptOf, activity } from './transcript.mjs';
+import { runningTests } from '../core/testrun.mjs';
 
 const ms = (t) => (t ? new Date(String(t).replace(' ', 'T')).getTime() : null);
 const TICKET_ID = /\b\d{12}(?:-\d+)?\b/g;
@@ -395,4 +396,47 @@ export function agentDetail(p, state, agentId) {
     latest: act.calls.slice(-LATEST).reverse().map((c) => ({ at: c.at, tool: c.tool, text: place(c), full: c.full || null, ticket: tag(c) })),
   });
   return out;
+}
+
+// ----- Tests (F28, owner's idea #3) -----
+
+// The runs going now (the markers of runs/, testrun.mjs) and the latest
+// finished ones: the `test` lines of the ticket logs and the `fulltest`
+// lines of the board log, newest first.
+// Assumption KGAJ7E: the Tests tab lists the 50 latest finished runs; one
+// row per run (a run of specific then fast tests is one row, its parts
+// named in it); a ticket run's result is timeout when a part timed out.
+export const FINISHED_MAX = 50;
+export const runningOf = (p) => runningTests(path.join(p.dir, B.BOARD_DIR, 'runs'));
+export function finishedRuns(p) {
+  const board = openProject(p);
+  const rows = [];
+  let names = [];
+  try {
+    names = fs.readdirSync(board.logDir).filter((n) => n.endsWith('.jsonl'));
+  } catch {}
+  for (const n of names) {
+    const id = n.slice(0, -'.jsonl'.length);
+    const lines = B.readLog(board, id);
+    if (id === 'board') {
+      for (const e of lines) {
+        if (e?.event !== 'fulltest') continue;
+        rows.push({ at: ms(e.t), ticket: null, milestone: e.milestone || null, kind: 'fulltest', by: e.by || null, result: e.exit === 0 ? 'pass' : e.exit === 124 ? 'timeout' : 'fail', seconds: e.seconds ?? null, failed: [], log: e.log || null, commands: [], commit: e.commit || null });
+      }
+      continue;
+    }
+    for (const e of lines) {
+      if (e?.event !== 'test') continue;
+      const parts = Array.isArray(e.parts) ? e.parts : [];
+      const bad = parts.find((x) => x.exit !== 0);
+      rows.push({
+        at: ms(e.t), ticket: id, milestone: null, kind: e.kind || 'test', by: e.by || null, counts: !!e.counts,
+        result: parts.some((x) => x.timedOut) ? 'timeout' : e.exit === 0 ? 'pass' : 'fail',
+        seconds: parts.length ? Math.round(parts.reduce((s, x) => s + (x.seconds || 0), 0) * 10) / 10 : null,
+        failed: parts.flatMap((x) => x.failed || []), log: (bad || parts.at(-1))?.log || null,
+        commands: parts.map((x) => ({ part: x.kind, command: x.command, exit: x.exit, seconds: x.seconds })),
+      });
+    }
+  }
+  return rows.filter((r) => Number.isFinite(r.at)).sort((a, b) => b.at - a.at).slice(0, FINISHED_MAX);
 }

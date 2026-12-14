@@ -2,6 +2,9 @@
 // (core/cmd-hook.mjs there). Each reads the hook's JSON on stdin and answers
 // on stdout. A hook never fails the session: any error here ends quietly.
 import fs from 'node:fs';
+import http from 'node:http';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import * as B from './board.mjs';
 import { stateOf, debtOwed } from './state.mjs';
 import { nextLines } from './cmd-next.mjs';
@@ -17,11 +20,65 @@ function input() {
 
 const quietly = (fn) => {
   try {
-    fn(input());
+    const r = fn(input());
+    if (r && typeof r.catch === 'function') r.catch(() => { process.exitCode = 0; });
   } catch {
     process.exitCode = 0;
   }
 };
+
+// ----- the viewer starts itself (F91) -----
+
+const VIEWER_PORT = 4380; // viewer/server.mjs DEFAULT_PORT (not imported: the hook stays light)
+const RUN = fileURLToPath(new URL('./run.mjs', import.meta.url));
+
+// What answers on the port, asked for at most `ms`: 'viewer' (an agent-tickets
+// viewer), 'free' (nothing listens) or 'other'.
+function probe(port, ms = 300) {
+  return new Promise((resolve) => {
+    let done = false;
+    const end = (v) => { if (!done) { done = true; resolve(v); } };
+    const timer = setTimeout(() => { req.destroy(); end('other'); }, ms);
+    const req = http.get({ host: '127.0.0.1', port, path: '/api/viewer', headers: { host: `127.0.0.1:${port}` } }, (res) => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (c) => { if (body.length < 1e5) body += c; });
+      res.on('end', () => {
+        clearTimeout(timer);
+        try {
+          if (res.statusCode === 200 && JSON.parse(body).viewer === 'agent-tickets') return end('viewer');
+        } catch {}
+        end('other');
+      });
+      res.on('error', () => { clearTimeout(timer); end('other'); });
+    });
+    req.on('error', (e) => { clearTimeout(timer); end(e.code === 'ECONNREFUSED' ? 'free' : 'other'); });
+  });
+}
+
+// Assumption Y41S29: as kerjaan2's ensureViewer did, a session that starts on
+// a board with work in flight makes sure a viewer answers on the default
+// port (AGT_VIEWER_PORT for the tests; "off" starts none), showing the
+// folder the repo sits in. A viewer already there is reused; nothing
+// listening: `agt view` is started cut loose from the session and is not
+// waited for; anything else on the port: none is started. The question
+// takes at most 300 ms and nothing here can fail the hook. Once started
+// the viewer runs until it is stopped by hand.
+export async function ensureViewer(board) {
+  const env = process.env.AGT_VIEWER_PORT;
+  if (env === 'off') return null;
+  const port = Number(env) || VIEWER_PORT;
+  const url = `http://127.0.0.1:${port}/`;
+  const seen = await probe(port);
+  if (seen === 'viewer') return `Viewer: ${url} (read-only, already running; give the owner this address)`;
+  if (seen === 'other') return `Viewer: port ${port} answers as something else, so none was started; \`agt view --port <another>\` starts one by hand`;
+  const childEnv = { ...process.env };
+  for (const k of ['AGT_ROLE', 'AGT_AGENT', 'AGT_VIEWER_PORT']) delete childEnv[k];
+  const child = spawn(process.execPath, [RUN, 'view', '--port', String(port)], { cwd: board.root, env: childEnv, detached: true, stdio: 'ignore' });
+  child.on('error', () => {});
+  child.unref();
+  return `Viewer: ${url} (read-only, started in the background; give the owner this address)`;
+}
 
 // `agt session-start`: what a session needs to know when it starts, resumes
 // or was just summarized: the work in flight and its agents live on disk,
@@ -30,7 +87,7 @@ const quietly = (fn) => {
 // out (starting new work is the foreman's choice once it has read agt
 // status), and so are the OWNER lines, which the count of agt questions
 // stands for; OFFER-FULLTESTS and LESSONS-FULL alone are not work in flight.
-export const sessionStart = () => quietly((inp) => {
+export const sessionStart = () => quietly(async (inp) => {
   let board;
   try {
     board = B.openBoard({ cwd: inp.cwd || process.cwd() });
@@ -46,11 +103,16 @@ export const sessionStart = () => quietly((inp) => {
     owner = ownerItems(board).length;
   } catch {}
   if (!live.length && !owner) return;
+  let viewer = null;
+  try {
+    viewer = await ensureViewer(board);
+  } catch {}
   say([
     `agent-tickets board at ${board.dir}: work is in flight or waits for the owner. You are the foreman (skill agent-tickets).`,
     ...(live.length ? ['What to do next, from the board itself (agt next):', ...live] : []),
     ...(owner ? [`${owner} item(s) wait for the owner: run \`agt questions\` and put them to the owner.`] : []),
     'Run `agt status` for the full picture before starting anything new.',
+    ...(viewer ? [viewer] : []),
   ].join('\n'));
 });
 

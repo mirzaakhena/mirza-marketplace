@@ -117,7 +117,7 @@ export function start(argv) {
 function runParts(board, t, cwd, parts, label) {
   const results = [];
   for (const p of parts) {
-    const r = runCommand(board, { cmd: p.command, cwd, name: `${t.id}-${label}-${p.kind}`, env: testEnv(board, { AGT_TICKET: t.id, AGT_WORKTREE: cwd }) });
+    const r = runCommand(board, { cmd: p.command, cwd, name: `${t.id}-${label}-${p.kind}`, env: testEnv(board, { AGT_TICKET: t.id, AGT_WORKTREE: cwd }), meta: { ticket: t.id, kind: label, part: p.kind } });
     results.push({ ...p, ...r, failed: failingTests(r.output).map((f) => f.name) });
     if (r.exit !== 0) break;
   }
@@ -559,7 +559,7 @@ export function runFull(board, ms) {
   }
   let r;
   try {
-    r = runCommand(board, { cmd, cwd: tmp, name: 'fulltest' });
+    r = runCommand(board, { cmd, cwd: tmp, name: 'fulltest', meta: { milestone: ms || null, kind: 'fulltest' } });
   } finally {
     removeWorktree(board, tmp);
   }

@@ -6,7 +6,8 @@
 // (none: Question); q searches the open table; on tab=agents, role=<analyst|
 // worker|reviewer> keeps one role and agent=<id> opens an agent's detail
 // (apane=<files|agt|calls>, none: tickets served)
-// (an old tab=control&sub=agents address is turned into tab=agents).
+// (an old tab=control&sub=agents address is turned into tab=agents);
+// tab=tests shows the test runs going now and the latest finished.
 'use strict';
 
 const STATUSES = ['backlog', 'todo', 'in_progress', 'review', 'done', 'cancel'];
@@ -14,17 +15,17 @@ const LABEL = { backlog: 'Backlog', todo: 'Todo', in_progress: 'In progress', re
 // Cancelled tickets stay out of sight until asked for, as in kerjaan2's viewer.
 const HIDDEN_BY_DEFAULT = ['cancel'];
 // Board tabs (§112): Board, History (F58), Control, whose sub-tabs are
-// Question and one per label kind, and Agents.
+// Question and one per label kind, Agents, and Tests (owner's idea #3).
 const KINDS = ['TechDebt', 'Gap', 'Decision', 'Assumption', 'Recommendation'];
 // The owner may rename the tab that holds the sub-tabs: its label is here only.
 const CONTROL_LABEL = 'Control';
 const SUB_TABS = [{ id: 'question', label: 'Question' }, ...KINDS.map((k) => ({ id: k.toLowerCase(), label: k, kind: k }))];
-const BOARD_TABS = [{ id: 'board', label: 'Board' }, { id: 'history', label: 'History' }, { id: 'control', label: CONTROL_LABEL }, { id: 'agents', label: 'Agents' }];
+const BOARD_TABS = [{ id: 'board', label: 'Board' }, { id: 'history', label: 'History' }, { id: 'control', label: CONTROL_LABEL }, { id: 'agents', label: 'Agents' }, { id: 'tests', label: 'Tests' }];
 const VIEWS = [...BOARD_TABS, ...SUB_TABS];
 // The view open: board, history, or the sub-tab of Control.
 const tabOf = () => {
   const tab = S.route.q.get('tab');
-  if (tab === 'history' || tab === 'agents') return tab;
+  if (tab === 'history' || tab === 'agents' || tab === 'tests') return tab;
   if (tab !== 'control') return 'board';
   const sub = S.route.q.get('sub');
   return SUB_TABS.some((t) => t.id === sub) ? sub : 'question';
@@ -35,7 +36,7 @@ const ARCHIVE_KEY = 'agt-view:archived';
 const ID_RE = /\b\d{12}(?:-\d+)?\b/g;
 
 const $ = (sel, root = document) => root.querySelector(sel);
-const S = { agent: null, route: null, boards: null, boardsKey: '', board: null, steps: {}, ticket: null, es: null, conn: null, error: null, down: false, pickerOpen: false, tabs: {} };
+const S = { agent: null, route: null, boards: null, boardsKey: '', board: null, steps: {}, running: [], ticket: null, es: null, conn: null, error: null, down: false, pickerOpen: false, tabs: {} };
 
 // ----- tiny DOM builder: text is always text, never HTML -----
 function h(tag, attrs, ...kids) {
@@ -392,6 +393,15 @@ function liveEl(t, step) {
     step ? h('span', { class: 'step', title: step.step }, step.step) : null);
 }
 
+// F28: a ticket whose tests run now (a live marker in runs/).
+function testingEl(t) {
+  const r = S.running.filter((x) => x.ticket === t.id);
+  if (!r.length) return null;
+  const first = r[0];
+  return h('div', { class: 'testing', title: r.map((x) => `${x.kind}${x.part ? ` ${x.part}` : ''}: ${x.command}`).join('\n') },
+    h('i', { class: 'pulse' }), h('span', {}, 'tests running', first.started ? [' · ', since(first.started)] : null));
+}
+
 function card(t) {
   const open = S.route.q.get('t') === t.id;
   const step = S.steps[t.id];
@@ -403,6 +413,7 @@ function card(t) {
       ? h('span', { class: 'state' }, t.status === 'done' && t.landed ? ['landed ', ago(t.landed)] : null, t.status === 'cancel' && t.last ? ['cancelled ', ago(t.last)] : null, t.light ? h('span', { class: 'tag' }, 'light') : null, t.milestone ? h('span', { class: 'ms' }, t.milestone) : null)
       : h('span', { class: 'state' }, h('span', { class: `ph ${phClass(t.phase)}` }, t.phaseText), t.light ? h('span', { class: 'tag' }, 'light') : null, t.milestone ? h('span', { class: 'ms' }, t.milestone) : null),
     liveEl(t, step),
+    testingEl(t),
     t.status === 'review' ? h('span', { class: 'lamps' }, [['review', 'in review'], ['owner', 'waits for owner'], ['land', 'passed, ready to land']].map(([k, l]) => h('span', { class: t.lamp === k ? `on ${k}` : '' }, h('i'), l))) : null);
   return c;
 }
@@ -921,7 +932,7 @@ function timeline(t) {
 // scrolls sideways on its own, a search box that keeps the rows holding
 // the text and counts "n of all", a file path that breaks only after a
 // slash, and "referred to n×" under a label.
-const DATA_OF = { history: 'history', question: 'questions', agents: 'agents' };
+const DATA_OF = { history: 'history', question: 'questions', agents: 'agents', tests: 'tests' };
 const dataOf = (tab) => DATA_OF[tab] || 'labels';
 function tabCount(t) {
   if (t.id === 'board') return null;
@@ -930,6 +941,7 @@ function tabCount(t) {
   if (t.id === 'question') return S.tabs.questions?.rows ? S.tabs.questions.rows.filter((r) => r.status === 'open').length : null;
   // agents at work: an agent is at work exactly when a ticket has it as its working agent
   if (t.id === 'agents') return S.board ? S.board.tickets.filter((x) => x.working).length || null : null;
+  if (t.id === 'tests') return S.running.length || null; // runs going now
   return S.tabs.labels?.rows ? S.tabs.labels.rows.filter((r) => r.kind === t.kind).length : null;
 }
 async function loadTabs(which) {
@@ -972,6 +984,7 @@ const LEADS = {
   Decision: 'The owner\'s answers, written where they take effect, with what they decide.',
   Assumption: 'Choices a worker made without the owner\'s answer; the code depends on them. Open ones are in the owner queue.',
   Recommendation: 'Proposals waiting for the owner\'s decision; the code does not depend on them yet.',
+  tests: 'Test runs going now (agt test, agt submit, land, agt fulltest), then the latest finished ones from the ticket logs and the board log.',
 };
 
 // What a reader sees of a cell, for the search.
@@ -989,7 +1002,7 @@ function tabBody() {
   const keepX = $('.tablewrap', body)?.scrollLeft || 0;
   if (!d) return fill(body, h('p', { class: 'note' }, 'Loading…'));
   if (d.error) return fill(body, h('p', { class: 'note err' }, d.error));
-  const built = tab === 'history' ? historyTable(d.rows) : tab === 'question' ? questionTable(d.rows) : tab === 'agents' ? agentsTable(d.rows) : labelTable(def.kind, d.rows.filter((r) => r.kind === def.kind));
+  const built = tab === 'history' ? historyTable(d.rows) : tab === 'question' ? questionTable(d.rows) : tab === 'agents' ? agentsTable(d.rows) : tab === 'tests' ? testsTables(d) : labelTable(def.kind, d.rows.filter((r) => r.kind === def.kind));
   fill(body, built);
   // The search: rows without the text are hidden; a day row stays while a row under it shows.
   const q = (S.route.q.get('q') || '').trim().toLowerCase();
@@ -1155,6 +1168,33 @@ function expandable(tag, cls, text, full) {
 }
 const ctxEl = (c) => (c ? h('span', { class: `ctx${c.retire ? ' over' : ''}`, title: `${c.tokens} of ${c.window} tokens; limit ${c.limit}%` }, h('span', { class: 'meter' }, h('i', { style: `width:${Math.min(100, c.pct)}%` })), `${c.pct}%`, c.retire ? h('b', {}, ' RETIRE') : null) : '—');
 
+// ----- Tests: runs going now and the latest finished (F28) -----
+const shortCmd = (c) => (String(c).length > 70 ? `${String(c).slice(0, 69)}…` : String(c));
+const runWhat = (x) => (x.ticket ? ticketTag(x.ticket) : h('span', {}, 'full tests', x.milestone ? h('span', { class: 'ms' }, ` ${x.milestone}`) : null));
+const runKind = (x) => `${x.kind || 'test'}${x.part ? ` · ${x.part}` : ''}`;
+const RESULT_WORDS = { pass: 'pass', fail: 'fail', timeout: 'timeout' };
+function testsTables(d) {
+  const running = S.running;
+  const now = running.length
+    ? table([['Ticket', 'c-id'], ['Kind'], ['Command', 'c-text'], ['Started by'], ['Running for', 'num']], running.map((x) => tr([
+      [runWhat(x), 'c-id'], [runKind(x), 'nowrap'], [expandable('code', 'cmd', shortCmd(x.command), x.command), 'c-text'],
+      [x.by || '—', 'muted small nowrap'], [x.started ? since(x.started) : '—', 'num nowrap'],
+    ])))
+    : none('No test run going now.');
+  const fin = d.finished || [];
+  const done = fin.length
+    ? table([['Time'], ['Ticket', 'c-id'], ['Kind'], ['Result'], ['Seconds', 'num'], ['Failing tests', 'c-text'], ['Log', 'c-where']], fin.map((x) => tr([
+      [dayClock(x.at), 'mono nowrap'], [runWhat(x), 'c-id'],
+      [[runKind(x), x.counts ? h('span', { class: 'muted small' }, ' counts') : null, x.commands?.length ? h('div', {}, x.commands.map((c) => h('div', {}, expandable('code', 'cmd small', shortCmd(c.command), c.command)))) : null], 'nowrap'],
+      [h('span', { class: `st res-${x.result}` }, RESULT_WORDS[x.result] || x.result)],
+      [x.seconds ?? '—', 'num'],
+      [x.failed?.length ? x.failed.slice(0, 8).map((n) => h('div', { class: 'small' }, n)).concat(x.failed.length > 8 ? [h('div', { class: 'muted small' }, `… and ${x.failed.length - 8} more`)] : []) : '—', 'c-text'],
+      [x.log ? h('span', { title: x.log }, where(x.log.replace(/^.*\/(\.agent-tickets\/)/, '$1'))) : '—', 'c-where'],
+    ])))
+    : none('No finished test run recorded on this board yet.');
+  return [h('h3', { class: 'tablehead' }, 'Running now'), now, h('h3', { class: 'tablehead' }, 'Latest finished'), done];
+}
+
 // ----- the agent drawer: what one agent did, from its transcript -----
 function openAgent(id) {
   S.lastAgent = id;
@@ -1297,7 +1337,7 @@ function connect(name) {
       replayPaint(false);
     }
     await loadBoard();
-    loadTabs(['questions', ...(tabOf() === 'history' || S.tabs.history ? ['history'] : []), ...(tabOf() === 'agents' ? ['agents'] : [])]);
+    loadTabs(['questions', ...(tabOf() === 'history' || S.tabs.history ? ['history'] : []), ...(tabOf() === 'agents' ? ['agents'] : []), ...(tabOf() === 'tests' ? ['tests'] : [])]);
     if (S.route.q.get('t')) loadTicket();
     refreshAgent();
   });
@@ -1306,6 +1346,12 @@ function connect(name) {
     if (S.route.q.get('t')) loadTicket();
   });
   es.addEventListener('agents', () => { if (tabOf() === 'agents') loadTabs(['agents']); refreshAgent(); });
+  es.addEventListener('tests', (ev) => {
+    try { S.running = JSON.parse(ev.data); } catch {}
+    if (S.board && !R) columns();
+    topBar();
+    if (tabOf() === 'tests') loadTabs(['tests']);
+  });
   es.addEventListener('live', (ev) => {
     try { S.steps = JSON.parse(ev.data); } catch {}
     if (S.board && !R) columns();
@@ -1336,6 +1382,7 @@ async function loadBoard() {
     S.error = b.error || null;
     S.board = b.error ? null : b;
     S.steps = b.steps || {};
+    S.running = b.running || [];
   } catch (e) {
     if (!e.status) S.down = true;
     else S.error = e.message;
@@ -1370,7 +1417,7 @@ async function route() {
     if (!same) await loadBoard();
     else boardPage();
     // The label tabs and Question show their counts on every tab.
-    loadTabs(['labels', 'questions', ...(tabOf() === 'history' ? ['history'] : []), ...(tabOf() === 'agents' ? ['agents'] : [])]);
+    loadTabs(['labels', 'questions', ...(tabOf() === 'history' ? ['history'] : []), ...(tabOf() === 'agents' ? ['agents'] : []), ...(tabOf() === 'tests' ? ['tests'] : [])]);
     loadTicket();
     loadAgent();
   } else {

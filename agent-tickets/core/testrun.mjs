@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { die, shellQuote, tail } from './util.mjs';
+import { caller } from './board.mjs';
 
 export const limitMs = (board) => Math.min(board.settings.test_timeout_minutes * 60000, Number(process.env.AGT_TEST_TIMEOUT_SECONDS) * 1000 || Infinity);
 
@@ -18,16 +19,32 @@ export function testEnv(board, extra = {}) {
   return env;
 }
 
-export function runCommand(board, { cmd, cwd, name, env = testEnv(board) }) {
+// Assumption YEGFBK: while a run is going, runs/<name>.running holds what
+// it is (ticket or milestone, kind, part, command, the pid of the agt that
+// runs it, who started it, when, its log) for the viewer (F28). It is
+// removed when the run ends, also after a timeout; one left behind by an
+// agt that was killed names a dead pid and is ignored by its readers.
+export const MARK = '.running';
+
+export function runCommand(board, { cmd, cwd, name, env = testEnv(board), meta = {} }) {
   fs.mkdirSync(board.runs, { recursive: true });
   const outFile = path.join(board.runs, `${name}.log`);
+  const mark = path.join(board.runs, `${name}${MARK}`);
   const fd = fs.openSync(outFile, 'w');
   const t0 = Date.now();
+  try {
+    fs.writeFileSync(mark, JSON.stringify({ ...meta, command: cmd, pid: process.pid, by: caller(), started: t0, log: outFile }));
+  } catch {}
   // TechDebt Planned process-groups: a test that leaves a server running is
   // killed with its group after the run, but a run that forks into a new
   // session survives it.
-  const r = spawnSync('sh', ['-c', cmd], { cwd, env, stdio: ['ignore', fd, fd], timeout: limitMs(board), killSignal: 'SIGKILL', detached: true });
-  fs.closeSync(fd);
+  let r;
+  try {
+    r = spawnSync('sh', ['-c', cmd], { cwd, env, stdio: ['ignore', fd, fd], timeout: limitMs(board), killSignal: 'SIGKILL', detached: true });
+  } finally {
+    fs.closeSync(fd);
+    fs.rmSync(mark, { force: true });
+  }
   if (r.pid) {
     try {
       process.kill(-r.pid, 'SIGKILL');
@@ -65,6 +82,35 @@ export function failingTests(output) {
   });
   // A suite that failed because a test inside it failed is not a test of its own.
   return out.filter((f) => !/^\d+ subtests? failed$/.test(f.error));
+}
+
+// The runs going now: the markers of runs/ whose agt is alive. Only reads
+// (a pid is asked with signal 0); for the viewer.
+export function runningTests(runsDir) {
+  let names = [];
+  try {
+    names = fs.readdirSync(runsDir).filter((n) => n.endsWith(MARK));
+  } catch {
+    return [];
+  }
+  const out = [];
+  for (const n of names) {
+    try {
+      const m = JSON.parse(fs.readFileSync(path.join(runsDir, n), 'utf8'));
+      if (!alive(m.pid)) continue;
+      out.push({ ...m, name: n.slice(0, -MARK.length) });
+    } catch {}
+  }
+  return out.sort((a, b) => (a.started || 0) - (b.started || 0));
+}
+function alive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e.code === 'EPERM';
+  }
 }
 
 export function failureText(res, max = 10) {
