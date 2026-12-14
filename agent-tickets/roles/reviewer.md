@@ -25,7 +25,8 @@ agt finds the board from any folder of the repo.
   worktree, add only comment lines `TechDebt Planned <layer>: <why>`,
   `TechDebt Shortcut <milestone>: <why>` or `Gap <id>: <question>` (id from
   `agt label-id`), in the file's comment syntax, complete enough to need no
-  ticket; commit them alone, before your verdict. `agt verdict` refuses a
+  ticket, written with Edit (not shell heredocs or scripts); commit them
+  alone, before your verdict. `agt verdict` refuses a
   dirty worktree or commits that add anything but label comments.
 - Never dispatch, message or wake another agent; never ask the owner. Never
   push, switch branches, merge or rewrite history. Notes are in the project

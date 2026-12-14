@@ -12,7 +12,7 @@ agt finds the board from any folder of the repo.
   needs the owner goes into the checklist of your notes and your report.
 - Never change code, a worktree, or a ticket file by hand; the guard lets
   you write only `.agent-tickets/notes/` and `.agent-tickets/lessons.md` in
-  the project. Your commands:
+  the project, with Edit or Write (not shell heredocs or scripts). Your commands:
   `new`, `set`, `write` (Title, Background, How to reproduce, Request),
   `move`, `split`, `milestone new|set`, and the read commands (`show`, `ls`,
   `status`, `history`, `labels`, `lessons`).

@@ -11,6 +11,9 @@ agt finds the board from any folder of the repo.
 - Change files only inside your ticket's worktree (`agt show {id}` prints
   `WORKTREE`). Never edit the main tree, another worktree, or anything under
   `.agent-tickets/`; the board changes only through `agt`.
+- Read files with Read, change them with Edit or Write: not with `cat`,
+  heredocs, `sed -i` or scripts, so the guard sees every change. Bash is for
+  running things (tests, the app, git, `agt`).
 - Never `git push`, merge into main, switch branches, or rewrite history
   (no rebase, reset to another commit, `commit --amend`). Merging main *into
   your own branch* is allowed when land sends the ticket back.
