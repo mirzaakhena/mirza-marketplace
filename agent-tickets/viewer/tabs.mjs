@@ -11,7 +11,7 @@ import { labelAnswers } from '../core/cmd-board.mjs';
 import { gitTry } from '../core/util.mjs';
 import { openProject, boardSignature } from './snapshot.mjs';
 import { lastStep, lastTokens, lastTurn, modelName, transcriptOf, activity } from './transcript.mjs';
-import { runningTests } from '../core/testrun.mjs';
+import { runningTests, newCount, countLines, countsOf } from '../core/testrun.mjs';
 
 const ms = (t) => (t ? new Date(String(t).replace(' ', 'T')).getTime() : null);
 const TICKET_ID = /\b\d{12}(?:-\d+)?\b/g;
@@ -422,7 +422,7 @@ export function finishedRuns(p) {
     if (id === 'board') {
       for (const e of lines) {
         if (e?.event !== 'fulltest') continue;
-        rows.push({ at: ms(e.t), ticket: null, milestone: e.milestone || null, kind: 'fulltest', by: e.by || null, result: e.exit === 0 ? 'pass' : e.exit === 124 ? 'timeout' : 'fail', seconds: e.seconds ?? null, failed: [], log: e.log || null, commands: [], commit: e.commit || null });
+        rows.push({ at: ms(e.t), ticket: null, milestone: e.milestone || null, kind: 'fulltest', by: e.by || null, result: e.exit === 0 ? 'pass' : e.exit === 124 ? 'timeout' : 'fail', seconds: e.seconds ?? null, failed: [], log: e.log || null, run: runName(e.log), commands: [], commit: e.commit || null });
       }
       continue;
     }
@@ -434,10 +434,159 @@ export function finishedRuns(p) {
         at: ms(e.t), ticket: id, milestone: null, kind: e.kind || 'test', by: e.by || null, counts: !!e.counts,
         result: parts.some((x) => x.timedOut) ? 'timeout' : e.exit === 0 ? 'pass' : 'fail',
         seconds: parts.length ? Math.round(parts.reduce((s, x) => s + (x.seconds || 0), 0) * 10) / 10 : null,
-        failed: parts.flatMap((x) => x.failed || []), log: (bad || parts.at(-1))?.log || null,
-        commands: parts.map((x) => ({ part: x.kind, command: x.command, exit: x.exit, seconds: x.seconds })),
+        failed: parts.flatMap((x) => x.failed || []), log: (bad || parts.at(-1))?.log || null, run: runName((bad || parts.at(-1))?.log),
+        commands: parts.map((x) => ({ part: x.kind, command: x.command, exit: x.exit, seconds: x.seconds, run: runName(x.log) })),
       });
     }
   }
   return rows.filter((r) => Number.isFinite(r.at)).sort((a, b) => b.at - a.at).slice(0, FINISHED_MAX);
+}
+
+// ----- the test drawer: one run's output, live while it runs -----
+
+// A run is named by the name of its log in runs/ (`<ticket>-<kind>-<part>`,
+// `fulltest`): the marker's name while it runs, a finished row's `run` (and
+// each part's) after. Only such a name is taken from a page, never a path.
+export const RUN_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,200}$/;
+export const runName = (log) => (log ? path.basename(String(log)).replace(/\.log$/, '') : null);
+const namesOf = (row) => [row.run, ...(row.commands || []).map((c) => c.run)].filter(Boolean);
+
+// Which run a page asks for: { name, started } (opened from Running now:
+// the run going, or the finished row it became), { name, at } (a finished
+// row). Pure, for the demo too. null: no run of the board has that name.
+// Assumption 0H34MG: a run opened while it ran is found again after it
+// ended as the first finished row at or after its start (a second earlier,
+// as the log's times are whole seconds) that names its log; until its row
+// is written (the next part of the same agt test still runs) it is
+// "ended", its result not known yet.
+export function resolveRun(running, finished, q) {
+  if (!RUN_NAME.test(q.name || '')) return null;
+  const live = running.find((x) => x.name === q.name && (!q.started || x.started === q.started));
+  if (live) return { state: 'running', live };
+  let row = null;
+  if (q.at) row = finished.find((x) => x.at === q.at && namesOf(x).includes(q.name));
+  else if (q.started) row = finished.filter((x) => x.at >= q.started - 1000 && namesOf(x).includes(q.name)).sort((a, b) => a.at - b.at)[0];
+  if (row) return { state: 'finished', row };
+  if (q.started) return { state: 'ended' };
+  return null;
+}
+
+// The drawer's header, the same for the demo: what the run is and how it ended.
+export function runHead(found, q, now) {
+  const { state, live, row } = found;
+  if (state === 'running') return { name: q.name, state, ticket: live.ticket || null, milestone: live.milestone ?? null, kind: live.kind || 'test', part: live.part || null, command: live.command || null, by: live.by || null, started: live.started || null, at: null, result: null, seconds: null, exit: null, now };
+  if (state === 'ended') return { name: q.name, state, ticket: null, milestone: null, kind: null, part: null, command: null, by: null, started: q.started, at: null, result: null, seconds: null, exit: null, now };
+  const part = (row.commands || []).find((c) => c.run === q.name) || null;
+  const seconds = part ? part.seconds ?? null : row.seconds;
+  return {
+    name: q.name, state, ticket: row.ticket, milestone: row.milestone ?? null, kind: row.kind, part: part?.part || null, command: part?.command || row.commands?.[0]?.command || null, by: row.by || null,
+    started: q.started || (Number.isFinite(row.seconds) ? Math.round(row.at - row.seconds * 1000) : null), at: row.at,
+    result: row.result, seconds, exit: part ? part.exit : null, now,
+  };
+}
+
+// The part of a log a page gets: from its offset to the end (whole lines
+// while the run goes), at most LOG_CAP bytes; with no offset, or one past
+// the end (the log was written anew), the last LOG_CAP bytes. read(start,
+// end) gives the bytes. Pure.
+export const LOG_CAP = 256 * 1024;
+export function sliceLog(read, size, from, whole) {
+  let start = Number.isInteger(from) && from >= 0 && from <= size ? from : null;
+  const reset = from !== null && from !== undefined && start === null;
+  let truncated = false;
+  if (start === null || size - start > LOG_CAP) {
+    truncated = size > LOG_CAP;
+    start = Math.max(0, size - LOG_CAP);
+  }
+  let buf = size > start ? read(start, size) : Buffer.alloc(0);
+  let skip = 0;
+  if (truncated) {
+    const nl = buf.indexOf(10);
+    skip = nl >= 0 ? nl + 1 : buf.length;
+  }
+  let end = buf.length;
+  if (!whole) {
+    const nl = buf.lastIndexOf(10);
+    end = nl >= skip ? nl + 1 : skip;
+  }
+  return { text: buf.subarray(skip, end).toString('utf8'), offset: start + end, size, truncated, reset: reset || truncated };
+}
+
+// Counts per open log, read on only from where they stopped; a log not asked
+// for in five minutes is forgotten.
+// Assumption SD4QQ2: the counts come from the whole log, read once and then
+// only its new bytes; a log over 4 MB is counted from its last 4 MB (said).
+const COUNT_CAP = 4 * 1024 * 1024;
+const counted = new Map(); // file|ino|birthtime|run -> { pos, c, partial, align, touched }
+export const countReads = { bytes: 0 }; // bytes read for counting (for the tests)
+function countFile(fd, file, st, whole, run) {
+  const now = Date.now();
+  for (const [k, v] of counted) if (now - v.touched > 300000) counted.delete(k);
+  const key = `${file}|${st.ino}|${st.birthtimeMs}|${run}`; // a log is written anew in the same file
+  let e = counted.get(key);
+  if (!e || st.size < e.pos) {
+    const partial = st.size > COUNT_CAP;
+    e = { pos: partial ? st.size - COUNT_CAP : 0, c: newCount(), partial, align: partial };
+    counted.set(key, e);
+  }
+  e.touched = now;
+  if (st.size > e.pos) {
+    const buf = Buffer.alloc(st.size - e.pos);
+    const n = fs.readSync(fd, buf, 0, buf.length, e.pos);
+    countReads.bytes += n;
+    let b = buf.subarray(0, n);
+    if (e.align) {
+      // counted from a line's start
+      const nl = b.indexOf(10);
+      if (nl < 0) return { ...countsOf(e.c), partial: e.partial };
+      b = b.subarray(nl + 1);
+      e.pos += nl + 1;
+      e.align = false;
+    }
+    const end = whole ? b.length : b.lastIndexOf(10) + 1;
+    if (end > 0) {
+      const lines = b.subarray(0, end).toString('utf8').split('\n');
+      if (b[end - 1] === 10) lines.pop();
+      countLines(e.c, lines);
+      e.pos += end;
+    }
+  }
+  return { ...countsOf(e.c), partial: e.partial };
+}
+
+// What /api/b/<board>/run answers: the header, the counts so far, and the
+// log from the page's offset. Only reads, only runs/<name>.log of this board.
+// Assumption Q9JMT5: a finished run's log counts as overwritten by a later
+// run of the same name when it was changed more than two seconds after the
+// run's end was written; it is not shown then.
+export function runAnswer(p, running, finished, q) {
+  const found = resolveRun(running, finished, q);
+  if (!found) return null;
+  const head = runHead(found, q, Date.now());
+  const runs = path.join(p.dir, B.BOARD_DIR, 'runs');
+  const file = path.join(runs, `${q.name}.log`);
+  const out = { ...head, log: path.join(B.BOARD_DIR, 'runs', `${q.name}.log`), missing: false, overwritten: false, size: 0, offset: 0, text: '', truncated: false, reset: false, counts: null };
+  let st;
+  try {
+    st = fs.lstatSync(file);
+  } catch {}
+  if (!st || !st.isFile()) return { ...out, missing: true };
+  if (head.state === 'finished' && st.mtimeMs > head.at + 2000) return { ...out, overwritten: true, size: st.size };
+  const whole = head.state !== 'running';
+  const fd = fs.openSync(file, 'r');
+  try {
+    const read = (a, b) => {
+      const buf = Buffer.alloc(b - a);
+      const n = fs.readSync(fd, buf, 0, buf.length, a);
+      return buf.subarray(0, n);
+    };
+    return { ...out, ...sliceLog(read, st.size, q.from, whole), counts: countFile(fd, file, st, whole, head.started || head.at) };
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+// The page's question, from the address of /api/b/<board>/run.
+export function runQuery(sp) {
+  const num = (k) => (/^\d{1,16}$/.test(sp.get(k) || '') ? Number(sp.get(k)) : null);
+  return { name: sp.get('name') || '', started: num('started'), at: num('at'), from: num('from') };
 }

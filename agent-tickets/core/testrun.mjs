@@ -84,6 +84,91 @@ export function failingTests(output) {
   return out.filter((f) => !/^\d+ subtests? failed$/.test(f.error));
 }
 
+// Counting a run's output line by line while it grows, for the viewer's
+// test drawer: passed, failed, skipped and todo so far, and the failing
+// tests (with the first line of their error) as failingTests names them,
+// from TAP (`ok N - ...`, `not ok N - ...`, # SKIP, # TODO), the spec
+// reporters (✔ ✖ ﹣) and jest/vitest (✓ ✕ ×). A suite is not a test: TAP
+// marks it `type: 'suite'` after its line, the spec reporter opens it with
+// ▶. The summary a runner prints at the end (`# pass 11`, `ℹ pass 11`,
+// `Tests: 1 failed, 11 passed`) replaces the counts. `c` is a plain object
+// kept by the caller between calls; feed it whole lines only.
+export const newCount = () => ({ passed: 0, failed: 0, skipped: 0, todo: 0, failing: [], summary: null, last: null, pending: null, suites: [], failList: false });
+const FAILING_MAX = 200;
+export function countLines(c, lines) {
+  for (const line of lines) {
+    // the error of the failure named last (failingTests: within 25 lines, before the next test)
+    if (c.pending) {
+      const em = line.match(/^\s+error: (.+)$/) || line.match(/^\s+(\w*Error\b.*)$/);
+      if (em) {
+        const f = c.pending.f;
+        f.error = em[1].replace(/^['|>-]+\s*|'$/g, '').trim();
+        if (/^\d+ subtests? failed$/.test(f.error) && c.failing.includes(f)) c.failing.splice(c.failing.indexOf(f), 1);
+        c.pending = null;
+      } else if (/^\s*(not )?ok \d+/.test(line) || --c.pending.left <= 0) c.pending = null;
+    }
+    if (/^\s+type: 'suite'\s*$/.test(line) && c.last) {
+      c[c.last.kind]--;
+      if (c.last.f) {
+        const i = c.failing.indexOf(c.last.f);
+        if (i >= 0) c.failing.splice(i, 1);
+        if (c.pending?.f === c.last.f) c.pending = null;
+      }
+      c.last = null;
+      continue;
+    }
+    const sum = line.match(/^(?:#|ℹ) (tests|pass|fail|skipped|todo) (\d+)\s*$/);
+    if (sum) {
+      c.summary ||= {};
+      c.summary[{ tests: 'tests', pass: 'passed', fail: 'failed', skipped: 'skipped', todo: 'todo' }[sum[1]]] = Number(sum[2]);
+      continue;
+    }
+    const jest = line.match(/^Tests:\s+(.+total)\s*$/);
+    if (jest) {
+      c.summary = { passed: 0, failed: 0, skipped: 0, todo: 0 };
+      for (const [, n, w] of jest[1].matchAll(/(\d+) (passed|failed|skipped|todo)/g)) c.summary[w] = Number(n);
+      continue;
+    }
+    if (/failing tests:?\s*$/i.test(line)) c.failList = true;
+    let m = line.match(/^\s*(not )?ok \d+ - (.+?)(\s+#\s*(TODO|SKIP)\b.*)?$/i);
+    let kind;
+    let name;
+    if (m) {
+      name = m[2].trim();
+      kind = m[4] ? (m[4].toUpperCase() === 'SKIP' ? 'skipped' : 'todo') : m[1] ? 'failed' : 'passed';
+    } else if ((m = line.match(/^(\s*)▶ (.+)$/))) {
+      c.suites.push(m[2].trim());
+      continue;
+    } else if ((m = line.match(/^\s*([✔✓✖✕×﹣]) (.+?)(?: \([\d.]+m?s\))?(\s+#\s*(TODO|SKIP)\b.*)?$/))) {
+      name = m[2].trim();
+      if (c.failList) continue; // the spec reporter repeats the failures at the end
+      const at = c.suites.lastIndexOf(name);
+      if (at >= 0) {
+        c.suites.splice(at, 1);
+        continue;
+      }
+      kind = m[4] ? (m[4].toUpperCase() === 'SKIP' ? 'skipped' : 'todo') : m[1] === '﹣' ? 'skipped' : '✔✓'.includes(m[1]) ? 'passed' : 'failed';
+    } else continue;
+    c[kind]++;
+    c.last = { kind };
+    if (kind === 'failed' && !/^failing tests:?$/i.test(name)) {
+      if (c.failing.length < FAILING_MAX && !c.failing.some((f) => f.name === name)) {
+        const f = { name, error: '' };
+        c.failing.push(f);
+        c.last.f = f;
+        c.pending = { f, left: 25 };
+      }
+    }
+  }
+  return c;
+}
+// What a count says: the runner's summary once it printed one.
+export function countsOf(c) {
+  const s = c.summary;
+  const pick = (k) => (s && Number.isFinite(s[k]) ? s[k] : c[k]);
+  return { passed: pick('passed'), failed: pick('failed'), skipped: pick('skipped'), todo: pick('todo'), summary: !!s, failing: c.failing.map((f) => ({ name: f.name, error: f.error })) };
+}
+
 // The runs going now: the markers of runs/ whose agt is alive. Only reads
 // (a pid is asked with signal 0); for the viewer.
 export function runningTests(runsDir) {

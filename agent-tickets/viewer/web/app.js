@@ -7,7 +7,9 @@
 // worker|reviewer> keeps one role and agent=<id> opens an agent's detail
 // (apane=<files|agt|calls>, none: tickets served)
 // (an old tab=control&sub=agents address is turned into tab=agents);
-// tab=tests shows the test runs going now and the latest finished;
+// tab=tests shows the test runs going now and the latest finished (tsub=
+// finished); run=<name of its log> with rs=<started> (a run going) or
+// ra=<end time> (a finished row) opens a test run's drawer;
 // tab=tickets shows every ticket as a table, st=<status> keeping one status
 // (an old tab=history address is turned into tab=tickets).
 'use strict';
@@ -738,6 +740,7 @@ document.addEventListener('keydown', (e) => {
     S.pickerOpen = false;
     topBar();
   } else if (e.key === 'Escape' && S.route?.q.get('t')) closeTicket();
+  else if (e.key === 'Escape' && S.route?.q.get('run')) closeRun();
   else if (e.key === 'Escape' && S.route?.q.get('agent')) closeAgent();
   else if (e.key === 'Escape' && S.demoOpen) closeDemo();
 });
@@ -1235,7 +1238,7 @@ function testsTables(d) {
     ? table([['Ticket', 'c-id'], ['Kind'], ['Command', 'c-text'], ['Started by'], ['Running for', 'num']], running.map((x) => tr([
       [runWhat(x), 'c-id'], [runKind(x), 'nowrap'], [expandable('code', 'cmd', shortCmd(x.command), x.command), 'c-text'],
       [x.by || '—', 'muted small nowrap'], [x.started ? since(x.started) : '—', 'num nowrap'],
-    ])))
+    ], runRow({ name: x.name, rs: x.started }))))
     : none('No test run going now.');
   const fin = d.finished || [];
   const done = fin.length
@@ -1246,7 +1249,7 @@ function testsTables(d) {
       [x.seconds ?? '—', 'num'],
       [x.failed?.length ? x.failed.slice(0, 8).map((n) => h('div', { class: 'small' }, n)).concat(x.failed.length > 8 ? [h('div', { class: 'muted small' }, `… and ${x.failed.length - 8} more`)] : []) : '—', 'c-text'],
       [x.log ? h('span', { title: x.log }, where(x.log.replace(/^.*\/(\.agent-tickets\/)/, '$1'))) : '—', 'c-where'],
-    ])))
+    ], x.run ? runRow({ name: x.run, ra: x.at }) : {})))
     : none('No finished test run recorded on this board yet.');
   const sub = S.route.q.get('tsub') === 'finished' ? 'finished' : 'running';
   const pick = h('div', { class: 'segmented', role: 'group', 'aria-label': 'Test runs' }, [['running', 'Running now', running.length], ['finished', 'Latest finished', fin.length]].map(([k, l, n]) => h('button', {
@@ -1254,6 +1257,159 @@ function testsTables(d) {
   }, l, ' ', h('span', { class: 'muted' }, n))));
   fill($('#toolslot'), pick);
   return [sub === 'running' ? now : done];
+}
+
+// ----- the test drawer: one run, its counts and its output, live while it runs -----
+// A row of the Tests tab opens it; the run is in the address (run, rs or ra).
+// While the run goes the page asks for what the log gained about once a
+// second (the offset it has read to), only while the drawer is open; a
+// finished run is asked for once.
+const RUN_LINES = 400;
+const runKey = (q = S.route.q) => (q.get('run') ? `${q.get('run')}|${q.get('rs') || ''}|${q.get('ra') || ''}` : null);
+function runRow(r) {
+  const open = runKey() === `${r.name}|${r.rs || ''}|${r.ra || ''}`;
+  return { class: `clickable${open ? ' sel' : ''}`, title: 'Show this run\'s output', onclick: (e) => { if (!e.target.closest('button, a, .expandable')) openRun(r); } };
+}
+function openRun(r) {
+  S.lastRun = r;
+  setParams({ run: r.name, rs: r.rs ? String(r.rs) : null, ra: r.ra ? String(r.ra) : null }, true);
+  loadRun(true);
+  if (tabOf() === 'tests') tabBody();
+}
+function closeRun() {
+  setParams({ run: null, rs: null, ra: null }, true);
+  loadRun();
+  if (tabOf() === 'tests') tabBody();
+}
+async function loadRun(focus = false) {
+  const key = S.route?.page === 'board' ? runKey() : null;
+  clearTimeout(S.runTimer);
+  if (!key) {
+    S.run = null;
+    return runDrawer();
+  }
+  if (S.run?.key !== key) {
+    S.run = { key, data: null, lines: [], cut: false, offset: null, follow: true };
+    runDrawer(focus);
+  }
+  const run = S.run;
+  const q = new URLSearchParams({ name: S.route.q.get('run') });
+  for (const [k, v] of [['started', S.route.q.get('rs')], ['at', S.route.q.get('ra')], ['from', run.offset]]) if (v !== null && v !== undefined && v !== '') q.set(k, v);
+  let d;
+  try {
+    d = await api(`/api/b/${encodeURIComponent(S.route.name)}/run?${q}`);
+  } catch (e) {
+    d = { error: e.message };
+  }
+  if (S.run !== run) return; // closed or another run opened meanwhile
+  if (d.error) {
+    run.error = d.error;
+  } else {
+    run.error = null;
+    const fresh = run.offset === null || d.reset;
+    const got = d.text ? d.text.replace(/\n$/, '').split('\n') : [];
+    run.lines = fresh ? got : run.lines.concat(got);
+    run.cut = (fresh ? d.truncated : run.cut || d.truncated) || run.lines.length > RUN_LINES;
+    if (run.lines.length > RUN_LINES) run.lines = run.lines.slice(-RUN_LINES);
+    run.offset = d.offset;
+    // a header said once is kept when a later answer knows less ("ended": the part is over, its result not written yet)
+    run.data = d.state === 'ended' && run.data ? { ...run.data, ...Object.fromEntries(Object.entries(d).filter(([, v]) => v !== null)), state: 'ended' } : d;
+  }
+  runDrawer(focus);
+  const st = run.data?.state;
+  if (!run.error && st !== 'finished' && !run.data?.overwritten) S.runTimer = setTimeout(() => { if (S.run === run) loadRun(); }, st === 'ended' ? 2000 : 1000);
+}
+const runTitle = (d) => (d.ticket ? ['Tests of ', ticketTag(d.ticket)] : d.kind === 'fulltest' || !d.kind ? ['Full tests', d.milestone ? ` ${d.milestone}` : ''] : [d.name]);
+function runDrawer(focus = false) {
+  const root = $('#run-root');
+  const run = S.run;
+  if (!run) {
+    delete root.dataset.key;
+    return fill(root);
+  }
+  // Built once per run; later answers fill its parts, so the log keeps its scroll.
+  if (root.dataset.key !== run.key) {
+    root.dataset.key = run.key;
+    const close = h('button', { class: 'iconbtn close', 'aria-label': 'Close test run', title: 'Close (Escape)', onclick: closeRun }, svg(ICON.x));
+    const follow = h('button', { class: 'follow', 'aria-pressed': 'true', title: 'Keep the newest lines in sight', onclick: () => { S.run.follow = true; paintRun(true); } }, 'Follow');
+    const log = h('pre', { class: 'runlog', tabindex: '0', 'aria-label': 'Test output' });
+    log.addEventListener('scroll', () => {
+      if (!S.run) return;
+      const atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 24;
+      if (S.run.follow !== atEnd) {
+        S.run.follow = atEnd;
+        follow.setAttribute('aria-pressed', String(atEnd));
+      }
+    });
+    fill(root, h('div', { class: 'scrim', onclick: closeRun }), h('aside', { class: 'drawer run-drawer', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Test run' },
+      h('header', {}, h('div', { class: 'hrow' }, h('span', { class: 'id' }, S.route.q.get('run')), h('span', { class: 'rstate' }), close), h('div', { class: 'rhead' })),
+      h('div', { class: 'runbody' }, h('div', { class: 'rcounts', role: 'status' }), h('div', { class: 'rfails' }),
+        h('div', { class: 'rlogbar' }, h('h3', {}, 'Output'), h('span', { class: 'rnote muted small' }), follow), log)));
+    if (focus) close.focus();
+  }
+  paintRun();
+}
+function paintRun(jump = false) {
+  const root = $('#run-root');
+  const run = S.run;
+  if (!run || !root.childElementCount) return;
+  const d = run.data;
+  const log = $('.runlog', root);
+  $('.follow', root).setAttribute('aria-pressed', String(run.follow));
+  if (run.error && !d) {
+    fill($('.rhead', root), h('p', { class: 'note' }, run.error));
+    return;
+  }
+  if (!d) {
+    fill($('.rhead', root), h('p', { class: 'note' }, 'Loading…'));
+    return;
+  }
+  const going = d.state === 'running' || d.state === 'ended';
+  fill($('.rstate', root), d.state === 'finished'
+    ? h('span', { class: `st res-${d.result}` }, RESULT_WORDS[d.result] || d.result)
+    : h('span', { class: 'st ag-working' }, h('i', { class: 'pulse' }), d.state === 'ended' ? 'ended, result not written yet' : 'running'));
+  fill($('.rhead', root),
+    h('h1', {}, runTitle(d)),
+    h('div', { class: 'chips' },
+      h('span', { class: 'tag' }, runKind({ kind: d.kind || 'test', part: d.part })),
+      d.by ? h('span', { class: 'state' }, 'by ', d.by) : null,
+      d.started ? h('span', { class: 'state' }, 'started ', dayClock(d.started)) : null,
+      d.state === 'running' && d.started ? h('span', { class: 'state' }, 'running for ', since(d.started)) : null,
+      !going && d.seconds !== null && d.seconds !== undefined ? h('span', { class: 'state' }, `${d.seconds} s`) : null,
+      !going && d.part && d.exit !== null && d.exit !== undefined ? h('span', { class: 'state' }, `this part exited ${d.exit}`) : null),
+    d.command ? h('code', { class: 'cmd rcmd' }, d.command) : h('p', { class: 'muted small' }, 'The command is not recorded for this run.'),
+    run.error ? h('p', { class: 'note err' }, run.error) : null);
+  const c = d.counts;
+  fill($('.rcounts', root), c ? [
+    h('span', { class: 'cnt ok' }, h('b', {}, c.passed), ' passed'),
+    h('span', { class: `cnt${c.failed ? ' bad' : ''}` }, h('b', {}, c.failed), ' failed'),
+    c.skipped ? h('span', { class: 'cnt' }, h('b', {}, c.skipped), ' skipped') : null,
+    c.todo ? h('span', { class: 'cnt' }, h('b', {}, c.todo), ' todo') : null,
+    h('span', { class: 'muted small' }, c.summary ? 'from the runner\'s summary' : going ? 'so far, from the output' : 'counted from the output',
+      c.partial ? ' (its last 4 MB only)' : ''),
+  ] : null);
+  const fails = c?.failing || [];
+  fill($('.rfails', root), fails.length ? [h('h3', {}, 'Failing'), h('ul', {}, fails.map((f) => h('li', {}, h('span', { class: 'fname' }, f.name), f.error ? h('span', { class: 'ferr' }, ` — ${f.error}`) : null)))] : null);
+  fill($('.rnote', root), d.overwritten ? '' : [run.cut ? `the last ${run.lines.length} lines` : null, d.size ? `${(d.size / 1024).toFixed(d.size < 10240 ? 1 : 0)} KB` : null, d.log].filter(Boolean).join(' · '));
+  if (d.overwritten) {
+    log.textContent = 'This log was overwritten by a later run of the same name, so this run\'s output is gone.';
+    log.classList.add('gone');
+    return;
+  }
+  if (d.missing) {
+    log.textContent = 'No log file for this run (runs/ was cleaned, or the run never wrote one).';
+    log.classList.add('gone');
+    return;
+  }
+  log.classList.remove('gone');
+  const text = run.lines.join('\n') || (going ? 'No output yet.' : 'The run wrote no output.');
+  if (log.textContent !== text) {
+    const keep = log.scrollTop;
+    log.textContent = text;
+    if (!run.follow) log.scrollTop = keep;
+  }
+  // scrolled by hand off the end, Follow turns off; back at the end, on
+  if (run.follow || jump) log.scrollTop = log.scrollHeight;
 }
 
 // ----- the agent drawer: what one agent did, from its transcript -----
@@ -1484,6 +1640,7 @@ async function route() {
     loadTabs(['labels', 'questions', ...(tabOf() === 'tickets' ? ['tickets'] : []), ...(tabOf() === 'agents' ? ['agents'] : []), ...(tabOf() === 'tests' ? ['tests'] : [])]);
     loadTicket();
     loadAgent();
+    if (runKey() !== (S.run?.key || null)) loadRun();
   } else {
     closeReplay(false);
     disconnect();
@@ -1492,6 +1649,7 @@ async function route() {
     document.title = 'agent-tickets';
     fill($('#drawer-root'));
     fill($('#agent-root'));
+    loadRun();
     topBar();
     await loadBoards();
     banner();

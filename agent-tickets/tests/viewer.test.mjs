@@ -727,6 +727,92 @@ test('VIEW Tests tab (F28): runs going now from the markers of runs/ (a dead pid
   }
 });
 
+test('VIEW test drawer: a run going is read on from the page\'s offset with its counts; a finished run gives its final log; an overwritten log is said; only runs/ logs of the board, by name; read-only; the demo answers alike', async () => {
+  const root8 = tmpdir('agt-view8-');
+  const q = repo(root8, 'drawer');
+  const id = todo(q, 'Laci tes');
+  started(q, id);
+  assert.equal(q.k('test', id, '--', 'sh', '-c', 'echo "ok 1 - satu"; echo "not ok 2 - dua"; echo "  ---"; echo "  error: \'boom\'"; echo "  ..."; exit 1', W).code, 1);
+  const runs = path.join(q.dir, '.agent-tickets', 'runs');
+  const S0 = Date.now() - 3000;
+  const live = `${id}-test-fast`;
+  fs.writeFileSync(path.join(runs, `${live}.running`), JSON.stringify({ ticket: id, kind: 'test', part: 'fast', command: 'node --test', pid: process.pid, by: 'worker:w1', started: S0, log: path.join(runs, `${live}.log`) }));
+  fs.writeFileSync(path.join(runs, `${live}.log`), 'TAP version 13\nok 1 - pertama\nok 2 - ked');
+  const s8 = await startServer({ root: root8, port: 0, depth: 1 });
+  try {
+    const before_ = files(path.join(q.dir, '.agent-tickets'));
+    const tests = (await getJson(s8.port, '/api/b/drawer/tests')).body;
+    const row = tests.finished.find((x) => x.ticket === id);
+    assert.equal(row.run, `${id}-test-own`);
+    assert.equal(row.commands[0].run, `${id}-test-own`);
+    assert.equal(tests.running[0].name, live);
+    // a run going: whole lines only, then only what was added after the offset
+    const a = (await getJson(s8.port, `/api/b/drawer/run?name=${live}&started=${S0}`)).body;
+    assert.equal(a.state, 'running');
+    assert.deepEqual([a.ticket, a.kind, a.part, a.command, a.by, a.started], [id, 'test', 'fast', 'node --test', 'worker:w1', S0]);
+    assert.equal(a.text, 'TAP version 13\nok 1 - pertama\n');
+    assert.equal(a.offset, Buffer.byteLength(a.text));
+    assert.deepEqual([a.counts.passed, a.counts.failed], [1, 0]);
+    assert.equal(files(path.join(q.dir, '.agent-tickets')), before_, 'read-only');
+    fs.appendFileSync(path.join(runs, `${live}.log`), 'ua\nnot ok 3 - ketiga\n  ---\n  error: \'expected 1\'\n  ...\nok 4 - empat # SKIP\n');
+    const b = (await getJson(s8.port, `/api/b/drawer/run?name=${live}&started=${S0}&from=${a.offset}`)).body;
+    assert.equal(b.text, 'ok 2 - kedua\nnot ok 3 - ketiga\n  ---\n  error: \'expected 1\'\n  ...\nok 4 - empat # SKIP\n');
+    assert.equal(b.reset, false);
+    assert.deepEqual([b.counts.passed, b.counts.failed, b.counts.skipped], [2, 1, 1]);
+    assert.deepEqual(b.counts.failing, [{ name: 'ketiga', error: 'expected 1' }]);
+    const c = (await getJson(s8.port, `/api/b/drawer/run?name=${live}&started=${S0}&from=${b.offset}`)).body;
+    assert.equal(c.text, '');
+    assert.equal(c.counts.passed, 2);
+    // an offset past the end (the log written anew) gives the log from its start again
+    assert.equal((await getJson(s8.port, `/api/b/drawer/run?name=${live}&started=${S0}&from=999999`)).body.reset, true);
+    // the marker gone and no row written yet: ended, the log readable to its end
+    fs.rmSync(path.join(runs, `${live}.running`));
+    const e = (await getJson(s8.port, `/api/b/drawer/run?name=${live}&started=${S0}`)).body;
+    assert.equal(e.state, 'ended');
+    assert.match(e.text, /ok 4 - empat/);
+    // a finished run: its final log and counts, its result
+    const f = (await getJson(s8.port, `/api/b/drawer/run?name=${row.run}&at=${row.at}`)).body;
+    assert.deepEqual([f.state, f.result, f.part, f.exit, f.overwritten], ['finished', 'fail', 'own', 1, false]);
+    assert.match(f.text, /not ok 2 - dua/);
+    assert.deepEqual([f.counts.passed, f.counts.failed], [1, 1]);
+    assert.deepEqual(f.counts.failing, [{ name: 'dua', error: 'boom' }]);
+    // only a run of this board, by the name of its log in runs/
+    for (const bad of ['..%2Fsettings.json', '%2Fetc%2Fpasswd', '.running', '', 'a%2F..%2F..%2Fx']) assert.equal((await ask(s8.port, `/api/b/drawer/run?name=${bad}`)).code, 400, bad);
+    assert.equal((await ask(s8.port, '/api/b/drawer/run?name=settings')).code, 404);
+    assert.equal((await ask(s8.port, `/api/b/drawer/run?name=${row.run}&at=1`)).code, 404);
+    assert.equal(files(path.join(q.dir, '.agent-tickets')).split('\n').filter((l) => !l.includes(live)).join('\n'), before_.split('\n').filter((l) => !l.includes(live)).join('\n'), 'read-only');
+    // a later run wrote the same log: said, not shown
+    const t = (Date.now() + 60000) / 1000;
+    fs.utimesSync(path.join(runs, `${row.run}.log`), t, t);
+    const o = (await getJson(s8.port, `/api/b/drawer/run?name=${row.run}&at=${row.at}`)).body;
+    assert.equal(o.overwritten, true);
+    assert.equal(o.text, '');
+    // the demo: a run going grows by itself, a finished run has a short log; the keys of a real answer
+    const d = await startServer({ demo: true, port: 0 });
+    try {
+      const dt = (await getJson(d.port, '/api/b/demo-shop/tests')).body;
+      for (const k of keys(row)) assert.ok(k in dt.finished[0], `finished row key ${k}`);
+      const r0 = dt.running[0];
+      const x = (await getJson(d.port, `/api/b/demo-shop/run?name=${r0.name}&started=${r0.started}`)).body;
+      assert.deepEqual(keys(x), keys(a));
+      assert.equal(x.state, 'running');
+      assert.ok(x.text.length > 0 && x.counts.passed > 0);
+      const y = (await getJson(d.port, `/api/b/demo-shop/run?name=${r0.name}&started=${r0.started}&from=${x.offset}`)).body;
+      assert.ok(y.offset >= x.offset || y.reset);
+      const fr = dt.finished.find((z) => z.result === 'fail' && z.ticket);
+      const z = (await getJson(d.port, `/api/b/demo-shop/run?name=${fr.run}&at=${fr.at}`)).body;
+      assert.deepEqual(keys(z), keys(f));
+      assert.equal(z.state, 'finished');
+      assert.ok(z.overwritten || z.counts.failed > 0);
+      assert.equal((await ask(d.port, '/api/b/demo-shop/run?name=..%2Fx')).code, 400);
+    } finally {
+      await d.close();
+    }
+  } finally {
+    await s8.close();
+  }
+});
+
 test('VIEW LAN (F93): --lan parsed; the host check answers under 127.0.0.1 and localhost, refuses other names, and with --lan takes this machine\'s own addresses', async () => {
   const { viewArgs, hostAllowed, lanAddresses } = await import('../viewer/server.mjs');
   assert.equal(viewArgs([]).lan, false);

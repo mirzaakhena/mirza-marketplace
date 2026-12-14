@@ -15,6 +15,8 @@
 // what was answered first, then what is open.
 import { statusAfter, phaseWords, ticketStats, ticketRow, ticketOrder } from './snapshot.mjs';
 import { modelName } from './transcript.mjs';
+import { resolveRun, runHead, sliceLog, runName, runQuery, RUN_NAME } from './tabs.mjs';
+import { newCount, countLines, countsOf } from '../core/testrun.mjs';
 import { now as stampOf } from '../core/util.mjs';
 
 export const STATUSES = ['backlog', 'todo', 'in_progress', 'review', 'done', 'cancel'];
@@ -697,7 +699,7 @@ function ticketsRows(b) {
 
 function finishedRuns(b) {
   const rows = [];
-  for (const e of b.boardLog.filter((x) => x.event === 'fulltest')) rows.push({ at: ms(e.t), ticket: null, milestone: e.milestone, kind: 'fulltest', by: e.by, result: e.exit === 0 ? 'pass' : 'fail', seconds: e.seconds, failed: [], log: e.log, commands: [], commit: e.commit });
+  for (const e of b.boardLog.filter((x) => x.event === 'fulltest')) rows.push({ at: ms(e.t), ticket: null, milestone: e.milestone, kind: 'fulltest', by: e.by, result: e.exit === 0 ? 'pass' : 'fail', seconds: e.seconds, failed: [], log: e.log, run: runName(e.log), commands: [], commit: e.commit });
   for (const x of b.tickets) {
     for (const e of x.log.filter((y) => y.event === 'test')) {
       const bad = e.parts.find((p) => p.exit !== 0);
@@ -705,12 +707,50 @@ function finishedRuns(b) {
         at: ms(e.t), ticket: x.s.id, milestone: null, kind: e.kind, by: e.by, counts: !!e.counts,
         result: e.parts.some((p) => p.timedOut) ? 'timeout' : e.exit === 0 ? 'pass' : 'fail',
         seconds: Math.round(e.parts.reduce((n, p) => n + p.seconds, 0) * 10) / 10,
-        failed: e.parts.flatMap((p) => p.failed), log: (bad || e.parts.at(-1)).log,
-        commands: e.parts.map((p) => ({ part: p.kind, command: p.command, exit: p.exit, seconds: p.seconds })),
+        failed: e.parts.flatMap((p) => p.failed), log: (bad || e.parts.at(-1)).log, run: runName((bad || e.parts.at(-1)).log),
+        commands: e.parts.map((p) => ({ part: p.kind, command: p.command, exit: p.exit, seconds: p.seconds, run: runName(p.log) })),
       });
     }
   }
   return rows.sort((a, c) => c.at - a.at).slice(0, 50);
+}
+
+// ----- the test drawer -----
+// Assumption FN7EJ3: a demo run going now writes a TAP log of twelve tests,
+// one line about every 0.7 s from its start (the eleventh test fails), then
+// starts again a few seconds after its last line, so its drawer always
+// shows a log growing; a finished run shows a short log made from its row
+// (its failing tests with an error line); an older finished run whose log
+// name a later run (finished, or going now) used shows as overwritten.
+const DEMO_TESTS = ['adds an item to the cart', 'removes an item', 'sums the total', 'applies a discount code', 'refuses an expired code', 'rounds to whole rupiah', 'keeps the cart after reload', 'empties the cart', 'counts the tax', 'formats the receipt', 'pays with QRIS', 'shows the order number'];
+const tapTest = (i, name, ok, error) => [`# Subtest: ${name}`, `${ok ? 'ok' : 'not ok'} ${i} - ${name}`, '  ---', `  duration_ms: ${(12.5 + ((i * 37) % 90)).toFixed(3)}`, "  type: 'test'", ...(ok ? [] : [`  error: '${error}'`, "  code: 'ERR_ASSERTION'"]), '  ...'];
+const tapEnd = (pass, fail) => [`1..${pass + fail}`, `# tests ${pass + fail}`, '# suites 0', `# pass ${pass}`, `# fail ${fail}`, '# cancelled 0', '# skipped 0', '# todo 0', `# duration_ms ${(pass + fail) * 61.7}`];
+const LIVE_SCRIPT = ['TAP version 13', ...DEMO_TESTS.flatMap((n, i) => tapTest(i + 1, n, i !== 10, 'expected status 200, got 502'))];
+function demoLogText(found, b, now) {
+  if (found.state === 'running') {
+    const tick = Math.floor((now - found.live.started) / 700) % (LIVE_SCRIPT.length + 8);
+    return LIVE_SCRIPT.slice(0, Math.min(tick + 1, LIVE_SCRIPT.length)).join('\n') + '\n';
+  }
+  const r = found.row;
+  if (r.result === 'timeout') return ['TAP version 13', ...DEMO_TESTS.slice(0, 3).flatMap((n, i) => tapTest(i + 1, n, true))].join('\n') + '\n';
+  const fails = r.result === 'fail' ? (r.failed.length ? r.failed : ['the full suite ends green']) : [];
+  const pass = DEMO_TESTS.slice(0, r.kind === 'fulltest' ? 8 : 4);
+  return ['TAP version 13', ...pass.flatMap((n, i) => tapTest(i + 1, n, true)), ...fails.flatMap((n, i) => tapTest(pass.length + i + 1, n, false, 'expected true, got false')), ...tapEnd(pass.length, fails.length)].join('\n') + '\n';
+}
+function demoRun(b, q, now) {
+  const running = runningOf(b);
+  const finished = finishedRuns(b);
+  const found = resolveRun(running, finished, q);
+  if (!found || found.state === 'ended') return null;
+  const head = runHead(found, q, now);
+  const out = { ...head, log: `.agent-tickets/runs/${q.name}.log`, missing: false, overwritten: false, size: 0, offset: 0, text: '', truncated: false, reset: false, counts: null };
+  if (found.state === 'finished' && (running.some((x) => x.name === q.name) || finished.some((x) => x.at > head.at && [x.run, ...x.commands.map((c) => c.run)].includes(q.name)))) return { ...out, overwritten: true };
+  const buf = Buffer.from(demoLogText(found, b, now));
+  const whole = found.state !== 'running';
+  const sl = sliceLog((a, z) => buf.subarray(a, z), buf.length, q.from, whole);
+  const done = buf.subarray(0, whole ? buf.length : sl.offset).toString('utf8').split('\n');
+  if (done.at(-1) === '') done.pop();
+  return { ...out, ...sl, counts: { ...countsOf(countLines(newCount(), done)), partial: false } };
 }
 
 // ----- agents -----
@@ -928,6 +968,12 @@ export function demoAnswer(parts, query, { T0, now = Date.now(), info = {} } = {
       return ok({ rows: agentRows(b, now, ['analyst', 'worker', 'reviewer'].includes(role) ? role : null), now });
     }
     if (what === 'demo') return ok(settingsOf(b, ov));
+    if (what === 'run') {
+      const q = runQuery(query);
+      if (!RUN_NAME.test(q.name)) return { code: 400, body: { error: 'name a test run of this board (the name of its log in runs/)' } };
+      const a = demoRun(b, q, now);
+      return a ? ok(a) : no(`no test run ${q.name} on this board`);
+    }
   }
   if (parts.length === 5 && what === 'ticket') {
     const x = b.tById.get(parts[4]);

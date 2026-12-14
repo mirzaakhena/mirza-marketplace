@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, run, AgtError } from '../core/util.mjs';
 import { scanProjects, isBoard, MAX_DEPTH, boardSignature, boardState, liveSteps, ticketDetail, projectCard, boardHistory, ticketRows } from './snapshot.mjs';
-import { labelRows, questionRows, agentRows, agentDetail, hasScan, ownerCount, runningOf, finishedRuns } from './tabs.mjs';
+import { labelRows, questionRows, agentRows, agentDetail, hasScan, ownerCount, runningOf, finishedRuns, runAnswer, runQuery, RUN_NAME } from './tabs.mjs';
 import { demoAnswer, demoSteps, decodeOverrides, BOARD_NAMES } from './demo.mjs';
 
 // kerjaan2's viewer answers on 4322; this one on its own port, so both can run.
@@ -301,6 +301,16 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1, lan = false,
             const d = agentDetail(p, state(p), parts[4]);
             if (!d) return json(res, { error: `no agent ${parts[4]} on this board` }, 404);
             return json(res, { ...d, now: Date.now() });
+          }
+          // The test drawer (asked about once a second, only while a page shows
+          // it and the run goes): one run's head, counts and log from the
+          // page's offset. The run is named, never its path.
+          if (parts[3] === 'run' && parts.length === 4) {
+            const q = runQuery(url.searchParams);
+            if (!RUN_NAME.test(q.name)) return json(res, { error: 'name a test run of this board (the name of its log in runs/)' }, 400);
+            const a = runAnswer(p, runningOf(p), finishedOf(p), q);
+            if (!a) return json(res, { error: `no test run ${q.name} on this board` }, 404);
+            return json(res, a);
           }
           if (parts.length === 4 && ['tickets', 'replay', 'labels', 'questions', 'agents', 'tests'].includes(parts[3])) {
             try {
