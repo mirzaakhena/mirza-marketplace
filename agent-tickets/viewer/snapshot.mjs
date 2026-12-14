@@ -240,3 +240,85 @@ export function ticketDetail(p, id) {
     log: log.map((e) => ({ ...e, at: ms(e.t) })),
   };
 }
+
+// ----- the whole history, for the replay of the board (F34–F39) -----
+
+// Assumption J3AY78: the column a ticket is in after a line of its log, as
+// agt moves it: created (its status), moved (to), start (in_progress),
+// submit (review), land (done), land-back (in_progress), cancelled
+// (cancel), amend (review goes to in_progress, done to todo), an owner's
+// retry-same or retry-new after two rejections (in_progress). A rejected
+// verdict sends it to in_progress unless what comes next in its log shows
+// it stayed in review waiting for the owner (an owner's choice, a land, a
+// verdict, or an amend or cancel from review). null: the line moves
+// nothing. A ticket whose log does not end in the column it is in now is
+// put there at the last moment of the history, marked `untracked`, so the
+// replay always ends where the board is.
+const MOVES = ['submit', 'start', 'owner', 'land', 'land-back', 'amend', 'cancelled', 'verdict', 'moved'];
+export function statusAfter(e, rest = [], now = null) {
+  switch (e.event) {
+    case 'created': return B.STATUSES.includes(e.status) ? e.status : 'backlog';
+    case 'moved': return B.STATUSES.includes(e.to) ? e.to : null;
+    case 'start': return 'in_progress';
+    case 'submit': return 'review';
+    case 'land': return 'done';
+    case 'land-back': return 'in_progress';
+    case 'cancelled': return 'cancel';
+    case 'amend': return e.from === 'review' ? 'in_progress' : e.from === 'done' ? 'todo' : null;
+    case 'owner': return ['retry-same', 'retry-new'].includes(e.choice) && e.on !== 'stopped' ? 'in_progress' : null;
+    case 'verdict': {
+      if (e.result === 'pass') return null;
+      const n = rest.find((x) => MOVES.includes(x.event));
+      if (!n) return now === 'review' ? null : 'in_progress';
+      if (n.event === 'submit' || n.event === 'start') return 'in_progress';
+      if (n.event === 'owner') return n.on === 'stopped' && n.role === 'worker' ? 'in_progress' : null;
+      if (['amend', 'cancelled', 'moved'].includes(n.event)) return n.from === 'review' ? null : 'in_progress';
+      return null; // a land, a verdict, a land-back: it stayed in review
+    }
+    default: return null;
+  }
+}
+
+// The board-log lines the replay shows beside the tickets' own.
+const BOARD_EVENTS = ['milestone', 'gate-passed', 'fulltest'];
+// What a log line carries into the replay: no session, no long lists.
+const slim = (e, ticket) => {
+  const { session, parts, files, notes, log, ...rest } = e;
+  return { ...rest, ticket, ...(files ? { nfiles: files.length } : {}) };
+};
+
+// Every ticket with the columns it went through, and every line of the
+// ticket logs (and the milestone, gate and full-test lines of the board
+// log), oldest first. Read-only, like everything here.
+export function boardHistory(p) {
+  const board = openProject(p);
+  const all = B.loadAll(board);
+  const events = [];
+  let last = -Infinity;
+  const tickets = all.map((t) => {
+    const log = B.readLog(board, t.id).filter((e) => typeof e.event === 'string').map((e) => ({ ...e, at: ms(e.t) })).filter((e) => Number.isFinite(e.at));
+    log.sort((a, b) => a.at - b.at); // stable: a ticket's own order kept within one second
+    const steps = [];
+    let col = null;
+    log.forEach((e, i) => {
+      events.push(slim(e, t.id));
+      last = Math.max(last, e.at);
+      const next = statusAfter(e, log.slice(i + 1), t.status) || (col === null ? 'backlog' : null);
+      if (next && next !== col) steps.push({ at: e.at, status: next, event: e.event });
+      if (next) col = next;
+    });
+    return { id: t.id, title: t.title, type: t.fm.type || 'task', light: !!t.fm.light, milestone: t.fm.milestone || null, status: t.status, steps };
+  });
+  for (const e of B.readBoardLog(board)) {
+    const at = ms(e.t);
+    if (!BOARD_EVENTS.includes(e.event) || !Number.isFinite(at)) continue;
+    events.push(slim({ ...e, at }, null));
+    last = Math.max(last, at);
+  }
+  if (!Number.isFinite(last)) last = Date.now();
+  for (const t of tickets) {
+    if (!t.steps.length || t.steps.at(-1).status !== t.status) t.steps.push({ at: last, status: t.status, event: 'untracked' });
+  }
+  events.sort((a, b) => a.at - b.at);
+  return { name: p.name, now: Date.now(), end: last, tickets, events };
+}

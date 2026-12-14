@@ -7,7 +7,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, run, AgtError } from '../core/util.mjs';
-import { scanProjects, isBoard, MAX_DEPTH, boardSignature, boardState, liveSteps, ticketDetail, projectCard } from './snapshot.mjs';
+import { scanProjects, isBoard, MAX_DEPTH, boardSignature, boardState, liveSteps, ticketDetail, projectCard, boardHistory } from './snapshot.mjs';
 import { history, labelRows, questionRows, agentRows, agentDetail, hasScan, ownerCount } from './tabs.mjs';
 
 // kerjaan2's viewer answers on 4322; this one on its own port, so both can run.
@@ -67,6 +67,17 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1, every = {} }
     const rows = history(p);
     histCache.set(p.name, { sig, rows });
     return rows;
+  }
+  // The replay's whole history (F34): read only when a page asks for it,
+  // and again only when a board file changed.
+  const replayCache = new Map();
+  function replayOf(p) {
+    const sig = boardSignature(p);
+    const hit = replayCache.get(p.name);
+    if (hit && hit.sig === sig) return { ...hit.data, now: Date.now() };
+    const data = boardHistory(p);
+    replayCache.set(p.name, { sig, data });
+    return data;
   }
   // A board's card for Home and the picker, computed again only when a
   // board file changed; "need you" from the kept label scan (ownerCount).
@@ -210,9 +221,10 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1, every = {} }
             if (!d) return json(res, { error: `no agent ${parts[4]} on this board` }, 404);
             return json(res, { ...d, now: Date.now() });
           }
-          if (parts.length === 4 && ['history', 'labels', 'questions', 'agents'].includes(parts[3])) {
+          if (parts.length === 4 && ['history', 'replay', 'labels', 'questions', 'agents'].includes(parts[3])) {
             try {
               if (parts[3] === 'history') return json(res, { rows: historyOf(p) });
+              if (parts[3] === 'replay') return json(res, replayOf(p));
               if (parts[3] === 'labels') return json(res, { rows: labelRows(p) });
               if (parts[3] === 'questions') return json(res, { rows: questionRows(p) });
               const role = url.searchParams.get('role');

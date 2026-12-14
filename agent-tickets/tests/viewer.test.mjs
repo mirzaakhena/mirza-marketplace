@@ -594,3 +594,57 @@ test('VIEW: an agent\'s model from its transcript (latest named, short); Review 
   const { modelName } = await import('../viewer/transcript.mjs');
   assert.deepEqual(['claude-haiku-4-5-20251001', 'claude-3-5-sonnet-20241022', 'claude-fable-1', 'gpt-x'].map(modelName), ['Haiku 4.5', 'Sonnet 3.5', 'Fable 1', 'gpt-x']);
 });
+
+test('VIEW: the replay\'s history: every log line in order, the columns a ticket went through, read-only', async () => {
+  const root5 = tmpdir('agt-view5-');
+  const q = repo(root5, 'replay');
+  const id = todo(q, 'Diputar ulang');
+  started(q, id);
+  const wt = path.join(q.dir, '.agent-tickets', 'worktrees', id);
+  const commitWt = (text) => {
+    fs.writeFileSync(path.join(wt, 'app.txt'), text);
+    sh(wt, 'git', ['add', '-A']);
+    sh(wt, 'git', ['commit', '-qm', 'edit']);
+  };
+  q.k('agent', id, 'worker', 'w1');
+  commitWt('one\ntwo\n');
+  q.k('write', id, 'Handoff', 'Baris dua ditambah.', W);
+  let o = q.k('submit', id, '--tests', 'true', W);
+  assert.equal(o.code, 0, o.out);
+  q.k('agent', id, 'reviewer', 'r1');
+  assert.match(q.k('verdict', id, 'reject', '--note', 'baris salah', '--grounds', 'done-when:1', R).out, /REJECTED/);
+  q.k('agent', id, 'worker', 'w1');
+  commitWt('one\ntwo\nthree\n');
+  assert.equal(q.k('submit', id, W).code, 0);
+  q.k('agent', id, 'reviewer', 'r1');
+  assert.match(q.k('verdict', id, 'pass', '--note', '1: ok', '--note', '2: ok', R).out, /PASSED/);
+  o = q.k('land', id);
+  assert.match(o.out, /LANDED/, o.out);
+  const idea = idOf(q.k('new', 'Ide saja').out);
+  const s5 = await startServer({ root: root5, port: 0, depth: 1 });
+  try {
+    const before_ = files(path.join(q.dir, '.agent-tickets'));
+    const { code, body } = await getJson(s5.port, '/api/b/replay/replay');
+    assert.equal(code, 200);
+    // every line of the ticket's log, in its order, oldest first overall
+    const log = fs.readFileSync(path.join(q.dir, '.agent-tickets', 'log', `${id}.jsonl`), 'utf8').trim().split('\n').map(JSON.parse);
+    assert.deepEqual(body.events.filter((e) => e.ticket === id).map((e) => e.event), log.map((e) => e.event));
+    assert.ok(body.events.every((e, i) => i === 0 || body.events[i - 1].at <= e.at));
+    assert.ok(body.events.every((e) => !('session' in e)));
+    assert.ok(body.events.some((e) => e.ticket === null && e.event === 'milestone'), 'the board log\'s milestone line is in');
+    assert.equal(body.end, Math.max(...body.events.map((e) => e.at)));
+    // the columns the ticket went through, each at the line that moved it
+    const t = body.tickets.find((x) => x.id === id);
+    assert.deepEqual(t.steps.map((s) => `${s.status}:${s.event}`), ['todo:created', 'in_progress:start', 'review:submit', 'in_progress:verdict', 'review:submit', 'done:land']);
+    assert.ok(t.steps.every((s, i) => i === 0 || t.steps[i - 1].at <= s.at));
+    assert.equal(t.status, 'done');
+    assert.deepEqual(body.tickets.find((x) => x.id === idea).steps.map((s) => s.status), ['backlog']);
+    // asked again with nothing changed: the same history; nothing under the board changed
+    const again = await getJson(s5.port, '/api/b/replay/replay');
+    assert.deepEqual(again.body.tickets, body.tickets);
+    assert.equal(files(path.join(q.dir, '.agent-tickets')), before_);
+    assert.equal((await ask(s5.port, '/api/b/replay/replay', 'POST')).code, 405);
+  } finally {
+    await s5.close();
+  }
+});

@@ -16,7 +16,8 @@
   --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   color-scheme: light;
 }
-@media (prefers-color-scheme: dark) { :root {
+/* Dark: the system's choice unless the page was set to light; or set to dark on the page (Assumption GJ74TQ). */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --ground: #0e131d; --panel: #161d2b; --sunk: #111725; --ink: #e4e9f3; --muted: #94a0b8; --faint: #3c475e; --line: #263044; --accent: #6aa9ff;
   --backlog: #a0a7c8; --todo: #6aa9ff; --in_progress: #f0a640; --review: #bd8cff; --done: #44c99a; --cancel: #7d8494;
   --work: #4cc3ea; --work-bg: #0f2c38;
@@ -25,6 +26,15 @@
   --shadow: 0 8px 28px rgba(0, 0, 0, .5);
   color-scheme: dark;
 } }
+:root[data-theme="dark"] {
+  --ground: #0e131d; --panel: #161d2b; --sunk: #111725; --ink: #e4e9f3; --muted: #94a0b8; --faint: #3c475e; --line: #263044; --accent: #6aa9ff;
+  --backlog: #a0a7c8; --todo: #6aa9ff; --in_progress: #f0a640; --review: #bd8cff; --done: #44c99a; --cancel: #7d8494;
+  --work: #4cc3ea; --work-bg: #0f2c38;
+  --need: #ff8a4c; --need-bg: #e8590c; --need-ink: #ffffff;
+  --ok: #44c99a; --bad: #ff6b60; --warn: #f0a640;
+  --shadow: 0 8px 28px rgba(0, 0, 0, .5);
+  color-scheme: dark;
+}
 * { box-sizing: border-box }
 html, body { margin: 0; height: 100% }
 body { background: var(--ground); color: var(--ink); font: 14px/1.45 var(--sans); display: flex; flex-direction: column; min-height: 100vh }
@@ -322,3 +332,27 @@ b.warn { color: var(--warn) }
 .expandable[aria-expanded=true] { white-space: pre-wrap; overflow-wrap: anywhere; display: block }
 
 .tline + .tline { margin-top: 4px }
+
+/* ----- theme button ----- */
+.themebtn { gap: 5px; align-items: center; border-color: var(--line); padding: 3px 8px; font-size: 12px }
+.themebtn .tlabel { text-transform: capitalize }
+
+/* ----- the replay (F34–F39): amber and striped, so history is never taken for the board now ----- */
+.replaybtn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); font-weight: 600 }
+.replaybtn:hover { color: var(--warn); border-color: var(--warn) }
+.replay { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 8px 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--warn) 55%, transparent); background: color-mix(in srgb, var(--warn) 12%, var(--panel)) }
+.replay .rtag { font-weight: 650; text-transform: uppercase; letter-spacing: .06em; font-size: 11.5px; padding: 2px 8px; border-radius: 4px; background: var(--warn); color: var(--panel) }
+.replay .rclock { font: 600 16px var(--mono); font-variant-numeric: tabular-nums; min-width: 11.5em }
+.replay input[type="range"] { flex: 1 1 14em; min-width: 10em; accent-color: var(--warn) }
+.replay select { font: inherit; padding: 3px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: var(--ink) }
+.replay .linkbtn { font-size: 13px }
+.replay .rspan { font: 11px var(--mono); color: var(--muted) }
+.replay .rnote { font-size: 12.5px; flex-basis: 100%; min-height: 1.4em; color: var(--muted) }
+.replay .rnote.newer { color: var(--warn); font-weight: 600 }
+.replay .rnote.bad { color: var(--bad); flex-basis: auto }
+.columns.replaying { padding: 6px; border-radius: 12px; outline: 2px dashed color-mix(in srgb, var(--warn) 70%, transparent); outline-offset: -2px; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--warn) 10%, transparent) 0 12px, transparent 12px 24px) }
+.card.born { animation: born .5s ease-out }
+@keyframes born { from { opacity: 0; transform: scale(.92) } }
+.card.ghost { position: fixed; z-index: 30; margin: 0; pointer-events: none; box-shadow: var(--shadow); border-color: var(--warn) }
+@media (prefers-reduced-motion: reduce) { .card.born { animation: none } }
+@media (max-width: 720px) { .themebtn .tlabel { display: none } }

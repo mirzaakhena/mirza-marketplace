@@ -87,6 +87,9 @@ const ICON = {
   tag: 'M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8z|M7 7h.01',
   copy: 'M20 9h-9a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2z|M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1',
   x: 'M18 6L6 18|M6 6l12 12',
+  sun: 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10z|M12 1v2|M12 21v2|M4.2 4.2l1.4 1.4|M18.4 18.4l1.4 1.4|M1 12h2|M21 12h2|M4.2 19.8l1.4-1.4|M18.4 5.6l1.4-1.4',
+  moon: 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z',
+  half: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z|M12 2v20|M12 2a10 10 0 0 0 0 20',
 };
 
 // ----- time -----
@@ -190,7 +193,7 @@ function topBar() {
   fill(top);
   const crumb = h('nav', { class: 'crumb', 'aria-label': 'Breadcrumb' }, h('a', { class: 'brand', href: '/', 'data-nav': '' }, 'agent-tickets'));
   add(top, crumb);
-  if (S.route.page !== 'board') return;
+  if (S.route.page !== 'board') return add(top, h('span', { class: 'spacer' }), themeButton());
   add(crumb, h('span', { class: 'sep' }, '/'), picker());
   const tab = topOf();
   add(top, h('nav', { class: 'tabs', 'aria-label': 'Board views' }, BOARD_TABS.map((t) => {
@@ -200,6 +203,31 @@ function topBar() {
   add(top, h('span', { class: 'spacer' }));
   const c = S.conn === true ? 'on' : S.conn === false ? 'off' : '';
   add(top, h('span', { class: `conn ${c}`, title: c === 'on' ? 'Live: changes appear as they happen' : 'Not connected: changes do not appear until the stream is back' }, h('i'), c === 'on' ? 'live' : c === 'off' ? 'offline' : 'connecting'));
+  add(top, themeButton());
+}
+
+// Assumption GJ74TQ: one button cycles the theme System -> Light -> Dark;
+// the choice is kept in this browser (localStorage), System (none kept)
+// follows prefers-color-scheme. index.html sets it before the first paint.
+const THEME_KEY = 'agt-view:theme';
+const THEMES = { system: { next: 'light', icon: ICON.half, words: 'follows the system' }, light: { next: 'dark', icon: ICON.sun, words: 'light' }, dark: { next: 'system', icon: ICON.moon, words: 'dark' } };
+const theme = () => {
+  const v = document.documentElement.dataset.theme;
+  return v === 'light' || v === 'dark' ? v : 'system';
+};
+function themeButton() {
+  const cur = THEMES[theme()];
+  return h('button', {
+    class: 'iconbtn themebtn', 'aria-label': `Theme: ${cur.words}. Switch to ${cur.next}`, title: `Theme: ${cur.words} (click: ${cur.next})`,
+    onclick: () => {
+      const next = cur.next;
+      if (next === 'system') delete document.documentElement.dataset.theme;
+      else document.documentElement.dataset.theme = next;
+      try { next === 'system' ? localStorage.removeItem(THEME_KEY) : localStorage.setItem(THEME_KEY, next); } catch {}
+      topBar();
+      $('.themebtn')?.focus();
+    },
+  }, svg(cur.icon), h('span', { class: 'tlabel' }, theme()));
 }
 const workBadge = (n, small) => (n ? h('span', { class: `badge work${small ? ' small' : ''}`, title: `${n} ticket(s) with an agent at work` }, h('i', { class: 'pulse' }), `${n} at work`) : null);
 const needBadge = (n, small) => (n ? h('span', { class: `badge need${small ? ' small' : ''}`, title: `${n} item(s) waiting for you (agt questions)` }, `${n} need you`) : null);
@@ -276,9 +304,8 @@ const msName = (id) => {
   const m = S.board?.milestones.find((x) => x.id === id);
   return m?.title ? `${id} ${m.title}` : id;
 };
-function filtered() {
+function filtered(all = S.board?.tickets || []) {
   const q = (S.route.q.get('q') || '').trim().toLowerCase();
-  const all = S.board?.tickets || [];
   return q ? all.filter((t) => t.title.toLowerCase().includes(q) || t.id.includes(q)) : all;
 }
 // hide=<statuses> once a pill was clicked ("-" for none); before that, the default.
@@ -287,20 +314,29 @@ const hidden = () => new Set(S.route.q.has('hide') ? S.route.q.get('hide').split
 function boardPage() {
   const view = $('#view');
   const tab = tabOf();
-  if (tab !== 'board') return tabPage(tab);
+  if (tab !== 'board') {
+    closeReplay(false);
+    return tabPage(tab);
+  }
   view.className = 'fill';
   if (!S.board) return fill(view, h('p', { class: 'note' }, S.error ? '' : 'Loading…'));
   if (!$('.boardpage', view)) {
     const search = h('input', { type: 'search', placeholder: 'Search title or id…', 'aria-label': 'Search tickets by title or id', value: S.route.q.get('q') || '', oninput: (e) => { setParams({ q: e.target.value.trim() }); columns(); } });
-    fill(view, h('div', { class: 'boardpage' }, h('div', { class: 'toolbar' }, search, h('div', { class: 'pills', id: 'pills', role: 'group', 'aria-label': 'Show or hide columns' })), h('div', { class: 'columns', id: 'columns' })));
+    // F34: the replay of the board's whole history.
+    const replayBtn = h('button', { class: 'linkbtn replaybtn', id: 'r-open', title: 'Play the whole history of this board, from before its first ticket to now', onclick: openReplay }, '▶ Replay');
+    fill(view, h('div', { class: 'boardpage' }, h('div', { class: 'toolbar' }, search, h('div', { class: 'pills', id: 'pills', role: 'group', 'aria-label': 'Show or hide columns' }), replayBtn), h('div', { id: 'replay' }), h('div', { class: 'columns', id: 'columns' })));
+    replayBar();
   }
-  columns();
+  // A replay on show stays as it is: what is new waits for Back to live.
+  if (R) replayPaint(false);
+  else columns();
 }
 
 function columns() {
   if (!$('#columns')) return;
+  const rp = R?.model ? replayTickets() : null;
   const hide = hidden();
-  const ts = filtered();
+  const ts = filtered(rp || undefined);
   const by = Object.fromEntries(STATUSES.map((s) => [s, ts.filter((t) => t.status === s)]));
   // F32: one pill per status; a click hides or shows its column.
   fill($('#pills'), STATUSES.map((s) => h('button', {
@@ -311,6 +347,7 @@ function columns() {
     const list = h('div', { class: 'list' });
     const items = by[s];
     if (!items.length) add(list, h('div', { class: 'none' }, 'nothing here'));
+    else if (rp) add(list, [...items].sort(s === 'done' || s === 'cancel' ? (a, b) => b.since - a.since || b.id.localeCompare(a.id) : (a, b) => a.id.localeCompare(b.id)).map(replayCard));
     else if (s === 'todo') add(list, todoGroups(items));
     else if (s === 'done') {
       // F20: newest landed first, capped.
@@ -368,6 +405,274 @@ function card(t) {
     liveEl(t, step),
     t.status === 'review' ? h('span', { class: 'lamps' }, [['review', 'in review'], ['owner', 'waits for owner'], ['land', 'passed, ready to land']].map(([k, l]) => h('span', { class: t.lamp === k ? `on ${k}` : '' }, h('i'), l))) : null);
   return c;
+}
+
+// ----- the replay of the board (F34–F39) -----
+// The board's whole history (/api/b/<name>/replay, read once when the
+// replay opens) laid on a clock that is played, paused and scrubbed. Two
+// clocks: the board's own (real time) and the replay's (v, in the same
+// milliseconds), where a quiet stretch counts at most QUIET. Nothing runs
+// while the replay is paused or closed.
+// Assumption KNMZR2: a stretch with no event plays as at most 3 minutes of
+// history, and one of 10 minutes or more is said on the bar ("skipped 1h
+// 8m with no event"); speeds 1 min/s (the default, so a board of a few
+// hours plays in under a minute), 5 min/s, 20 min/s, 1 h/s; todo is one
+// flat column in id order during a replay (no milestone groups), done and
+// cancel newest first; the replay is not kept in the address; a card's
+// click opens the ticket as it is now.
+const SPEEDS = [[60, '1 min/s'], [300, '5 min/s'], [1200, '20 min/s'], [3600, '1 h/s']];
+const QUIET = 3 * 60000;
+const LEAD = 3000; // the empty board, before the first ticket
+const HOLD = 1200; // ms the empty board, or the start played again, is held before the clock runs
+const SKIP_SAID = 10 * 60000;
+let R = null; // { model, v, playing, speed, wait, last, raf, dragging, sig, shown, flying, newer, error }
+
+function replayModel(hist) {
+  const tickets = new Map(hist.tickets.map((t) => [t.id, t]));
+  const events = hist.events.filter((e) => Number.isFinite(e.at) && (!e.ticket || tickets.has(e.ticket)));
+  const times = [...new Set([...events.map((e) => e.at), ...hist.tickets.flatMap((t) => t.steps.map((s) => s.at))])].sort((a, b) => a - b);
+  const first = times.length ? times[0] : hist.now;
+  const start = first - LEAD;
+  const end = times.length ? times.at(-1) : first;
+  const pieces = [];
+  let v = 0;
+  let prev = start;
+  for (const t of times) {
+    const gap = t - prev;
+    if (gap <= 0) continue;
+    const len = Math.min(gap, QUIET);
+    pieces.push({ t0: prev, t1: t, v0: v, v1: v + len, quiet: gap > QUIET });
+    v += len;
+    prev = t;
+  }
+  const length = v;
+  const piece = (key, x) => {
+    let lo = 0;
+    let hi = pieces.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (pieces[mid][`${key}1`] < x) lo = mid + 1;
+      else hi = mid;
+    }
+    return pieces[lo];
+  };
+  const real = (x) => {
+    if (!pieces.length || x >= length) return end;
+    if (x <= 0) return start;
+    const p = piece('v', x);
+    return p.t0 + ((x - p.v0) / (p.v1 - p.v0)) * (p.t1 - p.t0);
+  };
+  const quietAt = (x) => {
+    if (!pieces.length || x <= 0 || x >= length) return null;
+    const p = piece('v', x);
+    return p.quiet ? { from: p.t0, to: p.t1 } : null;
+  };
+  const mine = new Map();
+  for (const e of events) (mine.get(e.ticket || '') || mine.set(e.ticket || '', []).get(e.ticket || '')).push(e);
+  const lastOf = (list, t) => {
+    let last = null;
+    for (const e of list || []) if (e.at <= t) last = e; else break;
+    return last;
+  };
+  // The board at real time t: each ticket that existed then, its column,
+  // since when, and the last line of its log.
+  function at(t) {
+    const out = new Map();
+    for (const tk of hist.tickets) {
+      const step = lastOf(tk.steps, t);
+      if (step) out.set(tk.id, { status: step.status, since: step.at, step: step.event, last: lastOf(mine.get(tk.id), t) });
+    }
+    return out;
+  }
+  return { start, end, length, real, quietAt, at, tickets, events, boardAt: (t) => lastOf(mine.get(''), t) };
+}
+
+const stamp = (t) => {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+};
+// The tickets as they were at the replay's clock.
+function replayTickets() {
+  const rs = R.model.at(R.model.real(R.v));
+  return [...rs].map(([id, x]) => ({ ...R.model.tickets.get(id), ...x }));
+}
+// F37: a replay card says only what was true then: its last log line and when.
+function replayCard(t) {
+  const what = t.step === 'untracked' && (!t.last || t.last.at <= t.since) ? 'Moved outside its log' : t.last ? eventWords(t.last, new Set()).title : '–';
+  return h('button', { class: `card${S.route.q.get('t') === t.id ? ' open' : ''}`, 'data-id': t.id, 'data-rid': t.id, onclick: () => openTicket(t.id), title: 'Open the ticket as it is now' },
+    h('span', { class: 'row' }, shortId(t.id), h('span', {}, t.type)),
+    h('span', { class: 'title' }, t.title),
+    h('span', { class: 'state' }, h('span', { class: 'ph' }, what), t.last ? h('span', { class: 'ms' }, stamp(t.last.at).slice(5, 16)) : null, t.light ? h('span', { class: 'tag' }, 'light') : null, t.milestone ? h('span', { class: 'ms' }, t.milestone) : null));
+}
+
+function openReplay() {
+  if (R) return;
+  R = { model: null, v: 0, playing: false, speed: 60, wait: 0, last: 0, raf: 0, dragging: false, sig: null, shown: new Map(), flying: new Set(), newer: false, error: null };
+  const mine = R;
+  replayBar();
+  api(`/api/b/${encodeURIComponent(S.route.name)}/replay`).then((hist) => {
+    if (R !== mine) return;
+    R.model = replayModel(hist);
+    R.playing = true;
+    R.wait = HOLD;
+    replayBar();
+    replayPaint(false);
+    play();
+  }).catch((e) => {
+    if (R !== mine) return;
+    R.error = e.message;
+    replayBar();
+  });
+}
+function closeReplay(redraw = true) {
+  if (!R) return;
+  cancelAnimationFrame(R.raf);
+  for (const g of document.querySelectorAll('.card.ghost')) g.remove();
+  R = null;
+  if (!redraw) return;
+  replayBar();
+  columns();
+}
+function play() {
+  if (!R?.model) return;
+  cancelAnimationFrame(R.raf);
+  R.last = 0;
+  const step = (ts) => {
+    if (!R?.model || !R.playing) return;
+    const dt = R.last ? ts - R.last : 0;
+    if (R.wait > 0) R.wait -= dt;
+    else if (!R.dragging) R.v = Math.min(R.model.length, R.v + dt * R.speed);
+    R.last = ts;
+    if (R.v >= R.model.length) R.playing = false;
+    replayPaint(true);
+    if (R.playing) R.raf = requestAnimationFrame(step);
+  };
+  R.raf = requestAnimationFrame(step);
+}
+function playPause() {
+  if (!R?.model) return;
+  if (R.playing) {
+    R.playing = false;
+    cancelAnimationFrame(R.raf);
+  } else {
+    if (R.v >= R.model.length) {
+      R.v = 0;
+      R.wait = HOLD;
+    }
+    R.playing = true;
+    play();
+  }
+  replayPaint(false);
+}
+
+// F35: the bar. Built once per state of the replay; the clock, the slider,
+// the play button and the note are updated in place while it plays.
+function replayBar() {
+  const slot = $('#replay');
+  if (!slot) return;
+  $('#columns')?.classList.toggle('replaying', !!R);
+  const open = $('#r-open');
+  if (open) open.hidden = !!R;
+  if (!R) return fill(slot);
+  const exit = h('button', { class: 'linkbtn', id: 'r-exit', onclick: () => closeReplay() }, 'Back to live');
+  const tag = h('span', { class: 'rtag', title: 'The board shows its history, not the board now' }, 'Replay · history');
+  if (R.error) return fill(slot, h('div', { class: 'replay', role: 'group', 'aria-label': 'Replay' }, tag, h('span', { class: 'rnote bad' }, R.error), exit));
+  if (!R.model) return fill(slot, h('div', { class: 'replay', role: 'group', 'aria-label': 'Replay' }, tag, h('span', { class: 'rnote' }, 'Reading the whole history…'), exit));
+  const m = R.model;
+  fill(slot, h('div', { class: 'replay', role: 'group', 'aria-label': 'Replay of the board\'s history' },
+    tag,
+    h('button', { class: 'linkbtn', id: 'r-play', onclick: playPause }),
+    h('select', { id: 'r-speed', 'aria-label': 'Speed', onchange: (e) => { R.speed = Number(e.target.value); } }, SPEEDS.map(([v, label]) => h('option', { value: v, selected: v === R.speed }, label))),
+    h('span', { class: 'rclock', id: 'r-clock' }),
+    h('input', {
+      type: 'range', id: 'r-pos', min: 0, max: Math.max(1, Math.round(m.length)), step: 1000, value: Math.round(R.v), 'aria-label': 'Point in the history',
+      oninput: (e) => { R.v = Number(e.target.value); replayPaint(false); },
+      onpointerdown: () => { R.dragging = true; },
+    }),
+    exit,
+    h('span', { class: 'rspan' }, `${stamp(m.start + LEAD).slice(0, 16)} → ${stamp(m.end).slice(0, 16)} · ${m.events.length} events`),
+    h('span', { class: 'rnote', id: 'r-note', 'aria-live': 'polite' })));
+  replayPaint(false);
+}
+
+for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, () => { if (R) R.dragging = false; });
+
+const boardWords = (e) => (e.event === 'milestone' ? `milestone ${e.id} made` : e.event === 'gate-passed' ? `gate of ${e.id} passed` : e.event === 'fulltest' ? `full test ${e.exit === 0 ? 'passed' : 'failed'}${e.milestone ? ` (${e.milestone})` : ''}` : e.event);
+
+// The clock, the bar, and the cards when the board of that moment differs
+// from the one shown (F38: a card that changed column moves there, a new
+// card fades in; nothing moves for prefers-reduced-motion or a scrub).
+function replayPaint(animate) {
+  if (!R?.model || !$('#columns')) return;
+  const m = R.model;
+  const t = m.real(R.v);
+  const c = $('#r-clock');
+  if (c) c.textContent = stamp(t);
+  const pos = $('#r-pos');
+  if (pos && !R.dragging) pos.value = Math.round(R.v);
+  const pb = $('#r-play');
+  if (pb) {
+    const label = R.playing ? 'Pause' : R.v >= m.length ? 'Play again' : 'Play';
+    pb.textContent = `${R.playing ? '❚❚' : '▶'} ${label}`;
+    pb.setAttribute('aria-label', label);
+  }
+  const note = $('#r-note');
+  if (note) {
+    const q = m.quietAt(R.v);
+    const b = m.boardAt(t);
+    const parts = [
+      q && q.to - q.from >= SKIP_SAID ? `⏩ skipped ${span(q.to - q.from)} with no event` : null,
+      R.v >= m.length ? 'This is the board as it was when the replay opened.' : null,
+      b ? `Board: ${boardWords(b)} at ${stamp(b.at).slice(11, 16)}` : null,
+      R.newer ? 'The live board changed since: Back to live shows it.' : null,
+    ].filter(Boolean);
+    const text = parts.join(' · ');
+    if (note.textContent !== text) note.textContent = text;
+    note.classList.toggle('newer', R.newer);
+  }
+  const rs = m.at(t);
+  const sig = [...rs].map(([id, x]) => `${id}:${x.status}:${x.last ? x.last.at + x.last.event : ''}`).join('|');
+  if (sig === R.sig) return;
+  R.sig = sig;
+  const before = new Map();
+  if (animate) for (const el of document.querySelectorAll('#columns [data-rid]')) before.set(el.dataset.rid, el.getBoundingClientRect());
+  columns();
+  const was = R.shown;
+  R.shown = new Map([...rs].map(([id, x]) => [id, x.status]));
+  for (const id of R.flying) {
+    const el = document.querySelector(`#columns [data-rid="${CSS.escape(id)}"]`);
+    if (el) el.style.visibility = 'hidden';
+  }
+  if (!animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  for (const [id, status] of R.shown) {
+    const el = document.querySelector(`#columns [data-rid="${CSS.escape(id)}"]`);
+    if (!el) continue;
+    if (!was.has(id)) { el.classList.add('born'); continue; }
+    const from = before.get(id);
+    if (was.get(id) !== status && from) fly(id, el, from);
+  }
+}
+// A card that changed column flies from where it was to where it is now
+// (a copy above the page, so the columns' scrolling does not clip it).
+function fly(id, el, from) {
+  const to = el.getBoundingClientRect();
+  const g = el.cloneNode(true);
+  g.classList.add('ghost');
+  g.style.cssText = `left:${from.left}px;top:${from.top}px;width:${from.width}px`;
+  document.body.append(g);
+  el.style.visibility = 'hidden';
+  R.flying.add(id);
+  const mine = R;
+  const done = () => {
+    g.remove();
+    if (R !== mine) return;
+    R.flying.delete(id);
+    const now = document.querySelector(`#columns [data-rid="${CSS.escape(id)}"]`);
+    if (now) now.style.visibility = '';
+  };
+  const a = g.animate([{ transform: 'translate(0, 0)' }, { transform: `translate(${to.left - from.left}px, ${to.top - from.top}px)` }], { duration: 650, easing: 'cubic-bezier(.4, 0, .2, 1)' });
+  a.onfinish = done;
+  a.oncancel = done;
 }
 
 // ----- the ticket drawer -----
@@ -987,6 +1292,10 @@ function connect(name) {
     let d = {};
     try { d = JSON.parse(ev.data); } catch {}
     S.error = d.error || null;
+    if (R) {
+      R.newer = true; // F39: said on the replay bar
+      replayPaint(false);
+    }
     await loadBoard();
     loadTabs(['questions', ...(tabOf() === 'history' || S.tabs.history ? ['history'] : []), ...(tabOf() === 'agents' ? ['agents'] : [])]);
     if (S.route.q.get('t')) loadTicket();
@@ -999,7 +1308,7 @@ function connect(name) {
   es.addEventListener('agents', () => { if (tabOf() === 'agents') loadTabs(['agents']); refreshAgent(); });
   es.addEventListener('live', (ev) => {
     try { S.steps = JSON.parse(ev.data); } catch {}
-    if (S.board) columns();
+    if (S.board && !R) columns();
     if (tabOf() === 'agents' && S.tabs.agents) tabBody();
     if (S.ticket && !S.ticket.error) drawer();
     refreshAgent();
@@ -1046,6 +1355,7 @@ async function route() {
   if (S.route.page === 'board') {
     const same = prev?.page === 'board' && prev.name === S.route.name;
     if (!same) {
+      closeReplay(false);
       S.board = null;
       S.error = null;
       S.tabs = {};
@@ -1064,6 +1374,7 @@ async function route() {
     loadTicket();
     loadAgent();
   } else {
+    closeReplay(false);
     disconnect();
     S.board = null;
     S.error = null;
