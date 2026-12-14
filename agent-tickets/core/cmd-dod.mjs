@@ -233,7 +233,7 @@ export function stop(argv) {
 // ----- propose (LIFE-T7, LIFE-T11) -----
 
 export function propose(argv) {
-  const { pos, opt } = parseArgs(argv, { values: ['done-when', 'out-of-scope'] });
+  const { pos, opt, all } = parseArgs(argv, { values: ['done-when', 'out-of-scope'] });
   const board = B.openBoard();
   B.withLock(board, 'board', () => {
     const t = B.get(board, pos[0]);
@@ -246,7 +246,8 @@ export function propose(argv) {
     if (s.stop) die(`${t.id} is stopped (${s.stop.kind})`);
     if (blockers(board, t).length) die(`${t.id} waits for ${blockers(board, t).join(', ')} to land first`);
     if (s.proposed) die(`${t.id}: a DoD is already proposed and waits for its reviewer`);
-    if (opt['done-when'] !== undefined) t.sections['Done when'] = textArg(opt['done-when']);
+    // Several --done-when flags are several lines, in order (a real board lost all but the last).
+    if (opt['done-when'] !== undefined) t.sections['Done when'] = all['done-when'].map((v) => textArg(v)).join('\n');
     if (opt['out-of-scope'] !== undefined) t.sections['Out of scope'] = textArg(opt['out-of-scope']);
     // TKT-5: Done when is lines to tick; Out of scope is the upper bound.
     if (!/^\s*[-*] \[[ xX]\] \S/m.test(T.section(t, 'Done when'))) die('Done when needs lines to tick: "- [ ] <condition, with its depth of proof>" (TKT-5, DOD-15)');

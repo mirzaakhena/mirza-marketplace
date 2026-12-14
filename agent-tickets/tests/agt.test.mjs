@@ -1180,6 +1180,15 @@ test('help: every command explains itself', () => {
 
 const noVar = (out) => assert.doesNotMatch(out, /\{\w+\}/, 'an unreplaced {var}');
 
+test('propose: several --done-when flags keep every line', () => {
+  const r = repo();
+  const id = todo(r);
+  r.k('agent', id, 'worker', 'w1');
+  r.k('propose', id, '--done-when', '- [ ] baris satu', '--done-when', '- [ ] baris dua', '--out-of-scope', 'tidak ada', W);
+  const f = fs.readFileSync(ticketFile(r, id), 'utf8');
+  assert.match(f, /- \[ \] baris satu\n- \[ \] baris dua/);
+});
+
 test('TKT-18: the brief names with its full path each note a ticket\'s Background points to', () => {
   const r = repo();
   fs.mkdirSync(path.join(r.dir, '.agent-tickets', 'notes'), { recursive: true });
