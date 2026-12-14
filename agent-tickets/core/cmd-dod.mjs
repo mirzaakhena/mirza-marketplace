@@ -69,24 +69,26 @@ export function ask(argv) {
   });
 }
 
-// ----- questions: one numbered list for the owner (OWN-10, OPEN-7) -----
+// ----- questions: one list for the owner, each item by its id (OWN-10, OPEN-7, §121) -----
 
-// Assumption 9B6SQ8: the numbers are given once and kept on the board log,
-// so "nomor 3" means the same item until it is answered; a number is never
-// used again. The list holds the open ticket questions, the owner's
-// choices (DoD after two round trips, two rejections, a raised light
-// ticket's DoD) and the open owner queue in the code. c: a label check
-// already made (the viewer passes its cached scan).
+// The list holds the open ticket questions, the owner's choices (DoD after
+// two round trips, two rejections, a raised light ticket's DoD, a stopped
+// or re-examined ticket), the open owner queue in the code and the
+// milestone gates waiting. c: a label check already made (the viewer passes
+// its cached scan). §121: no numbers; every item carries one stable id
+// (it.id), the same in the viewer (copyId), agt questions, agt answer and
+// the foreman's messages: the label id for a code label and for a Gap
+// asked in a ticket, "<ticket> Q<n>" for a plain ticket question, the
+// ticket id for an owner's choice, the milestone id for a gate.
 // Assumption DPT39Y: §113. A ticket question asked with --gap <id> (its
 // text ends "(Gap <id>)") and the Gap label of that id in the open owner
-// queue are one item for the owner: one number, its text naming the ticket
-// and where the label stands. Its ref is the ticket question's, unless only
-// the label's ref already had a number (given before the question was
-// asked); so a number given is kept. Answering it records both: the
-// ticket's Questions entry and the label answer.
+// queue are one item for the owner: one id (the label's), its text naming
+// the ticket and where the label stands. Answering it, by the label id or
+// by "<ticket> Q<n>", records both: the ticket's Questions entry and the
+// label answer.
 const GAP_OF = /\(Gap ([0-9A-Z]{6})\)$/;
 export const gapOf = (q) => String(q.text || '').match(GAP_OF)?.[1] || null;
-export function ownerItems(board, c = L.check(board.root, { answered: labelAnswers(board) }), nums = questionNumbers(board)) {
+export function ownerItems(board, c = L.check(board.root, { answered: labelAnswers(board) })) {
   const items = [];
   const queued = new Map(c.queue.map((l) => [l.id, l]));
   const merged = new Set();
@@ -98,26 +100,26 @@ export function ownerItems(board, c = L.check(board.root, { answered: labelAnswe
       const g = gapOf(q);
       const l = g && !merged.has(g) ? queued.get(g) : null;
       if (!l) {
-        items.push({ ref, holds: true, ticket: t.id, title: t.title, q: q.n, ask: q.text, text: head });
+        items.push({ id: `${t.id} Q${q.n}`, ref, holds: true, ticket: t.id, title: t.title, q: q.n, ask: q.text, text: head });
         continue;
       }
       merged.add(g);
       const lref = `L:${g}`;
-      items.push({ ref: !nums.has(ref) && nums.has(lref) ? lref : ref, refs: [ref, lref], holds: true, ticket: t.id, title: t.title, q: q.n, ask: q.text, gap: g, at: l.at, text: `${head}; the Gap label stands at ${l.at}` });
+      items.push({ id: g, ref, refs: [ref, lref], holds: true, ticket: t.id, title: t.title, q: q.n, ask: q.text, gap: g, at: l.at, text: `${head}; the Gap label stands at ${l.at}` });
     }
-    const choice = (ref, text) => items.push({ ref, choice: true, holds: true, on: s.owner, ticket: t.id, title: t.title, words: choiceWords(s.owner, choiceFacts(t, s)), text });
+    const choice = (ref, text) => items.push({ id: t.id, ref, choice: true, holds: true, on: s.owner, ticket: t.id, title: t.title, words: choiceWords(s.owner, choiceFacts(t, s)), text });
     if (s.owner === 'dod') choice(`O:${t.id}:dod:${s.need}`, `${t.id} DoD not agreed after two round trips (DOD-32): agt owner ${t.id} agree|retry --words "..." (or agt amend)`);
     if (s.owner === 'rejections') choice(`O:${t.id}:rejections:${s.need}`, `${t.id} rejected twice (REV-4): agt owner ${t.id} retry-same|retry-new|accept --words "..."`);
     if (s.owner === 'stopped') choice(`O:${t.id}:stopped:${s.stopped.at}`, `${t.id} stopped [${stageOf(t)}]: ${s.stopped.why}: agt owner ${t.id} retry-same|retry-new --words "..." (or agt amend)`);
     if (s.owner === 'reexamine') choice(`O:${t.id}:reexamine:${s.need}`, reexamineText(t, s));
     if (s.owner === 'raised-dod') choice(`O:${t.id}:raised-dod:${s.need}`, `${t.id} the reviewer of this raised light ticket finds its DoD wrong: agt owner ${t.id} keep --words "..." or agt amend`);
   }
-  for (const l of c.queue) if (!merged.has(l.id)) items.push({ ref: `L:${l.id}`, holds: false, label: l, text: `${l.kind} ${l.id} ${l.at} ${l.text}` });
+  for (const l of c.queue) if (!merged.has(l.id)) items.push({ id: l.id, ref: `L:${l.id}`, holds: false, label: l, text: `${l.kind} ${l.id} ${l.at} ${l.text}` });
   const blog = B.readBoardLog(board);
   for (const m of B.milestones(board).filter((x) => x.reached && !x.passed)) {
     const cond = gateConditions(board, m, c, blog);
     const words = gateWords(m, cond);
-    items.push({ ref: `G:${m.id}`, holds: false, gate: m.id, title: m.title || '', cond, words, cmd: gateCmd(m.id, cond), text: `${words} ${gateCmd(m.id, cond)}` });
+    items.push({ id: m.id, ref: `G:${m.id}`, holds: false, gate: m.id, title: m.title || '', cond, words, cmd: gateCmd(m.id, cond), text: `${words} ${gateCmd(m.id, cond)}` });
   }
   return items;
 }
@@ -157,7 +159,7 @@ export function choiceWords(on, { id, title, stage = 'work stage', why = '', can
 // with them), since a ticket waits on each. "To review": the open owner
 // queue in the code (an Assumption, a Recommendation, a Gap not asked in a
 // ticket), which holds no ticket, and a milestone gate waiting for the
-// owner (23JXDZ). Numbers are not touched.
+// owner (23JXDZ).
 export const ownerGroups = (items) => ({ holds: items.filter((it) => it.holds), review: items.filter((it) => !it.holds) });
 
 // The open ticket question that asks about Gap <id> (agt ask --gap), if any.
@@ -172,31 +174,20 @@ export function gapQuestion(board, id) {
 // What the owner decides for a re-examined ticket, and how each answer is recorded.
 export const reexamineText = (t, s) => `${t.id} re-examined after a cancelled blocker: the analyst proposes ${s.reexamined.result === 'cancel' ? 'to cancel it too' : 'an amend'}: "${s.reexamined.why}": agt amend ${t.id} --words "..." | agt cancel ${t.id} --words "..." | keep it: agt set ${t.id} blocked_by=<without the cancelled one>`;
 
-// The numbers given so far: ref -> n (read only; the viewer shows them).
-export const questionNumbers = (board, blog = B.readBoardLog(board)) => new Map(blog.filter((e) => e.event === 'qnum').map((e) => [e.ref, e.n]));
-
-function numbered(board, items) {
-  const known = questionNumbers(board);
-  let max = Math.max(0, ...known.values());
-  for (const it of items) {
-    if (!known.has(it.ref)) {
-      known.set(it.ref, ++max);
-      B.boardLog(board, 'qnum', { n: max, ref: it.ref });
-    }
-    it.n = known.get(it.ref);
-  }
-  return items.sort((a, b) => a.n - b.n);
-}
+// One line per item for agt questions: its id, then what it is (the id
+// is not said twice when the text starts with it).
+const itemLine = (it) => `${it.id}: ${it.text.startsWith(`${it.id} `) ? it.text.slice(it.id.length + 1) : it.text}`;
 
 export function questions() {
   const board = B.openBoard();
-  const items = B.withLock(board, 'board', () => numbered(board, ownerItems(board)));
+  const items = ownerItems(board);
   if (!items.length) return say('NONE');
   const { holds, review } = ownerGroups(items);
   say(
-    ...(holds.length ? [`HOLDS WORK ${holds.length}: a ticket waits on each; put these to the owner first`, ...holds.map((it) => `${it.n}. ${it.text}`)] : []),
-    ...(review.length ? [`TO REVIEW ${review.length}: labels in the code and milestone gates; they hold no work`, ...review.map((it) => `${it.n}. ${it.text}`)] : []),
+    ...(holds.length ? [`HOLDS WORK ${holds.length}: a ticket waits on each; put these to the owner first`, ...holds.map(itemLine)] : []),
+    ...(review.length ? [`TO REVIEW ${review.length}: labels in the code and milestone gates; they hold no work`, ...review.map(itemLine)] : []),
     `TOTAL ${items.length}`,
+    'Name each item by its id, as given here; agt answer <id> "<owner\'s words>"',
   );
 }
 
@@ -207,19 +198,18 @@ export function answer(argv) {
   const board = B.openBoard();
   if (role()) die('answers are the owner\'s, recorded by the foreman', 6);
   B.withLock(board, 'board', () => {
-    let ref = null;
-    let rest = pos.slice(1);
-    const nums = new Map(B.readBoardLog(board).filter((e) => e.event === 'qnum').map((e) => [String(e.n), e.ref]));
-    if (/^\d+$/.test(pos[0] || '') && nums.has(pos[0])) ref = nums.get(pos[0]);
-    else if (/^Q?\d+$/i.test(pos[1] || '') && /^\d{12}/.test(pos[0] || '')) {
-      ref = `Q:${B.findTicket(board, pos[0]).id}:${pos[1].replace(/^q/i, '')}`;
-      rest = pos.slice(2);
-    } else if (/^[0-9A-Z]{6}$/.test(pos[0] || '')) ref = `L:${pos[0]}`;
-    else die('usage: agt answer <number from agt questions> "<owner\'s words>"  |  agt answer <ticket> Q<n> "<words>"  |  agt answer <labelId> "<words>"');
-    const said = T.oneLine(rest.join(' ')) || die('the owner\'s words are needed, as said (OWN-9)');
+    const { ref, rest } = answerRef(board, pos);
+    const said = T.oneLine(rest.join(' '));
     const [kind, a, b] = ref.split(':');
-    if (kind === 'G') die(`that one is the gate of milestone ${a}: the owner passes it with agt milestone pass ${a} --words "${said}" (agt milestone show ${a} lists what it waits for)`);
-    if (kind === 'O') die(`that one is the owner's choice for ticket ${a}: record it with agt owner ${a} <choice> --words "${said}"`);
+    if (kind === 'G') die(`${a} is the gate of a milestone: the owner passes it with agt milestone pass ${a} --words "${said || '...'}" (agt milestone show ${a} lists what it waits for)`);
+    if (kind === 'O') {
+      const t = B.get(board, a);
+      const s = stateOf(board, t);
+      if (s.owner) die(`${t.id} names the owner's choice for that ticket: owner choices are recorded with agt owner ${t.id} <choice> --words "${said || '...'}" (the choices are in agt questions)`);
+      const open = s.openQuestions.map((q) => `${t.id} Q${q.n}`);
+      die(open.length ? `${t.id} waits on its questions: name one by its id, ${open.join(', ')}: agt answer ${open[0]} "<owner's words>"` : `${t.id} waits for no answer from the owner (agt questions)`);
+    }
+    if (!said) die('the owner\'s words are needed, as said (OWN-9)');
     // DPT39Y: a Gap asked in a ticket is one item; its answer goes to both places.
     const answered = labelAnswers(board);
     const labelAnswer = (id, via) => {
@@ -245,6 +235,36 @@ export function answer(argv) {
     const g = q && gapOf(q);
     say(out, g ? labelAnswer(g, `Q:${t.id}:${q.n}`) : null);
   });
+}
+
+// §121: which item an answer names, by its id as agt questions gives it:
+// a label id (6 characters), "<ticket> Q<n>" (two words or one with a
+// space), a ticket id alone (an owner's choice), a milestone id (a gate).
+// A number alone is refused: questions have no numbers.
+// Assumption 2GB9ZN: §121. "<ticket> <n>" without the Q is still taken as
+// "<ticket> Q<n>"; a ticket id alone for a ticket that waits on questions,
+// not on a choice, is refused naming its question ids; a 6-character id of
+// digits only is a label when the code has a label of that id, else it is
+// refused as a number. agt questions prints "<id>: <what it is>", the id
+// not repeated when the item's text starts with it.
+const ANSWER_USAGE = 'usage: agt answer <id from agt questions> "<owner\'s words>": <labelId> | <ticket> Q<n> (owner choices: agt owner; gates: agt milestone pass)';
+function answerRef(board, pos) {
+  let [first = '', ...rest] = pos;
+  const glued = first.match(/^(\S+)\s+(Q\d+)$/i);
+  if (glued) {
+    first = glued[1];
+    rest = [glued[2], ...rest];
+  }
+  if (B.MS_ID.test(first)) return { ref: `G:${first}`, rest };
+  // An all-digit label id is rare but possible: it is a label only when the code has it.
+  if (/^[0-9A-Z]{6}$/.test(first) && (!/^\d+$/.test(first) || L.scan(board.root).labels.some((l) => l.id === first))) return { ref: `L:${first}`, rest };
+  if (/^\d{1,6}$/.test(first)) die(`questions have no numbers any more (§121): name the item by its id from agt questions: a label id, or "<ticket> Q<n>"; ${ANSWER_USAGE}`);
+  if (/^\d{12}/.test(first)) {
+    const id = B.findTicket(board, first).id;
+    if (/^Q?\d+$/i.test(rest[0] || '')) return { ref: `Q:${id}:${rest[0].replace(/^q/i, '')}`, rest: rest.slice(1) };
+    return { ref: `O:${id}`, rest };
+  }
+  die(ANSWER_USAGE);
 }
 
 // Marks a ticket question answered with the owner's words (TKT-14); the

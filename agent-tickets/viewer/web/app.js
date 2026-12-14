@@ -1352,7 +1352,7 @@ function tabPage(tab) {
 const LEADS = {
   dashboard: 'How the tickets are running, read from the ticket logs: speed, where the time goes, review outcomes, milestones, workers and fast tests. Hover or focus a mark for its numbers; each chart has its table.',
   tickets: 'Every ticket of the board as a table, in the Board\'s order: its situation in the cards\' words, its times from the ticket log, rejections, land-backs, DoD returned.',
-  question: 'Everything agt questions lists, by the number the owner uses ("nomor 3"): first what holds work, then what is to review (labels in the code, milestone gates waiting for you), then what was answered. An item agt questions has not listed yet has no number.',
+  question: 'Everything agt questions lists, each by its ID, the one name the owner and the foreman use (copy it to answer): first what holds work, then what is to review (labels in the code, milestone gates waiting for you), then what was answered.',
   TechDebt: 'Debts in the code: Planned (a skeleton waiting for its layer) and Shortcut (a short cut due at its milestone gate).',
   Gap: 'Business gaps the owner has not decided yet. Open ones are in the owner queue.',
   Decision: 'The owner\'s answers, written where they take effect, with what they decide.',
@@ -1426,10 +1426,10 @@ const ticketLinks = (ids) => (ids && ids.length ? ids.flatMap((id, i) => [i ? ' 
 // In the label sub-tabs: each id copies, its arrow opens the ticket.
 const ticketRefs = (ids) => (ids && ids.length ? ids.flatMap((id, i) => [i ? ' ' : null, ticketRef(id)]) : '—');
 const STATUS_WORDS = { queue: 'in owner queue', answered: 'answered', decided: 'decided', planned: 'planned', due: 'due now', overdue: 'overdue', accepted: 'accepted for good', later: 'later', open: 'open', gone: 'gone' };
-// Owner decision A: a label in the owner queue says so loudly, with its number.
+// Owner decision A: a label in the owner queue says so loudly; it is named by its id (§121).
 const labelStatus = (l) => (l.status === 'queue'
-  ? h('span', { class: 'st st-waiting', title: l.n ? `In the owner queue: agt answer ${l.n} "<words>"` : 'In the owner queue; agt questions has not given it a number yet' }, 'waiting for you', l.n ? ` · nomor ${l.n}` : null)
-  : h('span', { class: `st st-${l.status}`, title: l.words ? `Owner said: "${l.words}"` : null }, STATUS_WORDS[l.status] || l.status, l.n ? ` · nomor ${l.n}` : null));
+  ? h('span', { class: 'st st-waiting', title: `In the owner queue: agt answer ${l.id} "<words>"` }, 'waiting for you')
+  : h('span', { class: `st st-${l.status}`, title: l.words ? `Owner said: "${l.words}"` : null }, STATUS_WORDS[l.status] || l.status));
 function referrers(l) {
   if (!l.id) return null;
   if (!l.refs.length) return h('div', { class: 'muted small' }, 'not referred to');
@@ -1505,8 +1505,7 @@ const qKind = (r) => (r.kind === 'label' && r.name && !r.name.startsWith('label 
 // An owner's choice reads in plain words; the agt command is its tooltip (for the foreman).
 const qItem = (r) => (r.cmd ? h('span', { title: `agt: ${r.cmd}` }, r.item) : inline(r.item ?? r.text));
 function qTable(rows) {
-  return table([['No.', 'num'], ['ID', 'c-id'], ['Status'], ['Kind'], ['Ticket', 'c-text'], ['Where', 'c-where'], ['Item', 'c-text'], ['Answer', 'c-text']], rows.map((r) => tr([
-    [r.n ? copyId(String(r.n), { what: `number (nomor ${r.n})`, plain: true, show: h('b', { class: 'qn' }, r.n) }) : h('span', { class: 'muted', title: 'not listed by agt questions yet' }, '–'), 'num'],
+  return table([['ID', 'c-id'], ['Status'], ['Kind'], ['Ticket', 'c-text'], ['Where', 'c-where'], ['Item', 'c-text'], ['Answer', 'c-text']], rows.map((r) => tr([
     [qId(r), 'c-id nowrap'],
     [h('span', { class: `st st-${r.status}` }, STATUS_WORDS[r.status] || r.status)],
     [qKind(r), 'nowrap'],
@@ -1516,8 +1515,8 @@ function qTable(rows) {
     [r.answer ? inline(r.answer) : '–', 'c-text'],
   ], { class: r.status === 'open' ? `open${r.group === 'holds' ? ' holds' : ''}` : null })));
 }
-// Assumption 530M63: the Question tab in three blocks, numbers as agt
-// questions gave them: "Holds work" (owner's choices and ticket questions)
+// Assumption 530M63: the Question tab in three blocks, ids as agt
+// questions gives them (§121): "Holds work" (owner's choices and ticket questions)
 // on top; "To review" (the open labels) below, folded while something holds
 // work unless opened (rev=1 in the address; rev=0 folds it otherwise, and a
 // search opens it); then what was answered.
@@ -1712,13 +1711,13 @@ function refLine(w, pad, yv, words) {
   return sv('g', { class: 'ref' }, sv('line', { x1: pad.l, x2: w - pad.r, y1: yv, y2: yv }), sv('text', { x: w - pad.r, y: yv - 5, 'text-anchor': 'end' }, words));
 }
 
-// The "Waiting for you" tile: what holds work, named by ticket title (up to
-// three), the labels to review under it; the whole tile opens Control → Question.
+// The "Waiting for you" tile: what holds work, named by its id and ticket
+// title (up to three, §121), the labels to review under it; the whole tile opens Control → Question.
 function waitingTile(s, items) {
   const more = s.waiting - items.length;
   return h('a', { class: `kpi waiting${s.waiting ? ' hot' : ''}`, href: href('board', S.route.name, { tab: 'control' }), 'data-nav': '', title: 'Open Control → Question' },
     h('span', { class: 'kl' }, 'Waiting for you'), h('b', {}, s.waiting),
-    items.length ? h('ul', { class: 'kw' }, items.map((x) => h('li', {}, x.n ? h('span', { class: 'qn' }, `${x.n}.`) : null, ' ', x.title, h('span', { class: 'muted' }, x.kind === 'choice' ? ' · your choice' : ' · question'))), more > 0 ? h('li', { class: 'muted' }, `… and ${more} more`) : null) : null,
+    items.length ? h('ul', { class: 'kw' }, items.map((x) => h('li', {}, x.id ? h('code', { class: 'qn' }, x.id) : null, ' ', x.title, h('span', { class: 'muted' }, x.kind === 'choice' ? ' · your choice' : ' · question'))), more > 0 ? h('li', { class: 'muted' }, `… and ${more} more`) : null) : null,
     h('span', { class: 'ks' }, `${s.toReview || 0} to review`));
 }
 function kpi(label, value, sub, cls = '') {

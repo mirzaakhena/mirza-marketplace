@@ -146,15 +146,15 @@ export function dashboardOf({ now, cards, milestones, logs, agents = [], setting
 }
 
 // What waits for the owner, from the Question tab's rows: the open items
-// that hold work (counted, the first WAITING_MAX named by ticket title, in
-// number order) and the labels to review (counted).
+// that hold work (counted, the first WAITING_MAX named by their id and
+// ticket title, in the order agt questions lists them, §121) and the labels to review (counted).
 export const WAITING_MAX = 3;
 export function ownerPart(rows) {
   const open = rows.filter((r) => r.status === 'open');
   const holds = open.filter((r) => r.group === 'holds');
   return {
     summary: { waiting: holds.length, toReview: open.length - holds.length },
-    waiting: holds.slice(0, WAITING_MAX).map((r) => ({ n: r.n ?? null, kind: r.kind, on: r.on || null, ticket: r.ticket, title: r.title || r.ticket, q: r.q || null })),
+    waiting: holds.slice(0, WAITING_MAX).map((r) => ({ id: r.copyId || null, kind: r.kind, on: r.on || null, ticket: r.ticket, title: r.title || r.ticket, q: r.q || null })),
   };
 }
 

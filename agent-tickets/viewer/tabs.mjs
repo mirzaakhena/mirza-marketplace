@@ -6,7 +6,7 @@ import path from 'node:path';
 import * as B from '../core/board.mjs';
 import * as T from '../core/ticket.mjs';
 import * as L from '../core/labels.mjs';
-import { ownerItems, ownerGroups, questionNumbers, gapOf } from '../core/cmd-dod.mjs';
+import { ownerItems, ownerGroups, gapOf } from '../core/cmd-dod.mjs';
 import { labelAnswers } from '../core/cmd-board.mjs';
 import { gitTry } from '../core/util.mjs';
 import { openProject, boardSignature } from './snapshot.mjs';
@@ -73,7 +73,6 @@ export function labelRows(p) {
   const board = openProject(p);
   const blog = B.readBoardLog(board);
   const c = L.check(p.dir, { answered: labelAnswers(board), scanned: scanOf(p) });
-  const nums = questionNumbers(board, blog);
   const all = B.loadAll(board);
   const mss = B.milestones(board, all);
   const cur = B.currentMilestone(board, mss);
@@ -81,13 +80,6 @@ export function labelRows(p) {
   const answered = new Map(c.answered.map((l) => [l.id, l.words]));
   const decided = new Set(c.labels.filter((l) => l.kind === 'Decision').map((l) => l.id));
   const gates = blog.filter((e) => e.event === 'gate-passed');
-  const asked = gapAsks(board);
-  // DPT39Y: a Gap asked in a ticket has the number of that one item.
-  const numOf = (id) => {
-    const q = asked.get(id);
-    const ref = q && (nums.has(q) || !nums.has(`L:${id}`)) ? q : `L:${id}`;
-    return nums.get(ref);
-  };
   const acceptedAtGate = (l) => gates.some((g) => g.id === l.milestone && (g.accepted || []).some((x) => x === `${l.at} ${l.text}` || x.endsWith(` ${l.text}`)));
   return c.labels.map((l) => {
     const [file, line] = [l.at.slice(0, l.at.lastIndexOf(':')), Number(l.at.slice(l.at.lastIndexOf(':') + 1))];
@@ -110,26 +102,15 @@ export function labelRows(p) {
     } else {
       row.status = queued.has(l.id) ? 'queue' : answered.has(l.id) ? 'answered' : decided.has(l.id) ? 'decided' : 'queue';
       if (answered.has(l.id)) row.words = answered.get(l.id);
-      if (numOf(l.id) !== undefined) row.n = numOf(l.id);
     }
     return row;
   });
 }
 
-// The open ticket questions asked about a Gap (agt ask --gap): Gap id -> ref.
-function gapAsks(board) {
-  const out = new Map();
-  for (const t of B.loadAll(board, ['backlog', 'todo', 'in_progress', 'review'])) {
-    for (const q of T.questions(t)) if (q.status === 'open' && gapOf(q) && !out.has(gapOf(q))) out.set(gapOf(q), `Q:${t.id}:${q.n}`);
-  }
-  return out;
-}
-
 // ----- Question -----
 
-// Assumption YNADMR: the viewer shows the numbers agt questions gave
-// (kept on the board log) and gives none itself, since it never writes:
-// an item no agt questions has listed yet shows no number. Answered items
+// §121: no numbers; a row is named by its copyId, the id agt questions
+// and agt answer use. Answered items
 // are the ticket questions marked otherwise than open, the owner's choices
 // in the ticket logs, and the label answers on the board log.
 // Each row carries its columns: name (the Label column: "<Kind> <id>",
@@ -144,39 +125,35 @@ export const qCopyId = (r) => r.gap || r.label || (r.kind === 'gate' ? r.milesto
 export function questionRows(p) {
   const board = openProject(p);
   const blog = B.readBoardLog(board);
-  const nums = questionNumbers(board, blog);
   const c = L.check(p.dir, { answered: labelAnswers(board), scanned: scanOf(p) });
   const labels = new Map(c.labels.map((l) => [l.id, l]));
   // PG5BBP: an open row says its group (holds: a ticket waits on it;
   // review: a label to review); an owner's choice reads in the owner's
   // words (item), with the agt command for the foreman (cmd).
-  const rows = ownerItems(board, c, nums).map((it) => {
-    const row = { n: nums.get(it.ref) ?? null, ref: it.ref, kind: it.label ? 'label' : it.choice ? 'choice' : it.gate ? 'gate' : 'question', group: it.holds ? 'holds' : 'review', ticket: it.ticket || null, title: it.title || null, label: it.label ? it.label.id : null, text: it.text, status: 'open' };
+  const rows = ownerItems(board, c).map((it) => {
+    const row = { ref: it.ref, kind: it.label ? 'label' : it.choice ? 'choice' : it.gate ? 'gate' : 'question', group: it.holds ? 'holds' : 'review', ticket: it.ticket || null, title: it.title || null, label: it.label ? it.label.id : null, text: it.text, status: 'open' };
     // 23JXDZ: a milestone gate waiting for the owner.
     if (it.gate) return { ...row, milestone: it.gate, name: it.title ? `${it.title} (${it.gate})` : it.gate, where: null, item: it.words, cmd: it.cmd };
     if (it.label) return { ...row, name: `${it.label.kind} ${it.label.id}`, where: it.label.at, item: bodyOf(it.label) };
     if (it.choice) return { ...row, on: it.on, name: row.ticket, where: null, item: it.words, cmd: it.text.slice(row.ticket.length + 1) };
     return { ...row, q: it.q, gap: it.gap || null, name: `${it.ticket} Q${it.q}`, where: it.at || null, item: it.ask };
   });
-  const qnumAt = blog.filter((e) => e.event === 'qnum');
   for (const t of B.loadAll(board)) {
+    const tlog = B.readLog(board, t.id);
+    const answeredAt = new Map(tlog.filter((e) => e.event === 'answer').map((e) => [e.n, ms(e.t)]));
     for (const q of T.questions(t).filter((x) => x.status !== 'open')) {
       const ref = `Q:${t.id}:${q.n}`;
       const g = gapOf(q);
       rows.push({
-        n: nums.get(ref) ?? (g ? nums.get(`L:${g}`) : undefined) ?? null, ref, kind: 'question', ticket: t.id, title: t.title, label: null, text: `${t.id} Q${q.n} ${q.text}`, status: q.status, answer: q.sub.join(' '),
+        ref, kind: 'question', ticket: t.id, title: t.title, label: null, at: answeredAt.get(q.n) ?? null, text: `${t.id} Q${q.n} ${q.text}`, status: q.status, answer: q.sub.join(' '),
         q: q.n, gap: g, name: `${t.id} Q${q.n}`, where: g && labels.get(g) && labels.get(g).kind !== 'Decision' ? labels.get(g).at : null, item: q.text,
       });
     }
-    // An owner's choice made: the number its item had is the oldest one
-    // given for this ticket's choices before it was made and not yet used.
-    const used = new Set();
-    for (const e of B.readLog(board, t.id).filter((x) => x.event === 'owner')) {
-      const hit = qnumAt.find((q) => q.ref.startsWith(`O:${t.id}:`) && !used.has(q.n) && String(q.t) <= String(e.t));
-      if (hit) used.add(hit.n);
+    // An owner's choice made.
+    for (const e of tlog.filter((x) => x.event === 'owner')) {
       const item = `owner chose ${e.choice}${e.on === 'stopped' ? ' after the ticket stopped' : ''}${(e.unmet || []).length ? ` (unmet Done when ${e.unmet.join(',')})` : ''}`;
       rows.push({
-        n: hit ? hit.n : null, ref: hit?.ref || null, kind: 'choice', ticket: t.id, title: t.title, label: null, at: ms(e.t),
+        ref: `O:${t.id}:${e.on || 'choice'}:${e.t}`, kind: 'choice', ticket: t.id, title: t.title, label: null, at: ms(e.t),
         text: `${t.id} ${item}`, status: 'answered', answer: e.words ? `"${e.words}"` : '', name: t.id, where: null, item,
       });
     }
@@ -187,7 +164,7 @@ export function questionRows(p) {
     if (open.has(e.id) || e.via) continue;
     const l = labels.get(e.id);
     rows.push({
-      n: nums.get(`L:${e.id}`) ?? null, ref: `L:${e.id}`, kind: 'label', ticket: null, label: e.id, at: ms(e.t),
+      ref: `L:${e.id}`, kind: 'label', ticket: null, label: e.id, at: ms(e.t),
       text: l ? `${l.kind} ${l.id} ${l.at} ${l.text}` : `label ${e.id} (no longer in the code)`,
       status: !l ? 'gone' : l.kind === 'Decision' ? 'decided' : 'answered', answer: `"${e.words}"`,
       name: l ? `${l.kind} ${l.id}` : `label ${e.id}`, where: l ? l.at : null, item: l ? bodyOf(l) : '(no longer in the code)',
@@ -198,14 +175,18 @@ export function questionRows(p) {
   for (const e of blog.filter((x) => x.event === 'gate-passed')) {
     const name = msTitle.get(e.id) ? `${msTitle.get(e.id)} (${e.id})` : e.id;
     rows.push({
-      n: nums.get(`G:${e.id}`) ?? null, ref: `G:${e.id}`, kind: 'gate', ticket: null, title: msTitle.get(e.id) || null, label: null, milestone: e.id, at: ms(e.t),
+      ref: `G:${e.id}`, kind: 'gate', ticket: null, title: msTitle.get(e.id) || null, label: null, milestone: e.id, at: ms(e.t),
       text: `${name}: gate passed`, status: 'answered', answer: e.words ? `"${e.words}"` : '', name, where: null, item: 'gate passed',
     });
   }
   for (const r of rows) r.copyId = qCopyId(r);
-  // Open first, in number order; then the answered ones, newest number first.
-  return rows.sort((a, b) => (a.status === 'open') !== (b.status === 'open') ? (a.status === 'open' ? -1 : 1)
-    : a.status === 'open' ? (a.n ?? Infinity) - (b.n ?? Infinity) : (b.n ?? -1) - (a.n ?? -1));
+  // Assumption KPNAES: §121. Without numbers, open rows come in the order
+  // agt questions lists them; the answered ones newest first by the time
+  // the answer was recorded (a ticket question by its answer event in the
+  // ticket log), those without a time last.
+  const when = (r) => (typeof r.at === 'number' && !Number.isNaN(r.at) ? r.at : -1);
+  const done = rows.filter((r) => r.status !== 'open').map((r, i) => [r, i]).sort((x, y) => when(y[0]) - when(x[0]) || x[1] - y[1]).map(([r]) => r);
+  return [...rows.filter((r) => r.status === 'open'), ...done];
 }
 
 // ----- Agents -----

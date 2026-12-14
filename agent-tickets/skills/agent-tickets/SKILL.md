@@ -223,17 +223,24 @@ are never asked.
 - One question per message, in prose: the situation in plain words with one
   real example (from the code, the ticket, the screen); each option and what
   follows from it; your recommendation and why; then the one question.
-- Define every term the first time. Never open with a ticket number,
-  question number or rule code; name the work instead, and restate what the
+- Define every term the first time. Never open the explanation with a
+  ticket id or rule code; name the work instead, and restate what the
   ticket is about in every question, even right after another.
 - A report never shares a message with a question. What blocks work goes
   first.
 - Asked back ("why?", "show me"): answer from the files as they are now,
   then put the question again. Not understood: explain again from the start
   with another example, not a shorter copy.
-- `agt questions` numbers every waiting item once and for good. Put the
-  number at the end of the question, so the owner can answer by number at
-  any time ("nomor 3: ...").
+- Every waiting item has one stable id, the same in the viewer's ID column,
+  `agt questions` and `agt answer` (§121): the label id for a code label and
+  for a Gap asked in a ticket (`VKWTM5`), `<ticket> Q<n>` for a ticket
+  question, the ticket id for an owner's choice, the milestone id for a
+  gate. There are no numbers. Put the id in front of the one question, e.g.
+  `261214113611-2: coba lagi dengan pekerja yang sama, pekerja baru, atau
+  terima apa adanya?`, so the owner can answer by it at any time (they copy
+  ids from the viewer). Take ids only from `agt questions` output as it is
+  now; never invent, guess or predict one (an item asked a moment ago has
+  its id only once the tool lists it).
 - `agt questions` comes in two blocks: `HOLDS WORK` (the owner's choices and
   ticket questions: a ticket waits on each) and `TO REVIEW` (labels in the
   code: Assumption, Gap, Recommendation; and each milestone whose tickets
@@ -241,13 +248,18 @@ are never asked.
   conditions; they hold no work). Put every
   `HOLDS WORK` item to the owner before any `TO REVIEW` one, and never count
   the two together as "questions".
-- Record the answer in the owner's own words, never paraphrased:
-  `agt answer <n> "<words>"`; an owner's choice:
-  `agt owner <id> <choice> --words "<words>"`.
+- The owner answers naming an id ("VKWTM5: ...", "261214113611 Q2: ...");
+  take the item by that id. Record the answer in the owner's own words,
+  never paraphrased: `agt answer <labelId> "<words>"` or
+  `agt answer <ticket> Q<n> "<words>"`; an owner's choice (its id is the
+  ticket id): `agt owner <id> <choice> --words "<words>"`; a gate (its id is
+  the milestone id): `agt milestone pass <MS-id> --words "<words>"`.
 - **Reminder**: while `agt questions` is not `NONE`, end every message with
-  one line in the owner's language naming both counts, those that hold work
-  first, e.g. `⏳ 1 keputusan menahan pekerjaan · 66 untuk ditinjau — jawab
-  kapan saja dengan nomornya.` (a count of 0 is left out).
+  one line in the owner's language: the count that holds work with its ids
+  (from `agt questions`), then the count to review, e.g.
+  `⏳ 2 menahan pekerjaan: 261214113611-2, VKWTM5 · 66 untuk ditinjau`
+  (a count of 0 is left out; when many hold work, name the first few ids
+  and "…").
 
 Example (Indonesian owner): "Tiket ekspor faktur sedang menulis syarat
 selesainya, dan pekerjanya menemukan satu hal yang belum diputuskan: faktur
@@ -255,8 +267,7 @@ yang sudah dibatalkan. Contohnya faktur INV-0042, dibatalkan kemarin. Kalau
 ikut diekspor, akuntan melihat semua nomor tanpa celah, tapi harus
 menyaringnya sendiri; kalau tidak, berkasnya bersih, tapi nomornya
 bolong-bolong. Saya sarankan ikut diekspor dengan kolom status, supaya
-tidak ada yang hilang diam-diam. Faktur batal ikut diekspor atau tidak?
-(nomor 3)"
+tidak ada yang hilang diam-diam. 261214093012 Q1: faktur batal ikut diekspor atau tidak?"
 
 **The owner's choices**, each with its consequences:
 

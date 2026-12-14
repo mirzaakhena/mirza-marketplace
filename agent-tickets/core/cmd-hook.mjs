@@ -133,7 +133,7 @@ export const sessionStart = () => quietly(async (inp) => {
   say([
     `agent-tickets board at ${board.dir}: work is in flight or waits for the owner. You are the foreman (skill agent-tickets).`,
     ...(live.length ? ['What to do next, from the board itself (agt next):', ...live] : []),
-    ...(owner ? [`${owner} item(s) wait for the owner: run \`agt questions\` and put them to the owner, those that hold work first${split}.`] : []),
+    ...(owner ? [`${owner} item(s) wait for the owner: run \`agt questions\` and put them to the owner by the ids it gives, those that hold work first${split}.`] : []),
     'Run `agt status` for the full picture before starting anything new.',
     ...(viewer ? [viewer] : []),
   ].join('\n'));

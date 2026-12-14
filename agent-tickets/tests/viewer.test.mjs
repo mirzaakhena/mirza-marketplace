@@ -258,7 +258,7 @@ test('VIEW: agt view is refused to no role and checks its options', () => {
 // Label fixtures are written as c('...') so this file itself holds no label.
 const c = (text) => `// ${text}`;
 
-test('VIEW: the tabs: tickets as a table with durations, label rows per kind, questions numbered as agt questions, agents', async () => {
+test('VIEW: the tabs: tickets as a table with durations, label rows per kind, questions by the ids of agt questions, agents', async () => {
   const root3 = tmpdir('agt-view3-');
   const q = repo(root3, 'tabs');
   const WX = { role: 'worker', agent: 'wx1' };
@@ -316,11 +316,13 @@ test('VIEW: the tabs: tickets as a table with durations, label rows per kind, qu
     'module.exports = 1;', ''].join('\n'));
   // §113: a Gap asked in a ticket is one item with its label
   assert.equal(q.k('ask', busy, 'Nol boleh?', '--gap', g, { role: 'worker', agent: 'wx2' }).code, 0);
-  // agt questions numbers the items; the owner answers one
+  // agt questions lists the items by id; the owner answers by id (§121)
   const listed = q.k('questions').out;
-  const num = (text) => Number(listed.split('\n').find((l) => l.includes(text)).split('.')[0]);
-  assert.match(q.k('answer', String(num('Boleh kosong?')), 'boleh').out, /ANSWERED/);
-  assert.match(q.k('answer', String(num(`Recommendation ${rc}`)), 'setuju').out, /ANSWERED/);
+  const idOf = (text) => listed.split('\n').find((l) => l.includes(text)).split(': ')[0];
+  assert.equal(idOf('Boleh kosong?'), `${busy} Q2`);
+  assert.equal(idOf('Nol boleh?'), g);
+  assert.match(q.k('answer', idOf('Boleh kosong?'), 'boleh').out, /ANSWERED/);
+  assert.match(q.k('answer', idOf(`Recommendation ${rc}`), 'setuju').out, /ANSWERED/);
   // a transcript for wx2 so its context is measured (100000 of the default 1000000 tokens)
   const tdir = path.join(CLAUDE, 'projects', 'p', 's', 'subagents');
   fs.mkdirSync(tdir, { recursive: true });
@@ -353,8 +355,7 @@ test('VIEW: the tabs: tickets as a table with durations, label rows per kind, qu
     assert.equal(by('Gap')[0].id, g);
     assert.deepEqual(by('Gap')[0].tickets, [id]);
     assert.equal(by('Gap')[0].status, 'queue');
-    assert.equal(by('Gap')[0].n, num(`Gap ${g}`));
-    assert.equal(by('Gap')[0].n, num('Nol boleh?'));
+    assert.ok(L.every((l) => !('n' in l)), 'no numbers (§121)');
     assert.deepEqual(by('Assumption')[0].refs, ['src.js:3']);
     assert.equal(by('Recommendation')[0].status, 'answered');
     assert.equal(by('Recommendation')[0].words, 'setuju');
@@ -370,16 +371,17 @@ test('VIEW: the tabs: tickets as a table with durations, label rows per kind, qu
     // the drawer lists the labels that name the ticket
     const t = (await getJson(s3.port, `/api/b/tabs/ticket/${id}`)).body;
     assert.deepEqual(t.labels.map((l) => `${l.kind} ${l.at}`), ['Gap src.js:1']);
-    // Question: the open items with the numbers agt questions gave, then the answered
+    // Question: the open items in the order and with the ids of agt questions, then the answered
     const Q = (await getJson(s3.port, '/api/b/tabs/questions')).body.rows;
     const open = Q.filter((x) => x.status === 'open');
     const qout = q.k('questions').out;
-    const stillListed = qout.split('\n').filter((l) => /^\d+\. /.test(l));
-    const byN = (a, b) => parseInt(a, 10) - parseInt(b, 10);
-    assert.deepEqual(open.map((x) => `${x.n}. ${x.text}`), [...stillListed].sort(byN));
+    const isItem = (l) => l && !/^(HOLDS WORK|TO REVIEW|TOTAL|Name each)/.test(l);
+    const stillListed = qout.split('\n').filter(isItem);
+    assert.deepEqual(open.map((x) => x.copyId), stillListed.map((l) => l.split(': ')[0]));
+    assert.ok(Q.every((x) => !('n' in x)), 'no numbers (§121)');
     // PG5BBP: the groups of agt questions, row by row
-    const holdsOut = qout.split(/^TO REVIEW/m)[0].split('\n').filter((l) => /^\d+\. /.test(l));
-    assert.deepEqual(open.filter((x) => x.group === 'holds').map((x) => `${x.n}. ${x.text}`), holdsOut);
+    const holdsOut = qout.split(/^TO REVIEW/m)[0].split('\n').filter(isItem);
+    assert.deepEqual(open.filter((x) => x.group === 'holds').map((x) => x.copyId), holdsOut.map((l) => l.split(': ')[0]));
     assert.ok(open.every((x) => (x.group === 'review') === ['label', 'gate'].includes(x.kind)));
     assert.ok(open.some((x) => x.kind === 'question' && x.ticket === busy && x.text.includes('Pakai koma')));
     assert.ok(open.some((x) => x.kind === 'label' && x.label === a));
@@ -391,12 +393,11 @@ test('VIEW: the tabs: tickets as a table with durations, label rows per kind, qu
     // §113: the Gap and its ticket question are one row, naming both
     assert.ok(!open.some((x) => x.kind === 'label' && x.label === g));
     const qg = open.find((x) => x.gap === g);
-    assert.deepEqual([qg.kind, qg.ticket, qg.where, qg.item, qg.n], ['question', busy, 'src.js:1', `Nol boleh? (Gap ${g})`, num('Nol boleh?')]);
+    assert.deepEqual([qg.kind, qg.ticket, qg.where, qg.item], ['question', busy, 'src.js:1', `Nol boleh? (Gap ${g})`]);
     // 9JBJQT: one copied identifier per row
     assert.deepEqual([qa.copyId, qq.copyId, qg.copyId], [a, `${busy} Q1`, g]);
     const ans = Q.find((x) => x.text.includes('Boleh kosong?'));
     assert.equal(ans.status, 'answered');
-    assert.equal(ans.n, num('Boleh kosong?'));
     assert.match(ans.answer, /boleh/);
     assert.equal(ans.copyId, `${ans.ticket} Q${ans.q}`);
     assert.ok(Q.some((x) => x.kind === 'label' && x.label === rc && x.status === 'answered'));
@@ -428,10 +429,10 @@ test('VIEW: the tabs: tickets as a table with durations, label rows per kind, qu
     fs.appendFileSync(path.join(q.dir, '.agent-tickets', 'log', 'board.jsonl'), `${JSON.stringify({ t: '2026-12-13 10:00:00', event: 'gate-passed', id: ms, words: 'lolos', accepted: [`src.js:7 TechDebt Shortcut ${ms}: tanpa cache.`] })}\n`);
     const L2 = (await getJson(s3.port, '/api/b/tabs/labels')).body.rows.filter((l) => l.debt === 'Shortcut');
     assert.deepEqual(L2.map((l) => [l.at, l.status]), [['src.js:6', 'overdue'], ['src.js:7', 'accepted']]);
-    // §113: once answered, the asked Gap is still one row, answered, with its number
-    assert.match(q.k('answer', String(num('Nol boleh?')), 'tidak').out, new RegExp(`ANSWERED label ${g}`));
+    // §113: once answered, the asked Gap is still one row, answered, under its label id
+    assert.match(q.k('answer', idOf('Nol boleh?'), 'tidak').out, new RegExp(`ANSWERED label ${g}`));
     const Q2 = (await getJson(s3.port, '/api/b/tabs/questions')).body.rows.filter((x) => x.gap === g || x.label === g);
-    assert.deepEqual(Q2.map((x) => [x.kind, x.status, x.n, x.where, x.copyId]), [['question', 'answered', num('Nol boleh?'), 'src.js:1', g]]);
+    assert.deepEqual(Q2.map((x) => [x.kind, x.status, x.where, x.copyId]), [['question', 'answered', 'src.js:1', g]]);
     const gp = (await getJson(s3.port, '/api/b/tabs/questions')).body.rows.find((x) => x.kind === 'gate' && x.milestone === ms);
     assert.equal(gp.copyId, ms);
   } finally {
@@ -982,7 +983,7 @@ test('VIEW DEMO: --demo parsed; boards held in memory with every status and ever
       const c = questions.find((x) => x.status === 'open' && x.on === on);
       assert.ok(c && c.item.startsWith(`${c.title} (${c.ticket}): `) && /Choose: /.test(c.item) && c.cmd.includes('agt '), on);
     }
-    assert.ok(questions.every((q) => Number.isInteger(q.n)));
+    assert.ok(questions.every((q) => !('n' in q) && q.copyId), 'named by id, no numbers (§121)');
     const agents = (await getJson(d.port, '/api/b/demo-shop/agents')).body.rows;
     for (const st of ['working', 'idle', 'retired']) assert.ok(agents.some((a) => a.status === st), st);
     for (const role of ['analyst', 'worker', 'reviewer']) assert.ok(agents.some((a) => a.role === role), role);
@@ -1016,7 +1017,7 @@ test('VIEW DEMO: --demo parsed; boards held in memory with every status and ever
     assert.ok(['label', 'choice', 'gate', 'question'].every((k) => questions.some((x) => x.kind === k)));
     const gapQ = questions.find((x) => x.status === 'open' && x.gap === 'R4TQ8N');
     assert.ok(gapQ && gapQ.where === 'src/returns/policy.js:14' && !questions.some((x) => x.label === 'R4TQ8N'), 'the asked Gap is one item');
-    assert.equal(labels.find((l) => l.id === 'R4TQ8N').n, gapQ.n);
+    assert.equal(gapQ.copyId, 'R4TQ8N');
     const rhist = (await getJson(srv.port, '/api/b/shop/replay')).body;
     const replay = (await getJson(d.port, '/api/b/demo-shop/replay')).body;
     assert.deepEqual(keys(replay), keys(rhist));
@@ -1228,7 +1229,9 @@ test('VIEW Dashboard: counts and medians from the ticket logs (a rejection, a la
       assert.ok(dd.summary.landed > 0 && dd.summary.landBacks > 0 && dd.fast.length > 0);
       // Waiting for you: what holds work, up to three by ticket title, and the labels to review
       assert.ok(dd.summary.waiting > 3 && dd.summary.toReview > 0 && dd.waiting.length === 3);
-      assert.ok(dd.waiting.every((x) => x.title && x.ticket && Number.isInteger(x.n)));
+      assert.ok(dd.waiting.every((x) => x.title && x.ticket && x.id && !('n' in x)));
+      const qrows = (await getJson(demo.port, '/api/b/demo-shop/questions')).body.rows.filter((x) => x.status === 'open' && x.group === 'holds');
+      assert.deepEqual(dd.waiting.map((x) => x.id), qrows.slice(0, 3).map((x) => x.copyId), 'the tile names the items by their ids');
     } finally {
       await demo.close();
     }

@@ -601,7 +601,6 @@ export function boardAnswer(b, now) {
 
 // The labels of the code, with their status as the label tabs derive it.
 function labelRows(b) {
-  const nums = questionItems(b).nums;
   const decided = new Set(b.fx.labels.filter((l) => l.kind === 'Decision').map((l) => l.id));
   const cur = b.milestones.find((m) => m.current);
   return b.fx.labels.map((l) => {
@@ -620,15 +619,15 @@ function labelRows(b) {
     } else {
       row.status = decided.has(l.id) ? 'decided' : l.answered ? 'answered' : 'queue';
       if (l.answered) row.words = l.answered;
-      if (nums.has(`L:${l.id}`)) row.n = nums.get(`L:${l.id}`);
     }
     return row;
   });
 }
 const labelText = (l) => (l.kind === 'Decision' ? `Decision ${l.id} (${l.origin}): ${l.body}` : `${l.kind} ${l.id}: ${l.body}`);
 
-// The list agt questions shows (ownerItems), numbered: what was answered
-// first (it was asked earlier), then what is open. A Gap asked in a ticket
+// The list agt questions shows (ownerItems), each row named by its id
+// (copyId, §121): what was answered first (it was asked earlier), then
+// what is open. A Gap asked in a ticket
 // and its open label are one item (DPT39Y). Each row carries its columns:
 // name, where, item (tabs.mjs questionRows).
 function questionItems(b) {
@@ -685,14 +684,8 @@ function questionItems(b) {
     const words = gateWords(m, cond);
     open.push({ ref: `G:${m.id}`, kind: 'gate', group: 'review', ticket: null, title: m.title, label: null, milestone: m.id, text: `${words} ${gateCmd(m.id, cond)}`, status: 'open', name, where: null, item: words, cmd: gateCmd(m.id, cond) });
   }
-  const nums = new Map();
-  [...answered, ...open].forEach((r, i) => {
-    r.n = i + 1;
-    r.copyId = qCopyId(r);
-    nums.set(r.ref, r.n);
-    if (r.gap) nums.set(`L:${r.gap}`, r.n);
-  });
-  return { open, answered, nums };
+  for (const r of [...answered, ...open]) r.copyId = qCopyId(r);
+  return { open, answered };
 }
 function questionRows(b) {
   const { open, answered } = questionItems(b);

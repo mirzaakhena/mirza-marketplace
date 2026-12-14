@@ -97,7 +97,8 @@ ticket log, pemeriksaan label).
 | retire | Subagent di atas context limit berhenti dipakai dan diganti agent baru | AGT-45 |
 | worker boundaries | Yang tidak boleh dilakukan worker | AGT-27 |
 | prerequisite | Sesuatu yang harus masuk main lebih dulu sebelum sebuah tiket bisa dikerjakan | DOD-19 |
-| reminder | Satu baris penutup setiap pesan foreman selama ada pertanyaan yang belum dijawab | OWN-14 |
+| reminder | Satu baris penutup setiap pesan foreman selama ada pertanyaan yang belum dijawab, menyebut id butir yang menahan pekerjaan | OWN-14 |
+| item id | Satu id stabil untuk setiap butir yang menunggu owner, sama di viewer, `agt questions`, `agt answer`, dan pesan foreman; tidak ada nomor urut (§121) | OWN-20 |
 | project settings | Nilai yang ditetapkan per proyek | bab 10 |
 
 ## 1. Principles
@@ -176,7 +177,7 @@ ticket log, pemeriksaan label).
 | AGT-F17 | Error di full tests | Meminta analyst menulis tiket bug | TEST-10 |
 | AGT-F18 | Akan memakai lagi seorang subagent | Memeriksa konteksnya; di atas context limit, subagent itu retire | AGT-45 |
 | AGT-F19 | Worker berputar di kegagalan yang sama dua atau tiga kali | Mengutus worker baru, kecuali setelah dua penolakan atau dua timeout tes, yang diputuskan owner | AGT-44, TEST-15 |
-| AGT-F20 | Ada pertanyaan yang belum dijawab owner | Menutup setiap pesan dengan reminder satu baris | OWN-14 |
+| AGT-F20 | Ada pertanyaan yang belum dijawab owner | Menutup setiap pesan dengan reminder satu baris yang menyebut id butir yang menahan pekerjaan | OWN-14, OWN-20 |
 | AGT-F21 | Tiket menunggu tiket yang dibatalkan owner (`blocked_by`) | Meminta analyst mengkajinya ulang, dengan tiket yang batal dan kata-kata owner saat membatalkan; usulan amend atau batal dari analyst, yang dicatatnya dengan `agt reexamined`, dibawa ke owner sebagai pertanyaan | AGT-50, AGT-51, LIFE-T27 |
 
 ### 2.2 Analyst
@@ -1015,10 +1016,19 @@ agent lain tetap bekerja dalam lingkupnya sendiri.
 - **OWN-7.** Laporan tidak digabung dengan pertanyaan.
 - **OWN-8.** Yang memblokir pekerjaan didahulukan.
 - **OWN-9.** Jawaban dicatat dengan kata-kata owner.
-- **OWN-19.** Di daftar bernomor `agt questions`, `Gap` yang ditanyakan di
-  tiket (`agt ask --gap`) dan label `Gap`-nya adalah satu butir dengan satu
-  nomor; jawabannya dicatat di Questions tiket dan sebagai jawaban label
-  (§113).
+- **OWN-19.** Di `agt questions`, `Gap` yang ditanyakan di tiket
+  (`agt ask --gap`) dan label `Gap`-nya adalah satu butir dengan satu id,
+  id labelnya; menjawab dengan id label atau dengan `<id tiket> Q<n>`
+  mencatat jawabannya di Questions tiket dan sebagai jawaban label (§113,
+  §121).
+- **OWN-20.** Butir yang menunggu owner tidak bernomor urut. Setiap butir
+  dikenali dengan satu id stabil yang sama di viewer, `agt questions`,
+  `agt answer`, serta pertanyaan dan reminder foreman: id label untuk label
+  kode dan `Gap` yang ditanyakan di tiket; `<id tiket> Q<n>` untuk
+  pertanyaan tiket (n adalah nomornya di Questions tiket itu); id tiket
+  untuk pilihan owner; id milestone untuk milestone gate. Foreman mengambil
+  id hanya dari `agt questions`, tidak pernah menebak atau mendahuluinya,
+  dan menerima jawaban owner yang menyebut id (§121).
 
 ### 9.3 What may be asked
 
@@ -1041,7 +1051,8 @@ agent lain tetap bekerja dalam lingkupnya sendiri.
 ### 9.4 Reminder
 
 - **OWN-14.** Selama ada pertanyaan yang belum dijawab, setiap pesan foreman
-  ditutup dengan reminder satu baris.
+  ditutup dengan reminder satu baris: jumlah dan id butir yang menahan
+  pekerjaan, lalu jumlah yang untuk ditinjau (§121).
 
 **Alasan.** Di terminal pertanyaan cepat tenggelam, dan pertanyaan yang tidak
 terlihat tidak pernah dijawab.
@@ -1086,7 +1097,7 @@ Hal berikut belum diputuskan. Spesifikasi ini tidak menetapkannya.
 | OPEN-4 | Penjaga peran mekanis | AGT-33 menyatakan hak perintah worker dijaga secara mekanis; bentuk penjaganya belum diputuskan |
 | OPEN-5 | Kunci tes dan jalan tes | |
 | OPEN-6 | Tes sebagai proses tersendiri dengan viewer sendiri | |
-| OPEN-7 | Viewer | Termasuk tiket `todo` terkelompok per milestone, dan daftar bernomor pertanyaan owner yang belum dijawab |
+| OPEN-7 | Viewer | Termasuk tiket `todo` terkelompok per milestone, dan daftar pertanyaan owner yang belum dijawab, setiap butir dengan id-nya (§121) |
 | OPEN-8 | Owner settings | Pengaturan yang ditanyakan ke owner, terpisah dari project settings |
 | OPEN-9 | Tiket yang berbagi berkas | Apakah dipecah atau tidak |
 | OPEN-10 | Bentuk ready | Folder status sendiri, atau tanda di `todo` (TKT-17) |

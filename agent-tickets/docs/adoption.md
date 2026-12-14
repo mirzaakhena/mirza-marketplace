@@ -36,7 +36,7 @@ Ringkasan per 13 Desember 2026, sesudah langkah 1–3 (§111), Viewer fase 1, da
 | Dua kali timeout menghentikan tiket | Setiap timeout `agt test`/`agt submit`/land dicatat di tiket; yang kedua sejak keputusan owner terakhir menghentikan tiket: menunggu owner tanpa memakai tempat, `agt owner retry-same\|retry-new` atau amend, lalu hitungan mulai lagi. Full test tidak dihitung (TEST-15, §111) |
 | `log/<id>.jsonl`, `k2 history` | + board log |
 | `k2 handoff`, Review oleh alat | Handoff ditulis worker, Review ditulis alat |
-| Cara bertanya ke pemilik | + reminder dan nomor (§86) |
+| Cara bertanya ke pemilik | + reminder dan id stabil per butir (§86, §121) |
 | `language` | §84 |
 | `roles.mjs` (hak perintah) |  |
 | `ancestorRole` (peran dari proses induk) |  |
@@ -85,7 +85,7 @@ Ringkasan per 13 Desember 2026, sesudah langkah 1–3 (§111), Viewer fase 1, da
 | 3 lane, `strict_paths` | Light ticket + sensitive_paths + red-proof (§76, §78) |
 | `assume`, `overturn`, `decide` | Code labels (§44) |
 | `check`, `uncheck`, `void` | Centang bukan bukti; void lewat amend |
-| `k2 inbox` | `agt questions` bernomor (§86) |
+| `k2 inbox` | `agt questions`, setiap butir dengan id stabil (§121, ralat §86) |
 | STUCK berbasis waktu | STUCK berbasis kegagalan berulang (AGT-44) |
 | Full test tiap 5 tiket atas izin | Otomatis saat milestone tercapai (§89, §91) |
 
@@ -140,7 +140,7 @@ milestone dengan gate dan full tests otomatis; label `Gap` dan Shortcut
 bertenggat; commit label-only reviewer; Gap uang/data/akses yang menahan
 tiket; analyst sebagai notulen dan penulis semua tiket; worker reuse; context
 limit terukur; tiga pilihan owner setelah dua penolakan; ambang fast tests;
-`agt questions` bernomor; reminder.
+`agt questions` dengan id stabil per butir (§121); reminder.
 
 ## Ditunda: keamanan guard (§109)
 
@@ -159,7 +159,7 @@ atas commit `2415780`.
 | Awalan palsu di komentar membuat `ancestorRole` mengira peran lain | baru (regresi) | kerjaan2 hanya menerima awalan di depan baris perintah |
 | Dua jalan tes bernama sama bersamaan berbagi satu penanda `runs/<nama>.running`; yang selesai duluan menghapusnya (berkas `.log` juga bertabrakan sejak dulu) | baru | Jarang; reviewer viewer fase 2 |
 | Pemuatan pertama tab Agents membaca 256 KB ekor transkrip setiap agent pensiun untuk nama modelnya; sesudahnya dari cache | baru | Beban sekali saja; reviewer viewer fase 2 |
-| Item Gap gabungan bisa berganti nomor bila label Gap-nya keluar dari antrean (Decision ber-id sama dari tiket lain) sementara pertanyaan tiketnya masih terbuka | baru | Sangat jarang; reviewer §113 |
+| Item Gap gabungan berganti id (dari id label ke `<tiket> Q<n>`) bila label Gap-nya keluar dari antrean (Decision ber-id sama dari tiket lain) sementara pertanyaan tiketnya masih terbuka; kedua id tetap diterima `agt answer` | baru | Sangat jarang; reviewer §113 |
 | Proses cucu yang dilepas (`(...&) &`) lolos dari `ancestorRole` | sama dengan kerjaan2 | |
 | Error atau timeout guard membiarkan panggilan lewat | sama dengan kerjaan2 | Tidak ditemukan pemicunya |
 | `agt agent --hook` tidak mengecek siapa yang mengutus | baru | Hanya relevan untuk subagent yang punya tool Agent |
