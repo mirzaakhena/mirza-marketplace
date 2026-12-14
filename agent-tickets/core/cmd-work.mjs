@@ -581,12 +581,17 @@ export function runFull(board, ms) {
     removeWorktree(board, tmp);
   }
   B.boardLog(board, 'fulltest', { milestone: ms || undefined, commit: head.slice(0, 12), exit: r.exit, seconds: r.seconds, log: r.log });
-  return { lines: fullLines(r, head, ms), exit: r.exit };
+  return { lines: fullLines(r, head, ms, ms ? null : B.currentMilestone(board)?.id), exit: r.exit };
 }
 
-function fullLines(r, head, ms) {
+// MIL-18 (§124): the bug tickets of a run at a gate go into that
+// milestone; of a run between gates, into the milestone in progress (where
+// the tickets that landed belong); with none in progress, into backlog, and
+// the foreman offers the owner a milestone.
+function fullLines(r, head, ms, cur = null) {
   const out = [`FULLTESTS ${r.exit === 0 ? 'PASS' : 'FAIL'} at ${head.slice(0, 7)} ${r.seconds}s${ms ? ` milestone ${ms}` : ''}`];
-  if (r.exit !== 0) out.push(failureText(r, 30), `BUGS the analyst writes one bug ticket per error, with the failing command and its output as How to reproduce${ms ? `, in milestone ${ms}` : ''} (TEST-10, MIL-10)`);
+  const where = ms ? `, in milestone ${ms}` : cur ? `, in milestone ${cur} (the milestone in progress)` : ', into backlog: no milestone is in progress, so the foreman offers the owner one (MIL-8)';
+  if (r.exit !== 0) out.push(failureText(r, 30), `BUGS the analyst writes one bug ticket per error, with the failing command and its output as How to reproduce${where} (TEST-10, MIL-10, MIL-18)`);
   else if (ms) out.push(`GATE ${ms}: the foreman opens the milestone gate with the owner (agt milestone show ${ms})`);
   return out;
 }

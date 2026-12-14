@@ -178,6 +178,7 @@ ticket log, pemeriksaan label).
 | AGT-F18 | Akan memakai lagi seorang subagent | Memeriksa konteksnya; di atas context limit, subagent itu retire | AGT-45 |
 | AGT-F19 | Worker berputar di kegagalan yang sama dua atau tiga kali | Mengutus worker baru, kecuali setelah dua penolakan atau dua timeout tes, yang diputuskan owner | AGT-44, TEST-15 |
 | AGT-F20 | Ada pertanyaan yang belum dijawab owner | Menutup setiap pesan dengan reminder satu baris yang menyebut id butir yang menahan pekerjaan | OWN-14, OWN-20 |
+| AGT-F22 | Analyst menulis tiket ke `backlog` dari permintaan owner yang tidak menyebut milestone | Menawarkan milestone ke owner sekali per permintaan, dengan sarannya (permintaan besar: rencana milestone-nya), juga bila owner berkata "langsung kerjakan saja"; owner memilih: meminta analyst memasukkan tiketnya ke `todo`; owner belum tahu atau tidak menjawab: tiket tetap di `backlog` | MIL-8, LIFE-T2 |
 | AGT-F21 | Tiket menunggu tiket yang dibatalkan owner (`blocked_by`) | Meminta analyst mengkajinya ulang, dengan tiket yang batal dan kata-kata owner saat membatalkan; usulan amend atau batal dari analyst, yang dicatatnya dengan `agt reexamined`, dibawa ke owner sebagai pertanyaan | AGT-50, AGT-51, LIFE-T27 |
 
 ### 2.2 Analyst
@@ -202,7 +203,8 @@ ticket log, pemeriksaan label).
   ada, dan mencatat ketergantungan dan hubungan antar tiket.
 - **AGT-22.** Analyst memecah tiket yang terlalu besar bila diminta.
 - **AGT-49.** Sesudah langkah penulisan tiket (AGT-19 sampai AGT-22), analyst
-  memasukkan tiket ke `todo`.
+  memasukkan tiket ke `todo` bila milestone-nya sudah dipilih (MIL-8, MIL-18);
+  selain itu tiket tetap di `backlog` (§124).
 - **AGT-23.** Perapi lessons: bila berkas lessons penuh, analyst
   merapikannya (REC-8).
 - **AGT-51.** Bila diminta mengkaji ulang tiket yang menunggu tiket `cancel`,
@@ -226,7 +228,7 @@ pengetahuannya tinggal di berkas.
 | Id | Keadaan | Reaksi | Aturan |
 |---|---|---|---|
 | AGT-A1 | Diminta mencatat | Menulis catatan keputusan dan checklist siap tanya; menantang yang sudah pernah dicatat atau bertentangan | AGT-16 sampai AGT-18 |
-| AGT-A2 | Diminta membuat tiket | Memeriksa duplikat (tiket yang hasilnya sama diperluas) dan kontradiksi; menulis Title, Background, Request, How to reproduce untuk bug; menetapkan milestone (yang disebut owner, atau milestone berikutnya); mencatat ketergantungan dan hubungan; menandai light ticket bila memenuhi syarat; memasukkan tiket ke `todo` | AGT-20, AGT-21, AGT-49, TKT-6 sampai TKT-8, MIL-7, MIL-8, DOD-26, LIFE-T2 |
+| AGT-A2 | Diminta membuat tiket | Memeriksa duplikat (tiket yang hasilnya sama diperluas) dan kontradiksi; menulis Title, Background, Request, How to reproduce untuk bug; mencatat ketergantungan dan hubungan; menandai light ticket bila memenuhi syarat; memasukkan tiket ke `todo` dengan milestone yang dipilih owner (atau milestone tiket asalnya, MIL-18), selain itu ke `backlog` | AGT-20, AGT-21, AGT-49, TKT-6 sampai TKT-8, MIL-7, MIL-8, MIL-18, DOD-26, LIFE-T1, LIFE-T2, LIFE-T28 |
 | AGT-A3 | Diminta tiket bug dari full tests | Memakai perintah tes yang gagal dan keluarannya sebagai How to reproduce; mencatat hubungan bila errornya terkait tiket yang sudah masuk | TEST-10, TEST-12 |
 | AGT-A4 | Diminta memecah tiket yang terlalu besar | Memecahnya menjadi beberapa tiket | AGT-22 |
 | AGT-A5 | Berkas lessons penuh | Menggabungkan, membuang yang tidak berlaku, memindahkan yang salah tempat | REC-8 |
@@ -415,10 +417,13 @@ dibaca, dikerjakan, dan diperiksa dengan cara yang sama.
 
 - **TKT-6.** Semua tiket ditulis analyst, termasuk tiket kecil dari kata-kata
   owner yang disampaikan foreman.
-- **TKT-7.** Tiket di `backlog` boleh berupa celetukan: cukup Title dan
-  Background.
-- **TKT-8.** Analyst mengisi Request (dan How to reproduce untuk tiket bug)
-  lalu memasukkan tiket ke `todo`.
+- **TKT-7.** Tiket lahir di `backlog` sebagai bawaan (§124). Tiket di
+  `backlog` belum punya milestone; ia boleh berupa celetukan (cukup Title dan
+  Background) atau tiket lengkap yang belum dijadwalkan.
+- **TKT-8.** Tiket masuk `todo` saat milestone-nya dipilih (MIL-8), dengan
+  Request (dan How to reproduce untuk tiket bug) yang sudah diisi analyst.
+  Isian yang lengkap adalah syarat, bukan pemicu. Tiket yang milestone-nya
+  sudah dipilih saat ditulis lahir langsung di `todo` (LIFE-T28).
 - **TKT-9.** Done when dan Out of scope ditulis worker di DoD stage dan
   disepakati reviewer (untuk light ticket, sah begitu ditulis; DOD-27),
   sehingga batas bawah dan batas atas ada sebelum coding dimulai, ditulis oleh
@@ -455,7 +460,7 @@ Questions: OPEN-19.
 
 | Status | Isi |
 |---|---|
-| `backlog` | Tiket boleh berupa celetukan: cukup Title dan Background |
+| `backlog` | Tiket yang belum dijadwalkan ke milestone: celetukan (cukup Title dan Background) atau tiket lengkap; tanpa milestone |
 | `todo` | Tiket sudah punya Request dan milestone; DoD stage berjalan di sini, dan berakhir saat tiket ready |
 | `in_progress` | Work stage: worker mengerjakan tiket berdasarkan DoD yang disepakati |
 | `review` | Hasil sudah diserahkan dan dinilai: oleh reviewer, atau oleh specific tests dan fast tests untuk light ticket, yang langsung bertanda lolos |
@@ -500,7 +505,8 @@ Questions: OPEN-19.
 **Field dan nama**
 
 - **MIL-5.** Setiap tiket di `todo` wajib punya field milestone, dan tiket
-  yang masuk `todo` wajib ditetapkan milestone-nya.
+  yang masuk `todo` wajib ditetapkan milestone-nya. Tiket di `backlog` tidak
+  punya milestone; tiket yang kembali ke `backlog` melepas milestone-nya.
 - **MIL-6.** Nama bawaan milestone adalah prefiks `MS-`, menit pembuatannya
   (`yymmddHHMM`), dan penghitung dua digit dalam menit itu (`01`..`99`), sama
   dengan id tiket (TKT-19), misalnya `MS-261203212101` (§122).
@@ -509,7 +515,12 @@ Questions: OPEN-19.
 
 - **MIL-7.** Tiket baru masuk milestone yang sedang berjalan hanya bila owner
   menyebutnya.
-- **MIL-8.** Tanpa sebutan owner, analyst memasukkan tiket ke milestone
+- **MIL-8.** Milestone tiket baru dipilih owner (§124). Tanpa sebutan owner,
+  tiket lahir di `backlog`, dan foreman menawarkan milestone sekali per
+  permintaan dengan sarannya, juga bila owner berkata "langsung kerjakan
+  saja"; permintaan besar ditawarkan sebagai rencana milestone (MIL-17).
+  Owner memilih: analyst memasukkan tiketnya ke `todo`. Owner belum tahu atau
+  tidak menjawab: tiket tetap di `backlog`. Saran bawaan adalah milestone
   berikutnya, yang dibuat dengan nama bawaan bila belum ada. Milestone yang
   dibuat sengaja (pecahan permintaan besar, MIL-17) yang sudah berisi tiket
   bukan milestone berikutnya: tiket permintaan itu menyebut milestone-nya,
@@ -519,6 +530,17 @@ Questions: OPEN-19.
   milestone itu.
 - **MIL-11.** Milestone sebuah tiket adalah rekomendasi: ia bisa dipindah ke
   milestone lain kapan saja.
+- **MIL-18.** Tiket pecahan (LIFE-T6), tiket prerequisite (LIFE-T5), dan tiket
+  bug dari full tests (MIL-10, TEST-10) lahir langsung di `todo` dengan
+  milestone tiket asalnya, tanpa menunggu owner memilih milestone (§124).
+  Untuk tiket bug, milestone asalnya adalah milestone gate tempat full tests
+  berjalan; full tests yang ditawarkan di antara gate (TEST-9) memakai
+  milestone yang sedang berjalan, tempat tiket-tiket yang baru land berada;
+  bila tidak ada milestone yang sedang berjalan, tiket bug lahir di
+  `backlog` dan foreman menawarkan milestone (MIL-8). Tiket `done` yang
+  dibuka lagi oleh amend owner (LIFE-T22) setelah gate milestone-nya lewat
+  masuk milestone berikutnya tanpa ditanyakan: amend itu sendiri adalah
+  pilihan owner, dan foreman melaporkan milestone barunya (MIL-9, MIL-11).
 - **MIL-17.** Permintaan besar dipecah analyst ke beberapa milestone berurutan:
   setiap milestone satu hasil yang bisa owner periksa di gate-nya (satu bagian
   bisnis, satu sisi aplikasi, satu lapisan), kira-kira paling banyak sepuluh
@@ -560,8 +582,9 @@ yang diputuskan; mesin keadaannya OPEN-2.
 
 | Id | Dari | Ke | Pelaku | Syarat dan keterangan |
 |---|---|---|---|---|
-| LIFE-T1 | (belum ada) | `backlog` | analyst | Analyst menulis tiket dari yang disampaikan foreman; celetukan cukup Title dan Background |
-| LIFE-T2 | `backlog` | `todo` | analyst | Analyst mengisi Request (dan How to reproduce untuk tiket bug), menetapkan milestone, mencatat ketergantungan dan hubungan, menandai light ticket bila memenuhi syarat |
+| LIFE-T1 | (belum ada) | `backlog` | analyst | Bawaan: analyst menulis tiket dari yang disampaikan foreman, dan owner belum memilih milestone-nya; celetukan cukup Title dan Background (§124) |
+| LIFE-T2 | `backlog` | `todo` | owner memilih milestone, lalu analyst | Owner memilih milestone (MIL-8); analyst melengkapi Request (dan How to reproduce untuk tiket bug), mencatat ketergantungan dan hubungan, menandai light ticket bila memenuhi syarat, lalu memasukkannya ke milestone itu |
+| LIFE-T28 | (belum ada) | `todo` | analyst | Milestone sudah dipilih saat tiket ditulis: disebut owner, atau milestone tiket asalnya untuk tiket pecahan, prerequisite, dan bug dari full tests (MIL-18). Syarat isiannya sama dengan LIFE-T2; tiket yang `blocked_by`-nya belum land langsung menunggu tiket itu (§124) |
 | LIFE-T3 | `todo` | `todo`, DoD stage | foreman | Untuk setiap tiket yang DoD-nya belum disepakati, foreman memanggil worker (worker tiket yang berhubungan dipakai lagi), di dalam batas jumlah pekerjaan bersamaan |
 | LIFE-T4 | `todo`, DoD stage | `todo`, menunggu owner | worker, lalu foreman | Worker mencatat pertanyaan di tiket (termasuk bug yang tidak muncul lewat How to reproduce); foreman membawanya ke owner. Setelah dijawab, worker menulis Done when dan Out of scope |
 | LIFE-T5 | `todo`, DoD stage | `todo`, menunggu prerequisite | worker, lalu foreman | Prerequisite belum ada di main: worker berhenti sebelum mengajukan DoD, dengan bukti `berkas:baris`. Foreman mendahulukan tiket prerequisite-nya, atau meminta analyst menuliskannya bila belum ada |
@@ -1053,6 +1076,7 @@ agent lain tetap bekerja dalam lingkupnya sendiri.
   - amend pada ticket contract yang sudah di-seal;
   - penghapusan reviewer;
   - tawaran full tests;
+  - tawaran milestone untuk tiket baru (MIL-8);
   - usulan aturan ke `CLAUDE.md`;
   - milestone gate.
 - **OWN-11.** Asumsi bisnis yang sudah masuk main dilaporkan.
@@ -1134,5 +1158,5 @@ Hal berikut belum diputuskan. Spesifikasi ini tidak menetapkannya.
 | OPEN-24 | Bentuk label utang yang diterima | Bentuk label untuk butir yang diterima sebagai `TechDebt` setelah dua penolakan (REV-21 pilihan c), dan untuk utang yang diterima permanen di milestone gate (MIL-14), tidak disebut |
 | OPEN-25 | Tiket yang diterima apa adanya | Sesudah owner memilih "diterima apa adanya dengan `TechDebt`" setelah dua penolakan (REV-21 pilihan c), apakah tiket menjadi bertanda lolos dan land tidak disebut |
 | OPEN-26 | Langkah sesudah tiket dibawa ke owner | Transisi lanjutan sesudah LIFE-T9 (DoD belum disepakati) dan LIFE-T16 (dua penolakan) tidak disebut |
-| OPEN-27 | Tiket hasil pemecahan | Tiket hasil pemecahan masuk `todo` (AGT-49); milestone-nya (LIFE-T6) tidak disebut |
+| OPEN-27 | Tiket hasil pemecahan | Diputuskan §124: tiket hasil pemecahan lahir di `todo` dengan milestone tiket asalnya (MIL-18) |
 | OPEN-28 | Jalan tes yang dicatat | REC-3 menyebut setiap jalan tes dicatat; keputusan tentang ulangan tes yang gagal menyebut hanya jalan lengkap yang dicatat dan dipercaya. Apakah ulangan selama memperbaiki juga masuk ticket log tidak tegas |

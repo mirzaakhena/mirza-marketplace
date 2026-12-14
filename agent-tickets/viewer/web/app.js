@@ -760,6 +760,14 @@ const flowId = () => S.route.q.get('id') || null;
 function flowStop() {
   cancelAnimationFrame(FL.raf);
   FL.playing = false;
+  // Paused: the marker stops walking and stands on the box of its step.
+  cancelAnimationFrame(FL.walk);
+  if (FL.route.length) {
+    FL.mk = FL.route.at(-1);
+    FL.route = [];
+    const mk = $('#f-marker');
+    if (mk) flowPlace(mk, FL.mk);
+  }
 }
 async function loadFlowDoc() {
   if (FL.doc || FL.docLoading) return;
@@ -1012,9 +1020,26 @@ function flowWalk() {
       }
     }
     flowPlace(mk, FL.mk);
+    flowFollow(FL.mk);
     if (FL.route.length) FL.walk = requestAnimationFrame(step);
   };
   FL.walk = requestAnimationFrame(step);
+}
+
+// Keeps the walking marker in sight: when it leaves the middle of the
+// canvas, the view eases toward it.
+function flowFollow(p) {
+  const canvas = $('#f-canvas');
+  const svgEl = canvas?.querySelector('svg');
+  if (!svgEl) return;
+  const k = svgEl.getBoundingClientRect().width / svgEl.viewBox.baseVal.width;
+  const x = p.x * k - canvas.scrollLeft;
+  const y = p.y * k - canvas.scrollTop;
+  const mx = canvas.clientWidth * 0.25;
+  const my = canvas.clientHeight * 0.25;
+  const dx = x < mx ? x - mx : x > canvas.clientWidth - mx ? x - (canvas.clientWidth - mx) : 0;
+  const dy = y < my ? y - my : y > canvas.clientHeight - my ? y - (canvas.clientHeight - my) : 0;
+  if (dx || dy) canvas.scrollTo({ left: canvas.scrollLeft + dx * 0.2, top: canvas.scrollTop + dy * 0.2, behavior: 'auto' });
 }
 
 // The diagram, the step list and the bar at the clock's position.
@@ -1066,7 +1091,7 @@ function flowPaint(animate, scroll = false) {
     const s = t.steps[i];
     if (s.edge) for (const el of svgEl.querySelectorAll(`[data-edge="${CSS.escape(s.edge)}"]`)) el.classList.add('went');
     if (s.node !== prev && s.node !== 'cancel') visits.set(s.node, (visits.get(s.node) || 0) + 1);
-    if (i === 0) svgEl.querySelector('[data-node="start"]')?.classList.add('seen');
+    if (i === 0) svgEl.querySelector(`[data-node="${s.edge?.startsWith('start-todo->') ? 'start-todo' : 'start'}"]`)?.classList.add('seen');
     if (s.node !== 'cancel') where = s.node;
     prev = s.node;
   }
@@ -1084,6 +1109,7 @@ function flowPaint(animate, scroll = false) {
   // The marker: on the box it stands in, with the time of the step.
   const mk = $('#f-marker');
   const b = where && boxOf(svgEl, where);
+  let walking = false;
   mk.replaceChildren();
   if (!b || idx < 0) {
     mk.style.display = 'none';
@@ -1098,6 +1124,7 @@ function flowPaint(animate, scroll = false) {
     if (animate && FL.mk && before >= 0 && idx > before && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       flowRoute(svgEl, t.steps, before, idx, rest);
       flowWalk();
+      walking = true;
     } else {
       cancelAnimationFrame(FL.walk);
       FL.route = [];
@@ -1120,11 +1147,15 @@ function flowPaint(animate, scroll = false) {
   }
   // Keep the marker and its step in sight while it plays, or on a jump.
   if ((animate || scroll) && b) {
-    const canvas = $('#f-canvas');
-    const k = svgEl.getBoundingClientRect().width / svgEl.viewBox.baseVal.width;
-    const cx = (b.x + b.w / 2) * k;
-    const cy = (b.y + b.h / 2) * k;
-    canvas.scrollTo({ left: cx - canvas.clientWidth / 2, top: cy - canvas.clientHeight / 2, behavior: animate ? 'smooth' : 'auto' });
+    // A walking marker is followed by flowWalk instead, so the view does
+    // not run ahead of it to the box it is going to.
+    if (!walking) {
+      const canvas = $('#f-canvas');
+      const k = svgEl.getBoundingClientRect().width / svgEl.viewBox.baseVal.width;
+      const cx = (b.x + b.w / 2) * k;
+      const cy = (b.y + b.h / 2) * k;
+      canvas.scrollTo({ left: cx - canvas.clientWidth / 2, top: cy - canvas.clientHeight / 2, behavior: animate ? 'smooth' : 'auto' });
+    }
     const cur = $('#f-steps button.cur');
     const list = $('#f-steps');
     if (cur && list && list.scrollHeight > list.clientHeight) list.scrollTop = cur.offsetTop - list.offsetTop - list.clientHeight / 2;

@@ -111,7 +111,9 @@ export function nodeOfPhase(status, ph) {
 }
 
 // Assumption DSXWYN: the boxes a ticket passed, read from its log the way
-// agt moves it (statusAfter gives the column): created -> Backlog; moved
+// agt moves it (statusAfter gives the column): created in backlog ->
+// Backlog, created in todo -> from the second start like a move to todo
+// (§124, LIFE-T28; its "moved from null" line is that birth); moved
 // to todo -> DoD stage, or "waits for another ticket" while a ticket of its
 // blocked_by (as it is now) had not landed yet, until the last of them
 // landed; agt ask in todo -> the owner's question box, in work -> the
@@ -169,9 +171,17 @@ export function flowSteps({ log, status, light = false, phase: ph = null, blocke
     if (next) col = next;
     switch (e.event) {
       case 'created':
-        go(e, 'backlog', `Created in ${e.status === 'todo' ? 'todo' : 'backlog'}`, 'start->backlog');
+        // §124, LIFE-T28: born in todo, its milestone already chosen, from
+        // the second start: to the DoD stage, or waiting for its blockers.
+        if (e.status === 'todo') {
+          if (blockers.length && !(allLanded !== null && allLanded <= e.at)) {
+            go(e, 'blocked', `Created in todo; waits for ${blockers.map((b) => b.id).join(', ')}`, 'start-todo->blocked');
+            waitUntil = allLanded;
+          } else go(e, 'dod-stage', 'Created in todo: DoD stage', 'start-todo->dod-stage');
+        } else go(e, 'backlog', 'Created in backlog', 'start->backlog');
         break;
       case 'moved':
+        if (e.from === null && e.to === 'todo') break; // its birth in todo, drawn at created
         if (e.to === 'todo') {
           returns = 0;
           if (blockers.length && !(allLanded !== null && allLanded <= e.at)) {

@@ -51,7 +51,7 @@ export function commitBoardCmd(argv) {
   say(r.commit ? `COMMITTED ${r.commit} the board on ${board.settings.main_branch}` : 'NOTHING the board has nothing to commit');
 }
 
-// ----- new (LIFE-T1, LIFE-T2 when it goes straight to todo) -----
+// ----- new (LIFE-T1; LIFE-T28 when its milestone is already chosen) -----
 
 const NEW_OPTS = { values: ['type', 'background', 'request', 'repro', 'milestone', 'same-as', 'blocked-by', 'related'], bools: ['todo', 'light'] };
 
@@ -77,6 +77,12 @@ export function create(argv) {
     };
     for (const id of [...t.fm.blocked_by, ...t.fm.related]) B.findTicket(board, id);
     const status = opt.todo ? 'todo' : 'backlog';
+    // §124, MIL-5, MIL-8: a ticket goes to todo when its milestone is
+    // chosen (by the owner, or its origin's for a split, a prerequisite, a
+    // bug from full tests: MIL-18); without one it is born in backlog, and a
+    // backlog ticket has no milestone.
+    if (status === 'todo' && !opt.milestone && !opt['same-as']) die('not created: a ticket goes to todo only into a milestone already chosen (MIL-8, §124): give --milestone <MS-id|current|next> (the owner\'s choice, or the origin ticket\'s for a split, prerequisite or full-tests bug) or --same-as <ticket>; without a chosen milestone leave out --todo, so it is born in backlog');
+    if (status === 'backlog' && (opt.milestone || opt['same-as'])) die('not created: a backlog ticket has no milestone (MIL-5, §124): add --todo to put it in that milestone, or leave the milestone out');
     if (status === 'todo') {
       const gaps = todoGaps(t);
       if (gaps.length) die(`not created: a ticket in todo needs its Request (TKT-8): ${gaps.join('; ')}`);
@@ -86,8 +92,9 @@ export function create(argv) {
     if (opt['same-as'] && opt.milestone) die('--milestone or --same-as, not both');
     if (opt['same-as']) {
       const first = B.get(board, opt['same-as']);
-      t.fm.milestone = first.fm.milestone || die(`${first.id} has no milestone to share (it is in backlog)`);
-    } else if (status === 'todo' || opt.milestone) t.fm.milestone = B.resolveMilestone(board, opt.milestone || 'next');
+      if (first.status === 'backlog') die(`${first.id} is in backlog, which has no milestone (MIL-5, §124): give --milestone <MS-id>`);
+      t.fm.milestone = first.fm.milestone || die(`${first.id} has no milestone to share`);
+    } else if (opt.milestone) t.fm.milestone = B.resolveMilestone(board, opt.milestone);
     B.save(board, t, status);
     B.log(board, t.id, 'created', { status, milestone: t.fm.milestone || undefined });
     if (status === 'todo') B.log(board, t.id, 'moved', { from: null, to: 'todo' });
@@ -130,6 +137,9 @@ export function set(argv) {
         t.fm[k] = listArg(v);
         for (const id of t.fm[k]) if (B.findTicket(board, id).id === t.id) die('a ticket cannot name itself');
       } else if (k === 'milestone') {
+        // MIL-5 (§124): a backlog ticket has no milestone; it gets one by
+        // going to todo in the milestone the owner chose.
+        if (t.status === 'backlog') die(`${t.id} is in backlog, which has no milestone (MIL-5, §124): once the owner chose one, agt move ${t.id} todo --milestone <MS-id>`);
         t.fm.milestone = B.resolveMilestone(board, v);
       } else die(`unknown key "${k}"; keys: title, type, light, blocked_by, related, milestone`);
       keys[k] = k === 'milestone' ? t.fm.milestone : v;
@@ -279,9 +289,12 @@ export function move(argv) {
       if (t.status !== 'backlog') die(`${t.id} is in ${t.status}`);
       const gaps = todoGaps(t);
       if (gaps.length) die(`not moved: ${gaps.join('; ')} (TKT-8). Write it with agt write ${t.id} Request "<1-3 sentences>"`);
-      if (opt.milestone || !t.fm.milestone) t.fm.milestone = B.resolveMilestone(board, opt.milestone || 'next'); // MIL-5, MIL-8
+      // §124, MIL-8: the owner chose its milestone; the tool picks none.
+      if (!opt.milestone) die(`not moved: name the milestone the owner chose: agt move ${t.id} todo --milestone <MS-id|current|next> (MIL-8, §124). Until the owner chooses, it stays in backlog`);
+      t.fm.milestone = B.resolveMilestone(board, opt.milestone);
     } else {
       if (t.status !== 'todo' || t.fm.ready || stateOf(board, t).seal) die(`${t.id} cannot go back to backlog: only a todo ticket whose DoD is not sealed can`);
+      t.fm.milestone = ''; // MIL-5: a backlog ticket has no milestone
     }
     B.save(board, t, to);
     B.log(board, t.id, 'moved', { from, to, milestone: t.fm.milestone || undefined });
@@ -421,8 +434,8 @@ export function lessons(argv) {
 
 // ----- split (LIFE-T6, AGT-22) -----
 
-// Assumption ZF8AGM: OPEN-27. The parts go to todo in the original's
-// milestone, related to it. The original is not cancelled: it stays
+// MIL-18 (§124, was Assumption ZF8AGM for OPEN-27): the parts go to todo in
+// the original's milestone, related to it. The original is not cancelled: it stays
 // as the first part: the analyst narrows its Request with agt write, and
 // its DoD stage starts again.
 export function split(argv) {

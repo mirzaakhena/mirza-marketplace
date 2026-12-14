@@ -51,7 +51,7 @@ const W = { role: 'worker', agent: 'w1' };
 const R = { role: 'reviewer', agent: 'r1' };
 const idOf = (out) => out.match(/CREATED (\S+)/)[1];
 function todo(r, title) {
-  const o = r.k('new', title, '--todo', '--request', 'Baris baru ada di app.txt.');
+  const o = r.k('new', title, '--todo', '--milestone', 'next', '--request', 'Baris baru ada di app.txt.');
   assert.equal(o.code, 0, o.out);
   return idOf(o.out);
 }
@@ -725,7 +725,7 @@ test('VIEW Flow tab: the diagram read from docs/alur-tiket.html with its markers
     assert.equal(doc.code, 200);
     const html = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'docs', 'alur-tiket.html'), 'utf8');
     assert.ok(html.includes(doc.body.svg), 'the svg is the document\'s own');
-    for (const n of ['backlog', 'blocked', 'dod-stage', 'owner-question-dod', 'prerequisite', 'dod-proposed', 'owner-dod', 'ready', 'split', 'working', 'owner-gap', 'stopped-work', 'reviewing', 'owner-rejections', 'stopped-review', 'owner-raised-dod', 'passed', 'done', 'gate']) {
+    for (const n of ['start', 'start-todo', 'backlog', 'blocked', 'dod-stage', 'owner-question-dod', 'prerequisite', 'dod-proposed', 'owner-dod', 'ready', 'split', 'working', 'owner-gap', 'stopped-work', 'reviewing', 'owner-rejections', 'stopped-review', 'owner-raised-dod', 'passed', 'done', 'gate']) {
       assert.match(doc.body.svg, new RegExp(`data-node="${n}"`), n);
     }
     assert.ok(doc.body.edges.includes('reviewing->working') && doc.body.edges.includes('passed->done'));
@@ -735,7 +735,9 @@ test('VIEW Flow tab: the diagram read from docs/alur-tiket.html with its markers
     const { code, body } = await getJson(sF.port, `/api/b/flow/flow/${id}`);
     assert.equal(code, 200);
     const moved = body.steps.filter((s, i) => i === 0 || s.node !== body.steps[i - 1].node);
-    assert.deepEqual(moved.map((s) => s.node), ['backlog', 'dod-stage', 'dod-proposed', 'ready', 'working', 'reviewing', 'working', 'reviewing', 'passed', 'landing', 'done']);
+    // §124: born in todo, from the second start
+    assert.equal(body.steps[0].edge, 'start-todo->dod-stage');
+    assert.deepEqual(moved.map((s) => s.node), ['dod-stage', 'dod-proposed', 'ready', 'working', 'reviewing', 'working', 'reviewing', 'passed', 'landing', 'done']);
     assert.equal(body.current, 'done');
     // §123: it was its milestone's last ticket, so it went through the full tests' box
     assert.ok(body.steps.some((s) => s.edge === 'passed->landing') && body.steps.some((s) => s.edge === 'landing->done' && /full tests green/.test(s.words)));

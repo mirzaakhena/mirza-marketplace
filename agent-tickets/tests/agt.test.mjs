@@ -59,7 +59,8 @@ const ticketFile = (r, id) => r.k('show', id, '--path').out.trim();
 const wtOf = (r, id) => path.join(r.dir, '.agent-tickets', 'worktrees', id);
 
 function todo(r, title = 'Tambah baris', extra = []) {
-  const o = r.k('new', title, '--todo', '--request', 'Baris baru ada di app.txt.', ...extra);
+  const ms = extra.includes('--milestone') || extra.includes('--same-as') ? [] : ['--milestone', 'next'];
+  const o = r.k('new', title, '--todo', '--request', 'Baris baru ada di app.txt.', ...ms, ...extra);
   assert.equal(o.code, 0, o.out);
   return idOf(o.out);
 }
@@ -106,20 +107,49 @@ function passed(r, id, opts) {
 
 // ----- LIFE-T1, LIFE-T2, MIL-5..8 -----
 
-test('LIFE-T1/T2: backlog needs only a title; todo needs Request and gets the next milestone', () => {
+test('MIL-5 (§124): a ticket moved back to backlog leaves its milestone', () => {
+  const r = repo();
+  const id = todo(r, 'Balik');
+  assert.match(fs.readFileSync(ticketFile(r, id), 'utf8'), /milestone: MS-/);
+  assert.match(r.k('move', id, 'backlog', { role: 'analyst' }).out, /MOVED/);
+  assert.doesNotMatch(fs.readFileSync(ticketFile(r, id), 'utf8'), /milestone: MS-/);
+  // nor gets one back while it is there, and lends none to --same-as
+  let o = r.k('set', id, 'milestone=next', { role: 'analyst' });
+  assert.equal(o.code, 1);
+  assert.match(o.out, /in backlog/);
+  assert.equal(r.k('milestone', 'set', id, 'current', { role: 'analyst' }).code, 1);
+  o = r.k('new', 'Ikut', '--todo', '--same-as', id, '--request', 'Ada.', { role: 'analyst' });
+  assert.equal(o.code, 1);
+  assert.match(o.out, /in backlog/);
+  assert.doesNotMatch(fs.readFileSync(ticketFile(r, id), 'utf8'), /milestone: MS-/);
+});
+
+test('LIFE-T1/T2/T28: backlog needs only a title and has no milestone; todo needs Request and the milestone the owner chose (§124)', () => {
   const r = repo();
   const id = idOf(r.k('new', 'Celetukan', '--background', 'cuma ide').out);
   assert.equal(phase(r, id), 'backlog backlog');
-  let o = r.k('move', id, 'todo', { role: 'analyst' });
+  assert.doesNotMatch(fs.readFileSync(ticketFile(r, id), 'utf8'), /milestone: MS-/);
+  let o = r.k('move', id, 'todo', '--milestone', 'next', { role: 'analyst' });
   assert.equal(o.code, 1);
   assert.match(o.out, /Request is empty/);
   assert.equal(r.k('write', id, 'Request', 'Ide itu jadi nyata.', { role: 'analyst' }).code, 0);
+  // §124: the tool picks no milestone; the owner chose one
   o = r.k('move', id, 'todo', { role: 'analyst' });
+  assert.equal(o.code, 1);
+  assert.match(o.out, /--milestone/);
+  assert.equal(phase(r, id), 'backlog backlog');
+  o = r.k('new', 'Langsung', '--todo', '--request', 'Ada.', { role: 'analyst' });
+  assert.equal(o.code, 1);
+  assert.match(o.out, /milestone already chosen/);
+  o = r.k('new', 'Nanti', '--milestone', 'next', { role: 'analyst' });
+  assert.equal(o.code, 1);
+  assert.match(o.out, /backlog ticket has no milestone/);
+  o = r.k('move', id, 'todo', '--milestone', 'next', { role: 'analyst' });
   assert.match(o.out, /MOVED \S+ todo MS-\d{12}\b/);
   const ms1 = o.out.match(/MS-\d{12}/)[0];
   assert.match(fs.readFileSync(ticketFile(r, id), 'utf8'), new RegExp(`milestone: ${ms1}`));
   // a bug needs How to reproduce
-  o = r.k('new', 'Bug', '--type', 'bug', '--todo', '--request', 'x', { role: 'analyst' });
+  o = r.k('new', 'Bug', '--type', 'bug', '--todo', '--milestone', 'next', '--request', 'x', { role: 'analyst' });
   assert.match(o.out, /How to reproduce/);
   // MIL-7: the current one only when named
   const id3 = todo(r, 'Ketiga', ['--milestone', 'current']);
@@ -811,6 +841,11 @@ test('TEST-9: between milestones next offers full tests with the count landed si
   assert.match(r.k('fulltest', '--since').out, new RegExp(`LANDED ${a} .* app.txt\nSINCE-GREEN 1`));
   r.k('fulltest');
   assert.doesNotMatch(r.k('next').out, /OFFER-FULLTESTS/);
+  // MIL-18 (§124): red between gates, the bug tickets go into the milestone in progress
+  fs.writeFileSync(path.join(r.dir, 'app.txt'), 'BROKEN\n');
+  r.git('commit', '-qam', 'break main');
+  const cur = r.k('status').out.match(/MILESTONE (MS-\d{12}) current/)[1];
+  assert.match(r.k('fulltest').out, new RegExp(`BUGS .*, in milestone ${cur} \\(the milestone in progress\\)`));
 });
 
 // ----- DOD-30 -----
@@ -1134,7 +1169,7 @@ test('board in git: init commits the board on main; commands leave it for agt co
   const r = repo();
   assert.match(r.git('log', '--format=%s', '-1', '--', '.agent-tickets/settings.json').out, /agt init/);
   assert.equal(r.git('ls-files', '.agent-tickets/todo/.gitkeep', '.agent-tickets/lessons.md').out.trim().split('\n').length, 2);
-  const id = idOf(r.k('new', 'X', '--todo', '--request', 'Y ada.', { role: 'analyst' }).out);
+  const id = idOf(r.k('new', 'X', '--todo', '--milestone', 'next', '--request', 'Y ada.', { role: 'analyst' }).out);
   r.k('agent', id, 'worker', 'w1');
   r.k('set', id, 'related=');
   assert.match(r.git('status', '--porcelain', '--', '.agent-tickets').out, /todo|log/); // no commit after a command
@@ -1479,7 +1514,7 @@ test('TKT-18: the brief names with its full path each note a ticket\'s Backgroun
   const r = repo();
   fs.mkdirSync(path.join(r.dir, '.agent-tickets', 'notes'), { recursive: true });
   fs.writeFileSync(path.join(r.dir, '.agent-tickets', 'notes', 'rencana.md'), '# Rencana\n');
-  const id = idOf(r.k('new', 'X', '--todo', '--request', 'Y ada.', '--background', 'Context: .agent-tickets/notes/rencana.md dan .agent-tickets/notes/hilang.md', { role: 'analyst' }).out);
+  const id = idOf(r.k('new', 'X', '--todo', '--milestone', 'next', '--request', 'Y ada.', '--background', 'Context: .agent-tickets/notes/rencana.md dan .agent-tickets/notes/hilang.md', { role: 'analyst' }).out);
   r.k('agent', id, 'worker', 'w1');
   const o = r.k('brief', id, '--role', 'worker', W).out;
   assert.match(o, new RegExp(`READ FIRST ${path.join(r.dir, '.agent-tickets', 'notes', 'rencana.md').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));

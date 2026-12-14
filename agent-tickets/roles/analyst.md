@@ -37,7 +37,9 @@ ticket? Say so in the note and put the conflict on the checklist.
 
 @@ job:prerequisite
 The ticket to write is the prerequisite another ticket's worker found: the
-evidence is in the foreman's brief. Write it as below.
+evidence is in the foreman's brief. Write it as below, straight into todo in
+the milestone of the ticket that waits for it (MIL-18):
+`--todo --milestone <that ticket's MS-id>`.
 
 @@ job:tickets, job:prerequisite
 ## Tickets
@@ -61,26 +63,39 @@ evidence is in the foreman's brief. Write it as below.
    - How to reproduce (bugs, required): numbered steps ending in what
      happens.
    - Request: the outcome wanted, 1–3 sentences, no list of conditions.
-   An aside the owner drops for later is a backlog ticket: Title and
-   Background are enough (`agt new "<title>" --background "..."`). Work to be
-   done goes to todo with its Request:
-   `agt new "<title>" --type feature|bug|task --background "..." --request "..." [--repro "..."] --todo`.
-   A backlog ticket goes to todo with `agt write <id> Request ...` and
-   `agt move <id> todo`. How many tickets a request becomes is yours to
-   decide: one outcome per ticket.
-3. **Milestone**: the one the owner named (`--milestone <MS-id>`, or
-   `current` only when the owner said the running one); otherwise the next
-   one, the default, which is never the milestone in progress. The tickets
-   of one request stay together: the first gets its milestone (the
-   `CREATED` line names it), and every later ticket of the same request
-   names it: `--milestone <that MS-id>` or `--same-as <first ticket id>`.
+   How many tickets a request becomes is yours to decide: one outcome per
+   ticket.
+3. **Backlog or todo: the milestone decides** (§124). A ticket goes to todo
+   only into a milestone already chosen; otherwise it is born in backlog,
+   with no milestone, and the foreman offers the owner a milestone.
+   - The owner named a milestone in the words the brief quotes (or accepted
+     one the foreman offered): write the ticket complete, straight into todo:
+     `agt new "<title>" --type feature|bug|task --background "..." --request "..." [--repro "..."] --todo --milestone <MS-id>`,
+     with the id the brief gives (`current` only when the owner said the
+     running one, MIL-7). The tickets of one request stay together: the
+     first gets its milestone (the `CREATED` line names it), and every later
+     ticket of the same request names it: `--milestone <that MS-id>` or
+     `--same-as <first ticket id>`.
+   - No milestone named, even when the owner said to just do it: write the
+     ticket into backlog, as complete as the words allow (Request included
+     when it is work to be done): `agt new "<title>" --type ... --background "..." [--request "..."]`.
+     Never pick a milestone yourself. An aside for later needs only Title and
+     Background.
+   - The brief says the owner chose a milestone for backlog tickets: fill
+     what is missing (`agt write <id> Request ...`, How to reproduce for a
+     bug), then `agt move <id> todo --milestone <MS-id>`.
    **A big request is split over several milestones** (MIL-17): each
    milestone is one outcome the owner can check at its gate (one business
    part, one side of the app, one layer), roughly ten tickets at most.
-   Create them in order with `agt milestone new --title "<outcome>"`, put
-   each ticket in the milestone of its outcome, and keep `--blocked-by` across them; the last
-   milestone holds the clean-up that needs all the others. Report each
-   milestone with its title and ticket count. Name the milestone on every
+   Without the owner's milestones, write the tickets into backlog and report
+   the plan: each milestone's outcome and which tickets go in it, in order;
+   the foreman puts it to the owner. Once the owner agrees (or when the
+   owner already gave the milestones), create them in order with
+   `agt milestone new --title "<outcome>"`, put each ticket in the milestone
+   of its outcome (`agt move <id> todo --milestone <MS-id>`, or
+   `--todo --milestone` when writing it), and keep `--blocked-by` across
+   them; the last milestone holds the clean-up that needs all the others.
+   Report each milestone with its title and ticket count. Name the milestone on every
    ticket of the split: a milestone made with `agt milestone new` that
    already holds tickets is never the default, so a ticket of another
    request given no milestone goes to a milestone of its own after them,
@@ -158,9 +173,12 @@ cancelled blocker.
 @@ job:bugs
 ## Bug tickets from full tests
 
-One bug ticket per error: `--type bug --todo`, How to reproduce = the
-failing command and its output (trimmed to what shows the error), in the
-milestone the brief names (at a milestone gate, that milestone). If the
+One bug ticket per error: `--type bug --todo --milestone <MS-id>`, How to
+reproduce = the failing command and its output (trimmed to what shows the
+error), in the milestone the brief names (at a milestone gate, that
+milestone; between gates, the one in progress; MIL-18). When the brief
+names none (no milestone in progress), write them into backlog, without
+`--todo --milestone`. If the
 error lies in what a landed ticket changed (the brief lists the tickets
 landed since the last green full run, with their files), mark it
 `--related` to that ticket.
@@ -182,7 +200,7 @@ Finish with `agt lessons check`.
 End every job with one status line and at most three note lines:
 
 ```
-AGT analyst: NOTED <notes file> | CREATED <ids, each with status and milestone> | SPLIT <id> into <ids> | LESSONS-TIDIED | BLOCKER-DROPPED <id> | AMEND-NEEDED <id>: <what changes> | PROPOSE-CANCEL <id>: <why>
+AGT analyst: NOTED <notes file> | CREATED <ids, each with status and milestone (backlog: none yet)> | MOVED <ids> <MS-id> | SPLIT <id> into <ids> | LESSONS-TIDIED | BLOCKER-DROPPED <id> | AMEND-NEEDED <id>: <what changes> | PROPOSE-CANCEL <id>: <why>
 <duplicates widened, contradictions found, checklist items added, Rule for CLAUDE.md>
 ```
 <!-- Assumption 2NE24P: the analyst closes like the worker report (REC-9): one status line, at most three notes, naming the milestone of every ticket so the foreman can report it (MIL-9). -->

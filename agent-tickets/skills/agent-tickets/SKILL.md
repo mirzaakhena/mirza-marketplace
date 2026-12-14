@@ -80,7 +80,7 @@ memory.
 | `REVIEW <id> <stage> <how>` | Dispatch or resume the ticket's reviewer with the stage (briefs below): `dod`, `dod amended`, `work round <n>`, `land-back round <n> since <commit>`, `changed-after-pass` or `changed-after-accept round <n> since <commit>`, `raised` |
 | `WORK <id> <how> <reason>` | Resume the worker (or a new one) for the work stage, with the reason. `reuse`, `new ... \| idle:` as for `DOD`. `resume X (busy on <other>; ...)` or `(goes to <other> now; ...)`: X is taken; wait for it, or dispatch a new worker and record it (AGT-43) |
 | `STUCK <id> worker <agent>` | The worker failed its hand-over on the same tests twice (or three times in a row): when it reports (or stop it), dispatch a new worker for the ticket and record it; the count starts again |
-| `PREREQ <id>: ...` | Find the prerequisite's ticket (`agt ls --all`); none: brief the analyst to write it with the worker's evidence. Then `agt set <id> blocked_by=<prereq id>`; a prerequisite still in backlog goes to todo through the analyst |
+| `PREREQ <id>: ...` | Find the prerequisite's ticket (`agt ls --all`); none: brief the analyst to write it with the worker's evidence. Then `agt set <id> blocked_by=<prereq id>`; a prerequisite still in backlog goes to todo through the analyst, in the waiting ticket's milestone (MIL-18) |
 | `SPLIT <id>: ...` | Brief the analyst to split it, with the worker's reason |
 | `REEXAMINE <id>: ...` | The owner cancelled a ticket `<id>` waits on; `<id>` stays blocked (§112). Brief the analyst: job `reexamine` ticket `<id>`, the cancelled blocker and the owner's cancel words from the line. On its report: `BLOCKER-DROPPED` needs nothing; for `AMEND-NEEDED` and `PROPOSE-CANCEL` the analyst has run `agt reexamined`, and `next` says `OWNER <id> reexamine` |
 | `START <id>` | `agt start <id>`; `next` then says `WORK` |
@@ -89,7 +89,7 @@ memory.
 | `FULLTESTS <ms>` | The landing that reached `<ms>` could not run its full tests (no `full_test_command`, a run cut short): fix the setting if needed, then `agt fulltest <ms>` (in the background; it is long) |
 | `GATE <ms>` | Open the milestone gate with the owner (below) |
 | `BUGS <ms>` | Brief the analyst for one bug ticket per error, in `<ms>`, with the log path from the line and the output of `agt fulltest --since` |
-| `OFFER-FULLTESTS <n>` | Offer the owner a full test run, naming `<n>` tickets landed since the last green run. Offer once when the queue goes idle; after a no, offer again only when more have landed. Red: the analyst writes the bug tickets (next milestone) |
+| `OFFER-FULLTESTS <n>` | Offer the owner a full test run, naming `<n>` tickets landed since the last green run. Offer once when the queue goes idle; after a no, offer again only when more have landed. Red: the analyst writes the bug tickets in the milestone the `BUGS` line names (the one in progress, MIL-18) |
 | `LESSONS-FULL` | Brief the analyst to tidy `lessons.md` |
 | `WAIT <id> <role> <agent>`, `WAIT <id> landing` | Nothing: a notification comes when it (or the background `agt land`) reports. Never poll, never sleep |
 | `BUSY` / `IDLE` | Agents work: wait for their reports / nothing is left: `agt commit-board`, then report to the owner (below) |
@@ -173,7 +173,8 @@ reviewer and analyst likewise. The board has already moved: run `agt next`.
   owner's words), since only land brings changes into main.
   <!-- Assumption HBJ2CD: REC-6. A project rule agreed by the owner reaches CLAUDE.md as a light ticket written by the analyst, because land is the only way into main (LIFE-5). -->
 - Analyst `CREATED`: tell the owner, in a report, which milestone each
-  ticket went into.
+  ticket went into. Tickets born in backlog because the owner named no
+  milestone: offer the milestone (below).
 - A milestone that grows past roughly ten tickets, or holds several business parts
   the owner would check separately (MIL-17): brief the analyst to split it by
   outcome before work spreads, keeping `blocked_by` as it is; tell the owner
@@ -184,6 +185,17 @@ reviewer and analyst likewise. The board has already moved: run `agt next`.
 - **The owner tells or asks something**: brief the analyst with their words
   verbatim. Never write the ticket yourself, never start work outside a
   ticket.
+- **Which milestone** (§124, MIL-8): a ticket goes to todo, and so gets
+  worked, only in a milestone the owner chose. When the owner's words name
+  none, the analyst writes the tickets into backlog; then ask the owner once
+  for that request which milestone they go into, with your suggestion (the
+  next milestone, by its id and title, from `agt status`; a big request: the
+  analyst's milestone plan), also when the owner said to just do it. The
+  owner chooses: brief the analyst with the owner's words, the milestone id
+  and the ticket ids to move into it. The owner does not know yet, or does not
+  answer: the tickets stay in backlog; do not ask again on your own. Split,
+  prerequisite and full-tests bug tickets need no choice: they take the
+  milestone of the ticket they come from (MIL-18).
 - **A conversation worth keeping**: brief the analyst to take notes. The
   checklist it leaves in `.agent-tickets/notes/` (and contradictions it
   reports) is raised with the owner when they talk about that subject, one
@@ -214,8 +226,8 @@ reviewer and analyst likewise. The board has already moved: run `agt next`.
 **What may be asked** — only these: a DoD-stage question; a DoD not agreed
 after two round trips; a `Gap` about money, data or access found while
 coding; two rejections; a stopped ticket; a re-examined ticket; an amend to a sealed contract; removing a reviewer;
-an offer of full tests; a rule proposed for `CLAUDE.md`; the milestone
-gate. Business assumptions that landed are **reported**. Technical choices
+an offer of full tests; the milestone for new tickets (§124, MIL-8); a
+rule proposed for `CLAUDE.md`; the milestone gate. Business assumptions that landed are **reported**. Technical choices
 are never asked.
 
 **How**:
