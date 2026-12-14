@@ -1198,7 +1198,7 @@ function agentsTable(all) {
       [h('span', { class: `st ag-${a.status}` }, a.status === 'working' ? h('i', { class: 'pulse' }) : null, AGENT_WORDS[a.status])],
       [step ? h('span', { class: a.status === 'working' ? 'step' : 'muted small', title: step.step }, a.status === 'working' ? step.step : `last: ${step.step}`) : '—', 'c-text'],
       [a.since ? (a.status === 'working' ? since(a.since) : ago(a.since)) : '–', 'nowrap'],
-      [ctxEl(a.context), 'num'],
+      [ctxEl(a.context, a.status === 'working'), 'num'],
     ], { class: `clickable${a.status === 'retired' ? ' dim' : ''}${a.agent === open ? ' sel' : ''}`, 'data-agent': a.agent, onclick: () => openAgent(a.agent) });
   })) : none(role && !all.some((a) => a.role === role) ? `No ${role} recorded on this board.` : 'No agent to show: the filters hide them all (untick Hide idle or Hide retired).')];
 }
@@ -1222,7 +1222,7 @@ function expandable(tag, cls, text, full) {
   el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(e); } });
   return el;
 }
-const ctxEl = (c) => (c ? h('span', { class: `ctx${c.retire ? ' over' : ''}`, title: `${c.tokens} of ${c.window} tokens; limit ${c.limit}%` }, h('span', { class: 'meter' }, h('i', { style: `width:${Math.min(100, c.pct)}%` })), `${c.pct}%`, c.retire ? h('b', {}, ' RETIRE') : null) : '—');
+const ctxEl = (c, working = false) => (c ? h('span', { class: `ctx${c.retire ? ' over' : ''}`, title: `${c.tokens} of ${c.window} tokens; limit ${c.limit}%` }, h('span', { class: 'meter' }, h('i', { style: `width:${Math.min(100, c.pct)}%` })), `${c.pct}%`, c.retire ? h('b', { title: working ? 'Over the context limit: it finishes this job, then a new agent takes its place (AGT-47)' : 'Over the context limit: a new agent takes its place when it is next needed (AGT-45)' }, working ? ' retire after this job' : ' RETIRE') : null) : '—');
 
 // ----- Tests: runs going now and the latest finished (F28) -----
 const shortCmd = (c) => (String(c).length > 70 ? `${String(c).slice(0, 69)}…` : String(c));
@@ -1325,7 +1325,7 @@ function agentDrawer(focus = false) {
       h('span', { class: 'tag' }, `${a.dispatches} dispatch${a.dispatches === 1 ? '' : 'es'}`),
       a.firstAt ? h('span', { class: 'state' }, `first ${dayClock(a.firstAt)}`) : null,
       a.lastAt ? h('span', { class: 'state' }, 'last ', ago(a.lastAt)) : null,
-      h('span', { class: 'state' }, 'context ', ctxEl(a.context))),
+      h('span', { class: 'state' }, 'context ', ctxEl(a.context, a.status === 'working'))),
   );
   // One tab per section; the open one is in the address (apane), as the ticket drawer's pane.
   const served = a.served || [];
