@@ -75,7 +75,7 @@ memory.
 | `agt next` | You do |
 |---|---|
 | `OWNER <id> <kind>` | Put it to the owner (see "Asking the owner"): a question, DoD after two round trips, two rejections, a raised light ticket's DoD, a stopped ticket, a re-examined ticket (`reexamine`: the analyst's reason; the owner answers `agt amend <id>`, `agt cancel <id>`, or keeps it: `agt set <id> blocked_by=<without the cancelled one>`). Blocking ones first. Keep going meanwhile |
-| `LAND <id>` | `agt land` (in the background when it may reach a milestone: it then runs the full tests). `LANDED`: `ASSUMPTION` lines are reported to the owner (below); `MILESTONE-REACHED` is followed by the full run's `FULLTESTS` and `GATE` or `BUGS`. `BACK`, `RAISED`: `next` gives the agent. `HOLD`: the main tree must be on main, not mid-merge, clean outside the board: clean up what is yours; if the changes are the owner's, tell them land waits. `WAITING`: land the front first |
+| `LAND <id>` | `agt land` (in the background when it may reach a milestone: the landing of a milestone's last open ticket runs the full tests before the ticket is done, which may take minutes; meanwhile `next` says `WAIT <id> landing`, §123). `LANDED`: `ASSUMPTION` lines are reported to the owner (below); `MILESTONE-REACHED` is followed by the full run's `FULLTESTS` and `GATE` or `BUGS` (a red run still lands the ticket), or by `FULLTESTS <MS>` when the run was cut short. `BACK`, `RAISED`: `next` gives the agent. `HOLD`: the main tree must be on main, not mid-merge, clean outside the board: clean up what is yours; if the changes are the owner's, tell them land waits. `WAITING`: land the front first |
 | `DEBT <id> <how>` | The owner accepted it as is: resume its worker with "accepted" to write the TechDebt labels (brief below); it lands after that |
 | `REVIEW <id> <stage> <how>` | Dispatch or resume the ticket's reviewer with the stage (briefs below): `dod`, `dod amended`, `work round <n>`, `land-back round <n> since <commit>`, `changed-after-pass` or `changed-after-accept round <n> since <commit>`, `raised` |
 | `WORK <id> <how> <reason>` | Resume the worker (or a new one) for the work stage, with the reason. `reuse`, `new ... \| idle:` as for `DOD`. `resume X (busy on <other>; ...)` or `(goes to <other> now; ...)`: X is taken; wait for it, or dispatch a new worker and record it (AGT-43) |
@@ -91,7 +91,7 @@ memory.
 | `BUGS <ms>` | Brief the analyst for one bug ticket per error, in `<ms>`, with the log path from the line and the output of `agt fulltest --since` |
 | `OFFER-FULLTESTS <n>` | Offer the owner a full test run, naming `<n>` tickets landed since the last green run. Offer once when the queue goes idle; after a no, offer again only when more have landed. Red: the analyst writes the bug tickets (next milestone) |
 | `LESSONS-FULL` | Brief the analyst to tidy `lessons.md` |
-| `WAIT <id> <role> <agent>` | Nothing: a notification comes when it reports. Never poll, never sleep |
+| `WAIT <id> <role> <agent>`, `WAIT <id> landing` | Nothing: a notification comes when it (or the background `agt land`) reports. Never poll, never sleep |
 | `BUSY` / `IDLE` | Agents work: wait for their reports / nothing is left: `agt commit-board`, then report to the owner (below) |
 <!-- Assumption NF8FMG: TEST-9 leaves "many tickets" open; agt next offers full tests after any landing since the last green run, and the foreman offers once when the queue goes idle, and again after a no only when more tickets have landed. -->
 

@@ -113,7 +113,8 @@ export function nextLines(board) {
   }
   // AGT-F13: land, in queue order (LIFE-8).
   const q = landQueue(board);
-  if (q.length) lines.push(`LAND ${q[0].t.id}${q.length > 1 ? ` (then ${q.slice(1).map((x) => x.t.id).join(' ')})` : ''}`);
+  if (q.length && q[0].s.landing) waits.push(`WAIT ${q[0].t.id} landing: full tests running before it is recorded done (§123)`);
+  else if (q.length) lines.push(`LAND ${q[0].t.id}${q.length > 1 ? ` (then ${q.slice(1).map((x) => x.t.id).join(' ')})` : ''}`);
   for (const t of sorted) {
     const s = st.get(t.id);
     // TNRCT4: accepted as is, its debt labels come before it lands.

@@ -735,8 +735,10 @@ test('VIEW Flow tab: the diagram read from docs/alur-tiket.html with its markers
     const { code, body } = await getJson(sF.port, `/api/b/flow/flow/${id}`);
     assert.equal(code, 200);
     const moved = body.steps.filter((s, i) => i === 0 || s.node !== body.steps[i - 1].node);
-    assert.deepEqual(moved.map((s) => s.node), ['backlog', 'dod-stage', 'dod-proposed', 'ready', 'working', 'reviewing', 'working', 'reviewing', 'passed', 'done']);
+    assert.deepEqual(moved.map((s) => s.node), ['backlog', 'dod-stage', 'dod-proposed', 'ready', 'working', 'reviewing', 'working', 'reviewing', 'passed', 'landing', 'done']);
     assert.equal(body.current, 'done');
+    // §123: it was its milestone's last ticket, so it went through the full tests' box
+    assert.ok(body.steps.some((s) => s.edge === 'passed->landing') && body.steps.some((s) => s.edge === 'landing->done' && /full tests green/.test(s.words)));
     assert.ok(body.steps.some((s) => s.edge === 'reviewing->working' && /Rejected/.test(s.words)));
     assert.ok(body.steps.every((s) => !s.edge || doc.body.edges.includes(s.edge)), 'every arrow named is drawn');
     assert.ok(body.steps.every((s, i) => i === 0 || body.steps[i - 1].t <= s.t));
@@ -758,6 +760,10 @@ test('VIEW Flow tab: the diagram read from docs/alur-tiket.html with its markers
     }
     const rej = st.tickets.find((t) => t.phase === 'owner:rejections');
     assert.equal((await getJson(sD.port, `/api/b/demo-shop/flow/${rej.id}`)).body.current, 'owner-rejections');
+    // §123: the demo's landing ticket waits on the full tests' box, and says so on its card
+    const lt = (await getJson(sD.port, '/api/b/demo-quiet/board')).body.tickets.find((t) => t.phase === 'landing:fulltests');
+    assert.equal(lt.phaseText, 'landing · full tests running');
+    assert.equal((await getJson(sD.port, `/api/b/demo-quiet/flow/${lt.id}`)).body.current, 'landing');
   } finally {
     await sF.close();
     await sD?.close();

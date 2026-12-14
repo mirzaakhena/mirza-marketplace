@@ -100,6 +100,7 @@ export function nodeOfPhase(status, ph) {
     return 'working';
   }
   if (status === 'review') {
+    if (ph === 'landing:fulltests') return 'landing';
     if (ph.startsWith('passed')) return 'passed';
     if (ph === 'owner:rejections') return 'owner-rejections';
     if (ph === 'owner:raised-dod') return 'owner-raised-dod';
@@ -130,7 +131,8 @@ export function nodeOfPhase(status, ph) {
 // passed, keep -> reviewer; the second timeout since the owner decided,
 // or a worker released stopped -> the stopped box of where it stood (work,
 // or review including passed), the owner's choice -> back there; raise ->
-// reviewer; land-back -> worker; land -> Done; the gate of its milestone
+// reviewer; land-back -> worker; land -> Done (§123: the last ticket of
+// a milestone through its full tests' box first); the gate of its milestone
 // passed after it landed -> Gate; cancelled -> the cancel end. When the
 // last box differs from where agt's own phase() puts the ticket now, a
 // last step says where it is now.
@@ -288,7 +290,11 @@ export function flowSteps({ log, status, light = false, phase: ph = null, blocke
         break;
       case 'land':
         landedAt = e.at;
-        go(e, 'done', 'Landed in main');
+        // §123: the milestone's last ticket waited in review for its full tests.
+        if (e.fulltests) {
+          go({ at: e.at - (e.fulltests.seconds || 0) * 1000, event: 'land' }, 'landing', 'Last ticket of its milestone: full tests run before it is done');
+          go(e, 'done', `Landed in main; full tests ${e.fulltests.exit === 0 ? 'green' : e.fulltests.exit === 'timeout' ? 'cut short' : 'red, errors become bug tickets'}`);
+        } else go(e, 'done', 'Landed in main');
         break;
       case 'cancelled':
         go(e, 'cancel', 'Cancelled by the owner', null);
@@ -305,7 +311,7 @@ export function flowSteps({ log, status, light = false, phase: ph = null, blocke
   const now = ph ? nodeOfPhase(status, ph) : null;
   if (now && now !== node && !(now === 'done' && node === 'gate')) {
     const at = steps.length ? steps.at(-1).t : Date.now();
-    steps.push({ t: at, node: now, edge: null, words: `Now: ${phaseWords(ph)}`, event: 'now' });
+    steps.push({ t: at, node: now, edge: node === 'passed' && now === 'landing' ? 'passed->landing' : null, words: `Now: ${phaseWords(ph)}`, event: 'now' });
     node = now;
   }
   return { steps, current: node };

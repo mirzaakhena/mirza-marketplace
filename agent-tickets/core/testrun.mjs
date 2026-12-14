@@ -188,6 +188,16 @@ export function runningTests(runsDir) {
   }
   return out.sort((a, b) => (a.started || 0) - (b.started || 0));
 }
+// §123: the full run of a landing that completes a milestone, and whether
+// it is going now (its marker names a live agt).
+export const landFullRun = (id) => `land-${id}-fulltest`;
+export function isRunning(runsDir, name) {
+  try {
+    return alive(JSON.parse(fs.readFileSync(path.join(runsDir, `${name}${MARK}`), 'utf8')).pid);
+  } catch {
+    return false;
+  }
+}
 function alive(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
   try {

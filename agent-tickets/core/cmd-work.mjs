@@ -9,7 +9,7 @@ import { stateOf, blockers, active, landQueue, debtOwed } from './state.mjs';
 import { ownTicket } from './roles.mjs';
 import { review, seal, needReviewer, recordStop } from './cmd-dod.mjs';
 import { sinceGreen, fastNearing } from './cmd-board.mjs';
-import { runCommand, failureText, failingTests, rerunCommand, testEnv, limitMs } from './testrun.mjs';
+import { runCommand, failureText, failingTests, rerunCommand, testEnv, limitMs, landFullRun } from './testrun.mjs';
 import { die, git, gitTry, run, parseArgs, tail, globHit, shellQuote } from './util.mjs';
 
 const say = (...lines) => console.log(lines.filter((l) => l !== null && l !== undefined && l !== '').join('\n'));
@@ -379,6 +379,7 @@ export function land(argv) {
   const board = B.openBoard();
   const main = board.settings.main_branch;
   let reached = null;
+  let full = null;
   B.withLock(board, 'land', () => {
     const q = landQueue(board);
     const named = pos[0] ? B.get(board, pos[0]) : null;
@@ -465,6 +466,19 @@ export function land(argv) {
         }
         ran = results.map((r) => `${r.kind} green`).join(', ');
       }
+      // Assumption J4YR8C: §123, TEST-8, LIFE-T19. The landing of a
+      // milestone's last open ticket runs the full tests on the merged
+      // content, in this same copy and under the land lock, before the
+      // ticket is recorded done; meanwhile the run's marker
+      // (runs/land-<id>-fulltest.running) says "landing · full tests
+      // running". Green or red, the ticket then lands (red: bugs, TEST-10,
+      // TEST-14); a run cut short (timeout) is not recorded, so agt next
+      // says FULLTESTS as when no run happened.
+      const ms = B.milestones(board).find((x) => x.id === t.fm.milestone);
+      const completes = ms && ms.tickets.every((x) => x.id === t.id || x.status === 'done');
+      if (completes && board.settings.full_test_command) {
+        full = runCommand(board, { cmd: board.settings.full_test_command, cwd: tmp, name: landFullRun(t.id), meta: { milestone: ms.id, kind: 'fulltest', landing: t.id } });
+      }
     } finally {
       removeWorktree(board, tmp);
     }
@@ -486,7 +500,7 @@ export function land(argv) {
       try {
         const fresh = B.get(board, t.id);
         B.save(board, fresh, 'done');
-        B.log(board, t.id, 'land', { files });
+        B.log(board, t.id, 'land', { files, ...(full ? { fulltests: { exit: full.timedOut ? 'timeout' : full.exit, seconds: full.seconds } } : {}) });
         B.boardLog(board, 'land', { id: t.id, milestone: fresh.fm.milestone, files });
         git(board.root, 'add', '-A', '--', B.BOARD_DIR);
         const c = gitTry(board.root, 'commit', '-q', '-m', `agt land ${t.id}: ${t.title}`);
@@ -519,20 +533,18 @@ export function land(argv) {
     const ms = B.milestones(board).find((x) => x.id === t.fm.milestone);
     if (ms?.reached) {
       reached = ms.id;
-      out.push(`MILESTONE-REACHED ${ms.id}: every ticket is done; full tests run now, then the milestone gate (MIL-12, TEST-8)`);
+      out.push(`MILESTONE-REACHED ${ms.id}: every ticket is done; ${full ? 'its full tests ran on the merged content before it landed' : 'full tests run now'}, then the milestone gate (MIL-12, TEST-8, §123)`);
+      if (full?.timedOut) out.push(failureText(full), `FULLTESTS ${ms.id}: the full run was cut short; run agt fulltest ${ms.id}`);
+      else if (full) {
+        const head = git(board.root, 'rev-parse', 'HEAD');
+        B.boardLog(board, 'fulltest', { milestone: ms.id, commit: head.slice(0, 12), exit: full.exit, seconds: full.seconds, log: full.log });
+        out.push(...fullLines(full, head, ms.id));
+      }
     }
     say(...out);
   }, 3 * 3600 * 1000);
-  // D5MVSJ, TEST-8: the landing that reaches a milestone runs its full tests,
-  // after the land lock is let go so other landings need not wait for them.
-  if (reached) {
-    if (!board.settings.full_test_command) return say(`FULLTESTS ${reached}: settings.json has no full_test_command; set it, then agt fulltest ${reached}`);
-    try {
-      say(...runFull(board, reached).lines);
-    } catch (e) {
-      say(`FULLTESTS ${reached}: not run (${String(e.message).split('\n')[0]}); run agt fulltest ${reached}`);
-    }
-  }
+  // TEST-8: without a full_test_command the landing runs none (§123).
+  if (reached && !full && !board.settings.full_test_command) say(`FULLTESTS ${reached}: settings.json has no full_test_command; set it, then agt fulltest ${reached}`);
 }
 
 // ----- fulltest (TEST-8..13, LIFE-T24) -----
@@ -569,8 +581,12 @@ export function runFull(board, ms) {
     removeWorktree(board, tmp);
   }
   B.boardLog(board, 'fulltest', { milestone: ms || undefined, commit: head.slice(0, 12), exit: r.exit, seconds: r.seconds, log: r.log });
+  return { lines: fullLines(r, head, ms), exit: r.exit };
+}
+
+function fullLines(r, head, ms) {
   const out = [`FULLTESTS ${r.exit === 0 ? 'PASS' : 'FAIL'} at ${head.slice(0, 7)} ${r.seconds}s${ms ? ` milestone ${ms}` : ''}`];
   if (r.exit !== 0) out.push(failureText(r, 30), `BUGS the analyst writes one bug ticket per error, with the failing command and its output as How to reproduce${ms ? `, in milestone ${ms}` : ''} (TEST-10, MIL-10)`);
   else if (ms) out.push(`GATE ${ms}: the foreman opens the milestone gate with the owner (agt milestone show ${ms})`);
-  return { lines: out, exit: r.exit };
+  return out;
 }

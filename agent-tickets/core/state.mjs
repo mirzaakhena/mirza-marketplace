@@ -8,6 +8,7 @@ import * as B from './board.mjs';
 import * as T from './ticket.mjs';
 import { parseLine, namesDebt } from './labels.mjs';
 import { gitTry } from './util.mjs';
+import { isRunning, landFullRun } from './testrun.mjs';
 
 export function stateOf(board, t, log = B.readLog(board, t.id)) {
   const s = {
@@ -154,6 +155,8 @@ export function stateOf(board, t, log = B.readLog(board, t.id)) {
   s.sealOk = !s.seal || s.seal === T.sealPrint(t);
   s.actor = actor(board, t, s);
   s.working = (s.actor === 'worker' || s.actor === 'reviewer') && s.agentAt[s.actor] > s.need;
+  // §123: a landing that completes a milestone runs its full tests first.
+  s.landing = t.status === 'review' && !!t.fm.passed && !!board.runs && isRunning(board.runs, landFullRun(t.id));
   return s;
 }
 
@@ -253,7 +256,7 @@ export function phase(t, s) {
     return s.proposed ? 'dod-proposed' : 'dod-stage';
   }
   if (t.status === 'in_progress') return s.ownerWait ? `owner:${s.ownerWait}` : s.amendOpen ? (s.proposed ? 'amended:dod-proposed' : 'amended') : s.landBack ? 'land-back' : s.rejections ? `rejected:${s.rejections}` : 'working';
-  if (t.status === 'review') return t.fm.passed ? (s.accepted ? 'passed:accepted' : 'passed') : s.ownerWait ? `owner:${s.ownerWait}` : s.raised ? 'raised' : s.afterLandBack ? 'land-back-review' : 'reviewing';
+  if (t.status === 'review') return t.fm.passed ? (s.landing ? 'landing:fulltests' : s.accepted ? 'passed:accepted' : 'passed') : s.ownerWait ? `owner:${s.ownerWait}` : s.raised ? 'raised' : s.afterLandBack ? 'land-back-review' : 'reviewing';
   return t.status;
 }
 

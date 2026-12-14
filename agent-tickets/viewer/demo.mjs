@@ -34,7 +34,7 @@ export const SITUATIONS = {
   backlog: ['backlog'],
   todo: ['dod-stage', 'dod-proposed', 'ready', 'blocked', 'owner:question', 'owner:dod', 'owner:reexamine', 'stopped:prerequisite', 'stopped:split'],
   in_progress: ['working', 'rejected:1', 'land-back', 'amended', 'amended:dod-proposed', 'owner:question', 'owner:stopped', 'owner:dod'],
-  review: ['reviewing', 'raised', 'land-back-review', 'owner:rejections', 'owner:raised-dod', 'owner:question', 'owner:stopped', 'passed', 'passed:accepted'],
+  review: ['reviewing', 'raised', 'land-back-review', 'owner:rejections', 'owner:raised-dod', 'owner:question', 'owner:stopped', 'passed', 'passed:accepted', 'landing:fulltests'],
   done: ['done'],
   cancel: ['cancel'],
 };
@@ -63,6 +63,8 @@ const MS_SHOP = [
   { id: 'MS-261213090001', title: 'Laporan', passed: false, at: 10 },
 ];
 const [M1, M2, M3] = MS_SHOP.map((m) => m.id);
+// A passed ticket waits to land, or lands while its milestone's full tests run (§123).
+const isPassed = (sit) => sit.startsWith('passed') || sit === 'landing:fulltests';
 const T = (id, title, status, situation, more = {}) => ({ id, title, status, situation, ...more });
 const SHOP = [
   T('261209101501', 'Ekspor laporan penjualan ke PDF', 'backlog', 'backlog', { born: 120 }),
@@ -106,7 +108,8 @@ const QUIET = [
   T('261205110001', 'Kategori pengeluaran', 'done', 'done', { milestone: MS_QUIET[0].id, born: 214, last: 190 * 60, w: 0, rejects: 1 }),
   T('261206090001', 'Ringkasan bulanan', 'done', 'done', { milestone: MS_QUIET[0].id, born: 190, last: 170 * 60, w: 1 }),
   T('261206100001', 'Ubah format tanggal', 'done', 'done', { milestone: MS_QUIET[0].id, light: true, born: 188, last: 160 * 60, w: 1 }),
-  T('261207090001', 'Ekspor ke CSV', 'todo', 'ready', { milestone: MS_QUIET[1].id, born: 150, last: 140 * 60, w: 0 }),
+  // §123: the last ticket of Versi kedua lands; its full tests run first.
+  T('261207090001', 'Ekspor ke CSV', 'review', 'landing:fulltests', { milestone: MS_QUIET[1].id, born: 150, last: 3, w: 0 }),
   T('261207100001', 'Anggaran per kategori', 'backlog', 'backlog', { born: 140 }),
 ];
 
@@ -186,7 +189,7 @@ const PRESET_FN = {
     } else if (s.status === 'in_progress') Object.assign(o, { situation: /^owner/.test(s.situation) ? 'working' : s.situation, agent: s.situation === 'amended:dod-proposed' ? 'reviewer' : 'worker', tests: i % 2 === 0 });
     else if (s.status === 'review') {
       if (/^owner/.test(s.situation)) o.situation = 'reviewing';
-      Object.assign(o, o.situation.startsWith('passed') ? { agent: 'none' } : { agent: 'reviewer', tests: i % 2 === 1 });
+      Object.assign(o, isPassed(o.situation) ? { agent: 'none' } : { agent: 'reviewer', tests: i % 2 === 1 });
     }
     return o;
   },
@@ -271,7 +274,7 @@ function derive(s, byId) {
     else if (blockers.length) phase = 'blocked';
     else phase = sit === 'blocked' ? 'dod-stage' : sit;
   } else if (s.status === 'in_progress') phase = ownerWait ? `owner:${ownerWait}` : sit;
-  else if (s.status === 'review') phase = sit.startsWith('passed') ? sit : ownerWait ? `owner:${ownerWait}` : sit;
+  else if (s.status === 'review') phase = isPassed(sit) ? sit : ownerWait ? `owner:${ownerWait}` : sit;
   const phaseText = phase === 'blocked' ? waitsFor(blockers) : phaseWords(phase);
   return { phase, phaseText, questions, ownerWait, blockers };
 }
@@ -450,7 +453,7 @@ function logOf(s, ctx) {
       sendR();
       timeout(rb);
       timeout(rb);
-    } else if (sit === 'passed') {
+    } else if (sit === 'passed' || sit === 'landing:fulltests') {
       sendR();
       verdict(true);
     }
@@ -541,7 +544,7 @@ const workingOf = (x) => {
 };
 function cardOf(b, x) {
   const { s, d } = x;
-  const passed = s.status === 'review' && s.situation.startsWith('passed');
+  const passed = s.status === 'review' && isPassed(s.situation);
   const met = s.status === 'done' || passed;
   const lines = hasDoD(s) ? DONE_WHEN.length : 0;
   const unmet = s.situation === 'passed:accepted' ? [2] : [];
@@ -582,11 +585,13 @@ function stepsOf(b, now) {
   return steps;
 }
 function runningOf(b) {
-  return b.tickets.filter((x) => x.s.tests && OPEN.includes(x.s.status)).map((x, i) => {
+  const landing = b.tickets.filter((x) => x.s.status === 'review' && x.s.situation === 'landing:fulltests')
+    .map((x) => ({ name: `land-${x.s.id}-fulltest`, milestone: x.s.milestone, kind: 'fulltest', landing: x.s.id, command: 'npm run test:all', pid: 0, by: 'foreman', started: b.T0 - 2 * MIN, log: `.agent-tickets/runs/land-${x.s.id}-fulltest.log` }));
+  return [...landing, ...b.tickets.filter((x) => x.s.tests && OPEN.includes(x.s.status)).map((x, i) => {
     const kind = x.s.status === 'review' ? 'test' : x.s.agent === 'worker' ? 'test' : 'submit';
     const by = x.s.status === 'review' ? `reviewer:${x.reviewer || reviewerOf(x.s)}` : x.worker ? `worker:${x.worker}` : 'foreman';
     return { name: `${x.s.id}-${kind}-fast`, ticket: x.s.id, kind, part: 'fast', command: 'npm test', pid: 0, by, started: b.T0 - (2 + i) * MIN, log: `.agent-tickets/runs/${x.s.id}-${kind}-fast.log` };
-  });
+  })];
 }
 
 export function boardAnswer(b, now) {
@@ -893,7 +898,7 @@ function ticketDetail(b, x, now) {
   const labels = labelRows(b).filter((l) => l.tickets.includes(s.id));
   return {
     ...card, step: card.working ? stepsOf(b, now)[s.id] || null : null,
-    fm: { type: s.type, milestone: s.milestone, light: s.light, blocked_by: s.blocked_by, related: [], ready: s.situation === 'ready', passed: s.status === 'review' && s.situation.startsWith('passed'), created: card.created },
+    fm: { type: s.type, milestone: s.milestone, light: s.light, blocked_by: s.blocked_by, related: [], ready: s.situation === 'ready', passed: s.status === 'review' && isPassed(s.situation), created: card.created },
     sections, extra: [], doneWhen: sections['Done when'] ? DONE_WHEN.map((text) => ({ checked: false, text })) : [], questionList: qs,
     sealed, sealOk: true, amendOpen: amendAt > sealAt,
     worker: x.worker, reviewer: x.reviewer,

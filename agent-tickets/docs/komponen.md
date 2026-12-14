@@ -578,12 +578,12 @@ yang diputuskan; mesin keadaannya OPEN-2.
 | LIFE-T16 | `review` | owner | foreman | Setelah dua penolakan: foreman membawa tiket ke owner dengan tiga pilihan (REV-4, REV-21) |
 | LIFE-T17 | `review` | `review`, bertanda lolos | reviewer | Reviewer yang sama dengan DoD stage meloloskan hasilnya |
 | LIFE-T18 | `review` (light ticket) | `review`, bertanda lolos | alat | Tanpa reviewer: specific tests dan fast tests yang menentukan lolosnya, dan tiket langsung bertanda lolos |
-| LIFE-T19 | `review`, bertanda lolos | `done` | foreman, alat | Land: foreman memicu, alat menggabungkan ke main sesuai urutan antrean, dengan specific tests dan fast tests pada isi gabungan yang persis akan masuk |
+| LIFE-T19 | `review`, bertanda lolos | `done` | foreman, alat | Land: foreman memicu, alat menggabungkan ke main sesuai urutan antrean, dengan specific tests dan fast tests pada isi gabungan yang persis akan masuk; land tiket terakhir sebuah milestone juga menunggu full tests milestone itu sebelum `done` (TEST-8, §123) |
 | LIFE-T20 | `review`, bertanda lolos | kembali ke worker yang sama | foreman | Saat land, gabungannya bentrok atau tesnya merah: foreman mengembalikan tiket ke worker yang sama |
 | LIFE-T21 | `review`, bertanda lolos (light ticket) | `review`, dengan reviewer | alat | Saat land, berkas yang benar-benar diubah melebihi batas jumlah berkas atau menyentuh sensitive paths: tiket otomatis mendapat reviewer, tetap di `review`, dan reviewer itu menilai DoD dan hasilnya sekaligus |
 | LIFE-T22 | setiap status sesudah seal | kembali ke worker yang sama | owner, lewat foreman | Owner melakukan amend pada ticket contract (DOD-23, DOD-24) |
 | LIFE-T23 | `done` | (tiket baru) | foreman, analyst | Asumsi bisnis di dalam tiket dilaporkan ke owner; bila owner tidak setuju, analyst menulis tiket baru untuk perbaikannya |
-| LIFE-T24 | semua tiket milestone `done` (tiket `cancel` tidak dihitung) | milestone gate | alat, foreman | Full tests berjalan secara mekanis; foreman membuka milestone gate ke owner (MIL-12 sampai MIL-14) |
+| LIFE-T24 | semua tiket milestone `done` (tiket `cancel` tidak dihitung) | milestone gate | alat, foreman | Full tests berjalan secara mekanis, saat land tiket terakhir sebelum tiket itu `done` (TEST-8, §123); foreman membuka milestone gate ke owner (MIL-12 sampai MIL-14) |
 | LIFE-T25 | milestone gate | (tiket bug baru) | analyst | Setiap error full tests menjadi tiket bug yang masuk milestone itu (TEST-10, MIL-10) |
 | LIFE-T26 | `in_progress` | `in_progress`, menunggu owner | worker, lalu foreman | Worker tidak bisa melanjutkan di tengah work stage (misalnya data dari bagian lain belum ada): foreman mencatatnya dengan `agt release --stopped`, tiket menunggu keputusan owner tanpa memakai tempat (§111) |
 | LIFE-T27 | setiap status sebelum `done` | `cancel` | owner, lewat foreman | Owner tidak menginginkan tiket itu lagi; alasannya wajib, dicatat dengan kata-kata owner (`agt cancel --words`). Worktree dan branch-nya dibersihkan tanpa membuang pekerjaan yang belum ada di main. Tiket yang menunggunya tetap tertahan dan dikaji ulang analyst (AGT-50, §112) |
@@ -843,7 +843,12 @@ pernah terbukti bisa gagal bukan penjaga.
 ### 6.2 Full tests: timing and failures
 
 - **TEST-8.** Full tests wajib dijalankan saat semua tiket sebuah milestone
-  sudah `done`, sebagai bagian milestone gate; pemicunya mekanis.
+  sudah `done`, sebagai bagian milestone gate; pemicunya mekanis. Land tiket
+  terakhir yang masih terbuka di milestone itu menjalankannya pada isi gabungan
+  sebelum tiket dicatat `done`; selama itu tiket tetap di `review` dengan
+  keadaan "landing · full tests running". Hijau atau merah, tiket lalu masuk
+  `done` (merah: TEST-10, TEST-14); jalan yang terputus tidak dicatat dan
+  foreman menjalankannya lagi (§123).
 - **TEST-9.** Di antara itu, foreman boleh menawarkan full tests ke owner,
   dengan menyebut berapa tiket sudah masuk main sejak full tests terakhir yang
   hijau.

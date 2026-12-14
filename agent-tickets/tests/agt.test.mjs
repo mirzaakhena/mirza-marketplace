@@ -763,6 +763,44 @@ test('LIFE-T23..T25: business assumptions reported at land; full tests at the mi
   assert.doesNotMatch(r.k('next').out, /BUGS/);
 });
 
+test('§123, TEST-8: the landing of a milestone\'s last ticket runs the full tests before it is done; red still lands', () => {
+  const r = repo();
+  const out = tmpdir('agt-landing-');
+  const setFull = (cmd) => {
+    const f = path.join(r.dir, '.agent-tickets', 'settings.json');
+    fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, 'utf8')), full_test_command: cmd }, null, 2));
+  };
+  const a = todo(r, 'A');
+  const b = todo(r, 'B', ['--milestone', 'current']);
+  // a landing that does not complete the milestone runs no full tests
+  passed(r, a);
+  let o = r.k('land');
+  assert.match(o.out, new RegExp(`LANDED ${a}`));
+  assert.doesNotMatch(o.out, /FULLTESTS|MILESTONE-REACHED/);
+  // the last one: while the full tests run, the ticket is still in review, landing
+  setFull(`cd "$AGT_MAIN_TREE" && "${AGT}" ls --all > ${out}/ls.txt && "${AGT}" next > ${out}/next.txt && cd - >/dev/null && node --test t.test.mjs`);
+  passed(r, b, { file: 'b.txt', text: 'b\n', opts: { worker: { role: 'worker', agent: 'w2' } } });
+  o = r.k('land');
+  const ms = o.out.match(/MILESTONE-REACHED (MS-[\d-]+)/)[1];
+  assert.match(o.out, new RegExp(`LANDED ${b}[\\s\\S]*MILESTONE-REACHED ${ms}[\\s\\S]*FULLTESTS PASS at [0-9a-f]{7} \\S+s milestone ${ms}\nGATE ${ms}`));
+  assert.match(fs.readFileSync(path.join(out, 'ls.txt'), 'utf8'), new RegExp(`^${b} review landing:fulltests`, 'm'));
+  const nx = fs.readFileSync(path.join(out, 'next.txt'), 'utf8');
+  assert.match(nx, new RegExp(`WAIT ${b} landing: full tests running`));
+  assert.doesNotMatch(nx, /^LAND /m);
+  assert.equal(phase(r, b), 'done done');
+  assert.match(r.k('next').out, new RegExp(`GATE ${ms}`));
+  assert.match(r.k('milestone', 'pass', ms, '--words', 'lolos').out, /GATE-PASSED/);
+  // red full tests: the ticket still lands, and the errors become bug tickets
+  const c2 = todo(r, 'C');
+  setFull('echo boom; exit 1');
+  passed(r, c2, { file: 'c.txt', text: 'c\n', opts: { worker: { role: 'worker', agent: 'w3' } } });
+  o = r.k('land');
+  const ms2 = o.out.match(/MILESTONE-REACHED (MS-[\d-]+)/)[1];
+  assert.match(o.out, new RegExp(`LANDED ${c2}[\\s\\S]*FULLTESTS FAIL[\\s\\S]*BUGS the analyst writes one bug ticket per error`));
+  assert.equal(phase(r, c2), 'done done');
+  assert.match(r.k('next').out, new RegExp(`BUGS ${ms2}`));
+});
+
 test('TEST-9: between milestones next offers full tests with the count landed since the last green run', () => {
   const r = repo();
   const a = todo(r, 'A');

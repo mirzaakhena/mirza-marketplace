@@ -67,10 +67,19 @@ const dirSig = (dir) => {
   }
 };
 
+// §123: a landing's full run starting or ending changes its card.
+const landingSig = (dir) => {
+  try {
+    return fs.readdirSync(dir).filter((n) => /^land-.*-fulltest\.running$/.test(n)).sort().join('|');
+  } catch {
+    return '-';
+  }
+};
+
 // Changes when anything the pages show changed on the board.
 export function boardSignature(p) {
   const dir = path.join(p.dir, B.BOARD_DIR);
-  return [...B.STATUSES.map((s) => dirSig(path.join(dir, s))), dirSig(path.join(dir, 'log')), statSig(path.join(dir, 'settings.json'))].join('\n');
+  return [...B.STATUSES.map((s) => dirSig(path.join(dir, s))), dirSig(path.join(dir, 'log')), statSig(path.join(dir, 'settings.json')), landingSig(path.join(dir, 'runs'))].join('\n');
 }
 
 // ----- tickets -----
@@ -81,7 +90,7 @@ const PHASE_WORDS = {
   'owner:raised-dod': 'waits for owner: raised DoD', 'owner:stopped': 'waits for owner: stopped', 'owner:reexamine': 'waits for owner: re-examined',
   'stopped:prerequisite': 'stopped: prerequisite', 'stopped:split': 'stopped: too big',
   amended: 'amended', 'amended:dod-proposed': 'amended, DoD proposed', 'land-back': 'land-back', working: 'working',
-  passed: 'passed, waiting to land', 'passed:accepted': 'accepted as is, waiting to land',
+  passed: 'passed, waiting to land', 'passed:accepted': 'accepted as is, waiting to land', 'landing:fulltests': 'landing · full tests running',
   raised: 'raised: reviewer judges DoD and result', 'land-back-review': 'land-back review', reviewing: 'in review',
   backlog: 'backlog', done: 'done', cancel: 'cancelled',
 };
