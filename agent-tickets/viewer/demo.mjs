@@ -13,7 +13,7 @@
 // stream; a test run marked running started two minutes before that clock;
 // one idle worker is over the context limit; the Question numbers count
 // what was answered first, then what is open.
-import { statusAfter, phaseWords, ticketStats, ticketRow, ticketOrder } from './snapshot.mjs';
+import { statusAfter, phaseWords, ticketStats, ticketRow, ticketOrder, waitsFor } from './snapshot.mjs';
 import { modelName } from './transcript.mjs';
 import { resolveRun, runHead, sliceLog, runName, runQuery, RUN_NAME } from './tabs.mjs';
 import { newCount, countLines, countsOf } from '../core/testrun.mjs';
@@ -268,7 +268,7 @@ function derive(s, byId) {
     else phase = sit === 'blocked' ? 'dod-stage' : sit;
   } else if (s.status === 'in_progress') phase = ownerWait ? `owner:${ownerWait}` : sit;
   else if (s.status === 'review') phase = sit.startsWith('passed') ? sit : ownerWait ? `owner:${ownerWait}` : sit;
-  const phaseText = phase === 'blocked' ? `waits for ${blockers.join(', ')}` : phaseWords(phase);
+  const phaseText = phase === 'blocked' ? waitsFor(blockers) : phaseWords(phase);
   return { phase, phaseText, questions, ownerWait, blockers };
 }
 const hasDoD = (s) => ['in_progress', 'review', 'done'].includes(s.status) || (s.status === 'todo' && ['dod-proposed', 'ready', 'owner:dod'].includes(s.situation));

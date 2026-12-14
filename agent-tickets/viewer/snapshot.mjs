@@ -128,7 +128,7 @@ export function ticketCard(board, t, log = B.readLog(board, t.id)) {
   const land = log.filter((e) => e.event === 'land').at(-1);
   const closed = B.CLOSED.includes(t.status);
   // A blocked ticket names what it waits for.
-  const phaseText = ph === 'blocked' ? `waits for ${blockers(board, t).join(', ')}` : phaseWords(ph);
+  const phaseText = ph === 'blocked' ? waitsFor(blockers(board, t)) : phaseWords(ph);
   return {
     id: t.id, status: t.status, type: t.fm.type || 'task', title: t.title, milestone: t.fm.milestone || null, light: !!t.fm.light,
     created: t.fm.created || null, phase: ph, phaseText,
@@ -364,3 +364,8 @@ export function boardHistory(p) {
   events.sort((a, b) => a.at - b.at);
   return { name: p.name, now: Date.now(), end: last, tickets, events };
 }
+
+// A blocked card names at most three tickets it waits for; the drawer's
+// Details list them all.
+export const WAITS_SHOWN = 3;
+export const waitsFor = (ids) => `waits for ${ids.slice(0, WAITS_SHOWN).join(', ')}${ids.length > WAITS_SHOWN ? ` and ${ids.length - WAITS_SHOWN} more` : ''}`;
