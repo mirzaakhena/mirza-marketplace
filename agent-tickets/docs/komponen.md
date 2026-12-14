@@ -345,14 +345,27 @@ seluruh alur.
 - **AGT-41.** Id sesi foreman dan id worker tercatat di ticket log dari tiket
   yang dikerjakannya (REC-3).
 - **AGT-42.** Untuk tiket baru, foreman membaca hubungan yang dicatat analyst:
-  bila tiket itu berhubungan dengan tiket yang pernah dikerjakan, worker tiket
-  itu dipakai lagi; bila tidak, worker baru diutus.
-- **AGT-43.** Bila worker itu masih bekerja, tiket baru menunggunya selesai,
-  atau worker baru diutus bila kecepatan lebih penting.
+  bila tiket itu berhubungan dengan tiket yang pernah dikerjakan, worker
+  tiket-tiket itu yang sedang menganggur dan di bawah context limit dipakai
+  lagi lebih dulu, satu worker untuk satu tiket dalam satu putaran. Bila
+  tidak ada, foreman melihat worker yang menganggur beserta tiket yang pernah
+  dilayaninya dan pemakaian konteksnya (`agt next`, `agt workers`), lalu
+  memilih: memakai lagi worker yang melayani business part yang sama, atau
+  mengutus worker baru (§119).
+- **AGT-43.** Bila worker tiket yang berhubungan masih bekerja, tiket baru
+  menunggunya selesai, atau worker baru diutus bila kecepatan lebih penting.
+  Tiket lama worker yang dipakai lagi bisa kembali kepadanya (ditolak, land
+  mengembalikannya) selagi ia mengerjakan tiket baru: tiket itu menunggunya,
+  atau worker baru diutus bila kecepatan lebih penting (§119).
 - **AGT-44.** Agent baru diutus bila worker berputar di kegagalan yang sama
   dua atau tiga kali, kecuali setelah dua penolakan reviewer: di situ owner
   yang memilih (REV-4, REV-21); dan kecuali dua timeout tes (TEST-15) atau
   worker yang tidak bisa melanjutkan (LIFE-T26).
+- **AGT-52.** Worker yang dipakai lagi untuk tiket lain diberi tahu bahwa
+  tiket lama dan worktree-nya sudah menjadi sejarah dan main sudah bergerak:
+  ia membaca kode hanya di tempat yang disebut tiket barunya (DoD stage: main
+  tree sekarang; work stage: worktree tiket ini) dan memeriksa ingatannya
+  sebelum melaporkan sesuatu ada atau tidak ada (§119).
 
 **Alasan.** Worker yang sudah membaca kode yang berhubungan tidak perlu
 belajar dari nol.
@@ -457,7 +470,13 @@ Questions: OPEN-19.
   menambah yang khas tiket itu. Bagian contract (Request, How to reproduce,
   Done when, Out of scope) tidak pernah merujuk catatan, karena catatan bisa
   berubah sedangkan contract tersegel. Brief worker dan reviewer menyebut path
-  lengkap catatan yang dirujuk (§117).
+  lengkap catatan yang dirujuk (§117). Worker menutup Handoff dengan satu
+  baris `For the next worker on <business part>: ...` bila ada pola,
+  jebakan, atau tempat yang perlu dilihat; analyst melipat baris-baris itu
+  dari tiket berhubungan yang sudah selesai ke catatan business part
+  tersebut saat menulis tiket berikutnya, membuang yang sudah menjadi lessons
+  atau komentar kode. Brief worker menyebut tiket berhubungan yang Handoff-nya
+  perlu dibaca (§119).
 
 ### 3.4 Milestone
 

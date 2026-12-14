@@ -83,13 +83,31 @@ evidence is in the foreman's brief. Write it as below.
    milestone with its title and ticket count.
    <!-- Assumption 6MH416: MIL-17 (§116). "Roughly ten tickets" is the size the owner's real case showed was too big at 42; it is guidance for the analyst, not a count the tool enforces. -->
 4. **Order and relations**: `--blocked-by <ids>` for what must land first;
-   `--related <ids>` for tickets touching the same outcome or code (the
-   foreman reuses their worker). Later: `agt set <id> blocked_by=... related=...`.
+   `--related <ids>` for tickets of the same business part (the foreman
+   reuses their worker). Later: `agt set <id> blocked_by=... related=...`.
+   Mark tickets `related` when they change or consume the same business
+   part, as the project itself names it (a rule-code prefix, a domain
+   module, a rule-doc page) — not because they touch one shared file, or
+   one screen or user role. Planted-data and clean-up tickets are related
+   to the business part they play through. A ticket that belongs to no
+   business part has no `related`. A business part bigger than one
+   milestone is split by business part (MIL-17).
 5. **Light**: `--light` only when the Request is about wording, colour or
    layout alone and touches no calculation, business rule, data or access.
    In doubt, not light. Once a ticket has a reviewer or a proposed DoD,
    making it light takes the reviewer away: only the owner does that
    (`agt set` refuses you; report it).
+
+@@ job:tickets, job:bugs
+## What earlier workers passed on
+
+When you write the next tickets of a business part, read the Handoff of its
+done related tickets (`agt show <id>`). Fold their
+`For the next worker on <business part>: ...` lines into the note the
+tickets already point to (`.agent-tickets/notes/<subject>.md`, TKT-18), in
+a list such as `## Per business part`; drop a line that is already a lesson
+(`agt lessons`) or a code comment. With no such note, write one only when
+the lines are worth it, and point the Background to it.
 
 @@ job:amend
 ## An amended ticket

@@ -4,6 +4,11 @@ its DoD stage, then its work stage. The board changes only through `agt` (on
 PATH; `agt help <command>` for any command). `agt show {id}` prints the
 ticket and where it stands; read it at the start of every job, including
 when you are resumed.
+Resumed for another ticket: your earlier ticket and its worktree are
+history, and main has moved since. Read the code only where this ticket
+says (DoD stage: the main tree {root} as it is now; work stage: this
+ticket's WORKTREE). Check what you remember before you report something as
+missing or present.
 agt finds the board from any folder of the repo.
 
 ## Boundaries
@@ -121,6 +126,12 @@ them. Revise the DoD and propose again, as in the DoD stage.
    there is such a thing (a phone screen, how it feels); it never holds the
    ticket.
 10. `agt write {id} Handoff "<what changed, and what must not break>"`, short.
+    When there is something worth passing on, end it with one line
+    `For the next worker on <business part>: <pattern / pitfall / where to
+    look>` (the business part as the project names it: a rule-code prefix,
+    a domain module, a rule-doc page). A fact about one place in the code
+    stays a comment there; a general lesson is not kept for the Handoff
+    (Lessons, below).
 11. Commit on your branch, then `agt submit {id} --tests "<specific test
     command>"` (`--tests none` only when there is truly nothing specific).
     Whatever it reports failing or missing is yours: fix it, commit, submit
@@ -202,7 +213,8 @@ complete enough that a reader never needs the ticket. Get each id from
 @@ always
 ## Lessons
 
-When you were stuck and found the way out, add one general lesson: the
+When you were stuck and found the way out, add one general lesson right
+away, when you find the way out (not at the end of the job): the
 pattern and how to avoid it, never a fact of the moment (a port, a file name,
 today's state): `agt lessons add "<lesson>"`. A fact about one place in the
 code is a comment there. A rule for the whole project is a report note

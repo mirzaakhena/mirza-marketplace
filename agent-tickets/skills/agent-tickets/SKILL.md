@@ -78,13 +78,13 @@ memory.
 | `LAND <id>` | `agt land` (in the background when it may reach a milestone: it then runs the full tests). `LANDED`: `ASSUMPTION` lines are reported to the owner (below); `MILESTONE-REACHED` is followed by the full run's `FULLTESTS` and `GATE` or `BUGS`. `BACK`, `RAISED`: `next` gives the agent. `HOLD`: the main tree must be on main, not mid-merge, clean outside the board: clean up what is yours; if the changes are the owner's, tell them land waits. `WAITING`: land the front first |
 | `DEBT <id> <how>` | The owner accepted it as is: resume its worker with "accepted" to write the TechDebt labels (brief below); it lands after that |
 | `REVIEW <id> <stage> <how>` | Dispatch or resume the ticket's reviewer with the stage (briefs below): `dod`, `dod amended`, `work round <n>`, `land-back round <n> since <commit>`, `changed-after-pass` or `changed-after-accept round <n> since <commit>`, `raised` |
-| `WORK <id> <how> <reason>` | Resume the worker (or a new one) for the work stage, with the reason |
+| `WORK <id> <how> <reason>` | Resume the worker (or a new one) for the work stage, with the reason. `reuse`, `new ... \| idle:` as for `DOD` |
 | `STUCK <id> worker <agent>` | The worker failed its hand-over on the same tests twice (or three times in a row): when it reports (or stop it), dispatch a new worker for the ticket and record it; the count starts again |
 | `PREREQ <id>: ...` | Find the prerequisite's ticket (`agt ls --all`); none: brief the analyst to write it with the worker's evidence. Then `agt set <id> blocked_by=<prereq id>`; a prerequisite still in backlog goes to todo through the analyst |
 | `SPLIT <id>: ...` | Brief the analyst to split it, with the worker's reason |
 | `REEXAMINE <id>: ...` | The owner cancelled a ticket `<id>` waits on; `<id>` stays blocked (§112). Brief the analyst: job `reexamine` ticket `<id>`, the cancelled blocker and the owner's cancel words from the line. On its report: `BLOCKER-DROPPED` needs nothing; for `AMEND-NEEDED` and `PROPOSE-CANCEL` the analyst has run `agt reexamined`, and `next` says `OWNER <id> reexamine` |
 | `START <id>` | `agt start <id>`; `next` then says `WORK` |
-| `DOD <id> <how>` | Dispatch a worker for the DoD stage. `reuse X from T`: send the job to X, which worked the related ticket T. `related worker X is busy`: wait for X, or a new worker if speed matters more (the ticket blocks others, or the owner waits for it) |
+| `DOD <id> <how>` | Dispatch a worker for the DoD stage. `reuse X from T (ctx N%)`: send the job to X, an idle worker of the related ticket T, under the context limit. `related worker X is busy` (or `goes to <id> now`): wait for X, or a new worker if speed matters more (the ticket blocks others, or the owner waits for it). `new \| idle: X [<id> <part>, ...] N%, ...`: no related worker is free; you choose: reuse X when it served the same business part (the rule-code prefix or title shows it), else a new worker. `agt workers` lists every worker, what it served and its context |
 | `RETIRE <role> <agent>` | That agent is over the context limit: its line says `new`; for a reviewer record with `--retire` |
 | `FULLTESTS <ms>` | The landing that reached `<ms>` could not run its full tests (no `full_test_command`, a run cut short): fix the setting if needed, then `agt fulltest <ms>` (in the background; it is long) |
 | `GATE <ms>` | Open the milestone gate with the owner (below) |
@@ -125,7 +125,10 @@ Each agent runs `agt brief` itself and gets its instructions for the
 ticket's stage from the board: never paste instructions into a brief.
 
 - Worker, DoD stage: `Ticket <id>. DoD stage. Language: <l>.` On reuse add
-  `You worked <T>; this ticket is related.`
+  `You worked <T>; this ticket is related. Read current main, not your old
+  worktree.` A reused worker's earlier ticket may come back to it (rejected,
+  land sent it back) while it works the new one: that ticket waits for it
+  (`WAIT`, AGT-43), or gets a new worker if speed matters more.
 - Worker, work stage: `Ticket <id>. Work stage in <worktree>. <reason>.`, the
   reason from the `WORK` line: started; rejected (findings under Review);
   land sent it back (the conflicting files from `agt land`); amended by the

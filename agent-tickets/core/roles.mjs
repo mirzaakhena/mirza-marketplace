@@ -14,7 +14,7 @@ import { shellEffects } from './shell.mjs';
 import { hangReason, hangMessage } from './hang.mjs';
 import { run, die } from './util.mjs';
 
-const READ = ['help', 'brief', 'show', 'ls', 'status', 'history', 'questions', 'labels', 'label-id', 'next', 'milestone', 'lessons', 'context'];
+const READ = ['help', 'brief', 'show', 'ls', 'status', 'history', 'questions', 'labels', 'label-id', 'next', 'milestone', 'lessons', 'context', 'workers'];
 
 export const MAY = {
   analyst: [...READ, 'new', 'set', 'write', 'move', 'split', 'reexamined'],

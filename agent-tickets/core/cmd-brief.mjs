@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import * as B from './board.mjs';
+import * as T from './ticket.mjs';
 import { stateOf, phase, reviewStage, cancelledBlockers, workMode, dodMode, debtOwed } from './state.mjs';
 import { ownTicket } from './roles.mjs';
 import { die, parseArgs } from './util.mjs';
@@ -51,7 +52,17 @@ const body = (t) => fs.readFileSync(t.file, 'utf8').replace(/^---\n[\s\S]*?\n---
 // board, so the brief names each note the ticket points to with its full path.
 const notesOf = (board, t) => [...new Set([...body(t).matchAll(/\.agent-tickets\/notes\/[A-Za-z0-9._\/-]+\.md/g)].map((m) => m[0]))]
   .map((rel) => { const abs = path.join(board.root, rel); return `${fs.existsSync(abs) ? 'READ FIRST' : 'MISSING NOTE'} ${abs}`; });
-const ticketPart = (board, t) => { const n = notesOf(board, t); return `\n## The ticket — ${t.id} ${t.title}\n\n${n.length ? `${n.join('\n')}\n(the ticket's Background points to these notes: read them before the ticket)\n\n` : ''}${body(t)}`; };
+// §119: a worker reads what the workers of its related tickets handed over.
+// Assumption MH6XVV: the related tickets are those either side names in
+// `related`; only those in review or done with a Handoff are named.
+const handoffsOf = (board, t) => B.loadAll(board, ['review', 'done'])
+  .filter((o) => o.id !== t.id && (t.fm.related.includes(o.id) || o.fm.related.includes(t.id)) && T.section(o, 'Handoff'))
+  .map((o) => o.id);
+const ticketPart = (board, t, role) => {
+  const n = notesOf(board, t);
+  const h = role === 'worker' ? handoffsOf(board, t) : [];
+  return `\n## The ticket — ${t.id} ${t.title}\n\n${n.length ? `${n.join('\n')}\n(the ticket's Background points to these notes: read them before the ticket)\n\n` : ''}${h.length ? `READ THE HANDOFF OF ${h.join(' ')} before you start (agt show <id>; related tickets)\n\n` : ''}${body(t)}`;
+};
 const nothing = (t, s, role, why = '') => die(`${t.id} is in ${t.status} (${phase(t, s)})${why}; there is nothing for a ${role} to do on it now. Change nothing, report that, and end.`, 6);
 
 export function brief(argv) {
@@ -127,5 +138,5 @@ export function brief(argv) {
   for (const l of extra) console.log(l);
   const vars = { id: t.id, language: st.language, root: board.root, wt: wt || board.root, milestone: t.fm.milestone || '<milestone>', since: since || st.main_branch };
   console.log('\n' + roleText(role, briefTags(role, stage, mode), vars));
-  console.log(ticketPart(board, t));
+  console.log(ticketPart(board, t, role));
 }

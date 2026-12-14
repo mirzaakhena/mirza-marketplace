@@ -93,7 +93,7 @@ Ringkasan per 13 Desember 2026, sesudah langkah 1–3 (§111), Viewer fase 1, da
 
 | Fitur kerjaan2 | Di agent-tickets / alasan |
 |---|---|
-| Frontmatter priority, lane, solo, touches | Lane gugur (§76); area bukan konsep (§62); `solo` (groundwork berjalan sendirian) tidak diadopsi, cukup `blocked_by` dan land-back (§112) |
+| Frontmatter priority, lane, solo, touches | Lane gugur (§76); area bukan konsep (§62): business part hanya ujian analyst untuk menandai `related`, bukan field, opsi perintah, atau keadaan (§119); `solo` (groundwork berjalan sendirian) tidak diadopsi, cukup `blocked_by` dan land-back (§112) |
 | `k2 quick` | Semua tiket ditulis analyst; diganti light ticket |
 | Planner, queue, goal, pause, together, `k2 go` | §57, §75 |
 | `flag --conflict` | §54 |

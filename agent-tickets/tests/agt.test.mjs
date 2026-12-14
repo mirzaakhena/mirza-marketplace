@@ -221,8 +221,9 @@ test('LIFE-T6: a split request; the analyst splits into todo tickets in the same
   assert.equal(ms(part), ms(id));
   assert.match(fs.readFileSync(ticketFile(r, part), 'utf8'), new RegExp(`related: \\[${id}\\]`));
   assert.equal(phase(r, id), 'todo dod-stage');
-  // AGT-40: the related ticket's worker is used again
-  assert.match(r.k('next').out, new RegExp(`DOD ${part} reuse w1 from ${id}`));
+  // AGT-40: the related ticket's worker is used again, but not for two
+  // tickets in one pass (§119): w1 goes back to its own ticket first
+  assert.match(r.k('next').out, new RegExp(`DOD ${id} resume w1\nDOD ${part} new \\(related worker w1 goes to ${id} now; or wait for it, AGT-43\\)$`, 'm'));
 });
 
 // ----- LIFE-T7..T11, DOD-21, DOD-32 -----
@@ -850,6 +851,73 @@ test('context: measured from the last turn of a fake transcript; next retires an
   assert.match(o.out, new RegExp(`DOD ${id} new \\(retired wbig\\)`));
 });
 
+// ----- worker reuse (AGT-40..43, §119) -----
+
+// A worker that wrote a DoD and handed it over is idle (its ticket waits
+// for a reviewer); a worker recorded on a ticket in its DoD stage is busy.
+const idleOn = (r, id, agent) => {
+  r.k('agent', id, 'worker', agent);
+  assert.equal(r.k('propose', id, '--done-when', '- [ ] x ada', '--out-of-scope', 'y', { role: 'worker', agent }).code, 0);
+};
+const fakeTranscript = (agent, tokens) => {
+  const dir = path.join(CLAUDE, 'projects', '-x-proj', 'sess-reuse', 'subagents');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, `agent-${agent}.jsonl`), JSON.stringify({ type: 'assistant', message: { usage: { input_tokens: tokens, output_tokens: 1 } } }) + '\n');
+};
+
+test('§119: next reuses an idle related worker, never the same one twice in a pass, else lists idle workers', () => {
+  const r = repo({ context_window: 1000, context_limit: 60, max_parallel: 20 });
+  const a = todo(r, 'FRM-03 Formulir alamat');
+  const b = todo(r, 'FRM-04 Formulir telepon');
+  idleOn(r, a, 'qFrmIdle');
+  r.k('agent', b, 'worker', 'qFrmBusy'); // newest, but at work
+  fakeTranscript('qFrmIdle', 120);
+  const t1 = todo(r, 'FRM-05 Formulir kota', ['--related', `${a},${b}`]);
+  const t2 = todo(r, 'FRM-06 Formulir pos', ['--related', a]);
+  let o = r.k('next').out;
+  assert.match(o, new RegExp(`^DOD ${t1} reuse qFrmIdle from ${a} \\(ctx 12%\\)$`, 'm'));
+  assert.match(o, new RegExp(`^DOD ${t2} new \\(related worker qFrmIdle goes to ${t1} now; or wait for it, AGT-43\\)$`, 'm'));
+  // no related worker free: new, with at most two idle workers (newest first)
+  const c = todo(r, 'SLD-04 Slider harga');
+  const d = todo(r, 'Halaman profil pengguna dengan foto dan riwayat pesanan lengkap');
+  const e = todo(r, 'Laporan bulanan');
+  idleOn(r, c, 'qSld');
+  idleOn(r, d, 'qLong');
+  idleOn(r, e, 'qOver');
+  fakeTranscript('qSld', 200);
+  fakeTranscript('qOver', 700); // over the limit: never listed
+  r.k('agent', t1, 'worker', 'qFrmIdle'); // now at work on t1
+  const n = todo(r, 'Ekspor CSV');
+  o = r.k('next').out;
+  const line = o.split('\n').find((l) => l.startsWith(`DOD ${n} `));
+  assert.equal(line, `DOD ${n} new | idle: qLong [${d} Halaman profil pengguna dengan foto dan…] ?%, qSld [${c} SLD] 20%`);
+  assert.ok(line.length <= 200);
+  assert.doesNotMatch(o, /qOver/);
+  // agt workers: one line per worker, for every role
+  o = r.k('workers', { role: 'analyst' });
+  assert.equal(o.code, 0, o.out);
+  assert.match(o.out, new RegExp(`^WORKER qFrmIdle busy on ${t1} ctx 12% tickets: ${t1} FRM, ${a} FRM$`, 'm'));
+  assert.match(o.out, new RegExp(`^WORKER qOver retired ctx 70% tickets: ${e} Laporan bulanan$`, 'm'));
+  assert.match(o.out, new RegExp(`^WORKER qSld idle ctx 20% tickets: ${c} SLD$`, 'm'));
+  assert.match(o.out, new RegExp(`^WORKER qFrmBusy busy on ${b} ctx \\?% tickets: ${b} FRM$`, 'm'));
+  assert.equal(o.out.trim().split('\n').length, 5);
+});
+
+test('§119: the worker brief names the related tickets whose Handoff to read', () => {
+  const r = repo();
+  const a = todo(r, 'Bagian satu');
+  submitted(r, a);
+  const n = todo(r, 'Bagian dua', ['--related', a]);
+  r.k('agent', n, 'worker', 'w2');
+  let o = r.k('brief', n, '--role', 'worker', { role: 'worker', agent: 'w2' });
+  assert.equal(o.code, 0, o.out);
+  assert.match(o.out, new RegExp(`^READ THE HANDOFF OF ${a} before you start`, 'm'));
+  assert.match(o.out, /Resumed for another ticket: your earlier ticket and its worktree are/);
+  const plain = todo(r, 'Bagian tiga');
+  r.k('agent', plain, 'worker', 'w3');
+  assert.doesNotMatch(r.k('brief', plain, '--role', 'worker', { role: 'worker', agent: 'w3' }).out, /READ THE HANDOFF/);
+});
+
 // ----- lessons (REC-5..8) -----
 
 test('lessons: workers add, the limit is checked, next asks the analyst to tidy', () => {
@@ -1170,7 +1238,7 @@ test('TNRCT4: only a debt label added after the accept, due at the ticket\'s mil
 test('help: every command explains itself', () => {
   const r = repo();
   const list = r.k('help').out;
-  for (const c of ['init', 'new', 'next', 'land', 'guard', 'context', 'questions', 'propose', 'dod-verdict', 'verdict', 'owner', 'amend', 'cancel', 'doctor', 'session-start', 'subagent-stop']) {
+  for (const c of ['init', 'new', 'next', 'land', 'guard', 'context', 'workers', 'questions', 'propose', 'dod-verdict', 'verdict', 'owner', 'amend', 'cancel', 'doctor', 'session-start', 'subagent-stop']) {
     assert.match(list, new RegExp(`^${c} `, 'm'));
     assert.match(r.k(c, '--help').out, /^agt .*\nWho: /);
   }

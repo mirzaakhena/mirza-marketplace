@@ -3,6 +3,7 @@
 import * as B from './board.mjs';
 import { stateOf, active, landQueue, blockers, cancelledBlockers, debtOwed, reviewStage, workMode, nextOrder } from './state.mjs';
 import { measure } from './context.mjs';
+import { workerIndex, ticketTag, ctxOf, isFree } from './cmd-workers.mjs';
 import { lessonLines, sinceGreen } from './cmd-board.mjs';
 import { reexamineText } from './cmd-dod.mjs';
 
@@ -18,16 +19,66 @@ export function nextLines(board) {
   const lines = [];
   const waits = [];
   const measured = new Map();
-  // AGT-45, AGT-47: an agent about to be used again is measured first.
-  const assign = (agent, role) => {
-    if (!agent) return 'new';
+  const measureOf = (agent) => {
     if (!measured.has(agent)) measured.set(agent, measure(board, agent));
-    const m = measured.get(agent);
+    return measured.get(agent);
+  };
+  // Workers already named on a line of this pass: one idle worker is not
+  // suggested for two tickets at once (§119).
+  const suggested = new Map();
+  // AGT-45, AGT-47: an agent about to be used again is measured first.
+  const assign = (agent, role, id) => {
+    if (!agent) return 'new';
+    const m = measureOf(agent);
     if (m?.retire) {
       lines.push(`RETIRE ${role} ${agent}: context ${m.pct}% is over context_limit ${m.limit}% (AGT-45); send a new agent`);
       return `new (retired ${agent})`;
     }
+    if (role === 'worker') suggested.set(agent, id);
     return `resume ${agent}${m ? ` (context ${m.pct}%)` : ''}`;
+  };
+  // AGT-40, AGT-42, AGT-43 (§119): a line that needs a new worker takes an
+  // idle worker of a related ticket, under the context limit; with none, it
+  // says new and lists at most two idle workers with what they served, and
+  // the foreman chooses. how: the line's word for the worker ('new', or
+  // 'new (retired X)'); idle: the suffix that goes at the end of the line.
+  // Assumption 7G07PJ: §119. A WORK line that needs a new worker (the owner's
+  // retry-new, a retired worker) is chosen the same way as a DOD line; a
+  // worker already recorded on the ticket itself is never a candidate. A
+  // worker resumed for its own ticket on an earlier line of the same pass
+  // counts as suggested: a related ticket then says new, naming where that
+  // worker goes. An over-limit related worker gets no RETIRE line: it is
+  // simply not chosen.
+  let index = null;
+  const related = (t) => new Set(B.loadAll(board).filter((o) => o.id !== t.id && (t.fm.related.includes(o.id) || o.fm.related.includes(t.id))).map((o) => o.id));
+  const newWorker = (t, how) => {
+    if (!index) index = workerIndex(board, measureOf);
+    const rel = related(t);
+    const others = index.filter((w) => !w.tickets.some((x) => x.id === t.id));
+    const relWorkers = others.filter((w) => w.tickets.some((x) => rel.has(x.id)));
+    const pick = relWorkers.find((w) => isFree(w) && !suggested.has(w.agent));
+    if (pick) {
+      suggested.set(pick.agent, t.id);
+      return { how: `reuse ${pick.agent} from ${pick.tickets.find((x) => rel.has(x.id)).id}${pick.m ? ` (ctx ${pick.m.pct}%)` : ''}`, idle: '' };
+    }
+    const busy = relWorkers.find((w) => w.busyOn);
+    const taken = relWorkers.find((w) => isFree(w) && suggested.has(w.agent));
+    if (busy) how += ` (related worker ${busy.agent} is busy on ${busy.busyOn}; or wait for it, AGT-43)`;
+    else if (taken) how += ` (related worker ${taken.agent} goes to ${suggested.get(taken.agent)} now; or wait for it, AGT-43)`;
+    const idle = others.filter((w) => isFree(w) && !suggested.has(w.agent)).slice(0, 2).map((w) => ({ w, n: Math.min(3, w.tickets.length) }));
+    return { how, idle };
+  };
+  // The idle suffix, cut so the whole line stays near 200 characters.
+  const withIdle = (line, idle) => {
+    if (!idle || !idle.length) return line;
+    const text = () => ` | idle: ${idle.map(({ w, n }) => `${w.agent} [${w.tickets.slice(0, n).map(ticketTag).join(', ')}] ${ctxOf(w)}`).join(', ')}`;
+    while ((line + text()).length > 200) {
+      const most = idle.reduce((a, b) => (b.n > a.n ? b : a));
+      if (most.n > 1) most.n--;
+      else if (idle.length > 1) idle.pop();
+      else break;
+    }
+    return line + text();
   };
   const sorted = [...tickets].sort(nextOrder(tickets));
 
@@ -59,7 +110,7 @@ export function nextLines(board) {
     // TNRCT4: accepted as is, its debt labels come before it lands.
     if (t.status === 'review' && t.fm.passed && s.accepted && debtOwed(board, t, s)) {
       if (s.agentAt.worker > s.need) waits.push(`WAIT ${t.id} worker ${s.worker}`);
-      else lines.push(`DEBT ${t.id} ${assign(s.worker, 'worker')}: accepted as is; its worker writes TechDebt Shortcut ${t.fm.milestone} labels naming ${t.id} for Done when ${s.accepted.unmet.join(',')}, label lines only, in one commit; then it lands (REV-21 c)`);
+      else lines.push(`DEBT ${t.id} ${assign(s.worker, 'worker', t.id)}: accepted as is; its worker writes TechDebt Shortcut ${t.fm.milestone} labels naming ${t.id} for Done when ${s.accepted.unmet.join(',')}, label lines only, in one commit; then it lands (REV-21 c)`);
       continue;
     }
     // AGT-44: a worker going round the same failure is replaced, even while
@@ -82,7 +133,10 @@ export function nextLines(board) {
               : backStage(rs);
       lines.push(`REVIEW ${t.id} ${stage} ${assign(s.reviewer, 'reviewer')}`);
     } else if (s.actor === 'worker' && t.status === 'in_progress') {
-      lines.push(`WORK ${t.id} ${assign(s.worker, 'worker')} ${workMode(board, t, s).why}`.trim());
+      let how = assign(s.worker, 'worker', t.id);
+      let idle = null;
+      if (how.startsWith('new')) ({ how, idle } = newWorker(t, how));
+      lines.push(withIdle(`WORK ${t.id} ${how} ${workMode(board, t, s).why}`.trim(), idle));
     } else if (s.actor === 'foreman' && s.stop) {
       lines.push(s.stop.kind === 'prerequisite'
         ? `PREREQ ${t.id}: ${s.stop.why} (${s.stop.at}); put its ticket first, or ask the analyst to write it, then agt set ${t.id} blocked_by=<id> (AGT-F5)`
@@ -102,21 +156,13 @@ export function nextLines(board) {
     lines.push(`START ${t.id}`);
     cap--;
   }
-  const workingAgents = new Map([...st.entries()].filter(([, s]) => s.working).map(([id, s]) => [s[s.actor], id]));
   for (const t of sorted.filter((x) => x.status === 'todo' && st.get(x.id).actor === 'worker' && !st.get(x.id).working)) {
     if (cap <= 0) break;
     const s = st.get(t.id);
-    let how;
-    if (s.worker) how = assign(s.worker, 'worker');
-    else {
-      // AGT-40, AGT-42: the worker of a related ticket is used again.
-      const rel = B.loadAll(board).filter((o) => o.id !== t.id && (t.fm.related.includes(o.id) || o.fm.related.includes(t.id)))
-        .map((o) => ({ o, w: stateOf(board, o).worker })).filter((x) => x.w).at(-1);
-      if (rel && workingAgents.has(rel.w)) how = `new (related worker ${rel.w} is busy on ${workingAgents.get(rel.w)}; or wait for it, AGT-43)`;
-      else if (rel) how = `${assign(rel.w, 'worker').replace(/^resume/, 'reuse')} from ${rel.o.id}`;
-      else how = 'new';
-    }
-    lines.push(`DOD ${t.id} ${how}`);
+    let how = assign(s.worker, 'worker', t.id);
+    let idle = null;
+    if (how.startsWith('new')) ({ how, idle } = newWorker(t, how));
+    lines.push(withIdle(`DOD ${t.id} ${how}`, idle));
     cap--;
   }
   // AGT-F15..F17: milestones reached, full tests, the gate.
