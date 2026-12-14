@@ -347,6 +347,9 @@ b.warn { color: var(--warn) }
 .replay input[type="range"] { flex: 1 1 14em; min-width: 10em; accent-color: var(--warn) }
 .replay select { font: inherit; padding: 3px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: var(--ink) }
 .replay .linkbtn { font-size: 13px }
+.replay .livebtn { font: inherit; font-size: 13px; font-weight: 650; padding: 6px 14px; min-height: 34px; border-radius: 8px; border: 1px solid var(--warn); background: var(--warn); color: var(--panel); cursor: pointer }
+.replay .livebtn:hover { filter: brightness(1.08) }
+.replay .livebtn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px }
 .replay .rspan { font: 11px var(--mono); color: var(--muted) }
 .replay .rnote { font-size: 12.5px; flex-basis: 100%; min-height: 1.4em; color: var(--muted) }
 .replay .rnote.newer { color: var(--warn); font-weight: 600 }

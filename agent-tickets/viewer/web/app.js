@@ -585,7 +585,7 @@ function replayBar() {
   const open = $('#r-open');
   if (open) open.hidden = !!R;
   if (!R) return fill(slot);
-  const exit = h('button', { class: 'linkbtn', id: 'r-exit', onclick: () => closeReplay() }, 'Back to live');
+  const exit = h('button', { class: 'livebtn', id: 'r-exit', onclick: () => closeReplay() }, '■ Back to live');
   const tag = h('span', { class: 'rtag', title: 'The board shows its history, not the board now' }, 'Replay · history');
   if (R.error) return fill(slot, h('div', { class: 'replay', role: 'group', 'aria-label': 'Replay' }, tag, h('span', { class: 'rnote bad' }, R.error), exit));
   if (!R.model) return fill(slot, h('div', { class: 'replay', role: 'group', 'aria-label': 'Replay' }, tag, h('span', { class: 'rnote' }, 'Reading the whole history…'), exit));
