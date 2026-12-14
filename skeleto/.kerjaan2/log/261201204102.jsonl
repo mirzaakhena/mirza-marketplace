@@ -1,0 +1,25 @@
+{"t":"2026-12-01 20:41:51","event":"created","status":"backlog","session":"4e8e444b-47b8-4ec4-b828-38ea17eb0301"}
+{"t":"2026-12-02 14:46:38","event":"moved","to":"todo","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"planner:ae5ef12156f985117"}
+{"t":"2026-12-02 14:46:59","event":"moved","to":"backlog","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 16:18:52","event":"moved","to":"todo","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"planner:ae5ef12156f985117"}
+{"t":"2026-12-02 16:27:52","event":"started","branch":"k2/261201204102-katalog-penolakan-aturan-yang","base":"37b86fe","contract":"d435783635c0","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 16:28:01","event":"agent","role":"worker","agent":"a9936c203a6edcbf6","step":"first:1:0:0","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 16:31:55","event":"test","by":"worker:a9936c203a6edcbf6","exit":0,"seconds":21,"fingerprint":null,"command":"npm run typecheck && npm test && npm run build","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 16:32:15","event":"check","n":1,"evidence":"Built the library example: 17 rules in rejections.html, one row per reachable throw with condition, error, use case and file:line; test counts them against the flow","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"worker:a9936c203a6edcbf6"}
+{"t":"2026-12-02 16:32:15","event":"check","n":2,"evidence":"Rules with no Step on the throw or its if are flagged and counted in a warning (11 of 17 for the library, 1 of 4 in the small example)","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"worker:a9936c203a6edcbf6"}
+{"t":"2026-12-02 16:32:15","event":"check","n":3,"evidence":"Rule title links to sequence.html#<useCase>/<line>; the sequence page marks the throw arrow of that line (data-line, hit class); scripts parse, but no browser run","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"worker:a9936c203a6edcbf6"}
+{"t":"2026-12-02 16:32:16","event":"check","n":4,"evidence":"rejectionView appended to VIEWS, in the nav; English labels, linkify on text, static, no external URL, no fixed width (assertFrame)","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"worker:a9936c203a6edcbf6"}
+{"t":"2026-12-02 16:32:16","event":"check","n":5,"evidence":"Tests in explorer/test/build.test.ts for the library example and a small second example; assertFrame covers both colour schemes; no new dependency","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"worker:a9936c203a6edcbf6"}
+{"t":"2026-12-02 16:32:16","event":"manual","key":"M1","n":6,"session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"worker:a9936c203a6edcbf6"}
+{"t":"2026-12-02 16:32:16","event":"assumption","key":"A1","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"worker:a9936c203a6edcbf6"}
+{"t":"2026-12-02 16:32:37","event":"test","by":"worker:a9936c203a6edcbf6","exit":0,"seconds":20,"fingerprint":"2e97eba64e35861f49ba57eb91b706463322ce1f","command":"npm run typecheck && npm test && npm run build","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 16:32:37","event":"submitted","commit":"88e1e57","lane":"standard","to":"review","files":8,"fingerprint":"2e97eba64e35861f49ba57eb91b706463322ce1f","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"worker:a9936c203a6edcbf6"}
+{"t":"2026-12-02 16:32:49","event":"agent","role":"reviewer","agent":"ae8b7d3971723f6ec","step":"review:1:0:0","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 16:33:43","event":"verdict","result":"pass","round":1,"commit":"88e1e57","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"reviewer:ae8b7d3971723f6ec"}
+{"t":"2026-12-02 16:33:54","event":"integrate","conflict":true,"session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 16:34:00","event":"agent","role":"worker","agent":"a9936c203a6edcbf6","step":"integrate:1:worker","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 16:34:39","event":"test","by":"worker:a9936c203a6edcbf6","exit":0,"seconds":20,"fingerprint":"447d1a1142dcbca66eb0ffcf31140db3b0e83d74","command":"npm run typecheck && npm test && npm run build","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 16:34:39","event":"integrated","commit":"5e5de42","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"worker:a9936c203a6edcbf6"}
+{"t":"2026-12-02 16:34:51","event":"agent","role":"reviewer","agent":"ae8b7d3971723f6ec","step":"integrate:1:reviewer","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 16:35:11","event":"verdict","result":"pass","integration":true,"commit":"5e5de42","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"reviewer:ae8b7d3971723f6ec"}
+{"t":"2026-12-02 16:35:19","event":"landed","branch":"k2/261201204102-katalog-penolakan-aturan-yang","files":["explorer/README.md","explorer/src/build.ts","explorer/src/flow.ts","explorer/src/type.ts","explorer/src/view/rejection.ts","explorer/src/view/sequence.ts","explorer/test/build.test.ts","explorer/test/example.expected.json"],"session":"e29e852a-1014-4fc9-945f-1ad72f958820"}

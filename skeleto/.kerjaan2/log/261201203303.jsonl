@@ -1,0 +1,3 @@
+{"t":"2026-12-01 20:33:09","event":"created","status":"backlog","session":"4e8e444b-47b8-4ec4-b828-38ea17eb0301"}
+{"t":"2026-12-01 20:50:39","event":"question","key":"Q1","blocking":true,"session":"4e8e444b-47b8-4ec4-b828-38ea17eb0301","by":"planner:a50b107de030d2a42"}
+{"t":"2026-12-02 11:34:52","event":"answer","key":"Q1","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}

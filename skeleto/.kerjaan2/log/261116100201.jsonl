@@ -1,0 +1,26 @@
+{"t":"2026-11-16 10:02:47","event":"created","status":"backlog","session":"a5f94a22-f2e2-40b1-b136-d1d17d270076"}
+{"t":"2026-11-16 10:08:50","event":"assumption","key":"A1","session":"a5f94a22-f2e2-40b1-b136-d1d17d270076","by":"planner:ad88212d34854d03a"}
+{"t":"2026-11-16 10:08:50","event":"assumption","key":"A2","session":"a5f94a22-f2e2-40b1-b136-d1d17d270076","by":"planner:ad88212d34854d03a"}
+{"t":"2026-11-16 10:08:50","event":"assumption","key":"A3","session":"a5f94a22-f2e2-40b1-b136-d1d17d270076","by":"planner:ad88212d34854d03a"}
+{"t":"2026-11-16 10:12:37","event":"moved","to":"todo","session":"a5f94a22-f2e2-40b1-b136-d1d17d270076","by":"planner:ad88212d34854d03a"}
+{"t":"2026-11-16 10:12:57","event":"started","branch":"k2/261116100201-project-skeleton-and-public","base":"819e63a","contract":"9d7867628961","session":"a5f94a22-f2e2-40b1-b136-d1d17d270076"}
+{"t":"2026-11-16 10:13:00","event":"agent","role":"worker","agent":"ae9a0b4de99c91a60","step":"first:1:0:0","session":"a5f94a22-f2e2-40b1-b136-d1d17d270076"}
+{"t":"2026-11-16 10:14:05","event":"test","by":"worker:ae9a0b4de99c91a60","exit":0,"seconds":3,"fingerprint":null,"command":"npm run typecheck && npm test && npm run build","session":"a5f94a22-f2e2-40b1-b136-d1d17d270076"}
+{"t":"2026-11-16 10:14:49","event":"assumption","key":"A4","session":"a5f94a22-f2e2-40b1-b136-d1d17d270076","by":"worker:ae9a0b4de99c91a60"}
+{"t":"2026-11-16 10:14:49","event":"assumption","key":"A5","session":"a5f94a22-f2e2-40b1-b136-d1d17d270076","by":"worker:ae9a0b4de99c91a60"}
+{"t":"2026-11-16 10:14:49","event":"check","n":1,"evidence":"Removed node_modules and dist, ran npm ci, then npm run typecheck, npm test and npm run build: all exit 0, 4 tests pass, git status clean afterwards","session":"a5f94a22-f2e2-40b1-b136-d1d17d270076","by":"worker:ae9a0b4de99c91a60"}
+{"t":"2026-11-16 10:14:49","event":"check","n":2,"evidence":"dist/index.js and dist/index.d.ts are built; index.d.ts re-exports exactly Context, ActionHandler, Decorator, FuncMetadata, WrapperHandler, SkeletoOptions, FuncInstanceMetadata, Skeleto and newContext; importing the built package shows the runtime names FuncInstanceMetadata, Skeleto, newContext only","session":"a5f94a22-f2e2-40b1-b136-d1d17d270076","by":"worker:ae9a0b4de99c91a60"}
+{"t":"2026-11-16 10:14:49","event":"check","n":3,"evidence":"grep for Payload, TypeField, DecoratorRule, FieldDecoratorRule and readTypeArguments over src, test, dist and the config files finds nothing","session":"a5f94a22-f2e2-40b1-b136-d1d17d270076","by":"worker:ae9a0b4de99c91a60"}
+{"t":"2026-11-16 10:14:49","event":"check","n":4,"evidence":"test/type.test.ts: one test checks empty data, empty trace id and a date between before/after timestamps; another mutates one context's data and sees the other still empty and a different object; both pass","session":"a5f94a22-f2e2-40b1-b136-d1d17d270076","by":"worker:ae9a0b4de99c91a60"}
+{"t":"2026-11-16 10:14:50","event":"check","n":5,"evidence":"package.json dependencies holds only ts-morph; devDependencies are typescript, tsx, @types/node; test script is tsx --test test/*.test.ts with node:test; grep for jest finds nothing","session":"a5f94a22-f2e2-40b1-b136-d1d17d270076","by":"worker:ae9a0b4de99c91a60"}
+{"t":"2026-11-16 10:14:50","event":"check","n":6,"evidence":"package.json has type module; tsconfig has strict true with module and moduleResolution NodeNext; relative imports end in .js; tsc --noEmit passes over src and test","session":"a5f94a22-f2e2-40b1-b136-d1d17d270076","by":"worker:ae9a0b4de99c91a60"}
+{"t":"2026-11-16 10:14:52","event":"test","by":"worker:ae9a0b4de99c91a60","exit":0,"seconds":1,"fingerprint":"f8b3e84ef29d481283c3abd887bda1796ec429ea","command":"npm run typecheck && npm test && npm run build","session":"a5f94a22-f2e2-40b1-b136-d1d17d270076"}
+{"t":"2026-11-16 10:14:52","event":"submitted","commit":"b192fb1","lane":"standard","to":"review","files":9,"fingerprint":"f8b3e84ef29d481283c3abd887bda1796ec429ea","session":"a5f94a22-f2e2-40b1-b136-d1d17d270076","by":"worker:ae9a0b4de99c91a60"}
+{"t":"2026-11-16 10:15:02","event":"agent","role":"reviewer","agent":"aa1851fc30cea8f72","step":"review:1:0:0","session":"a5f94a22-f2e2-40b1-b136-d1d17d270076"}
+{"t":"2026-11-16 10:16:44","event":"verdict","result":"pass","round":1,"commit":"b192fb1","session":"a5f94a22-f2e2-40b1-b136-d1d17d270076","by":"reviewer:aa1851fc30cea8f72"}
+{"t":"2026-11-16 10:16:53","event":"landed","branch":"k2/261116100201-project-skeleton-and-public","files":["package-lock.json","package.json","src/index.ts","src/skeleto.ts","src/type.ts","test/skeleto.test.ts","test/type.test.ts","tsconfig.build.json","tsconfig.json"],"session":"a5f94a22-f2e2-40b1-b136-d1d17d270076"}
+{"t":"2026-11-16 10:27:46","event":"assumption-confirmed","key":"A1","session":"a5f94a22-f2e2-40b1-b136-d1d17d270076"}
+{"t":"2026-11-16 10:27:46","event":"assumption-confirmed","key":"A3","session":"a5f94a22-f2e2-40b1-b136-d1d17d270076"}
+{"t":"2026-11-16 10:27:47","event":"assumption-confirmed","key":"A4","session":"a5f94a22-f2e2-40b1-b136-d1d17d270076"}
+{"t":"2026-11-16 10:27:47","event":"assumption-confirmed","key":"A5","session":"a5f94a22-f2e2-40b1-b136-d1d17d270076"}
+{"t":"2026-11-16 10:41:34","event":"assumption-confirmed","key":"A2","session":"a5f94a22-f2e2-40b1-b136-d1d17d270076"}

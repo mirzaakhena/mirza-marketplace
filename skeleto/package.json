@@ -1,0 +1,35 @@
+{
+  "name": "skeleto",
+  "version": "0.4.0",
+  "description": "Automatic binding of closure-based components marked with @Config, @Wrapper, @UseCase and @Gateway",
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts && npm test -w skeleto-explorer && npm test -w skeleto-express",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && npm run build -w skeleto-explorer && npm run build -w skeleto-express"
+  },
+  "dependencies": {
+    "ts-morph": "^28.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  },
+  "workspaces": [
+    "packages/explorer",
+    "packages/express"
+  ]
+}

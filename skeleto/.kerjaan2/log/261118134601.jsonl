@@ -1,0 +1,29 @@
+{"t":"2026-11-18 13:46:22","event":"created","status":"backlog","session":"0fca9853-b93c-465b-a1ae-5970ee22be25"}
+{"t":"2026-11-20 10:25:54","event":"question","key":"Q1","blocking":true,"session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"planner:a706f0db5180ac97d"}
+{"t":"2026-11-20 10:25:55","event":"question","key":"Q2","blocking":true,"session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"planner:a706f0db5180ac97d"}
+{"t":"2026-11-20 10:25:55","event":"assumption","key":"A1","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"planner:a706f0db5180ac97d"}
+{"t":"2026-11-20 10:25:55","event":"assumption","key":"A2","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"planner:a706f0db5180ac97d"}
+{"t":"2026-11-20 10:25:55","event":"assumption","key":"A3","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"planner:a706f0db5180ac97d"}
+{"t":"2026-11-20 10:26:03","event":"question","key":"Q3","blocking":true,"session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"planner:a706f0db5180ac97d"}
+{"t":"2026-11-20 13:57:54","event":"answer","key":"Q1","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 13:57:54","event":"answer","key":"Q2","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 13:57:55","event":"answer","key":"Q3","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:15:28","event":"moved","to":"todo","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"planner:a706f0db5180ac97d"}
+{"t":"2026-11-20 14:18:12","event":"started","branch":"k2/261118134601-state-why-an-application","base":"35e436e","contract":"f755949e2e56","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:18:19","event":"agent","role":"worker","agent":"a7a13c1a28f62b3d4","step":"first:1:0:0","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:19:21","event":"test","by":"worker:a7a13c1a28f62b3d4","exit":0,"seconds":11,"fingerprint":null,"command":"npm run typecheck && npm test && npm run build","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:19:28","event":"check","n":1,"evidence":"Read the new 'Built from use cases' section after 'Two levels': iceberg, complexity not importance; readme test pins it","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:a7a13c1a28f62b3d4"}
+{"t":"2026-11-20 14:19:28","event":"check","n":2,"evidence":"Section has a table of six parts under the waterline with the rules covering each; test passes","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:a7a13c1a28f62b3d4"}
+{"t":"2026-11-20 14:19:28","event":"check","n":3,"evidence":"B1 Optional, B2 Mandatory, B3 Mandatory, B4 Optional, each with Why; test asserts levels","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:a7a13c1a28f62b3d4"}
+{"t":"2026-11-20 14:19:29","event":"check","n":4,"evidence":"Section says agreed Request and Response let frontend and backend be built at the same time; test asserts it","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:a7a13c1a28f62b3d4"}
+{"t":"2026-11-20 14:19:29","event":"check","n":5,"evidence":"Renumbered all rules (old n to n+4) in BEST_PRACTICES, REVIEW_CHECKLIST, tests; new test checks numbering is 1..35 and every B citation exists; TECHNICAL_PRACTICES and README had none","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:a7a13c1a28f62b3d4"}
+{"t":"2026-11-20 14:19:29","event":"check","n":6,"evidence":"Banned list in readme test extended with frontend framework names; passes on BEST_PRACTICES.md","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:a7a13c1a28f62b3d4"}
+{"t":"2026-11-20 14:19:29","event":"check","n":7,"evidence":"Four rows added to REVIEW_CHECKLIST with levels; k2 test passes (typecheck, test, build)","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:a7a13c1a28f62b3d4"}
+{"t":"2026-11-20 14:19:39","event":"test","by":"worker:a7a13c1a28f62b3d4","exit":0,"seconds":9,"fingerprint":"7970153922ce36b0c467868e283959626ada10d7","command":"npm run typecheck && npm test && npm run build","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:19:39","event":"submitted","commit":"01c1f57","lane":"standard","to":"review","files":3,"fingerprint":"7970153922ce36b0c467868e283959626ada10d7","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:a7a13c1a28f62b3d4"}
+{"t":"2026-11-20 14:19:50","event":"agent","role":"reviewer","agent":"a85bd52a9f493d150","step":"review:1:0:0","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:21:50","event":"verdict","result":"pass","round":1,"commit":"01c1f57","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"reviewer:a85bd52a9f493d150"}
+{"t":"2026-11-20 14:22:07","event":"landed","branch":"k2/261118134601-state-why-an-application","files":["BEST_PRACTICES.md","REVIEW_CHECKLIST.md","test/readme.test.ts"],"session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 20:23:13","event":"assumption-confirmed","key":"A1","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 20:23:13","event":"assumption-confirmed","key":"A2","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 20:23:13","event":"assumption-confirmed","key":"A3","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}

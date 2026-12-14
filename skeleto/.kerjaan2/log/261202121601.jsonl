@@ -1,0 +1,19 @@
+{"t":"2026-12-02 12:16:30","event":"created","status":"backlog","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 12:23:00","event":"moved","to":"todo","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 12:23:01","event":"started","branch":"k2/261202121601-batas-lingkup-skeleto-dituliskan","base":"6884713","contract":"78c6ae0ae678","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 12:23:06","event":"agent","role":"worker","agent":"a53e279c23bac73a8","step":"first:1:0:0","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 12:26:17","event":"test","by":"worker:a53e279c23bac73a8","exit":1,"seconds":13,"fingerprint":null,"command":"npm run typecheck && npm test && npm run build","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 12:26:55","event":"test","by":"worker:a53e279c23bac73a8","exit":0,"seconds":16,"fingerprint":null,"command":"npm run typecheck && npm test && npm run build","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 12:27:01","event":"check","n":1,"evidence":"Scope statement in CLAUDE.md 1.1, docs/README.md Lingkup, pengembangan.md Batas lingkup, SKILL.md; npm test passes","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"worker:a53e279c23bac73a8"}
+{"t":"2026-12-02 12:27:01","event":"check","n":2,"evidence":"DEV-16 rewritten as minimal constraints on the prototype; import type moved to new optional DEV-21 for TypeScript webapp prototypes; grep shows no remaining mockup-as-part-of-Skeleto wording","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"worker:a53e279c23bac73a8"}
+{"t":"2026-12-02 12:27:01","event":"check","n":3,"evidence":"TEMUAN.md section 21 item 22 records the 2026-12-02 decision, inference by agents, multi-language direction","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"worker:a53e279c23bac73a8"}
+{"t":"2026-12-02 12:27:01","event":"check","n":4,"evidence":"Approved sentence verbatim in TEMUAN.md and DEV-17; new test asserts both; two contracts distinguished","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"worker:a53e279c23bac73a8"}
+{"t":"2026-12-02 12:27:01","event":"check","n":5,"evidence":"docs/README.md, REVIEW_CHECKLIST.md, SKILL.md, numbering test updated; npm run typecheck, test, build pass","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"worker:a53e279c23bac73a8"}
+{"t":"2026-12-02 12:27:06","event":"assumption","key":"A1","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"worker:a53e279c23bac73a8"}
+{"t":"2026-12-02 12:27:24","event":"test","by":"worker:a53e279c23bac73a8","exit":0,"seconds":16,"fingerprint":"cb3fe5762e8a29421abf64490ba326d5b5cb4940","command":"npm run typecheck && npm test && npm run build","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 12:27:24","event":"submitted","commit":"6777307","lane":"standard","to":"review","files":8,"fingerprint":"cb3fe5762e8a29421abf64490ba326d5b5cb4940","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"worker:a53e279c23bac73a8"}
+{"t":"2026-12-02 12:27:35","event":"agent","role":"reviewer","agent":"a95ec90071ceef631","step":"review:1:0:0","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 12:28:09","event":"verdict","result":"pass","round":1,"commit":"6777307","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"reviewer:a95ec90071ceef631"}
+{"t":"2026-12-02 12:28:17","event":"manual","key":"M1","n":5,"session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 12:28:18","event":"landed","branch":"k2/261202121601-batas-lingkup-skeleto-dituliskan","files":["CLAUDE.md","REVIEW_CHECKLIST.md","TEMUAN.md","docs/README.md","docs/konsep/controller.md","docs/proses/pengembangan.md","skills/skeleto/SKILL.md","test/readme.test.ts"],"session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 12:59:16","event":"manual-ok","key":"M1","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}

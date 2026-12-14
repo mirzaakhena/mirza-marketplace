@@ -1,0 +1,14 @@
+{"t":"2026-12-04 12:58:52","event":"created","status":"backlog","session":"13063fee-4442-43f2-afed-b2d416d04dd2"}
+{"t":"2026-12-04 13:32:46","event":"moved","to":"todo","session":"13063fee-4442-43f2-afed-b2d416d04dd2","by":"planner:abb95e8bf972957bb"}
+{"t":"2026-12-04 13:46:41","event":"started","branch":"k2/261204125801-tanda-utang-notifikasi-berpindah","base":"2ff465d","contract":"64cd329e0919","session":"13063fee-4442-43f2-afed-b2d416d04dd2"}
+{"t":"2026-12-04 13:46:46","event":"agent","role":"worker","agent":"ac515f96cc250e932","step":"first:1:0:0","session":"13063fee-4442-43f2-afed-b2d416d04dd2"}
+{"t":"2026-12-04 13:47:29","event":"test","by":"worker:ac515f96cc250e932","exit":0,"seconds":28,"fingerprint":"3caae6bf5bcda7820eccc71decd3de9f3bee9395","command":"npm run typecheck && npm test && npm run build","session":"13063fee-4442-43f2-afed-b2d416d04dd2"}
+{"t":"2026-12-04 13:47:33","event":"check","n":2,"evidence":"GW-18 and skill SKILL.md now state the marker moves to the empty gateway implementation on build","session":"13063fee-4442-43f2-afed-b2d416d04dd2","by":"worker:ac515f96cc250e932"}
+{"t":"2026-12-04 13:47:33","event":"check","n":3,"evidence":"GW-18 checklist row now checks built use cases no longer hold the marker","session":"13063fee-4442-43f2-afed-b2d416d04dd2","by":"worker:ac515f96cc250e932"}
+{"t":"2026-12-04 13:47:34","event":"check","n":4,"evidence":"TEMUAN.md section 30 records the decision","session":"13063fee-4442-43f2-afed-b2d416d04dd2","by":"worker:ac515f96cc250e932"}
+{"t":"2026-12-04 13:47:34","event":"manual","key":"M1","n":1,"session":"13063fee-4442-43f2-afed-b2d416d04dd2","by":"worker:ac515f96cc250e932"}
+{"t":"2026-12-04 13:47:34","event":"submitted","commit":"24d8585","lane":"standard","to":"review","files":4,"fingerprint":"3caae6bf5bcda7820eccc71decd3de9f3bee9395","session":"13063fee-4442-43f2-afed-b2d416d04dd2","by":"worker:ac515f96cc250e932"}
+{"t":"2026-12-04 13:47:42","event":"agent","role":"reviewer","agent":"a497b40e5adbcba90","step":"review:1:0:0","session":"13063fee-4442-43f2-afed-b2d416d04dd2"}
+{"t":"2026-12-04 13:48:22","event":"verdict","result":"pass","round":1,"commit":"24d8585","session":"13063fee-4442-43f2-afed-b2d416d04dd2","by":"reviewer:a497b40e5adbcba90"}
+{"t":"2026-12-04 13:54:07","event":"manual-ok","key":"M1","session":"13063fee-4442-43f2-afed-b2d416d04dd2"}
+{"t":"2026-12-04 13:54:16","event":"landed","branch":"k2/261204125801-tanda-utang-notifikasi-berpindah","files":["REVIEW_CHECKLIST.md","TEMUAN.md","docs/konsep/gateway.md","skills/skeleto/SKILL.md"],"session":"13063fee-4442-43f2-afed-b2d416d04dd2"}

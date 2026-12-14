@@ -1,0 +1,14 @@
+{"t":"2026-12-06 22:08:52","event":"created","status":"backlog","session":"5fb0387d-cf80-4770-8453-8779d91faa45"}
+{"t":"2026-12-06 22:14:53","event":"moved","to":"todo","session":"5fb0387d-cf80-4770-8453-8779d91faa45"}
+{"t":"2026-12-06 22:14:56","event":"started","branch":"k2/261206220801-trim-docs-readme-md","base":"e1a3321","contract":"bd09e5184121","session":"5fb0387d-cf80-4770-8453-8779d91faa45"}
+{"t":"2026-12-06 22:15:00","event":"agent","role":"worker","agent":"a838a40e49f53aea4","step":"first:1:0:0","session":"5fb0387d-cf80-4770-8453-8779d91faa45"}
+{"t":"2026-12-06 22:16:06","event":"test","by":"worker:a838a40e49f53aea4","exit":0,"seconds":32,"fingerprint":"3c3cb33748742878993f8fd2063c79e58d6304ed","command":"npm run typecheck && npm test && npm run build","session":"5fb0387d-cf80-4770-8453-8779d91faa45"}
+{"t":"2026-12-06 22:16:10","event":"check","n":1,"evidence":"README is 95 lines, each section once (Lingkup merged)","session":"5fb0387d-cf80-4770-8453-8779d91faa45","by":"worker:a838a40e49f53aea4"}
+{"t":"2026-12-06 22:16:10","event":"check","n":2,"evidence":"Lines 101-173 moved verbatim to TEMUAN.md section 36","session":"5fb0387d-cf80-4770-8453-8779d91faa45","by":"worker:a838a40e49f53aea4"}
+{"t":"2026-12-06 22:16:10","event":"check","n":3,"evidence":"grep finds no link to the old table; README Status points to TEMUAN 36 only as history","session":"5fb0387d-cf80-4770-8453-8779d91faa45","by":"worker:a838a40e49f53aea4"}
+{"t":"2026-12-06 22:16:10","event":"check","n":4,"evidence":"Table now in TEMUAN.md; checklist sentence removed","session":"5fb0387d-cf80-4770-8453-8779d91faa45","by":"worker:a838a40e49f53aea4"}
+{"t":"2026-12-06 22:16:10","event":"check","n":5,"evidence":"readme test reads TEMUAN.md; k2 test passed","session":"5fb0387d-cf80-4770-8453-8779d91faa45","by":"worker:a838a40e49f53aea4"}
+{"t":"2026-12-06 22:16:11","event":"submitted","commit":"7183179","lane":"standard","to":"review","files":4,"fingerprint":"3c3cb33748742878993f8fd2063c79e58d6304ed","session":"5fb0387d-cf80-4770-8453-8779d91faa45","by":"worker:a838a40e49f53aea4"}
+{"t":"2026-12-06 22:16:16","event":"agent","role":"reviewer","agent":"ae31c77b2e37bb2f1","step":"review:1:0:0","session":"5fb0387d-cf80-4770-8453-8779d91faa45"}
+{"t":"2026-12-06 22:16:46","event":"verdict","result":"pass","round":1,"commit":"7183179","session":"5fb0387d-cf80-4770-8453-8779d91faa45","by":"reviewer:ae31c77b2e37bb2f1"}
+{"t":"2026-12-06 22:16:55","event":"landed","branch":"k2/261206220801-trim-docs-readme-md","files":["REVIEW_CHECKLIST.md","TEMUAN.md","docs/README.md","test/readme.test.ts"],"session":"5fb0387d-cf80-4770-8453-8779d91faa45"}

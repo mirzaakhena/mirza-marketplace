@@ -1,0 +1,23 @@
+{"t":"2026-12-07 04:57:51","event":"created","status":"backlog","session":"5fb0387d-cf80-4770-8453-8779d91faa45"}
+{"t":"2026-12-09 11:55:36","event":"moved","to":"todo","session":"5fb0387d-cf80-4770-8453-8779d91faa45"}
+{"t":"2026-12-09 11:55:37","event":"started","branch":"k2/261207045701-one-owner-at-a","base":"e69d412","contract":"0dfcfe2620c2","session":"5fb0387d-cf80-4770-8453-8779d91faa45"}
+{"t":"2026-12-09 11:55:42","event":"agent","role":"worker","agent":"afa083ba149e98a48","step":"first:1:0:0","session":"5fb0387d-cf80-4770-8453-8779d91faa45"}
+{"t":"2026-12-09 11:56:49","event":"test","by":"worker:afa083ba149e98a48","exit":0,"seconds":42,"fingerprint":null,"command":"npm run typecheck && npm test && npm run build","session":"5fb0387d-cf80-4770-8453-8779d91faa45"}
+{"t":"2026-12-09 11:56:55","event":"assumption","key":"A1","session":"5fb0387d-cf80-4770-8453-8779d91faa45","by":"worker:afa083ba149e98a48"}
+{"t":"2026-12-09 11:56:55","event":"check","n":1,"evidence":"DEV-32 added to pengembangan.md naming shared things and what a second session does","session":"5fb0387d-cf80-4770-8453-8779d91faa45","by":"worker:afa083ba149e98a48"}
+{"t":"2026-12-09 11:56:55","event":"check","n":2,"evidence":"Rule defines owner (home area via new<Entity>, main Core, Recommendation), parallel emphasis, look-before-adding always","session":"5fb0387d-cf80-4770-8453-8779d91faa45","by":"worker:afa083ba149e98a48"}
+{"t":"2026-12-09 11:56:55","event":"check","n":3,"evidence":"Example dueAt vs deadline on Loan with what should have happened","session":"5fb0387d-cf80-4770-8453-8779d91faa45","by":"worker:afa083ba149e98a48"}
+{"t":"2026-12-09 11:56:55","event":"check","n":4,"evidence":"Checklist row DEV-32 with Reviewer","session":"5fb0387d-cf80-4770-8453-8779d91faa45","by":"worker:afa083ba149e98a48"}
+{"t":"2026-12-09 11:56:56","event":"check","n":5,"evidence":"SKILL.md one line cites DEV-32","session":"5fb0387d-cf80-4770-8453-8779d91faa45","by":"worker:afa083ba149e98a48"}
+{"t":"2026-12-09 11:56:56","event":"check","n":6,"evidence":"Rule says DEV-13 unchanged; read against DEV-13 text","session":"5fb0387d-cf80-4770-8453-8779d91faa45","by":"worker:afa083ba149e98a48"}
+{"t":"2026-12-09 11:56:56","event":"check","n":7,"evidence":"k2 test passed; numbering test updated","session":"5fb0387d-cf80-4770-8453-8779d91faa45","by":"worker:afa083ba149e98a48"}
+{"t":"2026-12-09 11:57:30","event":"test","by":"worker:afa083ba149e98a48","exit":0,"seconds":33,"fingerprint":"4fd0ac16a4d7284c77b1177387243b3cf79bb7be","command":"npm run typecheck && npm test && npm run build","session":"5fb0387d-cf80-4770-8453-8779d91faa45"}
+{"t":"2026-12-09 11:57:30","event":"submitted","commit":"e5705eb","lane":"standard","to":"review","files":4,"fingerprint":"4fd0ac16a4d7284c77b1177387243b3cf79bb7be","session":"5fb0387d-cf80-4770-8453-8779d91faa45","by":"worker:afa083ba149e98a48"}
+{"t":"2026-12-09 11:57:51","event":"agent","role":"reviewer","agent":"ac54b939602c3dde2","step":"review:1:0:0","session":"5fb0387d-cf80-4770-8453-8779d91faa45"}
+{"t":"2026-12-09 11:58:34","event":"test","by":"reviewer:ac54b939602c3dde2","exit":0,"seconds":33,"fingerprint":"fdbbf2581720c9a2120ad7b35cf7556dc7a596db","command":"npm run typecheck && npm test && npm run build","session":"5fb0387d-cf80-4770-8453-8779d91faa45"}
+{"t":"2026-12-09 11:58:40","event":"moved","to":"in_progress","why":"the branch moved during review (e5705eb → 0b35d79)","session":"5fb0387d-cf80-4770-8453-8779d91faa45","by":"reviewer:ac54b939602c3dde2"}
+{"t":"2026-12-09 11:58:48","event":"agent","role":"worker","agent":"afa083ba149e98a48","step":"resubmit:1:0:1","session":"5fb0387d-cf80-4770-8453-8779d91faa45"}
+{"t":"2026-12-09 11:58:54","event":"submitted","commit":"0b35d79","lane":"standard","to":"review","files":5,"fingerprint":"fdbbf2581720c9a2120ad7b35cf7556dc7a596db","session":"5fb0387d-cf80-4770-8453-8779d91faa45","by":"worker:afa083ba149e98a48"}
+{"t":"2026-12-09 11:59:02","event":"agent","role":"reviewer","agent":"ac54b939602c3dde2","step":"review:1:1:0","session":"5fb0387d-cf80-4770-8453-8779d91faa45"}
+{"t":"2026-12-09 11:59:13","event":"verdict","result":"pass","round":1,"commit":"0b35d79","session":"5fb0387d-cf80-4770-8453-8779d91faa45","by":"reviewer:ac54b939602c3dde2"}
+{"t":"2026-12-09 11:59:19","event":"landed","branch":"k2/261207045701-one-owner-at-a","files":["REVIEW_CHECKLIST.md","docs/README.md","docs/proses/pengembangan.md","skills/skeleto/SKILL.md","test/readme.test.ts"],"session":"5fb0387d-cf80-4770-8453-8779d91faa45"}

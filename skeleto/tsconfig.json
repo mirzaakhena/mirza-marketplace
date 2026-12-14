@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "types": ["node"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true,
+    "paths": { "skeleto": ["./src/index.ts"], "skeleto-express": ["./packages/express/src/index.ts"] }
+  },
+  "include": ["src", "test", "packages/explorer/src", "packages/explorer/test", "packages/express/src", "packages/express/test", "packages/express/example"]
+}

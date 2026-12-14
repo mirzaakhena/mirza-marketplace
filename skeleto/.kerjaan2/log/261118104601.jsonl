@@ -1,0 +1,42 @@
+{"t":"2026-11-18 10:46:56","event":"created","status":"backlog","session":"0fca9853-b93c-465b-a1ae-5970ee22be25"}
+{"t":"2026-11-18 11:05:52","event":"question","key":"Q1","blocking":true,"session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"planner:ad05b25952d82f413"}
+{"t":"2026-11-18 11:05:52","event":"question","key":"Q2","blocking":true,"session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"planner:ad05b25952d82f413"}
+{"t":"2026-11-18 11:05:52","event":"question","key":"Q3","blocking":true,"session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"planner:ad05b25952d82f413"}
+{"t":"2026-11-18 11:05:53","event":"question","key":"Q4","blocking":true,"session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"planner:ad05b25952d82f413"}
+{"t":"2026-11-18 11:05:53","event":"question","key":"Q5","blocking":true,"session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"planner:ad05b25952d82f413"}
+{"t":"2026-11-18 11:05:53","event":"question","key":"Q6","blocking":true,"session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"planner:ad05b25952d82f413"}
+{"t":"2026-11-18 11:05:53","event":"question","key":"Q7","blocking":true,"session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"planner:ad05b25952d82f413"}
+{"t":"2026-11-18 11:05:53","event":"assumption","key":"A1","session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"planner:ad05b25952d82f413"}
+{"t":"2026-11-18 11:05:53","event":"assumption","key":"A2","session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"planner:ad05b25952d82f413"}
+{"t":"2026-11-18 11:06:03","event":"question","key":"Q8","blocking":true,"session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"planner:ad05b25952d82f413"}
+{"t":"2026-11-18 11:06:03","event":"question","key":"Q9","blocking":true,"session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"planner:ad05b25952d82f413"}
+{"t":"2026-11-18 11:06:49","event":"question","key":"Q10","blocking":true,"session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"planner:ad05b25952d82f413"}
+{"t":"2026-11-18 11:18:22","event":"answer","key":"Q1","session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"planner:ad05b25952d82f413"}
+{"t":"2026-11-18 11:18:22","event":"answer","key":"Q2","session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"planner:ad05b25952d82f413"}
+{"t":"2026-11-18 11:18:22","event":"answer","key":"Q3","session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"planner:ad05b25952d82f413"}
+{"t":"2026-11-18 11:18:22","event":"answer","key":"Q4","session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"planner:ad05b25952d82f413"}
+{"t":"2026-11-18 11:18:22","event":"answer","key":"Q5","session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"planner:ad05b25952d82f413"}
+{"t":"2026-11-18 11:18:22","event":"answer","key":"Q6","session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"planner:ad05b25952d82f413"}
+{"t":"2026-11-18 11:18:22","event":"answer","key":"Q7","session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"planner:ad05b25952d82f413"}
+{"t":"2026-11-18 11:18:22","event":"answer","key":"Q8","session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"planner:ad05b25952d82f413"}
+{"t":"2026-11-18 11:18:23","event":"answer","key":"Q9","session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"planner:ad05b25952d82f413"}
+{"t":"2026-11-18 11:18:23","event":"answer","key":"Q10","session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"planner:ad05b25952d82f413"}
+{"t":"2026-11-18 11:18:43","event":"moved","to":"todo","session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"planner:ad05b25952d82f413"}
+{"t":"2026-11-18 11:19:07","event":"started","branch":"k2/261118104601-rework-the-readme-example","base":"b63992f","contract":"e07dde592e22","session":"0fca9853-b93c-465b-a1ae-5970ee22be25"}
+{"t":"2026-11-18 11:19:13","event":"agent","role":"worker","agent":"ac919b2c6e1409900","step":"first:1:0:0","session":"0fca9853-b93c-465b-a1ae-5970ee22be25"}
+{"t":"2026-11-18 11:35:45","event":"test","by":"worker:ac919b2c6e1409900","exit":0,"seconds":10,"fingerprint":null,"command":"npm run typecheck && npm test && npm run build","session":"0fca9853-b93c-465b-a1ae-5970ee22be25"}
+{"t":"2026-11-18 11:36:01","event":"check","n":1,"evidence":"README test 'every component function ... impl' checks all marked functions; example has implConnection, implDatabase, implLogger, implLogWrapper, implTransactionWrapper, implLockWarehouses, implSaveWarehouses, implNotifyWarehouses, implStockTransfer","session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"worker:ac919b2c6e1409900"}
+{"t":"2026-11-18 11:36:02","event":"check","n":2,"evidence":"Ran main.ts: StockTransfer metadata lists UseCase, Transaction, Audit; all three gateways list Gateway; src/markers.ts exports MARKERS, main.ts passes decorators: MARKERS; the @Transction typo test still stops startup","session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"worker:ac919b2c6e1409900"}
+{"t":"2026-11-18 11:36:02","event":"check","n":3,"evidence":"StockTransfer is ActionHandler<StockTransferRequest, StockTransferResponse>; main.ts prints { fromUnits: 7, toUnits: 3 }, no entity","session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"worker:ac919b2c6e1409900"}
+{"t":"2026-11-18 11:36:02","event":"check","n":4,"evidence":"newWarehouse in src/entity/warehouse.ts; transfer validates and returns spread copies; test asserts transfer, gateways and use case never call newWarehouse and the use case writes no entity literal","session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"worker:ac919b2c6e1409900"}
+{"t":"2026-11-18 11:36:02","event":"check","n":5,"evidence":"Gateways get Database = (ctx) => Transaction reading ctx.data.transaction; transactions.ts fixture shows one begin for nested actions (joined), queued effect runs after commit, dropped on rollback, context cleared","session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"worker:ac919b2c6e1409900"}
+{"t":"2026-11-18 11:36:02","event":"check","n":6,"evidence":"LockWarehouses dedupes and sorts ids and locks each until commit/rollback; README names a locking read (SELECT ... FOR UPDATE); race.ts fixture: 2x6 units from 10 plus a reverse transfer gives exactly one conflict; manually verified that without the lock both succeed and without sorting it deadlocks","session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"worker:ac919b2c6e1409900"}
+{"t":"2026-11-18 11:36:03","event":"check","n":7,"evidence":"BusinessError with kind union in src/entity/error.ts; main.ts prints 'refused: warehouse south holds 3 units, not 50' via a kind-to-answer map; log output lists only StockTransfer enter/leave","session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"worker:ac919b2c6e1409900"}
+{"t":"2026-11-18 11:36:03","event":"check","n":8,"evidence":"README output block generated from the real run and asserted equal by the README test; ban list now readTypeArguments, @Controller, @RequestPart, payload; k2 test passed","session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"worker:ac919b2c6e1409900"}
+{"t":"2026-11-18 11:36:20","event":"test","by":"worker:ac919b2c6e1409900","exit":0,"seconds":7,"fingerprint":"464c8b3b754ff35b8c2738f434f91112fad115dc","command":"npm run typecheck && npm test && npm run build","session":"0fca9853-b93c-465b-a1ae-5970ee22be25"}
+{"t":"2026-11-18 11:36:21","event":"submitted","commit":"ab70129","lane":"standard","to":"review","files":3,"fingerprint":"464c8b3b754ff35b8c2738f434f91112fad115dc","session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"worker:ac919b2c6e1409900"}
+{"t":"2026-11-18 11:36:47","event":"agent","role":"reviewer","agent":"af85b810831c91ef6","step":"review:1:0:0","session":"0fca9853-b93c-465b-a1ae-5970ee22be25"}
+{"t":"2026-11-18 11:38:26","event":"verdict","result":"pass","round":1,"commit":"ab70129","session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"reviewer:af85b810831c91ef6"}
+{"t":"2026-11-18 11:38:40","event":"landed","branch":"k2/261118104601-rework-the-readme-example","files":["BEST_PRACTICES.md","README.md","test/readme.test.ts"],"session":"0fca9853-b93c-465b-a1ae-5970ee22be25"}
+{"t":"2026-11-18 12:22:59","event":"assumption-confirmed","key":"A1","session":"0fca9853-b93c-465b-a1ae-5970ee22be25"}
+{"t":"2026-11-18 12:22:59","event":"assumption-confirmed","key":"A2","session":"0fca9853-b93c-465b-a1ae-5970ee22be25"}

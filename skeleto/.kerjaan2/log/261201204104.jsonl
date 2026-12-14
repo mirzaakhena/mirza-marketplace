@@ -1,0 +1,27 @@
+{"t":"2026-12-01 20:41:53","event":"created","status":"backlog","session":"4e8e444b-47b8-4ec4-b828-38ea17eb0301"}
+{"t":"2026-12-01 20:50:39","event":"question","key":"Q1","blocking":true,"session":"4e8e444b-47b8-4ec4-b828-38ea17eb0301","by":"planner:a50b107de030d2a42"}
+{"t":"2026-12-02 13:44:19","event":"answer","key":"Q1","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 14:46:37","event":"assumption","key":"A1","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"planner:ae5ef12156f985117"}
+{"t":"2026-12-02 14:46:38","event":"moved","to":"todo","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"planner:ae5ef12156f985117"}
+{"t":"2026-12-02 14:47:05","event":"started","branch":"k2/261201204104-peta-kompleksitas-use-case","base":"4d932dd","contract":"841053e7e569","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 14:47:14","event":"agent","role":"worker","agent":"a66848413d0c1a03f","step":"first:1:0:0","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 14:48:50","event":"test","by":"worker:a66848413d0c1a03f","exit":1,"seconds":19,"fingerprint":null,"command":"npm run typecheck && npm test && npm run build","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 14:49:19","event":"test","by":"worker:a66848413d0c1a03f","exit":0,"seconds":17,"fingerprint":null,"command":"npm run typecheck && npm test && npm run build","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 14:49:38","event":"test","by":"worker:a66848413d0c1a03f","exit":0,"seconds":17,"fingerprint":null,"command":"npm run typecheck && npm test && npm run build","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 14:49:50","event":"check","n":1,"evidence":"Built the example: 16 rows sorted by score descending, counts from flow + owner markers; test asserts order and a hand-counted fixture (6)","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"worker:a66848413d0c1a03f"}
+{"t":"2026-12-02 14:49:51","event":"check","n":2,"evidence":"Weights and kinds live in explorer/src/complexity.ts; page prints the formula from them; threshold input defaults to 15 and flags rows live","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"worker:a66848413d0c1a03f"}
+{"t":"2026-12-02 14:49:51","event":"check","n":3,"evidence":"Actor and entity selects, sortable column headers, bar links to sequence.html#use case; asserted in HTML tests (sorting/filter script not run in a browser)","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"worker:a66848413d0c1a03f"}
+{"t":"2026-12-02 14:49:51","event":"check","n":4,"evidence":"complexityView appended to VIEWS, in nav bar and index card; English labels, linkify on titles, no external URL; frame test checks no fixed width","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"worker:a66848413d0c1a03f"}
+{"t":"2026-12-02 14:49:51","event":"check","n":5,"evidence":"Two build tests (library example, BRANCHY fixture); assertFrame covers both colour schemes; npm test passes","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"worker:a66848413d0c1a03f"}
+{"t":"2026-12-02 14:49:52","event":"manual","key":"M1","n":6,"session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"worker:a66848413d0c1a03f"}
+{"t":"2026-12-02 14:50:27","event":"test","by":"worker:a66848413d0c1a03f","exit":0,"seconds":25,"fingerprint":"9d5c26389eacfb8da01b141bcfb2aacc08758d5c","command":"npm run typecheck && npm test && npm run build","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 14:50:27","event":"submitted","commit":"3f87b5c","lane":"standard","to":"review","files":5,"fingerprint":"9d5c26389eacfb8da01b141bcfb2aacc08758d5c","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"worker:a66848413d0c1a03f"}
+{"t":"2026-12-02 14:50:38","event":"agent","role":"reviewer","agent":"a3935cb69889a5828","step":"review:1:0:0","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 14:51:35","event":"verdict","result":"pass","round":1,"commit":"3f87b5c","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"reviewer:a3935cb69889a5828"}
+{"t":"2026-12-02 14:51:44","event":"integrate","conflict":true,"session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 14:51:49","event":"agent","role":"worker","agent":"a66848413d0c1a03f","step":"integrate:1:worker","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 14:52:21","event":"test","by":"worker:a66848413d0c1a03f","exit":0,"seconds":17,"fingerprint":"db68a18071c2f62e06fda3f8bf47967a7921cd09","command":"npm run typecheck && npm test && npm run build","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 14:52:21","event":"integrated","commit":"1b2c6ec","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"worker:a66848413d0c1a03f"}
+{"t":"2026-12-02 14:52:28","event":"agent","role":"reviewer","agent":"a3935cb69889a5828","step":"integrate:1:reviewer","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 14:52:39","event":"verdict","result":"pass","integration":true,"commit":"1b2c6ec","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"reviewer:a3935cb69889a5828"}
+{"t":"2026-12-02 14:52:46","event":"landed","branch":"k2/261201204104-peta-kompleksitas-use-case","files":["explorer/src/build.ts","explorer/src/complexity.ts","explorer/src/view/complexity.ts","explorer/src/view/sequence.ts","explorer/test/build.test.ts"],"session":"e29e852a-1014-4fc9-945f-1ad72f958820"}

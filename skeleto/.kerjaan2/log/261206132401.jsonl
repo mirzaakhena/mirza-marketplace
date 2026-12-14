@@ -1,0 +1,15 @@
+{"t":"2026-12-06 13:24:49","event":"created","status":"backlog","session":"8f09821f-e7bb-4a74-8645-ee2d6af642fc"}
+{"t":"2026-12-06 13:25:02","event":"moved","to":"todo","session":"8f09821f-e7bb-4a74-8645-ee2d6af642fc"}
+{"t":"2026-12-06 13:25:04","event":"started","branch":"k2/261206132401-impact-page-entity-menu","base":"583dcf2","contract":"e2b871c1f1f9","session":"8f09821f-e7bb-4a74-8645-ee2d6af642fc"}
+{"t":"2026-12-06 13:25:09","event":"agent","role":"worker","agent":"ae90b130c0dbdd7d9","step":"first:1:0:0","session":"8f09821f-e7bb-4a74-8645-ee2d6af642fc"}
+{"t":"2026-12-06 13:26:23","event":"check","n":1,"evidence":"Built impact.html: grid with vertical tab menu left, panels right; build test asserts the layout markup","session":"8f09821f-e7bb-4a74-8645-ee2d6af642fc","by":"worker:ae90b130c0dbdd7d9"}
+{"t":"2026-12-06 13:26:23","event":"check","n":2,"evidence":"Every entity still has a button with its count; No entity button kept; build tests pass","session":"8f09821f-e7bb-4a74-8645-ee2d6af642fc","by":"worker:ae90b130c0dbdd7d9"}
+{"t":"2026-12-06 13:26:24","event":"check","n":3,"evidence":"Single-entity state types render only the button; multi-entity types keep a heading; tests assert both","session":"8f09821f-e7bb-4a74-8645-ee2d6af642fc","by":"worker:ae90b130c0dbdd7d9"}
+{"t":"2026-12-06 13:26:24","event":"check","n":4,"evidence":"tabScript unchanged: ids and hash links still open the panel; panels sit in a separate column so the menu does not move (sticky)","session":"8f09821f-e7bb-4a74-8645-ee2d6af642fc","by":"worker:ae90b130c0dbdd7d9"}
+{"t":"2026-12-06 13:26:24","event":"check","n":5,"evidence":"CSS: menu sticky with max-height and overflow-y auto; under 46em the grid becomes one column. Judged from CSS, not viewed in a browser","session":"8f09821f-e7bb-4a74-8645-ee2d6af642fc","by":"worker:ae90b130c0dbdd7d9"}
+{"t":"2026-12-06 13:26:24","event":"manual","key":"M1","n":6,"session":"8f09821f-e7bb-4a74-8645-ee2d6af642fc","by":"worker:ae90b130c0dbdd7d9"}
+{"t":"2026-12-06 13:26:57","event":"test","by":"worker:ae90b130c0dbdd7d9","exit":0,"seconds":30,"fingerprint":"ca4e2fedb11da1d256c491d6e3fe5cc9db89613b","command":"npm run typecheck && npm test && npm run build","session":"8f09821f-e7bb-4a74-8645-ee2d6af642fc"}
+{"t":"2026-12-06 13:26:57","event":"submitted","commit":"d998e58","lane":"standard","to":"review","files":2,"fingerprint":"ca4e2fedb11da1d256c491d6e3fe5cc9db89613b","session":"8f09821f-e7bb-4a74-8645-ee2d6af642fc","by":"worker:ae90b130c0dbdd7d9"}
+{"t":"2026-12-06 13:27:04","event":"agent","role":"reviewer","agent":"a25b2223d94a9b265","step":"review:1:0:0","session":"8f09821f-e7bb-4a74-8645-ee2d6af642fc"}
+{"t":"2026-12-06 13:27:59","event":"verdict","result":"pass","round":1,"commit":"d998e58","session":"8f09821f-e7bb-4a74-8645-ee2d6af642fc","by":"reviewer:a25b2223d94a9b265"}
+{"t":"2026-12-06 13:28:05","event":"landed","branch":"k2/261206132401-impact-page-entity-menu","files":["packages/explorer/src/view/impact.ts","packages/explorer/test/build.test.ts"],"session":"8f09821f-e7bb-4a74-8645-ee2d6af642fc"}

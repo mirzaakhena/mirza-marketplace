@@ -1,0 +1,27 @@
+{"t":"2026-11-22 10:12:23","event":"created","status":"backlog","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 10:14:29","event":"question","key":"Q1","blocking":true,"session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"planner:a86166739ad1b0bea"}
+{"t":"2026-11-22 10:14:29","event":"question","key":"Q2","blocking":true,"session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"planner:a86166739ad1b0bea"}
+{"t":"2026-11-22 10:14:39","event":"assumption","key":"A1","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"planner:a86166739ad1b0bea"}
+{"t":"2026-11-22 10:14:39","event":"assumption","key":"A2","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"planner:a86166739ad1b0bea"}
+{"t":"2026-11-22 10:35:47","event":"answer","key":"Q1","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 10:35:47","event":"answer","key":"Q2","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 10:40:56","event":"assumption","key":"A3","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"planner:a86166739ad1b0bea"}
+{"t":"2026-11-22 10:41:02","event":"moved","to":"todo","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"planner:a86166739ad1b0bea"}
+{"t":"2026-11-22 10:51:34","event":"started","branch":"k2/261122101202-layer-wrappers-in-the","base":"bcdb4e0","contract":"529d0b6f1c3b","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 10:51:40","event":"agent","role":"worker","agent":"a0312fbb94e166a11","step":"first:1:0:0","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 10:53:22","event":"test","by":"worker:a0312fbb94e166a11","exit":1,"seconds":11,"fingerprint":null,"command":"npm run typecheck && npm test && npm run build","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 10:53:34","event":"test","by":"worker:a0312fbb94e166a11","exit":1,"seconds":9,"fingerprint":null,"command":"npm run typecheck && npm test && npm run build","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 10:53:46","event":"test","by":"worker:a0312fbb94e166a11","exit":1,"seconds":9,"fingerprint":null,"command":"npm run typecheck && npm test && npm run build","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 10:54:26","event":"check","n":1,"evidence":"New skeleto.test.ts test with three wrappers in one file (Zebra, apple, Middle): call trace is Middle, apple, Zebra, SaveUser; passes","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"worker:a0312fbb94e166a11"}
+{"t":"2026-11-22 10:54:26","event":"check","n":2,"evidence":"New test with wrappers in b.ts and a.ts: a.ts wrappers are inside b.ts wrappers (trace OuterTwo, OuterOne, InnerTwo, InnerOne); passes","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"worker:a0312fbb94e166a11"}
+{"t":"2026-11-22 10:54:26","event":"check","n":3,"evidence":"Scanner tests: every main marker incl. @Wrapper with {\"ordinal\": 10}, -10, 1 etc gives '@X takes no data, but has ...'; passes","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"worker:a0312fbb94e166a11"}
+{"t":"2026-11-22 10:54:27","event":"check","n":4,"evidence":"CLAUDE.md 4.4/4.7/section 8 rewritten; new readme.test.ts test checks the rule text and that no public document matches /ordinal/i; passes","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"worker:a0312fbb94e166a11"}
+{"t":"2026-11-22 10:54:27","event":"check","n":5,"evidence":"README example reordered (gateway, transaction, audit) with output updated; docs/teknis/wrapper.md WRP-5, komponen.md, TECHNICAL_PRACTICES T11/T26 updated; one wrappers file stated optional; README example run by test and matches","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"worker:a0312fbb94e166a11"}
+{"t":"2026-11-22 10:54:37","event":"test","by":"worker:a0312fbb94e166a11","exit":0,"seconds":10,"fingerprint":"dfdb52a278deea50b83ee617ebeb4b0f198fdb72","command":"npm run typecheck && npm test && npm run build","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 10:54:37","event":"submitted","commit":"f51235f","lane":"standard","to":"review","files":10,"fingerprint":"dfdb52a278deea50b83ee617ebeb4b0f198fdb72","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"worker:a0312fbb94e166a11"}
+{"t":"2026-11-22 10:54:49","event":"agent","role":"reviewer","agent":"a85b31518d6f821f5","step":"review:1:0:0","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 10:55:48","event":"verdict","result":"pass","round":1,"commit":"f51235f","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"reviewer:a85b31518d6f821f5"}
+{"t":"2026-11-22 10:55:59","event":"landed","branch":"k2/261122101202-layer-wrappers-in-the","files":["CLAUDE.md","README.md","TECHNICAL_PRACTICES.md","docs/teknis/komponen.md","docs/teknis/wrapper.md","src/scanner.ts","src/skeleto.ts","test/readme.test.ts","test/scanner.test.ts","test/skeleto.test.ts"],"session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 11:02:14","event":"assumption-overturned","key":"A1","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 11:02:14","event":"assumption-overturned","key":"A2","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 11:02:15","event":"assumption-confirmed","key":"A3","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}

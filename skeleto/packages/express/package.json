@@ -1,0 +1,24 @@
+{
+  "name": "skeleto-express",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Turns Skeleto use cases into Express routes: the HTTP edge of an application, outside the core",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "express": "^5.1.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0"
+  },
+  "files": [
+    "dist"
+  ],
+  "main": "dist/packages/express/src/index.js",
+  "types": "dist/packages/express/src/index.d.ts"
+}

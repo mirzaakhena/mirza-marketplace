@@ -1,0 +1,29 @@
+{"t":"2026-11-20 13:58:19","event":"created","status":"backlog","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:01:37","event":"question","key":"Q1","blocking":true,"session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"planner:a706f0db5180ac97d"}
+{"t":"2026-11-20 14:01:37","event":"question","key":"Q2","blocking":true,"session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"planner:a706f0db5180ac97d"}
+{"t":"2026-11-20 14:01:37","event":"question","key":"Q3","blocking":true,"session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"planner:a706f0db5180ac97d"}
+{"t":"2026-11-20 14:01:37","event":"question","key":"Q4","blocking":true,"session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"planner:a706f0db5180ac97d"}
+{"t":"2026-11-20 14:01:37","event":"question","key":"Q5","blocking":true,"session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"planner:a706f0db5180ac97d"}
+{"t":"2026-11-20 14:01:37","event":"assumption","key":"A1","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"planner:a706f0db5180ac97d"}
+{"t":"2026-11-20 14:01:37","event":"assumption","key":"A2","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"planner:a706f0db5180ac97d"}
+{"t":"2026-11-20 14:14:44","event":"answer","key":"Q1","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:14:44","event":"answer","key":"Q2","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:14:44","event":"answer","key":"Q3","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:14:44","event":"answer","key":"Q4","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:14:44","event":"answer","key":"Q5","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:17:54","event":"moved","to":"todo","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"planner:a706f0db5180ac97d"}
+{"t":"2026-11-20 14:36:12","event":"started","branch":"k2/261120135803-let-outside-tools-read","base":"632a2bd","contract":"bcdfaa1e78ad","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:36:18","event":"agent","role":"worker","agent":"a65b4ae00b9d4d686","step":"first:1:0:0","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:40:46","event":"check","n":1,"evidence":"TECHNICAL_PRACTICES.md has a section on what a tool may rely on (container, dependencies, markers, type names, observer key); a test checks its content","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:a65b4ae00b9d4d686"}
+{"t":"2026-11-20 14:40:46","event":"check","n":2,"evidence":"README example has GatewayWrapper (ordinal -10); README output test passes with exactly one added container line, nothing else changed","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:a65b4ae00b9d4d686"}
+{"t":"2026-11-20 14:40:47","event":"check","n":3,"evidence":"New test runs the use case with an observer: three gateway calls reach it with name and input in order, result equals the documented one","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:a65b4ae00b9d4d686"}
+{"t":"2026-11-20 14:40:47","event":"check","n":4,"evidence":"gaps.test.ts documented in REVIEW_CHECKLIST.md as T27; tests prove pass on a closed map and failure for a gap without marker/decision, an unknown id, and a marker with no map","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:a65b4ae00b9d4d686"}
+{"t":"2026-11-20 14:40:47","event":"check","n":5,"evidence":"git status shows no change under src/; practice text names no application or tool (test asserts it)","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:a65b4ae00b9d4d686"}
+{"t":"2026-11-20 14:40:47","event":"check","n":6,"evidence":"Checklist has T26 and T27 rows, machine list updated; npm run typecheck and readme tests pass (46)","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:a65b4ae00b9d4d686"}
+{"t":"2026-11-20 14:40:59","event":"test","by":"worker:a65b4ae00b9d4d686","exit":0,"seconds":11,"fingerprint":"58e91b9cf3d3528ee06e9cd059be7bfcbcf78fe2","command":"npm run typecheck && npm test && npm run build","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:40:59","event":"submitted","commit":"1889fe6","lane":"standard","to":"review","files":4,"fingerprint":"58e91b9cf3d3528ee06e9cd059be7bfcbcf78fe2","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:a65b4ae00b9d4d686"}
+{"t":"2026-11-20 14:41:10","event":"agent","role":"reviewer","agent":"a1b924e76cda457d0","step":"review:1:0:0","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:42:54","event":"verdict","result":"pass","round":1,"commit":"1889fe6","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"reviewer:a1b924e76cda457d0"}
+{"t":"2026-11-20 14:43:05","event":"landed","branch":"k2/261120135803-let-outside-tools-read","files":["README.md","REVIEW_CHECKLIST.md","TECHNICAL_PRACTICES.md","test/readme.test.ts"],"session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 20:23:13","event":"assumption-confirmed","key":"A1","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 20:23:13","event":"assumption-confirmed","key":"A2","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}

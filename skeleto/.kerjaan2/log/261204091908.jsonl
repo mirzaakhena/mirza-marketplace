@@ -1,0 +1,30 @@
+{"t":"2026-12-04 09:19:03","event":"created","status":"backlog","session":"13063fee-4442-43f2-afed-b2d416d04dd2"}
+{"t":"2026-12-04 09:24:23","event":"assumption","key":"A1","session":"13063fee-4442-43f2-afed-b2d416d04dd2","by":"planner:abb95e8bf972957bb"}
+{"t":"2026-12-04 09:25:12","event":"question","key":"Q1","blocking":true,"session":"13063fee-4442-43f2-afed-b2d416d04dd2","by":"planner:abb95e8bf972957bb"}
+{"t":"2026-12-04 09:25:12","event":"question","key":"Q2","blocking":true,"session":"13063fee-4442-43f2-afed-b2d416d04dd2","by":"planner:abb95e8bf972957bb"}
+{"t":"2026-12-04 09:25:12","event":"question","key":"Q3","blocking":true,"session":"13063fee-4442-43f2-afed-b2d416d04dd2","by":"planner:abb95e8bf972957bb"}
+{"t":"2026-12-04 09:25:12","event":"assumption","key":"A2","session":"13063fee-4442-43f2-afed-b2d416d04dd2","by":"planner:abb95e8bf972957bb"}
+{"t":"2026-12-04 10:37:15","event":"answer","key":"Q1","session":"13063fee-4442-43f2-afed-b2d416d04dd2"}
+{"t":"2026-12-04 10:42:02","event":"answer","key":"Q2","session":"13063fee-4442-43f2-afed-b2d416d04dd2"}
+{"t":"2026-12-04 10:42:02","event":"answer","key":"Q3","session":"13063fee-4442-43f2-afed-b2d416d04dd2"}
+{"t":"2026-12-04 11:24:49","event":"moved","to":"todo","session":"13063fee-4442-43f2-afed-b2d416d04dd2","by":"planner:abb95e8bf972957bb"}
+{"t":"2026-12-04 11:39:08","event":"started","branch":"k2/261204091908-notifikasi-lewat-gateway-effect","base":"076bda4","contract":"5c934dd26624","session":"13063fee-4442-43f2-afed-b2d416d04dd2"}
+{"t":"2026-12-04 11:39:13","event":"agent","role":"worker","agent":"a02c7b250e90f2afb","step":"first:1:0:0","session":"13063fee-4442-43f2-afed-b2d416d04dd2"}
+{"t":"2026-12-04 11:40:50","event":"test","by":"worker:a02c7b250e90f2afb","exit":0,"seconds":24,"fingerprint":"a673a9436252938bf4210153e1b34bc2565dc5b7","command":"npm run typecheck && npm test && npm run build","session":"13063fee-4442-43f2-afed-b2d416d04dd2"}
+{"t":"2026-12-04 11:40:57","event":"manual","key":"M1","n":1,"session":"13063fee-4442-43f2-afed-b2d416d04dd2","by":"worker:a02c7b250e90f2afb"}
+{"t":"2026-12-04 11:40:57","event":"check","n":2,"evidence":"GW-18 in docs/konsep/gateway.md with code excerpt of the real example use case, marker form, and 3-step evolution to outbox/broker with a listening controller; cross-row in use-case.md, REVIEW_CHECKLIST.md, docs/README.md; k2 test passed","session":"13063fee-4442-43f2-afed-b2d416d04dd2","by":"worker:a02c7b250e90f2afb"}
+{"t":"2026-12-04 11:40:57","event":"check","n":3,"evidence":"skills/skeleto/SKILL.md has a bullet on GW-18: write the effect gateway call with empty impl marked Planned Notifications","session":"13063fee-4442-43f2-afed-b2d416d04dd2","by":"worker:a02c7b250e90f2afb"}
+{"t":"2026-12-04 11:40:57","event":"check","n":4,"evidence":"agents/modeler.md has a Notifications bullet: writes '// TechDebt Planned Notifications: <who is told what>' with file and line evidence in report, no gateway; unclear cases become a gap","session":"13063fee-4442-43f2-afed-b2d416d04dd2","by":"worker:a02c7b250e90f2afb"}
+{"t":"2026-12-04 11:40:57","event":"check","n":5,"evidence":"GW-18 states one gateway per entity, Publish<Entity>Event, as a suggested default, not machine-checked","session":"13063fee-4442-43f2-afed-b2d416d04dd2","by":"worker:a02c7b250e90f2afb"}
+{"t":"2026-12-04 11:40:57","event":"check","n":6,"evidence":"TEMUAN.md section 26","session":"13063fee-4442-43f2-afed-b2d416d04dd2","by":"worker:a02c7b250e90f2afb"}
+{"t":"2026-12-04 11:40:58","event":"submitted","commit":"9e15905","lane":"standard","to":"review","files":7,"fingerprint":"a673a9436252938bf4210153e1b34bc2565dc5b7","session":"13063fee-4442-43f2-afed-b2d416d04dd2","by":"worker:a02c7b250e90f2afb"}
+{"t":"2026-12-04 11:41:02","event":"agent","role":"reviewer","agent":"a0e30398f3ff90caf","step":"review:1:0:0","session":"13063fee-4442-43f2-afed-b2d416d04dd2"}
+{"t":"2026-12-04 11:42:37","event":"verdict","result":"pass","round":1,"commit":"9e15905","session":"13063fee-4442-43f2-afed-b2d416d04dd2","by":"reviewer:a0e30398f3ff90caf"}
+{"t":"2026-12-04 12:52:29","event":"manual-ok","key":"M1","session":"13063fee-4442-43f2-afed-b2d416d04dd2"}
+{"t":"2026-12-04 12:52:30","event":"integrate","conflict":true,"session":"13063fee-4442-43f2-afed-b2d416d04dd2"}
+{"t":"2026-12-04 12:52:35","event":"agent","role":"worker","agent":"a02c7b250e90f2afb","step":"integrate:1:worker","session":"13063fee-4442-43f2-afed-b2d416d04dd2"}
+{"t":"2026-12-04 12:53:08","event":"test","by":"worker:a02c7b250e90f2afb","exit":0,"seconds":23,"fingerprint":"30b416239224420d41cc1fc1bf7ee1d28734c9c4","command":"npm run typecheck && npm test && npm run build","session":"13063fee-4442-43f2-afed-b2d416d04dd2"}
+{"t":"2026-12-04 12:53:08","event":"integrated","commit":"926cb2f","session":"13063fee-4442-43f2-afed-b2d416d04dd2","by":"worker:a02c7b250e90f2afb"}
+{"t":"2026-12-04 12:53:17","event":"agent","role":"reviewer","agent":"a0e30398f3ff90caf","step":"integrate:1:reviewer","session":"13063fee-4442-43f2-afed-b2d416d04dd2"}
+{"t":"2026-12-04 12:53:36","event":"verdict","result":"pass","integration":true,"commit":"926cb2f","session":"13063fee-4442-43f2-afed-b2d416d04dd2","by":"reviewer:a0e30398f3ff90caf"}
+{"t":"2026-12-04 12:53:43","event":"landed","branch":"k2/261204091908-notifikasi-lewat-gateway-effect","files":["REVIEW_CHECKLIST.md","TEMUAN.md","agents/modeler.md","docs/README.md","docs/konsep/gateway.md","docs/konsep/use-case.md","skills/skeleto/SKILL.md"],"session":"13063fee-4442-43f2-afed-b2d416d04dd2"}

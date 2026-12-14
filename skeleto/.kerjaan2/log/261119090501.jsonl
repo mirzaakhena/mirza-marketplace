@@ -1,0 +1,33 @@
+{"t":"2026-11-19 09:05:15","event":"created","status":"backlog","session":"0fca9853-b93c-465b-a1ae-5970ee22be25"}
+{"t":"2026-11-20 10:26:20","event":"question","key":"Q1","blocking":true,"session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"planner:a706f0db5180ac97d"}
+{"t":"2026-11-20 10:26:20","event":"question","key":"Q2","blocking":true,"session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"planner:a706f0db5180ac97d"}
+{"t":"2026-11-20 10:26:20","event":"question","key":"Q3","blocking":true,"session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"planner:a706f0db5180ac97d"}
+{"t":"2026-11-20 10:26:21","event":"question","key":"Q4","blocking":true,"session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"planner:a706f0db5180ac97d"}
+{"t":"2026-11-20 10:26:21","event":"assumption","key":"A1","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"planner:a706f0db5180ac97d"}
+{"t":"2026-11-20 10:26:21","event":"assumption","key":"A2","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"planner:a706f0db5180ac97d"}
+{"t":"2026-11-20 10:26:21","event":"assumption","key":"A3","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"planner:a706f0db5180ac97d"}
+{"t":"2026-11-20 13:57:55","event":"answer","key":"Q1","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 13:57:55","event":"answer","key":"Q2","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 13:57:55","event":"answer","key":"Q3","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 13:57:55","event":"answer","key":"Q4","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:15:29","event":"moved","to":"todo","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"planner:a706f0db5180ac97d"}
+{"t":"2026-11-20 14:22:24","event":"started","branch":"k2/261119090501-write-development-process-md","base":"fb15362","contract":"cb8eeec6c47b","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:22:35","event":"agent","role":"worker","agent":"a23f9196d58299851","step":"first:1:0:0","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:23:51","event":"test","by":"worker:a23f9196d58299851","exit":1,"seconds":1,"fingerprint":null,"command":"npm run typecheck && npm test && npm run build","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:23:54","event":"test","by":"worker:a23f9196d58299851","exit":1,"seconds":0,"fingerprint":null,"command":"npm run typecheck && npm test && npm run build","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:24:16","event":"test","by":"worker:a23f9196d58299851","exit":0,"seconds":11,"fingerprint":null,"command":"npm run typecheck && npm test && npm run build","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:24:23","event":"check","n":1,"evidence":"DEVELOPMENT_PROCESS.md has P1-P8 for the five steps in order, each with level and Why; test checks the format","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:a23f9196d58299851"}
+{"t":"2026-11-20 14:24:23","event":"check","n":2,"evidence":"P2 (unit and three questions) and P3 (owner decides) are rules of their own","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:a23f9196d58299851"}
+{"t":"2026-11-20 14:24:23","event":"check","n":3,"evidence":"P7 table gives stub, assumed to exist, simplified, each with what is recorded","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:a23f9196d58299851"}
+{"t":"2026-11-20 14:24:23","event":"check","n":4,"evidence":"P4 and P5 name docs/AREAS.md and docs/GLOSSARY.md with table samples; P5 requires every entity and area name in the glossary","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:a23f9196d58299851"}
+{"t":"2026-11-20 14:24:23","event":"check","n":5,"evidence":"Relation section in the file; BEST_PRACTICES.md and the README link to it, pinned by a test","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:a23f9196d58299851"}
+{"t":"2026-11-20 14:24:23","event":"check","n":6,"evidence":"Test bans kerjaan, k2, ticket, board and product names in the file; samples use no application","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:a23f9196d58299851"}
+{"t":"2026-11-20 14:24:23","event":"check","n":7,"evidence":"Checklist has a Development process table (P4, P5 Reviewer, rest Process); readme test pins rows, levels and the split; k2 test passed","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:a23f9196d58299851"}
+{"t":"2026-11-20 14:24:46","event":"test","by":"worker:a23f9196d58299851","exit":0,"seconds":9,"fingerprint":"e2c075438a16685660673022563afb96d505dee4","command":"npm run typecheck && npm test && npm run build","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:24:46","event":"submitted","commit":"b432e66","lane":"standard","to":"review","files":5,"fingerprint":"e2c075438a16685660673022563afb96d505dee4","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:a23f9196d58299851"}
+{"t":"2026-11-20 14:25:03","event":"agent","role":"reviewer","agent":"a8bf5dc098c16c1ef","step":"review:1:0:0","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:26:27","event":"verdict","result":"pass","round":1,"commit":"b432e66","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"reviewer:a8bf5dc098c16c1ef"}
+{"t":"2026-11-20 14:26:40","event":"landed","branch":"k2/261119090501-write-development-process-md","files":["BEST_PRACTICES.md","DEVELOPMENT_PROCESS.md","README.md","REVIEW_CHECKLIST.md","test/readme.test.ts"],"session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 20:23:13","event":"assumption-confirmed","key":"A1","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 20:23:13","event":"assumption-confirmed","key":"A2","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 20:23:13","event":"assumption-confirmed","key":"A3","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}

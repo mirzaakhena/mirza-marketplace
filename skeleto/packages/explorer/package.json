@@ -1,0 +1,26 @@
+{
+  "name": "skeleto-explorer",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Reads a Skeleto application from its code and comments (JSDoc markers) into plain data",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "skeleto-explorer": "dist/packages/explorer/src/cli.js"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "rm -rf .skeleto && tsx --test test/*.test.ts",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "ts-morph": "^28.0.0"
+  },
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    "./transition": "./dist/packages/explorer/src/transition.js",
+    "./reporter": "./dist/packages/explorer/src/reporter.js"
+  }
+}

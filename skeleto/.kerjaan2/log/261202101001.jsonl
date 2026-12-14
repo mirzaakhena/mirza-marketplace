@@ -1,0 +1,12 @@
+{"t":"2026-12-02 10:10:34","event":"created","status":"backlog","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 10:10:35","event":"moved","to":"todo","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 10:10:35","event":"started","branch":"k2/261202101001-id-di-tabel-viewer","base":"d2a94fc","contract":"b8b736275704","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 10:10:40","event":"agent","role":"worker","agent":"a8a31a399158d8cad","step":"first:1:0:0","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 10:11:11","event":"test","by":"worker:a8a31a399158d8cad","exit":0,"seconds":18,"fingerprint":"b4fb13e6e27c56def86b3d79798bdf98bc42aff6","command":"npm run typecheck && npm test && npm run build","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 10:11:32","event":"test","by":"worker:a8a31a399158d8cad","exit":0,"seconds":16,"fingerprint":null,"command":"npm run typecheck && npm test && npm run build","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 10:11:37","event":"check","n":1,"evidence":"Id cells now <code class=id> with white-space:nowrap; build test asserts it on queue.html for MHE4PG and no plain id code cells; only the Queue page shows ids in tables","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"worker:a8a31a399158d8cad"}
+{"t":"2026-12-02 10:11:38","event":"check","n":2,"evidence":"Existing .scroll{overflow-x:auto} wrapper takes the overflow; test asserts it; no fixed width added","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"worker:a8a31a399158d8cad"}
+{"t":"2026-12-02 10:11:38","event":"manual","key":"M1","n":3,"session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"worker:a8a31a399158d8cad"}
+{"t":"2026-12-02 10:11:55","event":"test","by":"worker:a8a31a399158d8cad","exit":0,"seconds":16,"fingerprint":"743c3a7e2a1667b2069fdcda23383838735ebcc5","command":"npm run typecheck && npm test && npm run build","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 10:11:55","event":"submitted","commit":"6d2892b","lane":"light","to":"review","passed":true,"files":3,"fingerprint":"743c3a7e2a1667b2069fdcda23383838735ebcc5","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"worker:a8a31a399158d8cad"}
+{"t":"2026-12-02 10:12:04","event":"landed","branch":"k2/261202101001-id-di-tabel-viewer","files":["explorer/src/view/queue.ts","explorer/src/view/style.ts","explorer/test/build.test.ts"],"session":"e29e852a-1014-4fc9-945f-1ad72f958820"}

@@ -1,0 +1,16 @@
+{"t":"2026-12-06 13:24:49","event":"created","status":"backlog","session":"8f09821f-e7bb-4a74-8645-ee2d6af642fc"}
+{"t":"2026-12-06 13:30:48","event":"moved","to":"todo","session":"8f09821f-e7bb-4a74-8645-ee2d6af642fc"}
+{"t":"2026-12-06 13:32:47","event":"started","branch":"k2/261206132403-sequence-page-use-case","base":"409973a","contract":"a163d994cd02","session":"8f09821f-e7bb-4a74-8645-ee2d6af642fc"}
+{"t":"2026-12-06 13:32:51","event":"agent","role":"worker","agent":"ac79c994984bd47fb","step":"first:1:0:0","session":"8f09821f-e7bb-4a74-8645-ee2d6af642fc"}
+{"t":"2026-12-06 14:14:50","event":"test","by":"worker:ac79c994984bd47fb","exit":0,"seconds":31,"fingerprint":"eda63191fb4f33a81781dbdb2428917fa46bd978","command":"npm run typecheck && npm test && npm run build","session":"8f09821f-e7bb-4a74-8645-ee2d6af642fc"}
+{"t":"2026-12-06 14:14:56","event":"check","n":1,"evidence":"Built viewer, drove it in headless Chrome: menu on the left (screenshot), combo box gone, grid 270px + content; arrows kept","session":"8f09821f-e7bb-4a74-8645-ee2d6af642fc","by":"worker:ac79c994984bd47fb"}
+{"t":"2026-12-06 14:14:56","event":"check","n":2,"evidence":"Opens with 15 of 16 built in menu, checkbox unchecked; checking gives 16 with the unbuilt one, unchecking back to 15","session":"8f09821f-e7bb-4a74-8645-ee2d6af642fc","by":"worker:ac79c994984bd47fb"}
+{"t":"2026-12-06 14:14:56","event":"check","n":3,"evidence":"Unbuilt use case shows (not built yet) in the menu; clicking it shows the skeleton notice on the right","session":"8f09821f-e7bb-4a74-8645-ee2d6af642fc","by":"worker:ac79c994984bd47fb"}
+{"t":"2026-12-06 14:14:56","event":"check","n":4,"evidence":"Search (loan -> 5), actor filter (8), status planned (1, switches checkbox on) narrow the menu; count still shown","session":"8f09821f-e7bb-4a74-8645-ee2d6af642fc","by":"worker:ac79c994984bd47fb"}
+{"t":"2026-12-06 14:14:56","event":"check","n":5,"evidence":"Opening sequence.html#implExtendLoan fresh: checkbox on, use case shown and in menu","session":"8f09821f-e7bb-4a74-8645-ee2d6af642fc","by":"worker:ac79c994984bd47fb"}
+{"t":"2026-12-06 14:14:56","event":"check","n":6,"evidence":"Menu overflow-y auto and scrolls in screenshot; at 500px width the layout becomes one column","session":"8f09821f-e7bb-4a74-8645-ee2d6af642fc","by":"worker:ac79c994984bd47fb"}
+{"t":"2026-12-06 14:14:56","event":"manual","key":"M1","n":7,"session":"8f09821f-e7bb-4a74-8645-ee2d6af642fc","by":"worker:ac79c994984bd47fb"}
+{"t":"2026-12-06 14:14:57","event":"submitted","commit":"b0bb491","lane":"standard","to":"review","files":2,"fingerprint":"eda63191fb4f33a81781dbdb2428917fa46bd978","session":"8f09821f-e7bb-4a74-8645-ee2d6af642fc","by":"worker:ac79c994984bd47fb"}
+{"t":"2026-12-06 14:15:07","event":"agent","role":"reviewer","agent":"a75132e89390063fd","step":"review:1:0:0","session":"8f09821f-e7bb-4a74-8645-ee2d6af642fc"}
+{"t":"2026-12-06 14:16:16","event":"verdict","result":"pass","round":1,"commit":"b0bb491","session":"8f09821f-e7bb-4a74-8645-ee2d6af642fc","by":"reviewer:a75132e89390063fd"}
+{"t":"2026-12-06 14:16:22","event":"landed","branch":"k2/261206132403-sequence-page-use-case","files":["packages/explorer/src/view/sequence.ts","packages/explorer/test/build.test.ts"],"session":"8f09821f-e7bb-4a74-8645-ee2d6af642fc"}

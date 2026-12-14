@@ -1,0 +1,9 @@
+{
+  "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
+  "name": "skeleto",
+  "description": "Skills and an agent for building applications on Skeleto, the framework that binds closure-based components marked with @Config, @Wrapper, @UseCase and @Gateway.",
+  "version": "0.4.0",
+  "author": { "name": "mirzaakhena" },
+  "license": "MIT",
+  "keywords": ["skeleto", "typescript", "clean-architecture", "dependency-injection"]
+}

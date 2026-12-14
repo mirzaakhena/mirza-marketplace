@@ -1,0 +1,41 @@
+{"t":"2026-11-22 13:56:58","event":"created","status":"backlog","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 14:26:22","event":"question","key":"Q1","blocking":true,"session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"planner:aae4aa819053fad3a"}
+{"t":"2026-11-22 14:26:22","event":"assumption","key":"A1","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"planner:aae4aa819053fad3a"}
+{"t":"2026-11-22 14:26:22","event":"assumption","key":"A2","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"planner:aae4aa819053fad3a"}
+{"t":"2026-11-22 14:26:22","event":"assumption","key":"A3","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"planner:aae4aa819053fad3a"}
+{"t":"2026-11-22 14:26:22","event":"assumption","key":"A4","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"planner:aae4aa819053fad3a"}
+{"t":"2026-11-22 14:26:28","event":"question","key":"Q2","blocking":true,"session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"planner:aae4aa819053fad3a"}
+{"t":"2026-11-22 15:24:53","event":"answer","key":"Q1","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 15:24:54","event":"answer","key":"Q2","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 15:34:40","event":"assumption-overturned","key":"A1","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 15:34:41","event":"assumption-overturned","key":"A2","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 15:34:41","event":"assumption-overturned","key":"A3","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 15:34:41","event":"assumption-overturned","key":"A4","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 15:35:23","event":"assumption","key":"A5","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"planner:aae4aa819053fad3a"}
+{"t":"2026-11-22 15:35:23","event":"assumption","key":"A6","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"planner:aae4aa819053fad3a"}
+{"t":"2026-11-22 15:35:37","event":"moved","to":"todo","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"planner:aae4aa819053fad3a"}
+{"t":"2026-11-22 15:36:02","event":"started","branch":"k2/261122135602-remove-the-plain-action","base":"7704d6b","contract":"d419e1f3297e","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 15:36:08","event":"agent","role":"worker","agent":"a553f382b3755137c","step":"first:1:0:0","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 15:40:34","event":"test","by":"worker:a553f382b3755137c","exit":1,"seconds":9,"fingerprint":null,"command":"npm run typecheck && npm test && npm run build","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 15:40:46","event":"test","by":"worker:a553f382b3755137c","exit":0,"seconds":9,"fingerprint":null,"command":"npm run typecheck && npm test && npm run build","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 15:40:58","event":"test","by":"worker:a553f382b3755137c","exit":0,"seconds":9,"fingerprint":null,"command":"npm run typecheck && npm test && npm run build","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 15:41:03","event":"check","n":1,"evidence":"Scanner and skeleto tests plus a README-example test: a function marked @Action stops startup before import (module throw not hit), naming function and file and saying use @UseCase or @Gateway","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"worker:a553f382b3755137c"}
+{"t":"2026-11-22 15:41:03","event":"check","n":2,"evidence":"The README example (configs, wrappers, use cases, gateways) still prints its documented output; skeleto tests show every use case and gateway wrapped by every wrapper; full suite passes","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"worker:a553f382b3755137c"}
+{"t":"2026-11-22 15:41:04","event":"check","n":3,"evidence":"ALLOWED_DEPENDENCIES and MAIN_DECORATORS have four kinds; no option added; types unchanged; grep of src finds no Action kind","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"worker:a553f382b3755137c"}
+{"t":"2026-11-22 15:41:04","event":"check","n":4,"evidence":"CLAUDE.md lists four markers, the removal and its tests; README table and prose have no @Action marker; readme tests pass","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"worker:a553f382b3755137c"}
+{"t":"2026-11-22 15:41:04","event":"check","n":5,"evidence":"architecture test and its section deleted from REVIEW_CHECKLIST.md; B5 row and heading match; docs/ and old practice files updated; readme tests pass","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"worker:a553f382b3755137c"}
+{"t":"2026-11-22 15:41:17","event":"test","by":"worker:a553f382b3755137c","exit":0,"seconds":9,"fingerprint":"5784208946bd10438358326a385f5b5271348e8e","command":"npm run typecheck && npm test && npm run build","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 15:41:18","event":"submitted","commit":"610395e","lane":"standard","to":"review","files":19,"fingerprint":"5784208946bd10438358326a385f5b5271348e8e","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"worker:a553f382b3755137c"}
+{"t":"2026-11-22 15:41:32","event":"agent","role":"reviewer","agent":"a8c67d06685317604","step":"review:1:0:0","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 15:44:16","event":"verdict","result":"reject","round":1,"commit":"610395e","failed":"4,5","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"reviewer:a8c67d06685317604"}
+{"t":"2026-11-22 15:44:32","event":"agent","role":"worker","agent":"a553f382b3755137c","step":"fix:2:0:0","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 15:45:04","event":"test","by":"worker:a553f382b3755137c","exit":0,"seconds":9,"fingerprint":null,"command":"npm run typecheck && npm test && npm run build","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 15:45:09","event":"check","n":4,"evidence":"Fixed CLAUDE.md two-kinds line and @Actions/@action examples (CLAUDE.md, README); grep for plain action/action polos/tiga jenis/tes arsitektur/@Actions finds only history notes and the dropped-features row; tests pass","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"worker:a553f382b3755137c"}
+{"t":"2026-11-22 15:45:09","event":"check","n":5,"evidence":"Fixed wrapper.md and komponen.md lines; renamed the skeleto test; extended the dropped-features doc test; grep clean apart from history notes","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"worker:a553f382b3755137c"}
+{"t":"2026-11-22 15:45:19","event":"test","by":"worker:a553f382b3755137c","exit":0,"seconds":9,"fingerprint":"b7e432eec647aacf8833cda5148f48df8785a5ec","command":"npm run typecheck && npm test && npm run build","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 15:45:19","event":"submitted","commit":"79f8cc7","lane":"standard","to":"review","files":19,"fingerprint":"b7e432eec647aacf8833cda5148f48df8785a5ec","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"worker:a553f382b3755137c"}
+{"t":"2026-11-22 15:45:36","event":"agent","role":"reviewer","agent":"a8c67d06685317604","step":"review:2:0:0","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 15:46:15","event":"verdict","result":"pass","round":2,"commit":"79f8cc7","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"reviewer:a8c67d06685317604"}
+{"t":"2026-11-22 15:46:29","event":"landed","branch":"k2/261122135602-remove-the-plain-action","files":["BEST_PRACTICES.md","CLAUDE.md","README.md","REVIEW_CHECKLIST.md","TECHNICAL_PRACTICES.md","docs/README.md","docs/konsep/gateway.md","docs/konsep/use-case.md","docs/teknis/action.md","docs/teknis/komponen.md","docs/teknis/use-case-gateway-bawaan.md","docs/teknis/wrapper.md","src/scanner.ts","src/skeleto.ts","test/decorator.test.ts","test/readme.test.ts","test/scanner.test.ts","test/skeleto.test.ts","test/type.test.ts"],"session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 16:01:10","event":"assumption-confirmed","key":"A5","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 16:01:10","event":"assumption-confirmed","key":"A6","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}

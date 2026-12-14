@@ -1,0 +1,44 @@
+{"t":"2026-11-22 13:56:59","event":"created","status":"backlog","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 14:26:41","event":"question","key":"Q1","blocking":true,"session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"planner:aae4aa819053fad3a"}
+{"t":"2026-11-22 14:26:42","event":"question","key":"Q2","blocking":true,"session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"planner:aae4aa819053fad3a"}
+{"t":"2026-11-22 14:26:42","event":"question","key":"Q3","blocking":true,"session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"planner:aae4aa819053fad3a"}
+{"t":"2026-11-22 14:26:42","event":"question","key":"Q4","blocking":true,"session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"planner:aae4aa819053fad3a"}
+{"t":"2026-11-22 14:26:55","event":"question","key":"Q5","blocking":true,"session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"planner:aae4aa819053fad3a"}
+{"t":"2026-11-22 14:26:55","event":"question","key":"Q6","blocking":true,"session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"planner:aae4aa819053fad3a"}
+{"t":"2026-11-22 14:26:55","event":"question","key":"Q7","blocking":true,"session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"planner:aae4aa819053fad3a"}
+{"t":"2026-11-22 14:26:55","event":"question","key":"Q8","blocking":true,"session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"planner:aae4aa819053fad3a"}
+{"t":"2026-11-22 14:26:55","event":"question","key":"Q9","blocking":true,"session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"planner:aae4aa819053fad3a"}
+{"t":"2026-11-22 14:27:04","event":"assumption","key":"A1","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"planner:aae4aa819053fad3a"}
+{"t":"2026-11-22 14:27:04","event":"assumption","key":"A2","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"planner:aae4aa819053fad3a"}
+{"t":"2026-11-22 14:27:04","event":"assumption","key":"A3","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"planner:aae4aa819053fad3a"}
+{"t":"2026-11-22 14:27:05","event":"assumption","key":"A4","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"planner:aae4aa819053fad3a"}
+{"t":"2026-11-22 15:34:25","event":"answer","key":"Q1","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 15:34:25","event":"answer","key":"Q2","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 15:34:25","event":"answer","key":"Q3","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 15:34:25","event":"answer","key":"Q4","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 15:34:25","event":"answer","key":"Q5","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 15:34:25","event":"answer","key":"Q6","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 15:34:25","event":"answer","key":"Q7","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 15:34:25","event":"answer","key":"Q8","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 15:34:26","event":"answer","key":"Q9","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 15:35:37","event":"moved","to":"todo","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"planner:aae4aa819053fad3a"}
+{"t":"2026-11-22 15:46:30","event":"started","branch":"k2/261122135603-make-docs-the-only","base":"cd2e5a3","contract":"9cfd83fe72e3","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 15:46:40","event":"agent","role":"worker","agent":"aef6e07db0373d700","step":"first:1:0:0","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 15:52:56","event":"test","by":"worker:aef6e07db0373d700","exit":0,"seconds":9,"fingerprint":null,"command":"npm run typecheck && npm test && npm run build","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 15:53:04","event":"check","n":1,"evidence":"The three old files are one-paragraph pointers to docs/README.md and its old-to-new table; a test asserts one paragraph, the link and no rule headings","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"worker:aef6e07db0373d700"}
+{"t":"2026-11-22 15:53:04","event":"check","n":2,"evidence":"CLAUDE.md, README.md, docs/README.md name docs/ the only rule set; test scans all docs for 'still apply' wording and finds none","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"worker:aef6e07db0373d700"}
+{"t":"2026-11-22 15:53:04","event":"check","n":3,"evidence":"REVIEW_CHECKLIST.md rewritten in Indonesian, one table per docs file, rows equal docs headings verbatim; test checks every rule once incl. GW-12, UC-16, WRP-7","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"worker:aef6e07db0373d700"}
+{"t":"2026-11-22 15:53:04","event":"check","n":4,"evidence":"test/readme.test.ts now checks docs/: rule structure, citations, mapping table, checklist, all code blocks (excerpts verbatim vs README or src/type.ts, whole files type-check and pass); npm test, typecheck, build pass","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"worker:aef6e07db0373d700"}
+{"t":"2026-11-22 15:53:04","event":"check","n":5,"evidence":"UC-16 added, UC-7 reworded; test asserts no rule heading says 'tanpa @Transaction'","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"worker:aef6e07db0373d700"}
+{"t":"2026-11-22 15:53:04","event":"check","n":6,"evidence":"WRP-5 moved to Aturan wajib, status terealisasi everywhere, WRP-1 and naming tables cover main marker (GatewayWrapper); test asserts these","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"worker:aef6e07db0373d700"}
+{"t":"2026-11-22 15:53:04","event":"check","n":7,"evidence":"WRP-7 added and wrapper.md/komponen.md state that moving or renaming a wrapper file can change the layering; test asserts it","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"worker:aef6e07db0373d700"}
+{"t":"2026-11-22 15:53:04","event":"check","n":8,"evidence":"Removed @Action/plain-action wording from docs/, checklist, README line; test bans it in docs and checklist. CLAUDE.md keeps its dropped-features row and the 4.2 refusal contract","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"worker:aef6e07db0373d700"}
+{"t":"2026-11-22 15:53:21","event":"test","by":"worker:aef6e07db0373d700","exit":0,"seconds":9,"fingerprint":"eb4d1b0521e3049b1930c19283d59716eff360e1","command":"npm run typecheck && npm test && npm run build","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 15:53:21","event":"submitted","commit":"4021f88","lane":"standard","to":"review","files":15,"fingerprint":"eb4d1b0521e3049b1930c19283d59716eff360e1","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"worker:aef6e07db0373d700"}
+{"t":"2026-11-22 15:53:36","event":"agent","role":"reviewer","agent":"a33a62abfa6d9127b","step":"review:1:0:0","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 15:56:07","event":"verdict","result":"pass","round":1,"commit":"4021f88","session":"3581ac0f-c58f-4349-b833-c978731fcea8","by":"reviewer:a33a62abfa6d9127b"}
+{"t":"2026-11-22 15:56:20","event":"landed","branch":"k2/261122135603-make-docs-the-only","files":["BEST_PRACTICES.md","CLAUDE.md","DEVELOPMENT_PROCESS.md","README.md","REVIEW_CHECKLIST.md","TECHNICAL_PRACTICES.md","docs/README.md","docs/konsep/controller.md","docs/konsep/use-case.md","docs/proses/pengembangan.md","docs/teknis/action.md","docs/teknis/komponen.md","docs/teknis/use-case-gateway-bawaan.md","docs/teknis/wrapper.md","test/readme.test.ts"],"session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 16:01:10","event":"assumption-confirmed","key":"A1","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 16:01:10","event":"assumption-confirmed","key":"A2","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 16:01:10","event":"assumption-confirmed","key":"A3","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}
+{"t":"2026-11-22 16:01:10","event":"assumption-confirmed","key":"A4","session":"3581ac0f-c58f-4349-b833-c978731fcea8"}

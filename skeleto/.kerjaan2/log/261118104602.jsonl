@@ -1,0 +1,28 @@
+{"t":"2026-11-18 10:46:56","event":"created","status":"backlog","session":"0fca9853-b93c-465b-a1ae-5970ee22be25"}
+{"t":"2026-11-18 11:06:49","event":"question","key":"Q1","blocking":true,"session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"planner:ad05b25952d82f413"}
+{"t":"2026-11-18 11:06:50","event":"question","key":"Q2","blocking":true,"session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"planner:ad05b25952d82f413"}
+{"t":"2026-11-18 11:06:50","event":"question","key":"Q3","blocking":true,"session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"planner:ad05b25952d82f413"}
+{"t":"2026-11-18 11:06:50","event":"assumption","key":"A1","session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"planner:ad05b25952d82f413"}
+{"t":"2026-11-18 11:18:23","event":"answer","key":"Q1","session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"planner:ad05b25952d82f413"}
+{"t":"2026-11-18 11:18:23","event":"answer","key":"Q2","session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"planner:ad05b25952d82f413"}
+{"t":"2026-11-18 11:18:23","event":"answer","key":"Q3","session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"planner:ad05b25952d82f413"}
+{"t":"2026-11-18 11:18:43","event":"moved","to":"todo","session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"planner:ad05b25952d82f413"}
+{"t":"2026-11-18 11:38:45","event":"started","branch":"k2/261118104602-write-technical-practices-md","base":"345febf","contract":"692949fc143a","session":"0fca9853-b93c-465b-a1ae-5970ee22be25"}
+{"t":"2026-11-18 11:38:56","event":"agent","role":"worker","agent":"afa23bb6d2d1065a7","step":"first:1:0:0","session":"0fca9853-b93c-465b-a1ae-5970ee22be25"}
+{"t":"2026-11-18 11:41:47","event":"assumption","key":"A2","session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"worker:afa23bb6d2d1065a7"}
+{"t":"2026-11-18 11:41:47","event":"assumption","key":"A3","session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"worker:afa23bb6d2d1065a7"}
+{"t":"2026-11-18 11:44:39","event":"check","n":1,"evidence":"README test 'covers every agreed topic' finds a rule heading (T1-T22) for each of the 13 Background topics; the heading test confirms each has a level and a Why; both pass","session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"worker:afa23bb6d2d1065a7"}
+{"t":"2026-11-18 11:44:39","event":"check","n":2,"evidence":"README test bans SQL, HTTP and common database and web framework names in the file and passes; rules cite only the README example","session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"worker:afa23bb6d2d1065a7"}
+{"t":"2026-11-18 11:44:39","event":"check","n":3,"evidence":"T5-T8 fix impl+component, alias, camelCase dependency parameter, a name table and a path table per kind incl. tests; LogWrapper became AuditWrapper (A2); handler input names left free (A3)","session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"worker:afa23bb6d2d1065a7"}
+{"t":"2026-11-18 11:44:39","event":"check","n":4,"evidence":"T15 excerpts run in the README example (stock changed after commit) and the transactions.ts fixture; the loss risk and outbox pointer follow, asserted by the README test","session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"worker:afa23bb6d2d1065a7"}
+{"t":"2026-11-18 11:44:39","event":"check","n":5,"evidence":"README test checks excerpts verbatim and refuses README paths in full; the two added files type-check with the example and tsx --test gives pass 3, a mutated copy fail 2","session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"worker:afa23bb6d2d1065a7"}
+{"t":"2026-11-18 11:44:40","event":"check","n":6,"evidence":"README test checks T1..T22 in sequence with (Mandatory|Optional) and a Why: line each, and no deeper headings; passes","session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"worker:afa23bb6d2d1065a7"}
+{"t":"2026-11-18 11:44:40","event":"check","n":7,"evidence":"README line linking BEST_PRACTICES.md now also links TECHNICAL_PRACTICES.md; a README test asserts both on that one line and passes","session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"worker:afa23bb6d2d1065a7"}
+{"t":"2026-11-18 11:46:04","event":"test","by":"worker:afa23bb6d2d1065a7","exit":0,"seconds":10,"fingerprint":"627c90b691d14d535a574e66f45e3b1aa0020171","command":"npm run typecheck && npm test && npm run build","session":"0fca9853-b93c-465b-a1ae-5970ee22be25"}
+{"t":"2026-11-18 11:46:04","event":"submitted","commit":"f69fec5","lane":"standard","to":"review","files":3,"fingerprint":"627c90b691d14d535a574e66f45e3b1aa0020171","session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"worker:afa23bb6d2d1065a7"}
+{"t":"2026-11-18 11:46:23","event":"agent","role":"reviewer","agent":"af5aefb328b213aa2","step":"review:1:0:0","session":"0fca9853-b93c-465b-a1ae-5970ee22be25"}
+{"t":"2026-11-18 11:48:06","event":"verdict","result":"pass","round":1,"commit":"f69fec5","session":"0fca9853-b93c-465b-a1ae-5970ee22be25","by":"reviewer:af5aefb328b213aa2"}
+{"t":"2026-11-18 11:48:13","event":"landed","branch":"k2/261118104602-write-technical-practices-md","files":["README.md","TECHNICAL_PRACTICES.md","test/readme.test.ts"],"session":"0fca9853-b93c-465b-a1ae-5970ee22be25"}
+{"t":"2026-11-18 12:22:59","event":"assumption-confirmed","key":"A1","session":"0fca9853-b93c-465b-a1ae-5970ee22be25"}
+{"t":"2026-11-18 12:22:59","event":"assumption-confirmed","key":"A2","session":"0fca9853-b93c-465b-a1ae-5970ee22be25"}
+{"t":"2026-11-18 12:22:59","event":"assumption-confirmed","key":"A3","session":"0fca9853-b93c-465b-a1ae-5970ee22be25"}

@@ -1,0 +1,4 @@
+{"t":"2026-12-02 12:59:17","event":"created","status":"backlog","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 13:15:57","event":"check","n":1,"evidence":"Owner approved the three design decisions in conversation 2026-12-02 (recorded under Decisions).","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 13:15:57","event":"check","n":2,"evidence":"Written in TEMUAN.md item 21 by ticket 261202130901 (landed).","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 13:15:57","event":"check","n":3,"evidence":"Implementation tickets 261202130901, 261202130902 and 261202130903 exist.","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "skeleto",
+  "description": "Home of the Skeleto plugin.",
+  "owner": { "name": "mirzaakhena", "url": "https://github.com/mirzaakhena" },
+  "plugins": [
+    {
+      "name": "skeleto",
+      "description": "Skills and an agent for building applications on Skeleto.",
+      "version": "0.4.0",
+      "source": "./",
+      "category": "development",
+      "license": "MIT"
+    }
+  ]
+}

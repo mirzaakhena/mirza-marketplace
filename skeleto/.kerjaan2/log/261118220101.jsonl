@@ -1,0 +1,56 @@
+{"t":"2026-11-18 22:01:39","event":"created","status":"backlog","session":"0fca9853-b93c-465b-a1ae-5970ee22be25"}
+{"t":"2026-11-20 10:26:35","event":"question","key":"Q1","blocking":true,"session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"planner:a706f0db5180ac97d"}
+{"t":"2026-11-20 10:26:35","event":"question","key":"Q2","blocking":true,"session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"planner:a706f0db5180ac97d"}
+{"t":"2026-11-20 10:26:36","event":"question","key":"Q3","blocking":true,"session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"planner:a706f0db5180ac97d"}
+{"t":"2026-11-20 10:26:36","event":"question","key":"Q4","blocking":true,"session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"planner:a706f0db5180ac97d"}
+{"t":"2026-11-20 10:26:36","event":"question","key":"Q5","blocking":true,"session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"planner:a706f0db5180ac97d"}
+{"t":"2026-11-20 10:26:36","event":"question","key":"Q6","blocking":true,"session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"planner:a706f0db5180ac97d"}
+{"t":"2026-11-20 13:57:55","event":"answer","key":"Q1","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 13:57:55","event":"answer","key":"Q2","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 13:57:55","event":"answer","key":"Q3","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 13:57:55","event":"answer","key":"Q4","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 13:57:56","event":"answer","key":"Q5","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 13:57:56","event":"answer","key":"Q6","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:00:53","event":"question","key":"Q7","blocking":true,"session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"planner:a706f0db5180ac97d"}
+{"t":"2026-11-20 14:00:53","event":"question","key":"Q8","blocking":true,"session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"planner:a706f0db5180ac97d"}
+{"t":"2026-11-20 14:00:53","event":"question","key":"Q9","blocking":true,"session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"planner:a706f0db5180ac97d"}
+{"t":"2026-11-20 14:00:53","event":"question","key":"Q10","blocking":true,"session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"planner:a706f0db5180ac97d"}
+{"t":"2026-11-20 14:00:53","event":"question","key":"Q11","blocking":true,"session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"planner:a706f0db5180ac97d"}
+{"t":"2026-11-20 14:00:53","event":"assumption","key":"A1","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"planner:a706f0db5180ac97d"}
+{"t":"2026-11-20 14:14:42","event":"answer","key":"Q7","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:14:43","event":"answer","key":"Q8","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:14:43","event":"answer","key":"Q9","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:14:43","event":"answer","key":"Q10","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:14:43","event":"answer","key":"Q11","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:14:44","event":"answer","key":"Q1","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:17:54","event":"moved","to":"todo","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"planner:a706f0db5180ac97d"}
+{"t":"2026-11-20 14:29:24","event":"started","branch":"k2/261118220101-technical-debt-as-part","base":"b0218c8","contract":"bf41590ae955","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:29:30","event":"agent","role":"worker","agent":"ad13b43385ebc00a6","step":"first:1:0:0","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:30:41","event":"test","by":"worker:ad13b43385ebc00a6","exit":1,"seconds":11,"fingerprint":null,"command":"npm run typecheck && npm test && npm run build","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:30:53","event":"test","by":"worker:ad13b43385ebc00a6","exit":1,"seconds":10,"fingerprint":null,"command":"npm run typecheck && npm test && npm run build","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:31:05","event":"test","by":"worker:ad13b43385ebc00a6","exit":1,"seconds":9,"fingerprint":null,"command":"npm run typecheck && npm test && npm run build","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:31:19","event":"test","by":"worker:ad13b43385ebc00a6","exit":1,"seconds":9,"fingerprint":null,"command":"npm run typecheck && npm test && npm run build","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:31:56","event":"test","by":"worker:ad13b43385ebc00a6","exit":0,"seconds":10,"fingerprint":null,"command":"npm run typecheck && npm test && npm run build","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:32:04","event":"check","n":1,"evidence":"P11 added to DEVELOPMENT_PROCESS.md; readme test asserts its wording","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:ad13b43385ebc00a6"}
+{"t":"2026-11-20 14:32:04","event":"check","n":2,"evidence":"P12 added; test asserts main path, branches, gap marker or decision field, dummies","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:ad13b43385ebc00a6"}
+{"t":"2026-11-20 14:32:05","event":"check","n":3,"evidence":"P13 names Planned and Shortcut only and forbids obsolete code; test asserts no Obsolete kind row","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:ad13b43385ebc00a6"}
+{"t":"2026-11-20 14:32:05","event":"check","n":4,"evidence":"P14 allows skeleton use cases only in the area being worked on","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:ad13b43385ebc00a6"}
+{"t":"2026-11-20 14:32:05","event":"check","n":5,"evidence":"T23 fixes the three marker forms, no ticket reference; test asserts the forms and absence of TECH-DEBT","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:ad13b43385ebc00a6"}
+{"t":"2026-11-20 14:32:05","event":"check","n":6,"evidence":"B25 and README BusinessError gain optional gap field set by third argument; README example ran in the test run with unchanged output; B25 excerpt verified verbatim by test","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:ad13b43385ebc00a6"}
+{"t":"2026-11-20 14:32:05","event":"check","n":7,"evidence":"REVIEW_CHECKLIST.md rows P11-P14 and T23 match headings and levels; the checklist test passes","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:ad13b43385ebc00a6"}
+{"t":"2026-11-20 14:32:05","event":"check","n":8,"evidence":"Banned-word test on DEVELOPMENT_PROCESS.md passes; k2 test passed (typecheck, tests, build)","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:ad13b43385ebc00a6"}
+{"t":"2026-11-20 14:32:05","event":"assumption","key":"A2","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:ad13b43385ebc00a6"}
+{"t":"2026-11-20 14:32:19","event":"test","by":"worker:ad13b43385ebc00a6","exit":1,"seconds":10,"fingerprint":"e47c688df0f4ec712dc91a4ca29970bcbc622b83","command":"npm run typecheck && npm test && npm run build","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:33:01","event":"test","by":"worker:ad13b43385ebc00a6","exit":0,"seconds":10,"fingerprint":"34bf653433b031b13dd1e57c59f19725eea43a29","command":"npm run typecheck && npm test && npm run build","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:33:01","event":"submitted","commit":"237bda6","lane":"standard","to":"review","files":6,"fingerprint":"34bf653433b031b13dd1e57c59f19725eea43a29","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:ad13b43385ebc00a6"}
+{"t":"2026-11-20 14:33:13","event":"agent","role":"reviewer","agent":"a1ae1279d88e66c60","step":"review:1:0:0","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:34:40","event":"verdict","result":"reject","round":1,"commit":"237bda6","failed":"8","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"reviewer:a1ae1279d88e66c60"}
+{"t":"2026-11-20 14:34:54","event":"agent","role":"worker","agent":"ad13b43385ebc00a6","step":"fix:2:0:0","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:35:02","event":"check","n":8,"evidence":"P13 and P14 reasons no longer cite figures or a study; banned-word test now bans 'study' and 'one application'; grep finds none; checks pass","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:ad13b43385ebc00a6"}
+{"t":"2026-11-20 14:35:13","event":"test","by":"worker:ad13b43385ebc00a6","exit":0,"seconds":10,"fingerprint":"c2c1e9895e14df2ae7d3fa093c375c28d127668f","command":"npm run typecheck && npm test && npm run build","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:35:13","event":"submitted","commit":"f426498","lane":"standard","to":"review","files":6,"fingerprint":"c2c1e9895e14df2ae7d3fa093c375c28d127668f","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:ad13b43385ebc00a6"}
+{"t":"2026-11-20 14:35:23","event":"agent","role":"reviewer","agent":"a1ae1279d88e66c60","step":"review:2:0:0","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:35:53","event":"verdict","result":"pass","round":2,"commit":"f426498","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"reviewer:a1ae1279d88e66c60"}
+{"t":"2026-11-20 14:36:04","event":"landed","branch":"k2/261118220101-technical-debt-as-part","files":["BEST_PRACTICES.md","DEVELOPMENT_PROCESS.md","README.md","REVIEW_CHECKLIST.md","TECHNICAL_PRACTICES.md","test/readme.test.ts"],"session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 20:23:13","event":"assumption-confirmed","key":"A1","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 20:23:13","event":"assumption-confirmed","key":"A2","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}

@@ -1,0 +1,23 @@
+{"t":"2026-12-01 13:30:50","event":"created","status":"backlog","session":"4e8e444b-47b8-4ec4-b828-38ea17eb0301"}
+{"t":"2026-12-01 20:50:38","event":"question","key":"Q1","blocking":true,"session":"4e8e444b-47b8-4ec4-b828-38ea17eb0301","by":"planner:a50b107de030d2a42"}
+{"t":"2026-12-01 20:50:38","event":"question","key":"Q2","blocking":true,"session":"4e8e444b-47b8-4ec4-b828-38ea17eb0301","by":"planner:a50b107de030d2a42"}
+{"t":"2026-12-02 09:52:21","event":"answer","key":"Q1","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 09:55:05","event":"answer","key":"Q2","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 09:55:27","event":"moved","to":"todo","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"planner:ae5ef12156f985117"}
+{"t":"2026-12-02 09:55:39","event":"started","branch":"k2/261201133005-explorer-baru-kerangka-tampilan","base":"9143daa","contract":"0a9182a5ede7","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 09:55:47","event":"agent","role":"worker","agent":"a2d8ab64284a2a71f","step":"first:1:0:0","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 09:59:00","event":"test","by":"worker:a2d8ab64284a2a71f","exit":0,"seconds":13,"fingerprint":null,"command":"npm run typecheck && npm test && npm run build","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 09:59:10","event":"check","n":1,"evidence":"Ran build on the example: wrote index.html and queue.html as static HTML from the code, English labels, no app started, no JSON map code","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"worker:a2d8ab64284a2a71f"}
+{"t":"2026-12-02 09:59:10","event":"check","n":2,"evidence":"Test on the example HTML: queue.html has six tabs (gaps, assumptions, recommendations, planned, shortcuts, decisions) with sections, where, and referrers","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"worker:a2d8ab64284a2a71f"}
+{"t":"2026-12-02 09:59:10","event":"check","n":3,"evidence":"Test: decision row shows origin, question and answer; (:MHE4PG) links to its row, unknown (:CCCCCC) stays plain text; text is escaped","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"worker:a2d8ab64284a2a71f"}
+{"t":"2026-12-02 09:59:11","event":"check","n":4,"evidence":"Test: index has cards per view and use cases by actor; top bar on each page links to all pages and marks the open one; sequence links only appear when that view is built","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"worker:a2d8ab64284a2a71f"}
+{"t":"2026-12-02 09:59:11","event":"check","n":5,"evidence":"build.test.ts on the example and a small fixture: both colour schemes, no external URL, no fixed width; no new dependency","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"worker:a2d8ab64284a2a71f"}
+{"t":"2026-12-02 09:59:11","event":"manual","key":"M1","n":6,"session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"worker:a2d8ab64284a2a71f"}
+{"t":"2026-12-02 09:59:11","event":"check","n":7,"evidence":"k2 test: typecheck, npm test and npm run build passed","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"worker:a2d8ab64284a2a71f"}
+{"t":"2026-12-02 09:59:32","event":"test","by":"worker:a2d8ab64284a2a71f","exit":0,"seconds":12,"fingerprint":"01ea027a4647ce72df6b137698e70ed18076d43c","command":"npm run typecheck && npm test && npm run build","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 09:59:32","event":"submitted","commit":"648578f","lane":"standard","to":"review","files":9,"fingerprint":"01ea027a4647ce72df6b137698e70ed18076d43c","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"worker:a2d8ab64284a2a71f"}
+{"t":"2026-12-02 09:59:37","event":"agent","role":"reviewer","agent":"a92e08b15994d7670","step":"review:1:0:0","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 10:00:20","event":"verdict","result":"pass","round":1,"commit":"648578f","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"reviewer:a92e08b15994d7670"}
+{"t":"2026-12-02 10:00:51","event":"test","by":"land","exit":0,"seconds":17,"fingerprint":"b4fb13e6e27c56def86b3d79798bdf98bc42aff6","command":"npm run typecheck && npm test && npm run build","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 10:00:51","event":"landed","branch":"k2/261201133005-explorer-baru-kerangka-tampilan","files":["explorer/README.md","explorer/src/build.ts","explorer/src/command.ts","explorer/src/view/index.ts","explorer/src/view/page.ts","explorer/src/view/queue.ts","explorer/src/view/style.ts","explorer/test/build.test.ts","explorer/test/command.test.ts"],"session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 10:10:26","event":"manual-failed","key":"M1","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}

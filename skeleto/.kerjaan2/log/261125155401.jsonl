@@ -1,0 +1,17 @@
+{"t":"2026-11-25 15:54:52","event":"created","status":"backlog","session":"d9ca6a0b-a030-41be-82c0-cd5caded27a2"}
+{"t":"2026-11-25 15:55:07","event":"moved","to":"todo","session":"d9ca6a0b-a030-41be-82c0-cd5caded27a2"}
+{"t":"2026-11-25 15:55:08","event":"started","branch":"k2/261125155401-dev-10-indexed-map","base":"0adbe95","contract":"c73d08424736","session":"d9ca6a0b-a030-41be-82c0-cd5caded27a2"}
+{"t":"2026-11-25 15:55:13","event":"agent","role":"worker","agent":"aecbbed1f5dde70a5","step":"first:1:0:0","session":"d9ca6a0b-a030-41be-82c0-cd5caded27a2"}
+{"t":"2026-11-25 15:55:47","event":"test","by":"worker:aecbbed1f5dde70a5","exit":0,"seconds":12,"fingerprint":null,"command":"npm run typecheck && npm test && npm run build","session":"d9ca6a0b-a030-41be-82c0-cd5caded27a2"}
+{"t":"2026-11-25 15:55:53","event":"check","n":1,"evidence":"pengembangan.md DEV-10 now gives both file forms, NN- rule, and an example of each","session":"d9ca6a0b-a030-41be-82c0-cd5caded27a2","by":"worker:aecbbed1f5dde70a5"}
+{"t":"2026-11-25 15:55:53","event":"check","n":2,"evidence":"DEV-10 id text: fixed at creation, kept on move, unique across maps, never reused; contract-11 split example; reason names decisions, TechDebt markers, gap test","session":"d9ca6a0b-a030-41be-82c0-cd5caded27a2","by":"worker:aecbbed1f5dde70a5"}
+{"t":"2026-11-25 15:55:53","event":"check","n":3,"evidence":"Checklist row title unchanged; checked-by text updated; test passed","session":"d9ca6a0b-a030-41be-82c0-cd5caded27a2","by":"worker:aecbbed1f5dde70a5"}
+{"t":"2026-11-25 15:55:53","event":"check","n":4,"evidence":"utang-teknis.md gap id line and the DEV-10 summary line in pengembangan.md updated; grep found no other description","session":"d9ca6a0b-a030-41be-82c0-cd5caded27a2","by":"worker:aecbbed1f5dde70a5"}
+{"t":"2026-11-25 15:55:53","event":"check","n":5,"evidence":"Gap test reads every .json in docs/scenarios, so indexed names work; comment now says so","session":"d9ca6a0b-a030-41be-82c0-cd5caded27a2","by":"worker:aecbbed1f5dde70a5"}
+{"t":"2026-11-25 15:55:54","event":"check","n":6,"evidence":"docs/README.md records the 2026-11-25 owner decision at nukitu's request","session":"d9ca6a0b-a030-41be-82c0-cd5caded27a2","by":"worker:aecbbed1f5dde70a5"}
+{"t":"2026-11-25 15:55:54","event":"check","n":7,"evidence":"k2 test passed: typecheck, test, build","session":"d9ca6a0b-a030-41be-82c0-cd5caded27a2","by":"worker:aecbbed1f5dde70a5"}
+{"t":"2026-11-25 15:56:05","event":"test","by":"worker:aecbbed1f5dde70a5","exit":0,"seconds":10,"fingerprint":"cf4008bfa52eff3cc601a56cd4b4065e84357a91","command":"npm run typecheck && npm test && npm run build","session":"d9ca6a0b-a030-41be-82c0-cd5caded27a2"}
+{"t":"2026-11-25 15:56:05","event":"submitted","commit":"0fa22af","lane":"standard","to":"review","files":4,"fingerprint":"cf4008bfa52eff3cc601a56cd4b4065e84357a91","session":"d9ca6a0b-a030-41be-82c0-cd5caded27a2","by":"worker:aecbbed1f5dde70a5"}
+{"t":"2026-11-25 15:56:14","event":"agent","role":"reviewer","agent":"a8c9dc7ec0838567c","step":"review:1:0:0","session":"d9ca6a0b-a030-41be-82c0-cd5caded27a2"}
+{"t":"2026-11-25 15:57:04","event":"verdict","result":"pass","round":1,"commit":"0fa22af","session":"d9ca6a0b-a030-41be-82c0-cd5caded27a2","by":"reviewer:a8c9dc7ec0838567c"}
+{"t":"2026-11-25 15:57:15","event":"landed","branch":"k2/261125155401-dev-10-indexed-map","files":["REVIEW_CHECKLIST.md","docs/README.md","docs/proses/pengembangan.md","docs/proses/utang-teknis.md"],"session":"d9ca6a0b-a030-41be-82c0-cd5caded27a2"}

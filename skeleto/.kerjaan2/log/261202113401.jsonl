@@ -1,0 +1,10 @@
+{"t":"2026-12-02 11:34:52","event":"created","status":"backlog","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 11:34:52","event":"moved","to":"todo","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 11:34:53","event":"started","branch":"k2/261202113401-contoh-perpustakaan-asumsi-menyebut","base":"2f9b266","contract":"4619231cb35d","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 11:34:57","event":"agent","role":"worker","agent":"a65e5fc2f54a8a8fe","step":"first:1:0:0","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 11:35:32","event":"test","by":"worker:a65e5fc2f54a8a8fe","exit":0,"seconds":18,"fingerprint":"0c4ebb3a6825a211812a9526affc0777c0622cf7","command":"npm run typecheck && npm test && npm run build","session":"e29e852a-1014-4fc9-945f-1ad72f958820"}
+{"t":"2026-12-02 11:35:36","event":"check","n":1,"evidence":"Rewrote 6DFXYT in request_loan.ts and expected.json: what, why, what is asked of the owner; id unchanged; not quoted in docs","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"worker:a65e5fc2f54a8a8fe"}
+{"t":"2026-12-02 11:35:36","event":"check","n":2,"evidence":"grep for rule-code pattern in explorer/example finds only the UC-11 secondary reference; other marker comments read in plain words","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"worker:a65e5fc2f54a8a8fe"}
+{"t":"2026-12-02 11:35:36","event":"check","n":3,"evidence":"k2 test (typecheck, tests, build) passed","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"worker:a65e5fc2f54a8a8fe"}
+{"t":"2026-12-02 11:35:37","event":"submitted","commit":"fdd9b5d","lane":"light","to":"review","passed":true,"files":2,"fingerprint":"0c4ebb3a6825a211812a9526affc0777c0622cf7","session":"e29e852a-1014-4fc9-945f-1ad72f958820","by":"worker:a65e5fc2f54a8a8fe"}
+{"t":"2026-12-02 11:35:43","event":"landed","branch":"k2/261202113401-contoh-perpustakaan-asumsi-menyebut","files":["explorer/example/usecase/request_loan.ts","explorer/test/example.expected.json"],"session":"e29e852a-1014-4fc9-945f-1ad72f958820"}

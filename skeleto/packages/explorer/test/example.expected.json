@@ -1,0 +1,3755 @@
+{
+  "areas": [
+    {
+      "name": "fine",
+      "folder": "usecase/fine",
+      "file": "usecase/fine/fine.ts",
+      "title": "Denda",
+      "description": "Denda perlu supaya buku kembali tepat waktu, tetapi besarnya dan cara membayarnya bukan yang membuat aplikasi ini berharga.",
+      "class": "Supporting",
+      "problems": []
+    },
+    {
+      "name": "identity",
+      "folder": "usecase/identity",
+      "file": "usecase/identity/identity.ts",
+      "title": "Identitas",
+      "description": "Masuk dan mengenali anggota dan pustakawan adalah masalah umum yang sudah ada; aplikasi ini memakainya, tidak membangunnya.",
+      "class": "Generic",
+      "problems": []
+    },
+    {
+      "name": "loan",
+      "folder": "usecase/loan",
+      "file": "usecase/loan/loan.ts",
+      "title": "Peminjaman",
+      "description": "Meminjamkan buku kepada anggota adalah tujuan aplikasi perpustakaan ini; yang lain ada demi peminjaman.",
+      "class": "Core",
+      "problems": []
+    },
+    {
+      "name": "reservation",
+      "folder": "usecase/reservation",
+      "file": "usecase/reservation/reservation.ts",
+      "title": "Reservasi",
+      "description": "Anggota antre untuk buku yang sedang dipinjam. Antrean membantu peminjaman, tetapi tanpa antrean peminjaman tetap berjalan.",
+      "class": "Supporting",
+      "problems": []
+    }
+  ],
+  "useCases": [
+    {
+      "name": "implAssessFine",
+      "file": "usecase/fine/assess_fine.ts",
+      "title": "Sistem menagih denda keterlambatan",
+      "description": "Dijalankan penjadwal untuk peminjaman yang dikembalikan lewat jatuh tempo.",
+      "data": {
+        "actor": "Sistem",
+        "transitions": [
+          {
+            "state": "FineStatus",
+            "from": null,
+            "to": "Unpaid",
+            "main": true
+          }
+        ]
+      },
+      "problems": [],
+      "params": [
+        {
+          "name": "findLoan",
+          "type": "FindLoan"
+        },
+        {
+          "name": "saveFine",
+          "type": "SaveFine"
+        }
+      ],
+      "returns": "AssessFine",
+      "additional": [
+        "Transaction"
+      ],
+      "calls": [
+        {
+          "param": "findLoan",
+          "method": "findLoan",
+          "line": 21
+        },
+        {
+          "param": "saveFine",
+          "method": "saveFine",
+          "line": 31
+        }
+      ],
+      "flow": [
+        {
+          "kind": "call",
+          "param": "findLoan",
+          "method": "findLoan",
+          "line": 21
+        },
+        {
+          "kind": "alt",
+          "branches": [
+            {
+              "label": "Peminjaman harus sudah dikembalikan",
+              "worded": true,
+              "body": [
+                {
+                  "kind": "throw",
+                  "text": "error: loan ${loanId} was not returned",
+                  "line": 23,
+                  "error": "Error"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "note",
+          "text": "Hitung hari keterlambatan"
+        },
+        {
+          "kind": "alt",
+          "branches": [
+            {
+              "label": "Yang dikembalikan tepat waktu tidak didenda",
+              "worded": true,
+              "body": [
+                {
+                  "kind": "throw",
+                  "text": "error: loan ${loanId} was returned on time",
+                  "line": 27,
+                  "error": "Error"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "call",
+          "param": "saveFine",
+          "method": "saveFine",
+          "line": 31,
+          "step": "Simpan denda"
+        },
+        {
+          "kind": "call",
+          "domain": true,
+          "method": "fineStatusOf",
+          "line": 32
+        }
+      ],
+      "risk": false,
+      "planned": false,
+      "skeleton": false,
+      "unusedSteps": 0
+    },
+    {
+      "name": "implAssessOverdueFines",
+      "file": "usecase/fine/assess_overdue_fines.ts",
+      "title": "Sistem menagih semua denda yang tertunda",
+      "description": "Dijalankan penjadwal tiap malam untuk semua peminjaman yang dikembalikan terlambat dan belum ditagih.",
+      "data": {
+        "actor": "Sistem",
+        "transitions": [
+          {
+            "state": "FineStatus",
+            "from": null,
+            "to": "Unpaid",
+            "main": true
+          }
+        ]
+      },
+      "problems": [],
+      "params": [
+        {
+          "name": "returnedLateLoans",
+          "type": "ReturnedLateLoans"
+        },
+        {
+          "name": "fineOfLoan",
+          "type": "FineOfLoan"
+        },
+        {
+          "name": "saveFine",
+          "type": "SaveFine"
+        }
+      ],
+      "returns": "AssessOverdueFines",
+      "additional": [
+        "Transaction"
+      ],
+      "calls": [
+        {
+          "param": "returnedLateLoans",
+          "method": "returnedLateLoans",
+          "line": 21
+        },
+        {
+          "param": "fineOfLoan",
+          "method": "fineOfLoan",
+          "line": 26
+        },
+        {
+          "param": "saveFine",
+          "method": "saveFine",
+          "line": 28
+        }
+      ],
+      "flow": [
+        {
+          "kind": "call",
+          "param": "returnedLateLoans",
+          "method": "returnedLateLoans",
+          "line": 21,
+          "step": "Ambil peminjaman yang dikembalikan terlambat"
+        },
+        {
+          "kind": "loop",
+          "label": "Untuk tiap peminjaman terlambat",
+          "body": [
+            {
+              "kind": "call",
+              "param": "fineOfLoan",
+              "method": "fineOfLoan",
+              "line": 26
+            },
+            {
+              "kind": "alt",
+              "branches": [
+                {
+                  "label": "Lewati yang sudah ditagih",
+                  "worded": true,
+                  "body": [
+                    {
+                      "kind": "jump",
+                      "text": "continue with the next one"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "call",
+              "param": "saveFine",
+              "method": "saveFine",
+              "line": 28,
+              "step": "Tagih denda keterlambatan"
+            }
+          ]
+        }
+      ],
+      "risk": false,
+      "planned": false,
+      "skeleton": false,
+      "unusedSteps": 0
+    },
+    {
+      "name": "implGetFineForMember",
+      "file": "usecase/fine/get_fine_for_member.ts",
+      "title": "Anggota melihat dendanya",
+      "description": "Anggota hanya melihat denda atas namanya sendiri.",
+      "data": {
+        "actor": "Anggota"
+      },
+      "problems": [],
+      "params": [
+        {
+          "name": "findFine",
+          "type": "FindFine"
+        }
+      ],
+      "returns": "GetFineForMember",
+      "additional": [],
+      "calls": [
+        {
+          "param": "findFine",
+          "method": "findFine",
+          "line": 18
+        }
+      ],
+      "flow": [
+        {
+          "kind": "call",
+          "param": "findFine",
+          "method": "findFine",
+          "line": 18
+        },
+        {
+          "kind": "alt",
+          "branches": [
+            {
+              "label": "fine === undefined || fine.memberId !== memberId",
+              "body": [
+                {
+                  "kind": "throw",
+                  "text": "error: fine ${fineId} does not exist",
+                  "line": 19,
+                  "error": "Error"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "call",
+          "domain": true,
+          "method": "fineStatusOf",
+          "line": 20
+        }
+      ],
+      "risk": false,
+      "planned": false,
+      "skeleton": false,
+      "unusedSteps": 0
+    },
+    {
+      "name": "implPayFine",
+      "file": "usecase/fine/pay_fine.ts",
+      "title": "Anggota membayar denda",
+      "description": "Denda yang belum dibayar menjadi lunas.",
+      "data": {
+        "actor": "Anggota",
+        "risk": true,
+        "transitions": [
+          {
+            "state": "FineStatus",
+            "from": "Unpaid",
+            "to": "Paid",
+            "main": true
+          }
+        ]
+      },
+      "problems": [],
+      "params": [
+        {
+          "name": "findFine",
+          "type": "FindFine"
+        },
+        {
+          "name": "saveFine",
+          "type": "SaveFine"
+        }
+      ],
+      "returns": "PayFine",
+      "additional": [
+        "Transaction"
+      ],
+      "calls": [
+        {
+          "param": "findFine",
+          "method": "findFine",
+          "line": 20
+        },
+        {
+          "param": "saveFine",
+          "method": "saveFine",
+          "line": 23
+        }
+      ],
+      "flow": [
+        {
+          "kind": "call",
+          "param": "findFine",
+          "method": "findFine",
+          "line": 20
+        },
+        {
+          "kind": "call",
+          "domain": true,
+          "method": "fineStatusOf",
+          "line": 21
+        },
+        {
+          "kind": "alt",
+          "branches": [
+            {
+              "label": "fine === undefined || fineStatusOf(fine) !== \"Unpaid\"",
+              "body": [
+                {
+                  "kind": "throw",
+                  "text": "error: fine ${fineId} cannot be paid",
+                  "line": 21,
+                  "error": "Error"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "call",
+          "param": "saveFine",
+          "method": "saveFine",
+          "line": 23
+        },
+        {
+          "kind": "call",
+          "domain": true,
+          "method": "fineStatusOf",
+          "line": 24
+        }
+      ],
+      "risk": true,
+      "planned": false,
+      "skeleton": false,
+      "unusedSteps": 0
+    },
+    {
+      "name": "implWaiveFine",
+      "file": "usecase/fine/waive_fine.ts",
+      "title": "Pustakawan membebaskan denda",
+      "description": "Tagihan dihapus tanpa pembayaran.",
+      "data": {
+        "actor": "Pustakawan",
+        "risk": true,
+        "transitions": [
+          {
+            "state": "FineStatus",
+            "from": "Unpaid",
+            "to": "Waived"
+          }
+        ]
+      },
+      "problems": [],
+      "params": [
+        {
+          "name": "findFine",
+          "type": "FindFine"
+        },
+        {
+          "name": "saveFine",
+          "type": "SaveFine"
+        }
+      ],
+      "returns": "WaiveFine",
+      "additional": [
+        "Transaction"
+      ],
+      "calls": [
+        {
+          "param": "findFine",
+          "method": "findFine",
+          "line": 20
+        },
+        {
+          "param": "saveFine",
+          "method": "saveFine",
+          "line": 23
+        }
+      ],
+      "flow": [
+        {
+          "kind": "call",
+          "param": "findFine",
+          "method": "findFine",
+          "line": 20
+        },
+        {
+          "kind": "call",
+          "domain": true,
+          "method": "fineStatusOf",
+          "line": 21
+        },
+        {
+          "kind": "alt",
+          "branches": [
+            {
+              "label": "fine === undefined || fineStatusOf(fine) !== \"Unpaid\"",
+              "body": [
+                {
+                  "kind": "throw",
+                  "text": "error: fine ${fineId} cannot be waived",
+                  "line": 21,
+                  "error": "Error"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "call",
+          "param": "saveFine",
+          "method": "saveFine",
+          "line": 23
+        },
+        {
+          "kind": "call",
+          "domain": true,
+          "method": "fineStatusOf",
+          "line": 24
+        }
+      ],
+      "risk": true,
+      "planned": false,
+      "skeleton": false,
+      "unusedSteps": 0
+    },
+    {
+      "name": "implApproveLoan",
+      "file": "usecase/loan/approve_loan.ts",
+      "title": "Pustakawan menyetujui peminjaman",
+      "description": "Buku diserahkan, masa pinjam dimulai, dan pengingat jatuh tempo dijadwalkan.",
+      "data": {
+        "actor": "Pustakawan",
+        "transitions": [
+          {
+            "state": "LoanStage",
+            "from": "Requested",
+            "to": "Borrowed",
+            "main": true
+          }
+        ]
+      },
+      "problems": [],
+      "params": [
+        {
+          "name": "findLoan",
+          "type": "FindLoan"
+        },
+        {
+          "name": "saveLoan",
+          "type": "SaveLoan"
+        },
+        {
+          "name": "scheduleReminder",
+          "type": "ScheduleReminder"
+        }
+      ],
+      "returns": "ApproveLoan",
+      "additional": [
+        "Transaction"
+      ],
+      "calls": [
+        {
+          "param": "findLoan",
+          "method": "findLoan",
+          "line": 21
+        },
+        {
+          "param": "saveLoan",
+          "method": "saveLoan",
+          "line": 28
+        },
+        {
+          "param": "scheduleReminder",
+          "method": "scheduleReminder",
+          "line": 32
+        }
+      ],
+      "flow": [
+        {
+          "kind": "call",
+          "param": "findLoan",
+          "method": "findLoan",
+          "line": 21
+        },
+        {
+          "kind": "alt",
+          "branches": [
+            {
+              "label": "Peminjaman harus ada",
+              "worded": true,
+              "body": [
+                {
+                  "kind": "throw",
+                  "text": "error: loan ${loanId} does not exist",
+                  "line": 23,
+                  "error": "Error"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "call",
+          "domain": true,
+          "method": "approve",
+          "line": 27,
+          "step": "Mulai masa pinjam dan hitung jatuh tempo"
+        },
+        {
+          "kind": "call",
+          "param": "saveLoan",
+          "method": "saveLoan",
+          "line": 28
+        },
+        {
+          "kind": "alt",
+          "frameKind": "try",
+          "branches": [
+            {
+              "label": "try",
+              "body": [
+                {
+                  "kind": "call",
+                  "param": "scheduleReminder",
+                  "method": "scheduleReminder",
+                  "line": 32,
+                  "step": "Jadwalkan pengingat jatuh tempo"
+                }
+              ]
+            },
+            {
+              "label": "on failure",
+              "body": [
+                {
+                  "kind": "note",
+                  "text": "Pengingat gagal, persetujuan tetap berlaku"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "call",
+          "domain": true,
+          "method": "loanStageOf",
+          "line": 37
+        }
+      ],
+      "risk": false,
+      "planned": false,
+      "skeleton": false,
+      "unusedSteps": 0
+    },
+    {
+      "name": "implExtendLoan",
+      "file": "usecase/loan/extend_loan.ts",
+      "title": "Anggota memperpanjang peminjaman",
+      "description": "Menambah masa pinjam sekali sebelum jatuh tempo.",
+      "data": {
+        "actor": "Anggota",
+        "transitions": [
+          {
+            "state": "LoanStage",
+            "from": "Borrowed",
+            "to": "Borrowed"
+          }
+        ]
+      },
+      "problems": [],
+      "params": [],
+      "returns": "ExtendLoan",
+      "additional": [],
+      "calls": [],
+      "flow": [
+        {
+          "kind": "throw",
+          "text": "error: extending a loan is not built yet",
+          "line": 18,
+          "error": "BusinessError(tech_debt)"
+        }
+      ],
+      "risk": false,
+      "planned": true,
+      "skeleton": true,
+      "unusedSteps": 0
+    },
+    {
+      "name": "implGetLoanAdvice",
+      "file": "usecase/loan/get_loan_advice.ts",
+      "title": "Pustakawan meminta saran tindak lanjut",
+      "description": "Saran yang diberikan bergantung pada tahap peminjaman saat ini.",
+      "data": {
+        "actor": "Pustakawan"
+      },
+      "problems": [],
+      "params": [
+        {
+          "name": "findLoan",
+          "type": "FindLoan"
+        }
+      ],
+      "returns": "GetLoanAdvice",
+      "additional": [],
+      "calls": [
+        {
+          "param": "findLoan",
+          "method": "findLoan",
+          "line": 19
+        }
+      ],
+      "flow": [
+        {
+          "kind": "call",
+          "param": "findLoan",
+          "method": "findLoan",
+          "line": 19
+        },
+        {
+          "kind": "alt",
+          "branches": [
+            {
+              "label": "Peminjaman harus ada",
+              "worded": true,
+              "body": [
+                {
+                  "kind": "throw",
+                  "text": "error: loan ${loanId} does not exist",
+                  "line": 21,
+                  "error": "Error"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "call",
+          "domain": true,
+          "method": "loanStageOf",
+          "line": 23
+        },
+        {
+          "kind": "alt",
+          "frameKind": "switch",
+          "branches": [
+            {
+              "label": "loanStageOf(loan, now) = \"Requested\"",
+              "body": [
+                {
+                  "kind": "note",
+                  "text": "Menunggu persetujuan pustakawan"
+                }
+              ]
+            },
+            {
+              "label": "\"Borrowed\"",
+              "body": [
+                {
+                  "kind": "note",
+                  "text": "Tunggu buku dikembalikan"
+                }
+              ]
+            },
+            {
+              "label": "\"Overdue\"",
+              "body": [
+                {
+                  "kind": "note",
+                  "text": "Hubungi anggota, denda akan ditagih saat dikembalikan"
+                }
+              ]
+            },
+            {
+              "label": "otherwise",
+              "body": [
+                {
+                  "kind": "note",
+                  "text": "Tidak ada tindak lanjut"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "risk": false,
+      "planned": false,
+      "skeleton": false,
+      "unusedSteps": 0
+    },
+    {
+      "name": "implGetLoanForLibrarian",
+      "file": "usecase/loan/get_loan_for_librarian.ts",
+      "title": "Pustakawan melihat peminjaman",
+      "description": "Pustakawan melihat siapa meminjam buku apa dan di tahap mana.",
+      "data": {
+        "actor": "Pustakawan"
+      },
+      "problems": [],
+      "params": [
+        {
+          "name": "findLoan",
+          "type": "FindLoan"
+        }
+      ],
+      "returns": "GetLoanForLibrarian",
+      "additional": [],
+      "calls": [
+        {
+          "param": "findLoan",
+          "method": "findLoan",
+          "line": 19
+        }
+      ],
+      "flow": [
+        {
+          "kind": "call",
+          "param": "findLoan",
+          "method": "findLoan",
+          "line": 19
+        },
+        {
+          "kind": "alt",
+          "branches": [
+            {
+              "label": "loan === undefined",
+              "body": [
+                {
+                  "kind": "throw",
+                  "text": "error: loan ${loanId} does not exist",
+                  "line": 20,
+                  "error": "Error"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "call",
+          "domain": true,
+          "method": "loanStageOf",
+          "line": 21
+        }
+      ],
+      "risk": false,
+      "planned": false,
+      "skeleton": false,
+      "unusedSteps": 0
+    },
+    {
+      "name": "implGetLoanForMember",
+      "file": "usecase/loan/get_loan_for_member.ts",
+      "title": "Anggota melihat peminjamannya",
+      "description": "Anggota hanya melihat tahap dan jatuh tempo peminjamannya sendiri.",
+      "data": {
+        "actor": "Anggota"
+      },
+      "problems": [],
+      "params": [
+        {
+          "name": "findLoan",
+          "type": "FindLoan"
+        }
+      ],
+      "returns": "GetLoanForMember",
+      "additional": [],
+      "calls": [
+        {
+          "param": "findLoan",
+          "method": "findLoan",
+          "line": 19
+        }
+      ],
+      "flow": [
+        {
+          "kind": "call",
+          "param": "findLoan",
+          "method": "findLoan",
+          "line": 19
+        },
+        {
+          "kind": "alt",
+          "branches": [
+            {
+              "label": "loan === undefined || loan.memberId !== memberId",
+              "body": [
+                {
+                  "kind": "throw",
+                  "text": "error: loan ${loanId} does not exist",
+                  "line": 20,
+                  "error": "Error"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "call",
+          "domain": true,
+          "method": "loanStageOf",
+          "line": 21
+        }
+      ],
+      "risk": false,
+      "planned": false,
+      "skeleton": false,
+      "unusedSteps": 0
+    },
+    {
+      "name": "implRequestLoan",
+      "file": "usecase/loan/request_loan.ts",
+      "title": "Anggota mengajukan peminjaman",
+      "description": "Anggota meminta sebuah buku yang sedang tersedia; pustakawan yang menyetujuinya kemudian.",
+      "data": {
+        "actor": "Anggota",
+        "transitions": [
+          {
+            "state": "LoanStage",
+            "from": null,
+            "to": "Requested",
+            "main": true
+          }
+        ]
+      },
+      "problems": [],
+      "params": [
+        {
+          "name": "findBook",
+          "type": "FindBook"
+        },
+        {
+          "name": "loansOfBook",
+          "type": "LoansOfBook"
+        },
+        {
+          "name": "saveLoan",
+          "type": "SaveLoan"
+        }
+      ],
+      "returns": "RequestLoan",
+      "additional": [
+        "Transaction"
+      ],
+      "calls": [
+        {
+          "param": "findBook",
+          "method": "findBook",
+          "line": 22
+        },
+        {
+          "param": "loansOfBook",
+          "method": "loansOfBook",
+          "line": 27
+        },
+        {
+          "param": "saveLoan",
+          "method": "saveLoan",
+          "line": 30
+        }
+      ],
+      "flow": [
+        {
+          "kind": "call",
+          "param": "findBook",
+          "method": "findBook",
+          "line": 22
+        },
+        {
+          "kind": "alt",
+          "branches": [
+            {
+              "label": "Buku harus terdaftar",
+              "worded": true,
+              "body": [
+                {
+                  "kind": "throw",
+                  "text": "error: book ${bookId} does not exist",
+                  "line": 24,
+                  "error": "Error"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "call",
+          "param": "loansOfBook",
+          "method": "loansOfBook",
+          "line": 27
+        },
+        {
+          "kind": "call",
+          "domain": true,
+          "method": "bookAvailabilityOf",
+          "line": 27
+        },
+        {
+          "kind": "alt",
+          "branches": [
+            {
+              "label": "Buku yang sedang dipinjam tidak bisa diajukan",
+              "worded": true,
+              "body": [
+                {
+                  "kind": "throw",
+                  "text": "error: book ${bookId} is on loan",
+                  "line": 27,
+                  "error": "Error"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "call",
+          "param": "saveLoan",
+          "method": "saveLoan",
+          "line": 30,
+          "step": "Simpan pengajuan"
+        }
+      ],
+      "risk": false,
+      "planned": false,
+      "skeleton": false,
+      "unusedSteps": 0
+    },
+    {
+      "name": "implReturnBook",
+      "file": "usecase/loan/return_book.ts",
+      "title": "Anggota mengembalikan buku",
+      "description": "Berlaku juga untuk peminjaman yang sudah terlambat; keterlambatan tidak menolak pengembalian.",
+      "data": {
+        "actor": "Anggota",
+        "risk": true,
+        "transitions": [
+          {
+            "state": "LoanStage",
+            "from": [
+              "Borrowed",
+              "Overdue"
+            ],
+            "to": "Returned",
+            "main": true
+          }
+        ]
+      },
+      "problems": [],
+      "params": [
+        {
+          "name": "findLoan",
+          "type": "FindLoan"
+        },
+        {
+          "name": "saveLoan",
+          "type": "SaveLoan"
+        }
+      ],
+      "returns": "ReturnBook",
+      "additional": [
+        "Transaction"
+      ],
+      "calls": [
+        {
+          "param": "findLoan",
+          "method": "findLoan",
+          "line": 20
+        },
+        {
+          "param": "saveLoan",
+          "method": "saveLoan",
+          "line": 23
+        }
+      ],
+      "flow": [
+        {
+          "kind": "call",
+          "param": "findLoan",
+          "method": "findLoan",
+          "line": 20
+        },
+        {
+          "kind": "alt",
+          "branches": [
+            {
+              "label": "loan === undefined",
+              "body": [
+                {
+                  "kind": "throw",
+                  "text": "error: loan ${loanId} does not exist",
+                  "line": 21,
+                  "error": "Error"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "call",
+          "domain": true,
+          "method": "giveBack",
+          "line": 22
+        },
+        {
+          "kind": "call",
+          "param": "saveLoan",
+          "method": "saveLoan",
+          "line": 23
+        },
+        {
+          "kind": "call",
+          "domain": true,
+          "method": "loanStageOf",
+          "line": 24
+        }
+      ],
+      "risk": true,
+      "planned": false,
+      "skeleton": false,
+      "unusedSteps": 0
+    },
+    {
+      "name": "implCancelReservation",
+      "file": "usecase/reservation/cancel_reservation.ts",
+      "title": "Anggota membatalkan reservasi",
+      "description": "Berlaku selama masih menunggu atau siap diambil.",
+      "data": {
+        "actor": "Anggota",
+        "risk": true,
+        "transitions": [
+          {
+            "state": "ReservationStage",
+            "from": [
+              "Waiting",
+              "Ready"
+            ],
+            "to": "Cancelled"
+          }
+        ]
+      },
+      "problems": [],
+      "params": [
+        {
+          "name": "findReservation",
+          "type": "FindReservation"
+        },
+        {
+          "name": "saveReservation",
+          "type": "SaveReservation"
+        }
+      ],
+      "returns": "CancelReservation",
+      "additional": [
+        "Transaction"
+      ],
+      "calls": [
+        {
+          "param": "findReservation",
+          "method": "findReservation",
+          "line": 20
+        },
+        {
+          "param": "saveReservation",
+          "method": "saveReservation",
+          "line": 24
+        }
+      ],
+      "flow": [
+        {
+          "kind": "call",
+          "param": "findReservation",
+          "method": "findReservation",
+          "line": 20
+        },
+        {
+          "kind": "call",
+          "domain": true,
+          "method": "reservationStageOf",
+          "line": 21
+        },
+        {
+          "kind": "alt",
+          "branches": [
+            {
+              "label": "reservation === undefined || (stage !== \"Waiting\" && stage !== \"Ready…",
+              "body": [
+                {
+                  "kind": "throw",
+                  "text": "error: reservation ${reservationId} cannot be cancelled",
+                  "line": 22,
+                  "error": "Error"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "call",
+          "param": "saveReservation",
+          "method": "saveReservation",
+          "line": 24
+        },
+        {
+          "kind": "call",
+          "domain": true,
+          "method": "reservationStageOf",
+          "line": 25
+        }
+      ],
+      "risk": true,
+      "planned": false,
+      "skeleton": false,
+      "unusedSteps": 0
+    },
+    {
+      "name": "implMarkReservationReady",
+      "file": "usecase/reservation/mark_reservation_ready.ts",
+      "title": "Pustakawan menyiapkan reservasi",
+      "description": "Buku sudah kembali dan disisihkan untuk anggota pertama dalam antrean.",
+      "data": {
+        "actor": "Pustakawan",
+        "transitions": [
+          {
+            "state": "ReservationStage",
+            "from": "Waiting",
+            "to": "Ready",
+            "main": true
+          }
+        ]
+      },
+      "problems": [],
+      "params": [
+        {
+          "name": "findReservation",
+          "type": "FindReservation"
+        },
+        {
+          "name": "saveReservation",
+          "type": "SaveReservation"
+        }
+      ],
+      "returns": "MarkReservationReady",
+      "additional": [
+        "Transaction"
+      ],
+      "calls": [
+        {
+          "param": "findReservation",
+          "method": "findReservation",
+          "line": 20
+        },
+        {
+          "param": "saveReservation",
+          "method": "saveReservation",
+          "line": 24
+        }
+      ],
+      "flow": [
+        {
+          "kind": "call",
+          "param": "findReservation",
+          "method": "findReservation",
+          "line": 20
+        },
+        {
+          "kind": "call",
+          "domain": true,
+          "method": "reservationStageOf",
+          "line": 21
+        },
+        {
+          "kind": "alt",
+          "branches": [
+            {
+              "label": "reservation === undefined || reservationStageOf(reservation, now) !==…",
+              "body": [
+                {
+                  "kind": "throw",
+                  "text": "error: reservation ${reservationId} is not waiting",
+                  "line": 21,
+                  "error": "Error"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "call",
+          "param": "saveReservation",
+          "method": "saveReservation",
+          "line": 24
+        },
+        {
+          "kind": "call",
+          "domain": true,
+          "method": "reservationStageOf",
+          "line": 25
+        }
+      ],
+      "risk": false,
+      "planned": false,
+      "skeleton": false,
+      "unusedSteps": 0
+    },
+    {
+      "name": "implPickUpReservation",
+      "file": "usecase/reservation/pick_up_reservation.ts",
+      "title": "Anggota mengambil reservasi",
+      "description": "Buku yang disisihkan diambil sebelum kedaluwarsa.",
+      "data": {
+        "actor": "Anggota",
+        "transitions": [
+          {
+            "state": "ReservationStage",
+            "from": "Ready",
+            "to": "Fulfilled",
+            "main": true
+          }
+        ]
+      },
+      "problems": [],
+      "params": [
+        {
+          "name": "findReservation",
+          "type": "FindReservation"
+        },
+        {
+          "name": "saveReservation",
+          "type": "SaveReservation"
+        }
+      ],
+      "returns": "PickUpReservation",
+      "additional": [
+        "Transaction"
+      ],
+      "calls": [
+        {
+          "param": "findReservation",
+          "method": "findReservation",
+          "line": 20
+        },
+        {
+          "param": "saveReservation",
+          "method": "saveReservation",
+          "line": 23
+        }
+      ],
+      "flow": [
+        {
+          "kind": "call",
+          "param": "findReservation",
+          "method": "findReservation",
+          "line": 20
+        },
+        {
+          "kind": "call",
+          "domain": true,
+          "method": "reservationStageOf",
+          "line": 21
+        },
+        {
+          "kind": "alt",
+          "branches": [
+            {
+              "label": "reservation === undefined || reservationStageOf(reservation, now) !==…",
+              "body": [
+                {
+                  "kind": "throw",
+                  "text": "error: reservation ${reservationId} is not ready",
+                  "line": 21,
+                  "error": "Error"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "call",
+          "param": "saveReservation",
+          "method": "saveReservation",
+          "line": 23
+        },
+        {
+          "kind": "call",
+          "domain": true,
+          "method": "reservationStageOf",
+          "line": 24
+        }
+      ],
+      "risk": false,
+      "planned": false,
+      "skeleton": false,
+      "unusedSteps": 0
+    },
+    {
+      "name": "implReserveBook",
+      "file": "usecase/reservation/reserve_book.ts",
+      "title": "Anggota mereservasi buku",
+      "description": "Anggota mengantre untuk buku yang sedang dipinjam orang lain.",
+      "data": {
+        "actor": "Anggota",
+        "transitions": [
+          {
+            "state": "ReservationStage",
+            "from": null,
+            "to": "Waiting",
+            "main": true
+          }
+        ]
+      },
+      "problems": [],
+      "params": [
+        {
+          "name": "findBook",
+          "type": "FindBook"
+        },
+        {
+          "name": "loansOfBook",
+          "type": "LoansOfBook"
+        },
+        {
+          "name": "saveReservation",
+          "type": "SaveReservation"
+        }
+      ],
+      "returns": "ReserveBook",
+      "additional": [
+        "Transaction"
+      ],
+      "calls": [
+        {
+          "param": "findBook",
+          "method": "findBook",
+          "line": 23
+        },
+        {
+          "param": "loansOfBook",
+          "method": "loansOfBook",
+          "line": 26
+        },
+        {
+          "param": "saveReservation",
+          "method": "saveReservation",
+          "line": 28
+        }
+      ],
+      "flow": [
+        {
+          "kind": "call",
+          "param": "findBook",
+          "method": "findBook",
+          "line": 23
+        },
+        {
+          "kind": "alt",
+          "branches": [
+            {
+              "label": "book === undefined",
+              "body": [
+                {
+                  "kind": "throw",
+                  "text": "error: book ${bookId} does not exist",
+                  "line": 24,
+                  "error": "Error"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "call",
+          "param": "loansOfBook",
+          "method": "loansOfBook",
+          "line": 26
+        },
+        {
+          "kind": "call",
+          "domain": true,
+          "method": "bookAvailabilityOf",
+          "line": 26
+        },
+        {
+          "kind": "alt",
+          "branches": [
+            {
+              "label": "bookAvailabilityOf(book, await loansOfBook(ctx, bookId)) === \"Availab…",
+              "body": [
+                {
+                  "kind": "throw",
+                  "text": "error: book ${bookId} is available, request a loan inste…",
+                  "line": 26,
+                  "error": "Error"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "call",
+          "param": "saveReservation",
+          "method": "saveReservation",
+          "line": 28
+        },
+        {
+          "kind": "call",
+          "domain": true,
+          "method": "reservationStageOf",
+          "line": 29
+        }
+      ],
+      "risk": false,
+      "planned": false,
+      "skeleton": false,
+      "unusedSteps": 0
+    }
+  ],
+  "gateways": [
+    {
+      "name": "implFindBook",
+      "file": "gateway/memory/book.ts",
+      "title": "Cari buku",
+      "description": "Membaca satu buku dari penyimpanan.",
+      "data": {
+        "system": "database",
+        "kind": "read"
+      },
+      "problems": [],
+      "params": [
+        {
+          "name": "store",
+          "type": "LibraryStore"
+        }
+      ],
+      "returns": "FindBook",
+      "mentions": [
+        "Book"
+      ],
+      "kind": "read"
+    },
+    {
+      "name": "implFindFine",
+      "file": "gateway/memory/fine.ts",
+      "title": "Cari denda",
+      "description": "Membaca satu denda dari penyimpanan.",
+      "data": {
+        "system": "database",
+        "kind": "read"
+      },
+      "problems": [],
+      "params": [
+        {
+          "name": "store",
+          "type": "LibraryStore"
+        }
+      ],
+      "returns": "FindFine",
+      "mentions": [
+        "Fine"
+      ],
+      "kind": "read"
+    },
+    {
+      "name": "implSaveFine",
+      "file": "gateway/memory/fine.ts",
+      "title": "Simpan denda",
+      "description": "Menulis satu denda ke penyimpanan.",
+      "data": {
+        "system": "database",
+        "kind": "write"
+      },
+      "problems": [],
+      "params": [
+        {
+          "name": "store",
+          "type": "LibraryStore"
+        }
+      ],
+      "returns": "SaveFine",
+      "mentions": [
+        "Fine"
+      ],
+      "kind": "write"
+    },
+    {
+      "name": "implFineOfLoan",
+      "file": "gateway/memory/fine.ts",
+      "title": "Cari denda satu peminjaman",
+      "description": "Membaca denda yang sudah ditagih atas satu peminjaman.",
+      "data": {
+        "system": "database",
+        "kind": "read"
+      },
+      "problems": [],
+      "params": [
+        {
+          "name": "store",
+          "type": "LibraryStore"
+        }
+      ],
+      "returns": "FineOfLoan",
+      "mentions": [
+        "Fine"
+      ],
+      "kind": "read"
+    },
+    {
+      "name": "implFindLoan",
+      "file": "gateway/memory/loan.ts",
+      "title": "Cari peminjaman",
+      "description": "Membaca satu peminjaman dari penyimpanan.",
+      "data": {
+        "system": "database",
+        "kind": "read"
+      },
+      "problems": [],
+      "params": [
+        {
+          "name": "store",
+          "type": "LibraryStore"
+        }
+      ],
+      "returns": "FindLoan",
+      "mentions": [
+        "Loan"
+      ],
+      "kind": "read"
+    },
+    {
+      "name": "implLoansOfBook",
+      "file": "gateway/memory/loan.ts",
+      "title": "Daftar peminjaman satu buku",
+      "description": "Membaca semua peminjaman satu buku dari penyimpanan.",
+      "data": {
+        "system": "database",
+        "kind": "read"
+      },
+      "problems": [],
+      "params": [
+        {
+          "name": "store",
+          "type": "LibraryStore"
+        }
+      ],
+      "returns": "LoansOfBook",
+      "mentions": [
+        "Loan"
+      ],
+      "kind": "read"
+    },
+    {
+      "name": "implSaveLoan",
+      "file": "gateway/memory/loan.ts",
+      "title": "Simpan peminjaman",
+      "description": "Menulis satu peminjaman ke penyimpanan.",
+      "data": {
+        "system": "database",
+        "kind": "write"
+      },
+      "problems": [],
+      "params": [
+        {
+          "name": "store",
+          "type": "LibraryStore"
+        }
+      ],
+      "returns": "SaveLoan",
+      "mentions": [
+        "Loan"
+      ],
+      "kind": "write"
+    },
+    {
+      "name": "implReturnedLateLoans",
+      "file": "gateway/memory/loan.ts",
+      "title": "Daftar peminjaman terlambat",
+      "description": "Membaca peminjaman yang dikembalikan setelah jatuh tempo.",
+      "data": {
+        "system": "database",
+        "kind": "read"
+      },
+      "problems": [],
+      "params": [
+        {
+          "name": "store",
+          "type": "LibraryStore"
+        }
+      ],
+      "returns": "ReturnedLateLoans",
+      "mentions": [
+        "Loan"
+      ],
+      "kind": "read"
+    },
+    {
+      "name": "implScheduleReminder",
+      "file": "gateway/memory/reminder.ts",
+      "title": "Jadwalkan pengingat",
+      "description": "Mengirim pengingat jatuh tempo ke anggota lewat surel.",
+      "data": {
+        "system": "email",
+        "kind": "effect"
+      },
+      "problems": [],
+      "params": [
+        {
+          "name": "store",
+          "type": "LibraryStore"
+        }
+      ],
+      "returns": "ScheduleReminder",
+      "mentions": [
+        "Date"
+      ],
+      "kind": "effect"
+    },
+    {
+      "name": "implFindReservation",
+      "file": "gateway/memory/reservation.ts",
+      "title": "Cari reservasi",
+      "description": "Membaca satu reservasi dari penyimpanan.",
+      "data": {
+        "system": "database",
+        "kind": "read"
+      },
+      "problems": [],
+      "params": [
+        {
+          "name": "store",
+          "type": "LibraryStore"
+        }
+      ],
+      "returns": "FindReservation",
+      "mentions": [
+        "Reservation"
+      ],
+      "kind": "read"
+    },
+    {
+      "name": "implSaveReservation",
+      "file": "gateway/memory/reservation.ts",
+      "title": "Simpan reservasi",
+      "description": "Menulis satu reservasi ke penyimpanan.",
+      "data": {
+        "system": "database",
+        "kind": "write"
+      },
+      "problems": [],
+      "params": [
+        {
+          "name": "store",
+          "type": "LibraryStore"
+        }
+      ],
+      "returns": "SaveReservation",
+      "mentions": [
+        "Reservation"
+      ],
+      "kind": "write"
+    }
+  ],
+  "entities": [
+    {
+      "name": "Book",
+      "file": "entity/book.ts",
+      "title": "Buku",
+      "description": "Satu eksemplar fisik di rak perpustakaan.",
+      "data": {
+        "invariants": [
+          "Satu buku hanya dipinjam satu orang pada satu waktu (:N7FR0Z)"
+        ]
+      },
+      "problems": [],
+      "fields": [
+        {
+          "name": "id",
+          "type": "string",
+          "optional": false,
+          "title": "",
+          "description": "",
+          "problems": []
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "optional": false,
+          "title": "Judul buku",
+          "description": "",
+          "problems": []
+        },
+        {
+          "name": "categoryId",
+          "type": "string",
+          "optional": false,
+          "title": "Kategori buku",
+          "description": "",
+          "ref": {
+            "entity": "Category"
+          },
+          "problems": []
+        },
+        {
+          "name": "branchId",
+          "type": "string",
+          "optional": false,
+          "title": "Cabang tempat buku disimpan",
+          "description": "",
+          "ref": {
+            "entity": "Branch"
+          },
+          "problems": []
+        }
+      ]
+    },
+    {
+      "name": "Branch",
+      "file": "entity/branch.ts",
+      "title": "Cabang",
+      "description": "Gedung perpustakaan tempat buku disimpan.",
+      "data": {},
+      "problems": [],
+      "fields": [
+        {
+          "name": "id",
+          "type": "string",
+          "optional": false,
+          "title": "",
+          "description": "",
+          "problems": []
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "optional": false,
+          "title": "Nama cabang",
+          "description": "",
+          "problems": []
+        },
+        {
+          "name": "address",
+          "type": "string",
+          "optional": false,
+          "title": "Alamat cabang",
+          "description": "",
+          "problems": []
+        }
+      ]
+    },
+    {
+      "name": "Category",
+      "file": "entity/category.ts",
+      "title": "Kategori",
+      "description": "Pengelompokan buku menurut bidangnya.",
+      "data": {},
+      "problems": [],
+      "fields": [
+        {
+          "name": "id",
+          "type": "string",
+          "optional": false,
+          "title": "",
+          "description": "",
+          "problems": []
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "optional": false,
+          "title": "Nama kategori",
+          "description": "",
+          "problems": []
+        }
+      ]
+    },
+    {
+      "name": "Fine",
+      "file": "entity/fine.ts",
+      "title": "Denda",
+      "description": "Tagihan karena buku dikembalikan setelah jatuh tempo.",
+      "data": {
+        "invariants": [
+          "Satu peminjaman paling banyak punya satu denda"
+        ]
+      },
+      "problems": [],
+      "fields": [
+        {
+          "name": "id",
+          "type": "string",
+          "optional": false,
+          "title": "",
+          "description": "",
+          "problems": []
+        },
+        {
+          "name": "loanId",
+          "type": "string",
+          "optional": false,
+          "title": "Peminjaman yang terlambat",
+          "description": "",
+          "ref": {
+            "entity": "Loan"
+          },
+          "problems": []
+        },
+        {
+          "name": "memberId",
+          "type": "string",
+          "optional": false,
+          "title": "Anggota yang ditagih",
+          "description": "",
+          "ref": {
+            "entity": "Member"
+          },
+          "problems": []
+        },
+        {
+          "name": "amount",
+          "type": "number",
+          "optional": false,
+          "title": "Jumlah denda dalam rupiah",
+          "description": "",
+          "problems": []
+        },
+        {
+          "name": "issuedAt",
+          "type": "Date",
+          "optional": false,
+          "title": "",
+          "description": "",
+          "problems": []
+        },
+        {
+          "name": "paidAt",
+          "type": "Date",
+          "optional": true,
+          "title": "",
+          "description": "",
+          "problems": []
+        },
+        {
+          "name": "waivedAt",
+          "type": "Date",
+          "optional": true,
+          "title": "",
+          "description": "",
+          "problems": []
+        }
+      ]
+    },
+    {
+      "name": "Loan",
+      "file": "entity/loan.ts",
+      "title": "Peminjaman",
+      "description": "Satu anggota meminjam satu buku, dari pengajuan sampai buku kembali.",
+      "data": {
+        "invariants": [
+          "Masa pinjam 14 hari sejak disetujui",
+          "Pengembalian hanya untuk peminjaman yang sedang berjalan"
+        ]
+      },
+      "problems": [],
+      "fields": [
+        {
+          "name": "id",
+          "type": "string",
+          "optional": false,
+          "title": "",
+          "description": "",
+          "problems": []
+        },
+        {
+          "name": "bookId",
+          "type": "string",
+          "optional": false,
+          "title": "Buku yang dipinjam",
+          "description": "",
+          "ref": {
+            "entity": "Book"
+          },
+          "problems": []
+        },
+        {
+          "name": "memberId",
+          "type": "string",
+          "optional": false,
+          "title": "Anggota yang meminjam",
+          "description": "",
+          "ref": {
+            "entity": "Member"
+          },
+          "problems": []
+        },
+        {
+          "name": "requestedAt",
+          "type": "Date",
+          "optional": false,
+          "title": "",
+          "description": "",
+          "problems": []
+        },
+        {
+          "name": "approvedAt",
+          "type": "Date",
+          "optional": true,
+          "title": "",
+          "description": "",
+          "problems": []
+        },
+        {
+          "name": "dueAt",
+          "type": "Date",
+          "optional": true,
+          "title": "",
+          "description": "",
+          "problems": []
+        },
+        {
+          "name": "returnedAt",
+          "type": "Date",
+          "optional": true,
+          "title": "",
+          "description": "",
+          "problems": []
+        }
+      ]
+    },
+    {
+      "name": "Member",
+      "file": "entity/member.ts",
+      "title": "Anggota",
+      "description": "Orang yang terdaftar dan boleh meminjam buku.",
+      "data": {},
+      "problems": [],
+      "fields": [
+        {
+          "name": "id",
+          "type": "string",
+          "optional": false,
+          "title": "",
+          "description": "",
+          "problems": []
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "optional": false,
+          "title": "Nama lengkap anggota",
+          "description": "",
+          "problems": []
+        },
+        {
+          "name": "email",
+          "type": "string",
+          "optional": false,
+          "title": "Alamat email untuk pengingat jatuh tempo",
+          "description": "",
+          "problems": []
+        }
+      ]
+    },
+    {
+      "name": "Reservation",
+      "file": "entity/reservation.ts",
+      "title": "Reservasi",
+      "description": "Anggota mengantre untuk buku yang sedang dipinjam orang lain.",
+      "data": {
+        "invariants": [
+          "Reservasi hanya untuk buku yang sedang dipinjam"
+        ]
+      },
+      "problems": [],
+      "fields": [
+        {
+          "name": "id",
+          "type": "string",
+          "optional": false,
+          "title": "",
+          "description": "",
+          "problems": []
+        },
+        {
+          "name": "bookId",
+          "type": "string",
+          "optional": false,
+          "title": "Buku yang diantre",
+          "description": "",
+          "ref": {
+            "entity": "Book"
+          },
+          "problems": []
+        },
+        {
+          "name": "memberId",
+          "type": "string",
+          "optional": false,
+          "title": "Anggota yang mengantre",
+          "description": "",
+          "ref": {
+            "entity": "Member"
+          },
+          "problems": []
+        },
+        {
+          "name": "requestedAt",
+          "type": "Date",
+          "optional": false,
+          "title": "",
+          "description": "",
+          "problems": []
+        },
+        {
+          "name": "readyAt",
+          "type": "Date",
+          "optional": true,
+          "title": "",
+          "description": "",
+          "problems": []
+        },
+        {
+          "name": "closedAt",
+          "type": "Date",
+          "optional": true,
+          "title": "",
+          "description": "",
+          "problems": []
+        },
+        {
+          "name": "closedAs",
+          "type": "ClosedAs",
+          "optional": true,
+          "title": "Cara reservasi ditutup",
+          "description": "",
+          "problems": []
+        }
+      ]
+    }
+  ],
+  "states": [
+    {
+      "name": "BookAvailability",
+      "file": "entity/book.ts",
+      "title": "Ketersediaan buku",
+      "description": "Dihitung dari peminjaman yang sedang berjalan, tidak disimpan.",
+      "data": {
+        "entity": "Book",
+        "derivedFrom": {
+          "state": "LoanStage",
+          "map": {
+            "Requested": "Available",
+            "Borrowed": "OnLoan",
+            "Overdue": "OnLoan",
+            "Returned": "Available"
+          }
+        }
+      },
+      "problems": [],
+      "members": [
+        {
+          "name": "Available",
+          "title": "Tersedia",
+          "description": ""
+        },
+        {
+          "name": "OnLoan",
+          "title": "Sedang dipinjam",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "FineStatus",
+      "file": "entity/fine.ts",
+      "title": "Status denda",
+      "description": "Dihitung dari tanggal bayar dan tanggal dibebaskan, tidak disimpan.",
+      "data": {
+        "entity": "Fine"
+      },
+      "problems": [],
+      "members": [
+        {
+          "name": "Unpaid",
+          "title": "Belum dibayar",
+          "description": ""
+        },
+        {
+          "name": "Paid",
+          "title": "Lunas",
+          "description": ""
+        },
+        {
+          "name": "Waived",
+          "title": "Dibebaskan",
+          "description": "Pustakawan menghapus tagihan tanpa pembayaran."
+        }
+      ]
+    },
+    {
+      "name": "LoanStage",
+      "file": "entity/loan.ts",
+      "title": "Tahap peminjaman",
+      "description": "Dihitung dari tanggal-tanggal pada peminjaman dan jam sekarang, tidak disimpan.",
+      "data": {
+        "entity": "Loan",
+        "phases": [
+          {
+            "title": "Pengajuan",
+            "members": [
+              "Requested"
+            ]
+          },
+          {
+            "title": "Masa pinjam",
+            "members": [
+              "Borrowed",
+              "Overdue"
+            ]
+          },
+          {
+            "title": "Selesai",
+            "members": [
+              "Returned"
+            ]
+          }
+        ],
+        "timed": [
+          {
+            "from": "Borrowed",
+            "to": "Overdue",
+            "when": "tanggal jatuh tempo terlewat tanpa pengembalian"
+          }
+        ]
+      },
+      "problems": [],
+      "members": [
+        {
+          "name": "Requested",
+          "title": "Diajukan",
+          "description": ""
+        },
+        {
+          "name": "Borrowed",
+          "title": "Dipinjam",
+          "description": ""
+        },
+        {
+          "name": "Overdue",
+          "title": "Terlambat",
+          "description": "Lewat jatuh tempo dan buku belum kembali."
+        },
+        {
+          "name": "Returned",
+          "title": "Dikembalikan",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "ReservationStage",
+      "file": "entity/reservation.ts",
+      "title": "Tahap reservasi",
+      "description": "Dihitung dari tanggal-tanggal pada reservasi dan jam sekarang, tidak disimpan.",
+      "data": {
+        "entity": "Reservation",
+        "phases": [
+          {
+            "title": "Mengantre",
+            "members": [
+              "Waiting"
+            ]
+          },
+          {
+            "title": "Siap diambil",
+            "members": [
+              "Ready",
+              "Expired"
+            ]
+          },
+          {
+            "title": "Ditutup",
+            "members": [
+              "Fulfilled",
+              "Cancelled"
+            ]
+          }
+        ],
+        "timed": [
+          {
+            "from": "Ready",
+            "to": "Expired",
+            "when": "dua hari sejak siap diambil dan belum diambil"
+          }
+        ]
+      },
+      "problems": [],
+      "members": [
+        {
+          "name": "Waiting",
+          "title": "Menunggu",
+          "description": ""
+        },
+        {
+          "name": "Ready",
+          "title": "Siap diambil",
+          "description": ""
+        },
+        {
+          "name": "Fulfilled",
+          "title": "Sudah diambil",
+          "description": ""
+        },
+        {
+          "name": "Cancelled",
+          "title": "Dibatalkan",
+          "description": ""
+        },
+        {
+          "name": "Expired",
+          "title": "Kedaluwarsa",
+          "description": "Siap diambil tetapi tidak diambil dalam dua hari."
+        }
+      ]
+    }
+  ],
+  "valueTypes": [
+    {
+      "name": "ClosedAs",
+      "file": "entity/reservation.ts",
+      "title": "Cara reservasi ditutup",
+      "description": "Nilai yang disimpan ketika reservasi selesai, sebelum atau tanpa kedaluwarsa.",
+      "members": [
+        {
+          "name": "Cancelled",
+          "title": "Dibatalkan",
+          "description": ""
+        },
+        {
+          "name": "Fulfilled",
+          "title": "Sudah diambil",
+          "description": ""
+        }
+      ]
+    }
+  ],
+  "domainFunctions": [
+    {
+      "name": "mountFine",
+      "file": "controller/fine.ts",
+      "title": "Fine routes",
+      "description": "The routes of the fine area. A plain function: it carries no Skeleto marker and is no component.\nThe use cases are taken from the container once, at startup, by main.ts.",
+      "module": "fine",
+      "isEntity": false
+    },
+    {
+      "name": "mountLoan",
+      "file": "controller/loan.ts",
+      "title": "Loan routes",
+      "description": "The routes of the loan area. A plain function: it carries no Skeleto marker and is no component.\nThe use cases are taken from the container once, at startup, by main.ts.",
+      "module": "loan",
+      "isEntity": false
+    },
+    {
+      "name": "mountReservation",
+      "file": "controller/reservation.ts",
+      "title": "Reservation routes",
+      "description": "The routes of the reservation area. A plain function: it carries no Skeleto marker and is no component.\nThe use cases are taken from the container once, at startup, by main.ts.",
+      "module": "reservation",
+      "isEntity": false
+    },
+    {
+      "name": "bookAvailabilityOf",
+      "file": "entity/book.ts",
+      "title": "Ketersediaan sebuah buku menurut peminjaman yang diberikan: sedang dipinjam selama ada peminjaman yang belum dikembalikan.",
+      "description": "",
+      "module": "Buku",
+      "isEntity": true
+    },
+    {
+      "name": "fineStatusOf",
+      "file": "entity/fine.ts",
+      "title": "",
+      "description": "",
+      "module": "Denda",
+      "isEntity": true
+    },
+    {
+      "name": "loanStageOf",
+      "file": "entity/loan.ts",
+      "title": "Tahap sebuah peminjaman pada saat `now`.",
+      "description": "",
+      "module": "Peminjaman",
+      "isEntity": true
+    },
+    {
+      "name": "approve",
+      "file": "entity/loan.ts",
+      "title": "Peminjaman setelah pustakawan menyetujuinya pada saat `now`; jatuh tempo `LOAN_DAYS` hari kemudian.",
+      "description": "",
+      "module": "Peminjaman",
+      "isEntity": true
+    },
+    {
+      "name": "giveBack",
+      "file": "entity/loan.ts",
+      "title": "Peminjaman setelah bukunya kembali pada saat `now`.",
+      "description": "",
+      "module": "Peminjaman",
+      "isEntity": true
+    },
+    {
+      "name": "reservationStageOf",
+      "file": "entity/reservation.ts",
+      "title": "",
+      "description": "",
+      "module": "Reservasi",
+      "isEntity": true
+    }
+  ],
+  "markers": [
+    {
+      "kind": "Gap",
+      "id": "3Q3BFE",
+      "text": "Paying a fine moves money. What happens when the same request is sent twice, for instance after a timeout: refused, or answered again as paid?",
+      "file": "controller/fine.ts",
+      "line": 31,
+      "owner": "mountFine"
+    },
+    {
+      "kind": "Gap",
+      "id": "19GEX1",
+      "text": "Which user may approve a loan, and how does the controller learn who is calling? The prototype has no login.",
+      "file": "controller/loan.ts",
+      "line": 34,
+      "owner": "mountLoan"
+    },
+    {
+      "kind": "Planned",
+      "layer": "Controller",
+      "text": "request shape not checked yet; the use case is still a skeleton, so this route answers 501 until it is built.",
+      "file": "controller/loan.ts",
+      "line": 44,
+      "owner": "mountLoan"
+    },
+    {
+      "kind": "Gap",
+      "id": "QY9YCD",
+      "text": "What does the body of an error answer look like for the screens: only a message, or also a code the screen can word itself?",
+      "file": "controller/reservation.ts",
+      "line": 16,
+      "owner": "mountReservation"
+    },
+    {
+      "kind": "Step",
+      "text": "Peminjaman harus sudah dikembalikan",
+      "file": "usecase/fine/assess_fine.ts",
+      "line": 22,
+      "owner": "implAssessFine"
+    },
+    {
+      "kind": "Step",
+      "text": "Hitung hari keterlambatan",
+      "file": "usecase/fine/assess_fine.ts",
+      "line": 24,
+      "owner": "implAssessFine"
+    },
+    {
+      "kind": "Step",
+      "text": "Yang dikembalikan tepat waktu tidak didenda",
+      "file": "usecase/fine/assess_fine.ts",
+      "line": 26,
+      "owner": "implAssessFine"
+    },
+    {
+      "kind": "Shortcut",
+      "text": "tarif denda tetap Rp1.000 per hari untuk semua buku.",
+      "file": "usecase/fine/assess_fine.ts",
+      "line": 28,
+      "owner": "implAssessFine"
+    },
+    {
+      "kind": "Step",
+      "text": "Simpan denda",
+      "file": "usecase/fine/assess_fine.ts",
+      "line": 30,
+      "owner": "implAssessFine"
+    },
+    {
+      "kind": "Step",
+      "text": "Ambil peminjaman yang dikembalikan terlambat",
+      "file": "usecase/fine/assess_overdue_fines.ts",
+      "line": 20,
+      "owner": "implAssessOverdueFines"
+    },
+    {
+      "kind": "Step",
+      "text": "Untuk tiap peminjaman terlambat",
+      "file": "usecase/fine/assess_overdue_fines.ts",
+      "line": 23,
+      "owner": "implAssessOverdueFines"
+    },
+    {
+      "kind": "Step",
+      "text": "Lewati yang sudah ditagih",
+      "file": "usecase/fine/assess_overdue_fines.ts",
+      "line": 25,
+      "owner": "implAssessOverdueFines"
+    },
+    {
+      "kind": "Step",
+      "text": "Tagih denda keterlambatan",
+      "file": "usecase/fine/assess_overdue_fines.ts",
+      "line": 27,
+      "owner": "implAssessOverdueFines"
+    },
+    {
+      "kind": "Step",
+      "text": "Peminjaman harus ada",
+      "file": "usecase/loan/approve_loan.ts",
+      "line": 22,
+      "owner": "implApproveLoan"
+    },
+    {
+      "kind": "Recommendation",
+      "id": "62R30M",
+      "text": "Batasi 3 buku per anggota sekaligus, sama seperti perpustakaan umum lain. Menunggu keputusan pemilik atas (:MHE4PG).",
+      "file": "usecase/loan/approve_loan.ts",
+      "line": 24,
+      "owner": "implApproveLoan"
+    },
+    {
+      "kind": "Gap",
+      "id": "MHE4PG",
+      "text": "Bolehkah satu anggota meminjam lebih dari 3 buku sekaligus? Belum diputuskan; sekarang tanpa batas.",
+      "file": "usecase/loan/approve_loan.ts",
+      "line": 25,
+      "owner": "implApproveLoan"
+    },
+    {
+      "kind": "Step",
+      "text": "Mulai masa pinjam dan hitung jatuh tempo",
+      "file": "usecase/loan/approve_loan.ts",
+      "line": 26,
+      "owner": "implApproveLoan"
+    },
+    {
+      "kind": "Step",
+      "text": "Jadwalkan pengingat jatuh tempo",
+      "file": "usecase/loan/approve_loan.ts",
+      "line": 31,
+      "owner": "implApproveLoan"
+    },
+    {
+      "kind": "Step",
+      "text": "Pengingat gagal, persetujuan tetap berlaku",
+      "file": "usecase/loan/approve_loan.ts",
+      "line": 34,
+      "owner": "implApproveLoan"
+    },
+    {
+      "kind": "Planned",
+      "layer": "Loans",
+      "text": "perpanjangan belum dibangun; aturan berapa kali dan berapa hari belum diputuskan.",
+      "file": "usecase/loan/extend_loan.ts",
+      "line": 16,
+      "owner": "implExtendLoan"
+    },
+    {
+      "kind": "Step",
+      "text": "Peminjaman harus ada",
+      "file": "usecase/loan/get_loan_advice.ts",
+      "line": 20,
+      "owner": "implGetLoanAdvice"
+    },
+    {
+      "kind": "Step",
+      "text": "Menunggu persetujuan pustakawan",
+      "file": "usecase/loan/get_loan_advice.ts",
+      "line": 25,
+      "owner": "implGetLoanAdvice"
+    },
+    {
+      "kind": "Step",
+      "text": "Tunggu buku dikembalikan",
+      "file": "usecase/loan/get_loan_advice.ts",
+      "line": 29,
+      "owner": "implGetLoanAdvice"
+    },
+    {
+      "kind": "Step",
+      "text": "Hubungi anggota, denda akan ditagih saat dikembalikan",
+      "file": "usecase/loan/get_loan_advice.ts",
+      "line": 33,
+      "owner": "implGetLoanAdvice"
+    },
+    {
+      "kind": "Step",
+      "text": "Tidak ada tindak lanjut",
+      "file": "usecase/loan/get_loan_advice.ts",
+      "line": 37,
+      "owner": "implGetLoanAdvice"
+    },
+    {
+      "kind": "Decision",
+      "id": "5BATGJ",
+      "origin": "Recommendation",
+      "text": "Berapa lama masa pinjam satu buku?",
+      "decision": "Empat belas hari sejak disetujui pustakawan. Diputuskan pemilik 2026-12-04.",
+      "file": "usecase/loan/loan.ts",
+      "line": 9
+    },
+    {
+      "kind": "Step",
+      "text": "Buku harus terdaftar",
+      "file": "usecase/loan/request_loan.ts",
+      "line": 23,
+      "owner": "implRequestLoan"
+    },
+    {
+      "kind": "Decision",
+      "id": "N7FR0Z",
+      "origin": "TechDebt",
+      "text": "Bolehkah buku yang sedang dipinjam diajukan peminjamannya?",
+      "decision": "Tidak bisa diajukan; anggota menunggu sampai buku dikembalikan. Diputuskan pemilik 2026-12-01.",
+      "file": "usecase/loan/request_loan.ts",
+      "line": 25,
+      "owner": "implRequestLoan"
+    },
+    {
+      "kind": "Step",
+      "text": "Buku yang sedang dipinjam tidak bisa diajukan",
+      "file": "usecase/loan/request_loan.ts",
+      "line": 26,
+      "owner": "implRequestLoan"
+    },
+    {
+      "kind": "Assumption",
+      "id": "6DFXYT",
+      "text": "Waktu pengajuan diambil dari isi permintaan (Request), bukan dari konteks, karena use case hanya meneruskan konteks dan tidak membacanya (aturan UC-11). Mohon pemilik mengonfirmasi bahwa pemanggil memang boleh menentukan waktu pengajuan.",
+      "file": "usecase/loan/request_loan.ts",
+      "line": 28,
+      "owner": "implRequestLoan"
+    },
+    {
+      "kind": "Step",
+      "text": "Simpan pengajuan",
+      "file": "usecase/loan/request_loan.ts",
+      "line": 29,
+      "owner": "implRequestLoan"
+    },
+    {
+      "kind": "Gap",
+      "id": "YJ0W9V",
+      "text": "Berapa lama reservasi yang siap boleh ditahan? Sekarang dua hari tanpa keputusan pemilik.",
+      "file": "usecase/reservation/mark_reservation_ready.ts",
+      "line": 22,
+      "owner": "implMarkReservationReady"
+    },
+    {
+      "kind": "Decision",
+      "id": "Z8ZGV1",
+      "origin": "Recommendation",
+      "text": "Buku yang tersedia sebaiknya tidak direservasi, tetapi langsung diajukan peminjamannya.",
+      "decision": "Hanya buku yang sedang dipinjam yang bisa direservasi; buku yang tersedia langsung diajukan peminjamannya. Diputuskan pemilik 2026-12-01.",
+      "file": "usecase/reservation/reserve_book.ts",
+      "line": 25,
+      "owner": "implReserveBook"
+    }
+  ],
+  "references": [
+    {
+      "id": "N7FR0Z",
+      "file": "entity/book.ts",
+      "line": 8,
+      "colon": true
+    },
+    {
+      "id": "MHE4PG",
+      "file": "usecase/loan/approve_loan.ts",
+      "line": 24,
+      "colon": true
+    }
+  ],
+  "contracts": [
+    {
+      "useCase": "implAssessFine",
+      "name": "AssessFineRequest",
+      "role": "Request",
+      "file": "usecase/fine/assess_fine.ts",
+      "line": 6,
+      "shape": {
+        "kind": "object",
+        "line": 6,
+        "fields": [
+          {
+            "name": "fineId",
+            "line": 6,
+            "shape": {
+              "kind": "plain",
+              "line": 6,
+              "text": "string"
+            }
+          },
+          {
+            "name": "loanId",
+            "line": 6,
+            "shape": {
+              "kind": "plain",
+              "line": 6,
+              "text": "string"
+            }
+          },
+          {
+            "name": "now",
+            "line": 6,
+            "shape": {
+              "kind": "plain",
+              "line": 6,
+              "text": "string"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "useCase": "implAssessFine",
+      "name": "AssessFineResponse",
+      "role": "Response",
+      "file": "usecase/fine/assess_fine.ts",
+      "line": 7,
+      "shape": {
+        "kind": "object",
+        "line": 7,
+        "fields": [
+          {
+            "name": "fineId",
+            "line": 7,
+            "shape": {
+              "kind": "plain",
+              "line": 7,
+              "text": "string"
+            }
+          },
+          {
+            "name": "status",
+            "line": 7,
+            "shape": {
+              "kind": "name",
+              "line": 7,
+              "name": "FineStatus",
+              "declared": "value"
+            }
+          },
+          {
+            "name": "amount",
+            "line": 7,
+            "shape": {
+              "kind": "plain",
+              "line": 7,
+              "text": "number"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "useCase": "implAssessOverdueFines",
+      "name": "AssessOverdueFinesRequest",
+      "role": "Request",
+      "file": "usecase/fine/assess_overdue_fines.ts",
+      "line": 5,
+      "shape": {
+        "kind": "object",
+        "line": 5,
+        "fields": [
+          {
+            "name": "now",
+            "line": 5,
+            "shape": {
+              "kind": "plain",
+              "line": 5,
+              "text": "string"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "useCase": "implAssessOverdueFines",
+      "name": "AssessOverdueFinesResponse",
+      "role": "Response",
+      "file": "usecase/fine/assess_overdue_fines.ts",
+      "line": 6,
+      "shape": {
+        "kind": "object",
+        "line": 6,
+        "fields": [
+          {
+            "name": "assessed",
+            "line": 6,
+            "shape": {
+              "kind": "plain",
+              "line": 6,
+              "text": "number"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "useCase": "implGetFineForMember",
+      "name": "GetFineForMemberRequest",
+      "role": "Request",
+      "file": "usecase/fine/get_fine_for_member.ts",
+      "line": 5,
+      "shape": {
+        "kind": "object",
+        "line": 5,
+        "fields": [
+          {
+            "name": "fineId",
+            "line": 5,
+            "shape": {
+              "kind": "plain",
+              "line": 5,
+              "text": "string"
+            }
+          },
+          {
+            "name": "memberId",
+            "line": 5,
+            "shape": {
+              "kind": "plain",
+              "line": 5,
+              "text": "string"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "useCase": "implGetFineForMember",
+      "name": "GetFineForMemberResponse",
+      "role": "Response",
+      "file": "usecase/fine/get_fine_for_member.ts",
+      "line": 6,
+      "shape": {
+        "kind": "object",
+        "line": 6,
+        "fields": [
+          {
+            "name": "fineId",
+            "line": 6,
+            "shape": {
+              "kind": "plain",
+              "line": 6,
+              "text": "string"
+            }
+          },
+          {
+            "name": "status",
+            "line": 6,
+            "shape": {
+              "kind": "name",
+              "line": 6,
+              "name": "FineStatus",
+              "declared": "value"
+            }
+          },
+          {
+            "name": "amount",
+            "line": 6,
+            "shape": {
+              "kind": "plain",
+              "line": 6,
+              "text": "number"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "useCase": "implPayFine",
+      "name": "PayFineRequest",
+      "role": "Request",
+      "file": "usecase/fine/pay_fine.ts",
+      "line": 5,
+      "shape": {
+        "kind": "object",
+        "line": 5,
+        "fields": [
+          {
+            "name": "fineId",
+            "line": 5,
+            "shape": {
+              "kind": "plain",
+              "line": 5,
+              "text": "string"
+            }
+          },
+          {
+            "name": "now",
+            "line": 5,
+            "shape": {
+              "kind": "plain",
+              "line": 5,
+              "text": "string"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "useCase": "implPayFine",
+      "name": "PayFineResponse",
+      "role": "Response",
+      "file": "usecase/fine/pay_fine.ts",
+      "line": 6,
+      "shape": {
+        "kind": "object",
+        "line": 6,
+        "fields": [
+          {
+            "name": "fineId",
+            "line": 6,
+            "shape": {
+              "kind": "plain",
+              "line": 6,
+              "text": "string"
+            }
+          },
+          {
+            "name": "status",
+            "line": 6,
+            "shape": {
+              "kind": "name",
+              "line": 6,
+              "name": "FineStatus",
+              "declared": "value"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "useCase": "implWaiveFine",
+      "name": "WaiveFineRequest",
+      "role": "Request",
+      "file": "usecase/fine/waive_fine.ts",
+      "line": 5,
+      "shape": {
+        "kind": "object",
+        "line": 5,
+        "fields": [
+          {
+            "name": "fineId",
+            "line": 5,
+            "shape": {
+              "kind": "plain",
+              "line": 5,
+              "text": "string"
+            }
+          },
+          {
+            "name": "now",
+            "line": 5,
+            "shape": {
+              "kind": "plain",
+              "line": 5,
+              "text": "string"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "useCase": "implWaiveFine",
+      "name": "WaiveFineResponse",
+      "role": "Response",
+      "file": "usecase/fine/waive_fine.ts",
+      "line": 6,
+      "shape": {
+        "kind": "object",
+        "line": 6,
+        "fields": [
+          {
+            "name": "fineId",
+            "line": 6,
+            "shape": {
+              "kind": "plain",
+              "line": 6,
+              "text": "string"
+            }
+          },
+          {
+            "name": "status",
+            "line": 6,
+            "shape": {
+              "kind": "name",
+              "line": 6,
+              "name": "FineStatus",
+              "declared": "value"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "useCase": "implApproveLoan",
+      "name": "ApproveLoanRequest",
+      "role": "Request",
+      "file": "usecase/loan/approve_loan.ts",
+      "line": 6,
+      "shape": {
+        "kind": "object",
+        "line": 6,
+        "fields": [
+          {
+            "name": "loanId",
+            "line": 6,
+            "shape": {
+              "kind": "plain",
+              "line": 6,
+              "text": "string"
+            }
+          },
+          {
+            "name": "now",
+            "line": 6,
+            "shape": {
+              "kind": "plain",
+              "line": 6,
+              "text": "string"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "useCase": "implApproveLoan",
+      "name": "ApproveLoanResponse",
+      "role": "Response",
+      "file": "usecase/loan/approve_loan.ts",
+      "line": 7,
+      "shape": {
+        "kind": "object",
+        "line": 7,
+        "fields": [
+          {
+            "name": "loanId",
+            "line": 7,
+            "shape": {
+              "kind": "plain",
+              "line": 7,
+              "text": "string"
+            }
+          },
+          {
+            "name": "stage",
+            "line": 7,
+            "shape": {
+              "kind": "name",
+              "line": 7,
+              "name": "LoanStage",
+              "declared": "value"
+            }
+          },
+          {
+            "name": "dueAt",
+            "line": 7,
+            "shape": {
+              "kind": "plain",
+              "line": 7,
+              "text": "string"
+            }
+          },
+          {
+            "name": "reminded",
+            "line": 7,
+            "shape": {
+              "kind": "plain",
+              "line": 7,
+              "text": "boolean"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "useCase": "implExtendLoan",
+      "name": "ExtendLoanRequest",
+      "role": "Request",
+      "file": "usecase/loan/extend_loan.ts",
+      "line": 4,
+      "shape": {
+        "kind": "object",
+        "line": 4,
+        "fields": [
+          {
+            "name": "loanId",
+            "line": 4,
+            "shape": {
+              "kind": "plain",
+              "line": 4,
+              "text": "string"
+            }
+          },
+          {
+            "name": "now",
+            "line": 4,
+            "shape": {
+              "kind": "plain",
+              "line": 4,
+              "text": "string"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "useCase": "implExtendLoan",
+      "name": "ExtendLoanResponse",
+      "role": "Response",
+      "file": "usecase/loan/extend_loan.ts",
+      "line": 5,
+      "shape": {
+        "kind": "object",
+        "line": 5,
+        "fields": [
+          {
+            "name": "loanId",
+            "line": 5,
+            "shape": {
+              "kind": "plain",
+              "line": 5,
+              "text": "string"
+            }
+          },
+          {
+            "name": "dueAt",
+            "line": 5,
+            "shape": {
+              "kind": "plain",
+              "line": 5,
+              "text": "string"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "useCase": "implGetLoanAdvice",
+      "name": "GetLoanAdviceRequest",
+      "role": "Request",
+      "file": "usecase/loan/get_loan_advice.ts",
+      "line": 5,
+      "shape": {
+        "kind": "object",
+        "line": 5,
+        "fields": [
+          {
+            "name": "loanId",
+            "line": 5,
+            "shape": {
+              "kind": "plain",
+              "line": 5,
+              "text": "string"
+            }
+          },
+          {
+            "name": "now",
+            "line": 5,
+            "shape": {
+              "kind": "plain",
+              "line": 5,
+              "text": "string"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "useCase": "implGetLoanAdvice",
+      "name": "GetLoanAdviceResponse",
+      "role": "Response",
+      "file": "usecase/loan/get_loan_advice.ts",
+      "line": 6,
+      "shape": {
+        "kind": "object",
+        "line": 6,
+        "fields": [
+          {
+            "name": "loanId",
+            "line": 6,
+            "shape": {
+              "kind": "plain",
+              "line": 6,
+              "text": "string"
+            }
+          },
+          {
+            "name": "advice",
+            "line": 6,
+            "shape": {
+              "kind": "plain",
+              "line": 6,
+              "text": "string"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "useCase": "implGetLoanForLibrarian",
+      "name": "GetLoanForLibrarianRequest",
+      "role": "Request",
+      "file": "usecase/loan/get_loan_for_librarian.ts",
+      "line": 5,
+      "shape": {
+        "kind": "object",
+        "line": 5,
+        "fields": [
+          {
+            "name": "loanId",
+            "line": 5,
+            "shape": {
+              "kind": "plain",
+              "line": 5,
+              "text": "string"
+            }
+          },
+          {
+            "name": "now",
+            "line": 5,
+            "shape": {
+              "kind": "plain",
+              "line": 5,
+              "text": "string"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "useCase": "implGetLoanForLibrarian",
+      "name": "GetLoanForLibrarianResponse",
+      "role": "Response",
+      "file": "usecase/loan/get_loan_for_librarian.ts",
+      "line": 6,
+      "shape": {
+        "kind": "object",
+        "line": 6,
+        "fields": [
+          {
+            "name": "loanId",
+            "line": 6,
+            "shape": {
+              "kind": "plain",
+              "line": 6,
+              "text": "string"
+            }
+          },
+          {
+            "name": "memberId",
+            "line": 6,
+            "shape": {
+              "kind": "plain",
+              "line": 6,
+              "text": "string"
+            }
+          },
+          {
+            "name": "bookId",
+            "line": 6,
+            "shape": {
+              "kind": "plain",
+              "line": 6,
+              "text": "string"
+            }
+          },
+          {
+            "name": "stage",
+            "line": 6,
+            "shape": {
+              "kind": "name",
+              "line": 6,
+              "name": "LoanStage",
+              "declared": "value"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "useCase": "implGetLoanForMember",
+      "name": "GetLoanForMemberRequest",
+      "role": "Request",
+      "file": "usecase/loan/get_loan_for_member.ts",
+      "line": 5,
+      "shape": {
+        "kind": "object",
+        "line": 5,
+        "fields": [
+          {
+            "name": "loanId",
+            "line": 5,
+            "shape": {
+              "kind": "plain",
+              "line": 5,
+              "text": "string"
+            }
+          },
+          {
+            "name": "memberId",
+            "line": 5,
+            "shape": {
+              "kind": "plain",
+              "line": 5,
+              "text": "string"
+            }
+          },
+          {
+            "name": "now",
+            "line": 5,
+            "shape": {
+              "kind": "plain",
+              "line": 5,
+              "text": "string"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "useCase": "implGetLoanForMember",
+      "name": "GetLoanForMemberResponse",
+      "role": "Response",
+      "file": "usecase/loan/get_loan_for_member.ts",
+      "line": 6,
+      "shape": {
+        "kind": "object",
+        "line": 6,
+        "fields": [
+          {
+            "name": "loanId",
+            "line": 6,
+            "shape": {
+              "kind": "plain",
+              "line": 6,
+              "text": "string"
+            }
+          },
+          {
+            "name": "stage",
+            "line": 6,
+            "shape": {
+              "kind": "name",
+              "line": 6,
+              "name": "LoanStage",
+              "declared": "value"
+            }
+          },
+          {
+            "name": "dueAt",
+            "line": 6,
+            "shape": {
+              "kind": "plain",
+              "line": 6,
+              "text": "string"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "useCase": "implRequestLoan",
+      "name": "RequestLoanRequest",
+      "role": "Request",
+      "file": "usecase/loan/request_loan.ts",
+      "line": 7,
+      "shape": {
+        "kind": "object",
+        "line": 7,
+        "fields": [
+          {
+            "name": "loanId",
+            "line": 7,
+            "shape": {
+              "kind": "plain",
+              "line": 7,
+              "text": "string"
+            }
+          },
+          {
+            "name": "bookId",
+            "line": 7,
+            "shape": {
+              "kind": "plain",
+              "line": 7,
+              "text": "string"
+            }
+          },
+          {
+            "name": "memberId",
+            "line": 7,
+            "shape": {
+              "kind": "plain",
+              "line": 7,
+              "text": "string"
+            }
+          },
+          {
+            "name": "now",
+            "line": 7,
+            "shape": {
+              "kind": "plain",
+              "line": 7,
+              "text": "string"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "useCase": "implRequestLoan",
+      "name": "RequestLoanResponse",
+      "role": "Response",
+      "file": "usecase/loan/request_loan.ts",
+      "line": 8,
+      "shape": {
+        "kind": "object",
+        "line": 8,
+        "fields": [
+          {
+            "name": "loanId",
+            "line": 8,
+            "shape": {
+              "kind": "plain",
+              "line": 8,
+              "text": "string"
+            }
+          },
+          {
+            "name": "stage",
+            "line": 8,
+            "shape": {
+              "kind": "name",
+              "line": 8,
+              "name": "LoanStage",
+              "declared": "value"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "useCase": "implReturnBook",
+      "name": "ReturnBookRequest",
+      "role": "Request",
+      "file": "usecase/loan/return_book.ts",
+      "line": 5,
+      "shape": {
+        "kind": "object",
+        "line": 5,
+        "fields": [
+          {
+            "name": "loanId",
+            "line": 5,
+            "shape": {
+              "kind": "plain",
+              "line": 5,
+              "text": "string"
+            }
+          },
+          {
+            "name": "now",
+            "line": 5,
+            "shape": {
+              "kind": "plain",
+              "line": 5,
+              "text": "string"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "useCase": "implReturnBook",
+      "name": "ReturnBookResponse",
+      "role": "Response",
+      "file": "usecase/loan/return_book.ts",
+      "line": 6,
+      "shape": {
+        "kind": "object",
+        "line": 6,
+        "fields": [
+          {
+            "name": "loanId",
+            "line": 6,
+            "shape": {
+              "kind": "plain",
+              "line": 6,
+              "text": "string"
+            }
+          },
+          {
+            "name": "stage",
+            "line": 6,
+            "shape": {
+              "kind": "name",
+              "line": 6,
+              "name": "LoanStage",
+              "declared": "value"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "useCase": "implCancelReservation",
+      "name": "CancelReservationRequest",
+      "role": "Request",
+      "file": "usecase/reservation/cancel_reservation.ts",
+      "line": 5,
+      "shape": {
+        "kind": "object",
+        "line": 5,
+        "fields": [
+          {
+            "name": "reservationId",
+            "line": 5,
+            "shape": {
+              "kind": "plain",
+              "line": 5,
+              "text": "string"
+            }
+          },
+          {
+            "name": "now",
+            "line": 5,
+            "shape": {
+              "kind": "plain",
+              "line": 5,
+              "text": "string"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "useCase": "implCancelReservation",
+      "name": "CancelReservationResponse",
+      "role": "Response",
+      "file": "usecase/reservation/cancel_reservation.ts",
+      "line": 6,
+      "shape": {
+        "kind": "object",
+        "line": 6,
+        "fields": [
+          {
+            "name": "reservationId",
+            "line": 6,
+            "shape": {
+              "kind": "plain",
+              "line": 6,
+              "text": "string"
+            }
+          },
+          {
+            "name": "stage",
+            "line": 6,
+            "shape": {
+              "kind": "name",
+              "line": 6,
+              "name": "ReservationStage",
+              "declared": "value"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "useCase": "implMarkReservationReady",
+      "name": "MarkReservationReadyRequest",
+      "role": "Request",
+      "file": "usecase/reservation/mark_reservation_ready.ts",
+      "line": 5,
+      "shape": {
+        "kind": "object",
+        "line": 5,
+        "fields": [
+          {
+            "name": "reservationId",
+            "line": 5,
+            "shape": {
+              "kind": "plain",
+              "line": 5,
+              "text": "string"
+            }
+          },
+          {
+            "name": "now",
+            "line": 5,
+            "shape": {
+              "kind": "plain",
+              "line": 5,
+              "text": "string"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "useCase": "implMarkReservationReady",
+      "name": "MarkReservationReadyResponse",
+      "role": "Response",
+      "file": "usecase/reservation/mark_reservation_ready.ts",
+      "line": 6,
+      "shape": {
+        "kind": "object",
+        "line": 6,
+        "fields": [
+          {
+            "name": "reservationId",
+            "line": 6,
+            "shape": {
+              "kind": "plain",
+              "line": 6,
+              "text": "string"
+            }
+          },
+          {
+            "name": "stage",
+            "line": 6,
+            "shape": {
+              "kind": "name",
+              "line": 6,
+              "name": "ReservationStage",
+              "declared": "value"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "useCase": "implPickUpReservation",
+      "name": "PickUpReservationRequest",
+      "role": "Request",
+      "file": "usecase/reservation/pick_up_reservation.ts",
+      "line": 5,
+      "shape": {
+        "kind": "object",
+        "line": 5,
+        "fields": [
+          {
+            "name": "reservationId",
+            "line": 5,
+            "shape": {
+              "kind": "plain",
+              "line": 5,
+              "text": "string"
+            }
+          },
+          {
+            "name": "now",
+            "line": 5,
+            "shape": {
+              "kind": "plain",
+              "line": 5,
+              "text": "string"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "useCase": "implPickUpReservation",
+      "name": "PickUpReservationResponse",
+      "role": "Response",
+      "file": "usecase/reservation/pick_up_reservation.ts",
+      "line": 6,
+      "shape": {
+        "kind": "object",
+        "line": 6,
+        "fields": [
+          {
+            "name": "reservationId",
+            "line": 6,
+            "shape": {
+              "kind": "plain",
+              "line": 6,
+              "text": "string"
+            }
+          },
+          {
+            "name": "stage",
+            "line": 6,
+            "shape": {
+              "kind": "name",
+              "line": 6,
+              "name": "ReservationStage",
+              "declared": "value"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "useCase": "implReserveBook",
+      "name": "ReserveBookRequest",
+      "role": "Request",
+      "file": "usecase/reservation/reserve_book.ts",
+      "line": 8,
+      "shape": {
+        "kind": "object",
+        "line": 8,
+        "fields": [
+          {
+            "name": "reservationId",
+            "line": 8,
+            "shape": {
+              "kind": "plain",
+              "line": 8,
+              "text": "string"
+            }
+          },
+          {
+            "name": "bookId",
+            "line": 8,
+            "shape": {
+              "kind": "plain",
+              "line": 8,
+              "text": "string"
+            }
+          },
+          {
+            "name": "memberId",
+            "line": 8,
+            "shape": {
+              "kind": "plain",
+              "line": 8,
+              "text": "string"
+            }
+          },
+          {
+            "name": "now",
+            "line": 8,
+            "shape": {
+              "kind": "plain",
+              "line": 8,
+              "text": "string"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "useCase": "implReserveBook",
+      "name": "ReserveBookResponse",
+      "role": "Response",
+      "file": "usecase/reservation/reserve_book.ts",
+      "line": 9,
+      "shape": {
+        "kind": "object",
+        "line": 9,
+        "fields": [
+          {
+            "name": "reservationId",
+            "line": 9,
+            "shape": {
+              "kind": "plain",
+              "line": 9,
+              "text": "string"
+            }
+          },
+          {
+            "name": "stage",
+            "line": 9,
+            "shape": {
+              "kind": "name",
+              "line": 9,
+              "name": "ReservationStage",
+              "declared": "value"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "entityImports": [
+    {
+      "file": "entity/book.ts",
+      "line": 1,
+      "specifier": "./loan.js",
+      "target": "entity/loan.js"
+    }
+  ]
+}

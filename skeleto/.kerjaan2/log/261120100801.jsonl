@@ -1,0 +1,19 @@
+{"t":"2026-11-20 10:08:22","event":"created","status":"backlog","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 10:25:37","event":"question","key":"Q1","blocking":true,"session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"planner:a706f0db5180ac97d"}
+{"t":"2026-11-20 10:25:37","event":"question","key":"Q2","blocking":true,"session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"planner:a706f0db5180ac97d"}
+{"t":"2026-11-20 10:25:37","event":"assumption","key":"A1","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"planner:a706f0db5180ac97d"}
+{"t":"2026-11-20 13:57:54","event":"answer","key":"Q1","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 13:57:54","event":"answer","key":"Q2","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:15:28","event":"moved","to":"todo","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"planner:a706f0db5180ac97d"}
+{"t":"2026-11-20 14:22:22","event":"started","branch":"k2/261120100801-make-the-business-error","base":"fb15362","contract":"68a48c62d560","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:22:35","event":"agent","role":"worker","agent":"a7ef1b584779c3f9d","step":"first:1:0:0","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:22:57","event":"test","by":"worker:a7ef1b584779c3f9d","exit":0,"seconds":11,"fingerprint":null,"command":"npm run typecheck && npm test && npm run build","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:23:01","event":"check","n":1,"evidence":"README comment now reads 'Why the business refused an operation: one of four kinds.'","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:a7ef1b584779c3f9d"}
+{"t":"2026-11-20 14:23:01","event":"check","n":2,"evidence":"Sentence now says kind says why the business refused the operation","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:a7ef1b584779c3f9d"}
+{"t":"2026-11-20 14:23:01","event":"check","n":3,"evidence":"B25 Why now names 'the business has not decided yet' as fourth distinction; heading untouched","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:a7ef1b584779c3f9d"}
+{"t":"2026-11-20 14:23:01","event":"check","n":4,"evidence":"test/readme.test.ts runs the example; passed","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:a7ef1b584779c3f9d"}
+{"t":"2026-11-20 14:23:01","event":"check","n":5,"evidence":"typecheck, test, build passed via k2 test","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:a7ef1b584779c3f9d"}
+{"t":"2026-11-20 14:23:17","event":"test","by":"worker:a7ef1b584779c3f9d","exit":0,"seconds":10,"fingerprint":"de55681c43ab5fde89cfcd0e185cd37f1f672fec","command":"npm run typecheck && npm test && npm run build","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 14:23:17","event":"submitted","commit":"601fa15","lane":"light","to":"review","passed":true,"files":2,"fingerprint":"de55681c43ab5fde89cfcd0e185cd37f1f672fec","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c","by":"worker:a7ef1b584779c3f9d"}
+{"t":"2026-11-20 14:23:29","event":"landed","branch":"k2/261120100801-make-the-business-error","files":["BEST_PRACTICES.md","README.md"],"session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}
+{"t":"2026-11-20 20:23:13","event":"assumption-confirmed","key":"A1","session":"e001447b-e162-4bf2-8ca4-244553cb2e1c"}

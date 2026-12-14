@@ -1,0 +1,18 @@
+{"t":"2026-12-04 18:49:24","event":"created","status":"todo","session":"a927f86c-65ab-4f3c-be47-f613529085a8"}
+{"t":"2026-12-04 18:49:26","event":"started","branch":"k2/261204184901-diagram-components-satu-tab","base":"7b6dd65","contract":"e4f2bdb6e3d8","session":"a927f86c-65ab-4f3c-be47-f613529085a8"}
+{"t":"2026-12-04 18:49:33","event":"amended","contract":"1cf02a96b7b1","session":"a927f86c-65ab-4f3c-be47-f613529085a8"}
+{"t":"2026-12-04 18:49:35","event":"agent","role":"worker","agent":"a88cfdfca4f96b5b8","step":"amended:1:1:0","session":"a927f86c-65ab-4f3c-be47-f613529085a8"}
+{"t":"2026-12-04 18:52:15","event":"assumption","key":"A1","session":"a927f86c-65ab-4f3c-be47-f613529085a8","by":"worker:a88cfdfca4f96b5b8"}
+{"t":"2026-12-04 18:52:16","event":"check","n":1,"evidence":"Built example: tabs Loan, Fine, Reservation, Identity in class order with counts (test)","session":"a927f86c-65ab-4f3c-be47-f613529085a8","by":"worker:a88cfdfca4f96b5b8"}
+{"t":"2026-12-04 18:52:16","event":"check","n":2,"evidence":"Test: each use case node appears only in its own area section; gateways limited to those taken","session":"a927f86c-65ab-4f3c-be47-f613529085a8","by":"worker:a88cfdfca4f96b5b8"}
+{"t":"2026-12-04 18:52:16","event":"check","n":3,"evidence":"Per-area board fits to canvas width as before (panZoom fit); judged by reading, areas have ~5-8 use cases","session":"a927f86c-65ab-4f3c-be47-f613529085a8","by":"worker:a88cfdfca4f96b5b8"}
+{"t":"2026-12-04 18:52:16","event":"check","n":4,"evidence":"Test: shared gateway shows 'also used in: <areas>' note in both tabs","session":"a927f86c-65ab-4f3c-be47-f613529085a8","by":"worker:a88cfdfca4f96b5b8"}
+{"t":"2026-12-04 18:52:16","event":"check","n":5,"evidence":"Test: No area tab appears only with loose use cases or unused gateways; absent for the example","session":"a927f86c-65ab-4f3c-be47-f613529085a8","by":"worker:a88cfdfca4f96b5b8"}
+{"t":"2026-12-04 18:52:16","event":"check","n":6,"evidence":"Test: ranking is built from the area's sub-app, count 1 for alpha not 2","session":"a927f86c-65ab-4f3c-be47-f613529085a8","by":"worker:a88cfdfca4f96b5b8"}
+{"t":"2026-12-04 18:52:16","event":"check","n":7,"evidence":"Per-board click/pin script and hover script cover every canvas; section id = area name so #loan opens tab (tabScript); scripts syntax-checked, not run in a browser","session":"a927f86c-65ab-4f3c-be47-f613529085a8","by":"worker:a88cfdfca4f96b5b8"}
+{"t":"2026-12-04 18:52:16","event":"check","n":8,"evidence":"npm run typecheck, npm test, npm run build all passed via k2 test","session":"a927f86c-65ab-4f3c-be47-f613529085a8","by":"worker:a88cfdfca4f96b5b8"}
+{"t":"2026-12-04 18:52:17","event":"manual","key":"M1","n":9,"session":"a927f86c-65ab-4f3c-be47-f613529085a8","by":"worker:a88cfdfca4f96b5b8"}
+{"t":"2026-12-04 18:52:50","event":"test","by":"worker:a88cfdfca4f96b5b8","exit":0,"seconds":32,"fingerprint":"d9c5b7b4bd0a0d027e8806a51c3da8bd01b2d21a","command":"npm run typecheck && npm test && npm run build","session":"a927f86c-65ab-4f3c-be47-f613529085a8"}
+{"t":"2026-12-04 18:52:50","event":"submitted","commit":"3608b6c","lane":"light","to":"review","passed":true,"files":4,"fingerprint":"d9c5b7b4bd0a0d027e8806a51c3da8bd01b2d21a","session":"a927f86c-65ab-4f3c-be47-f613529085a8","by":"worker:a88cfdfca4f96b5b8"}
+{"t":"2026-12-04 18:53:04","event":"landed","branch":"k2/261204184901-diagram-components-satu-tab","files":["packages/explorer/src/view/component.ts","packages/explorer/src/view/style.ts","packages/explorer/src/view/wires.ts","packages/explorer/test/component.test.ts"],"session":"a927f86c-65ab-4f3c-be47-f613529085a8"}
+{"t":"2026-12-05 04:50:05","event":"assumption-confirmed","key":"A1","session":"a927f86c-65ab-4f3c-be47-f613529085a8"}
