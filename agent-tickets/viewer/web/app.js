@@ -879,7 +879,13 @@ function flowPage(force = false) {
     h('div', { class: 'fgrid' }, h('div', { class: 'flowdoc trip' }, legend, canvas), h('aside', { class: 'fside' }, h('h3', {}, `Steps · ${t.steps.length}`), list)),
     h('details', { class: 'flowdoc fabout' }, h('summary', {}, `About this diagram: ${d.title}`), h('p', { class: 'fsub' }, prose(d.intro)), notes)));
   FL.shown = -2;
-  flowPaint(false, true);
+  flowPaint(false, 'list');
+  flowTop();
+}
+// The diagram opens at its top (where every ticket starts); the step list
+// still shows the step on show.
+function flowTop() {
+  $('#f-canvas')?.scrollTo({ left: 0, top: 0, behavior: 'auto' });
 }
 
 function flowBar() {
@@ -932,7 +938,8 @@ function flowStopBtn() {
   FL.wait = 0;
   FL.played = false;
   FL.pick = null;
-  flowPaint(false, true);
+  flowPaint(false, 'list');
+  flowTop();
 }
 function flowPlayPause() {
   if (!FL.model) return;
@@ -1162,7 +1169,7 @@ function flowPaint(animate, scroll = false) {
   if ((animate || scroll) && b) {
     // A walking marker is followed by flowWalk instead, so the view does
     // not run ahead of it to the box it is going to.
-    if (!walking) {
+    if (!walking && scroll !== 'list') {
       const canvas = $('#f-canvas');
       const k = svgEl.getBoundingClientRect().width / svgEl.viewBox.baseVal.width;
       const cx = (b.x + b.w / 2) * k;
