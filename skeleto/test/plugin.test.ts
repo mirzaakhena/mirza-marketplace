@@ -9,7 +9,8 @@ import { fileURLToPath } from "node:url";
 const repo = fileURLToPath(new URL("..", import.meta.url));
 const json = (path: string) => JSON.parse(readFileSync(`${repo}${path}`, "utf8"));
 const plugin = json(".claude-plugin/plugin.json");
-const marketplace = json(".claude-plugin/marketplace.json");
+// The plugin lives in the skeleto/ folder of mirza-marketplace; the marketplace manifest is one folder up.
+const marketplace = json("../.claude-plugin/marketplace.json");
 
 test("plugin.json has the required keys and the version of package.json", () => {
   for (const key of ["name", "description", "version", "author", "license"]) assert.ok(plugin[key], `plugin.json lacks ${key}`);
@@ -19,15 +20,13 @@ test("plugin.json has the required keys and the version of package.json", () => 
   assert.ok(plugin.author.name);
 });
 
-test("marketplace.json lists the plugin with the repository root as its source", () => {
-  for (const key of ["name", "description", "owner", "plugins"]) assert.ok(marketplace[key], `marketplace.json lacks ${key}`);
-  assert.ok(marketplace.owner.name);
-  assert.equal(marketplace.plugins.length, 1);
-  const [entry] = marketplace.plugins;
-  assert.equal(entry.name, plugin.name);
-  assert.equal(entry.source, "./", "the source is the repository root, so that docs/, README.md and REVIEW_CHECKLIST.md are installed too");
+test("the marketplace lists the plugin with the whole skeleto/ folder as its source", () => {
+  assert.equal(existsSync(`${repo}.claude-plugin/marketplace.json`), false, "the plugin has no marketplace of its own; mirza-marketplace lists it");
+  const entry = marketplace.plugins.find((p: { name: string }) => p.name === plugin.name);
+  assert.ok(entry, "mirza-marketplace does not list skeleto");
+  assert.equal(entry.source, "./skeleto", "the source is the whole folder, so that docs/, README.md and REVIEW_CHECKLIST.md are installed too");
   assert.equal(entry.license, "MIT");
-  assert.equal(entry.version, plugin.version);
+  assert.ok(entry.version === undefined || entry.version === plugin.version, "a version in the marketplace entry must match plugin.json");
   assert.ok(entry.description);
 });
 
@@ -60,9 +59,12 @@ function links(dir: string, base = dir): string[] {
 test("the skill links lead to files after the repository is cloned elsewhere, and a copy that follows links has none broken", () => {
   const dir = mkdtempSync(join(tmpdir(), "skeleto-plugin-"));
   try {
-    // A plugin install is a git clone of the repository; clone the committed state, as the plugin cache would hold it.
-    const clone = join(dir, "clone");
-    execFileSync("git", ["clone", "--quiet", repo, clone], { stdio: "pipe" });
+    // A plugin install is a git clone of the marketplace repository; clone the committed state, as the plugin cache would hold it,
+    // and look at the plugin's own folder inside it.
+    const top = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: repo, encoding: "utf8" }).trim();
+    const prefix = execFileSync("git", ["rev-parse", "--show-prefix"], { cwd: repo, encoding: "utf8" }).trim();
+    execFileSync("git", ["clone", "--quiet", top, join(dir, "marketplace")], { stdio: "pipe" });
+    const clone = join(dir, "marketplace", prefix);
     const found = links(join(clone, "skills"));
     assert.ok(found.length >= 4, `expected the skill links, found ${found.join(", ")}`);
     for (const link of found) {
@@ -90,8 +92,8 @@ test("the skill links lead to files after the repository is cloned elsewhere, an
 test("the README says how to install the plugin and what outside users still lack", () => {
   const readme = readFileSync(`${repo}README.md`, "utf8");
   assert.match(readme, /^## Claude Code plugin$/m);
-  assert.ok(readme.includes("/plugin marketplace add mirzaakhena/skeleto2"));
-  assert.ok(readme.includes("/plugin install skeleto@skeleto"));
+  assert.ok(readme.includes("/plugin marketplace add mirzaakhena/mirza-marketplace"));
+  assert.ok(readme.includes("/plugin install skeleto@mirza-marketplace"));
   for (const full of ["skeleto:skeleto", "skeleto:discovery", "skeleto:modeler"]) assert.ok(readme.includes(full), `README does not name ${full}`);
   assert.match(readme, /skeleto-explorer.*private/is);
   assert.match(readme, /Indonesian/);

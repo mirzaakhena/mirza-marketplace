@@ -492,11 +492,11 @@ Node keeps a module that failed to load for as long as the process lives, so aft
 
 ## Claude Code plugin
 
-This repository is also a [Claude Code](https://claude.com/claude-code) plugin that carries the skills and the agent for building applications on Skeleto. Install it from GitHub, without copying any file, with two commands in Claude Code: `/plugin marketplace add mirzaakhena/skeleto2`, then `/plugin install skeleto@skeleto`. The plugin is the whole repository, so the practice documents in `docs/`, this README and `REVIEW_CHECKLIST.md` come with it, and the skills reach them through relative links.
+Skeleto is also a [Claude Code](https://claude.com/claude-code) plugin that carries the skills and the agent for building applications on Skeleto. It lives in the `skeleto/` folder of the [mirza-marketplace](https://github.com/mirzaakhena/mirza-marketplace) repository. Install it from GitHub, without copying any file, with two commands in Claude Code: `/plugin marketplace add mirzaakhena/mirza-marketplace`, then `/plugin install skeleto@mirza-marketplace`. The plugin is the whole `skeleto/` folder, so the practice documents in `docs/`, this README and `REVIEW_CHECKLIST.md` come with it, and the skills reach them through relative links.
 
 It adds the skills `skeleto:skeleto` (build and review an application) and `skeleto:discovery` (the front stage, before any code), and the agent `skeleto:modeler` (infers entities and use cases from prototype code). `skeleto` is a working name; if the project is renamed, the plugin name and these full names change with it.
 
 What outside users do not have yet:
 
-- The skills use the `skeleto-explorer` commands (`check`, `build`, `affected`). That package is still private: it is not on npm, and it is installed only by `skills/skeleto/scripts/install.sh` run from a clone of this repository, which also installs Skeleto itself. The script works from the installed plugin folder too (it builds inside it), but then the build is lost when the plugin is updated.
+- The skills use the `skeleto-explorer` commands (`check`, `build`, `affected`). That package is still private: it is not on npm, and it is installed only by `skills/skeleto/scripts/install.sh` run from a clone of the marketplace repository, which also installs Skeleto itself. The script works from the installed plugin folder too (it builds inside it), but then the build is lost when the plugin is updated.
 - The practice documents in `docs/` and `REVIEW_CHECKLIST.md` are written in Indonesian; the skills, the agent and this README are in English.
