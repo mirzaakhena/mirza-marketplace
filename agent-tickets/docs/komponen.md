@@ -78,7 +78,7 @@ ticket log, pemeriksaan label).
 | light ticket | Tiket yang ditandai analyst karena Request-nya hanya menyangkut wording, warna, atau layout, dan tidak menyentuh perhitungan, aturan bisnis, data, atau akses; tanpa reviewer kecuali dinaikkan saat land | DOD-26 |
 | sensitive paths | Bagian kode yang ditetapkan proyek (uang, login, hak akses, data yang tidak bisa dipulihkan) yang memicu red-proof dan sabotage check, dan menaikkan light ticket | REV-18, DOD-29 |
 | specific tests | Tes pekerjaan yang sedang dikerjakan | TEST-1 |
-| fast tests | Tes tanpa database sungguhan atau frontend | TEST-1 |
+| fast tests | Tes murah yang dijalankan setiap penyerahan dan land, biasanya tanpa database sungguhan atau frontend; seluruh suite boleh bila di bawah ambang waktu (SET-5, §118) | TEST-1 |
 | full tests | Tes dengan database sungguhan, alur dari frontend, integrasi, dan alur yang melewati banyak bagian | TEST-1 |
 | sabotage check | Reviewer merusak kode di balik butir Done when di salinan dan menjalankan tes penjaganya | REV-16, REV-19 |
 | red-proof | Bukti worker bahwa setiap penjaga yang ia pasang bisa merah | REV-18 |
@@ -93,7 +93,7 @@ ticket log, pemeriksaan label).
 | worker report | Satu baris status penutup kerja worker, ditambah paling banyak tiga baris catatan | REC-9 |
 | lessons | Pelajaran umum dari worker yang pernah terjebak dan menemukan jalan keluarnya, di `lessons.md` | REC-5 |
 | worker reuse | Memakai lagi worker yang sudah mengerjakan sebuah tiket untuk tiket yang berhubungan | AGT-40 |
-| context limit | Batas konteks subagent saat akan dipakai lagi; project settings, bawaan 80% dari jendela konteks 1.000.000 token | AGT-45, SET-1 |
+| context limit | Batas konteks subagent saat akan dipakai lagi; project settings, bawaan 50% dari jendela konteks 1.000.000 token (§120) | AGT-45, SET-1 |
 | retire | Subagent di atas context limit berhenti dipakai dan diganti agent baru | AGT-45 |
 | worker boundaries | Yang tidak boleh dilakukan worker | AGT-27 |
 | prerequisite | Sesuatu yang harus masuk main lebih dulu sebelum sebuah tiket bisa dikerjakan | DOD-19 |
@@ -379,8 +379,8 @@ belajar dari nol.
 - **AGT-47.** Pemeriksaan dilakukan di antara tiket atau review round, tidak
   di tengah pekerjaan: subagent yang masih bekerja dibiarkan selesai meski
   melewati batasnya, baru sesudah itu ia retire.
-- **AGT-48.** Angka context limit adalah project settings, bawaan 80% dari
-  jendela konteks model, bawaan 1.000.000 token (SET-1, §114).
+- **AGT-48.** Angka context limit adalah project settings, bawaan 50% dari
+  jendela konteks model, bawaan 1.000.000 token (SET-1, §114, §120).
 
 **Alasan.** Pemeriksaan di antara pekerjaan tidak memotong hasil kerja siapa
 pun.
@@ -485,7 +485,7 @@ Questions: OPEN-19.
 - **MIL-1.** Milestone adalah sekelompok tiket bernama.
 - **MIL-2.** Kelompoknya boleh berisi tiket di status apa pun.
 - **MIL-3.** Di `todo` ada paling sedikit satu milestone dan boleh banyak;
-  jumlah tiket per milestone tidak dibatasi.
+  jumlah tiket per milestone tidak dibatasi alat; ukuran panduannya MIL-17.
 - **MIL-4.** Round adalah periode kerja menyelesaikan satu milestone, tanpa
   aturan tambahan; batas atas pekerjaan ditulis lewat Request dan Out of scope
   setiap tiket.
@@ -502,16 +502,19 @@ Questions: OPEN-19.
 - **MIL-7.** Tiket baru masuk milestone yang sedang berjalan hanya bila owner
   menyebutnya.
 - **MIL-8.** Tanpa sebutan owner, analyst memasukkan tiket ke milestone
-  berikutnya, yang dibuat dengan nama bawaan bila belum ada.
+  berikutnya, yang dibuat dengan nama bawaan bila belum ada. Milestone yang
+  dibuat sengaja (pecahan permintaan besar, MIL-17) yang sudah berisi tiket
+  bukan milestone berikutnya: tiket permintaan itu menyebut milestone-nya,
+  dan tiket lain tidak tersesat ke milestone pembersihannya (§120).
 - **MIL-9.** Foreman melaporkan ke mana tiket itu masuk.
 - **MIL-10.** Tiket bug dari full tests di milestone gate otomatis masuk
   milestone itu.
 - **MIL-11.** Milestone sebuah tiket adalah rekomendasi: ia bisa dipindah ke
   milestone lain kapan saja.
 - **MIL-17.** Permintaan besar dipecah analyst ke beberapa milestone berurutan:
-  setiap milestone satu hasil yang bisa owner periksa di gate-nya (satu area,
-  satu sisi aplikasi, satu lapisan), kira-kira paling banyak sepuluh tiket.
-  Ketergantungan antar tiket tetap lewat `blocked_by`; pembersihan yang butuh
+  setiap milestone satu hasil yang bisa owner periksa di gate-nya (satu bagian
+  bisnis, satu sisi aplikasi, satu lapisan), kira-kira paling banyak sepuluh
+  tiket. Ketergantungan antar tiket tetap lewat `blocked_by`; pembersihan yang butuh
   semuanya ada di milestone terakhir. Foreman meminta analyst memecah milestone
   yang tumbuh melewati ukuran itu (§116).
 
@@ -809,7 +812,7 @@ pernah terbukti bisa gagal bukan penjaga.
 | Tingkat | Isi | Kapan |
 |---|---|---|
 | Specific tests | Tes pekerjaan yang sedang dikerjakan | Setiap kiriman |
-| Fast tests | Tes tanpa database sungguhan atau frontend | Setiap kiriman, selama di bawah ambang waktu proyek (SET-5) |
+| Fast tests | Tes murah yang dijalankan setiap penyerahan dan land, biasanya tanpa database sungguhan atau frontend; seluruh suite boleh bila di bawah ambang waktu (SET-5, §118) | Setiap kiriman dan land, selama di bawah ambang waktu proyek (SET-5) |
 | Full tests | Database sungguhan, alur dari frontend, integrasi, alur yang melewati banyak bagian | Dipicu mekanis saat milestone tercapai, sebagai bagian milestone gate; di antaranya ditawarkan foreman |
 
 - **TEST-2.** Tingkat tes menentukan tes mana yang dijalankan kapan.
@@ -1063,7 +1066,7 @@ nilai itu disebut di aturannya.
 
 | Id | Setting | Bawaan | Dipakai di | Sebutan |
 |---|---|---|---|---|
-| SET-1 | Context limit | 80% dari 1.000.000 token | AGT-45 sampai AGT-48 | "project settings, bawaan 60%"; diubah owner menjadi 80% dan jendela 1 juta (§114) |
+| SET-1 | Context limit | 50% dari 1.000.000 token | AGT-45 sampai AGT-48 | "project settings, bawaan 60%"; diubah owner menjadi 80% dan jendela 1 juta (§114), lalu 50% (§120) |
 | SET-2 | Batas jumlah lessons di `lessons.md` | belum ditetapkan | REC-8 | "batas jumlah (project settings)" |
 | SET-3 | Bahasa proyek (isi tiket, ticket record, code labels) | belum ditetapkan | OWN-17 | "ditetapkan sebagai project settings" |
 | SET-4 | Sensitive paths | belum ditetapkan; contoh jenisnya: uang, login, hak akses, data yang tidak bisa dipulihkan | REV-17, REV-18, DOD-29 | Disebut "ditetapkan proyek", tidak disebut "project settings" |

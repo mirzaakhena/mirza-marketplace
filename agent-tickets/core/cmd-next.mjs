@@ -80,6 +80,15 @@ export function nextLines(board) {
     }
     return line + text();
   };
+  // Assumption C5Z5PT: §119, AGT-43. A ticket that comes back to its worker
+  // (rejected, sent back by land) while that worker is at work on another
+  // ticket, or was already named on an earlier line of this pass, is not
+  // given a plain resume: the line names where the worker is, and the
+  // foreman waits for it or sends a new one.
+  const busyOn = (agent) => {
+    if (!index) index = workerIndex(board, measureOf);
+    return index.find((w) => w.agent === agent)?.busyOn || null;
+  };
   const sorted = [...tickets].sort(nextOrder(tickets));
 
   // AGT-F7..F10: owner items first; the blocking ones lead (OWN-8). A
@@ -133,7 +142,10 @@ export function nextLines(board) {
               : backStage(rs);
       lines.push(`REVIEW ${t.id} ${stage} ${assign(s.reviewer, 'reviewer')}`);
     } else if (s.actor === 'worker' && t.status === 'in_progress') {
-      let how = assign(s.worker, 'worker', t.id);
+      const taken = suggested.has(s.worker) && suggested.get(s.worker) !== t.id;
+      const elsewhere = s.worker && (taken ? suggested.get(s.worker) : busyOn(s.worker));
+      let how = elsewhere ? null : assign(s.worker, 'worker', t.id);
+      if (elsewhere) how = `resume ${s.worker} (${taken ? `goes to ${elsewhere} now` : `busy on ${elsewhere}`}; wait for it, or new — AGT-43)`;
       let idle = null;
       if (how.startsWith('new')) ({ how, idle } = newWorker(t, how));
       lines.push(withIdle(`WORK ${t.id} ${how} ${workMode(board, t, s).why}`.trim(), idle));

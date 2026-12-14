@@ -156,12 +156,32 @@ test('MIL-6/MIL-7/MIL-8: the tickets of one request share a milestone by its id;
   for (const m of [ms1, ms2]) assert.ok(allowed.has(m.slice(3, 13)), `${m} is not the creation minute`);
   if (ms1.slice(0, 13) === ms2.slice(0, 13)) assert.equal(ms2, `${ms1.slice(0, 13)}-2`);
   assert.equal(msOf(todo(r, 'Lima')), ms2);
-  // the owner names another: it receives the following tickets
+  // a milestone made with agt milestone new is the default while it is empty
   const ms3 = r.k('milestone', 'new', { role: 'analyst' }).out.match(/MILESTONE-CREATED (\S+)/)[1];
   assert.equal(msOf(todo(r, 'Enam')), ms3);
   // a Shortcut label may name a suffixed milestone
   fs.writeFileSync(path.join(r.dir, 'x.js'), c(`TechDebt Shortcut MS-2612131200-2: belum dioptimasi`) + '\n');
   assert.match(r.k('labels').out, /^DUE MS-2612131200-2 x\.js:1/m);
+});
+
+test('MIL-8/MIL-17 (§120): an unrelated ticket never lands in a split request\'s clean-up milestone', () => {
+  const r = repo();
+  const msOf = (id) => fs.readFileSync(ticketFile(r, id), 'utf8').match(/milestone: (\S+)/)[1];
+  const mk = (title) => r.k('milestone', 'new', '--title', title, { role: 'analyst' }).out.match(/MILESTONE-CREATED (\S+)/)[1];
+  // a big request split over three milestones; work starts on the first
+  const [m1, m2, m3] = [mk('Form'), mk('Daftar'), mk('Bersih-bersih')];
+  const a = todo(r, 'Form', ['--milestone', m1]);
+  todo(r, 'Daftar', ['--milestone', m2]);
+  todo(r, 'Hapus kode lama', ['--milestone', m3]);
+  started(r, a);
+  // another request, no milestone named: not m2, not the clean-up m3, but a new one after them
+  const other = msOf(todo(r, 'Permintaan lain'));
+  assert.ok(![m1, m2, m3].includes(other), other);
+  assert.ok(other > m3, `${other} is not after ${m3}`);
+  // a second unrelated ticket joins that default-made milestone
+  assert.equal(msOf(todo(r, 'Permintaan lain lagi')), other);
+  // named, a ticket still goes into the split milestones
+  assert.equal(msOf(todo(r, 'Daftar 2', ['--milestone', m2])), m2);
 });
 
 // ----- LIFE-T3, LIFE-T4, OWN numbering -----
@@ -827,6 +847,20 @@ test('labels: forms, duplicates, dangling references, the owner queue and debts 
 
 // ----- context (AGT-45..48) -----
 
+test('AGT-48 (§120): the default context limit is 50% of 1,000,000 tokens', () => {
+  const r = repo();
+  assert.equal(JSON.parse(fs.readFileSync(path.join(r.dir, '.agent-tickets', 'settings.json'), 'utf8')).context_limit, 50);
+  const dir = path.join(CLAUDE, 'projects', '-x-def', 'sess1', 'subagents');
+  fs.mkdirSync(dir, { recursive: true });
+  const turn = (n) => JSON.stringify({ type: 'assistant', message: { role: 'assistant', usage: { input_tokens: n, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, output_tokens: 1 } } });
+  fs.writeFileSync(path.join(dir, 'agent-wdef49.jsonl'), turn(490000) + '\n');
+  fs.writeFileSync(path.join(dir, 'agent-wdef55.jsonl'), turn(550000) + '\n');
+  assert.match(r.k('context', 'wdef49').out, /^CONTEXT wdef49 49% \(490000\/1000000 tokens, limit 50%\) OK/);
+  const o = r.k('context', 'wdef55');
+  assert.equal(o.code, 3);
+  assert.match(o.out, /CONTEXT wdef55 55% .*limit 50%\) RETIRE/);
+});
+
 test('context: measured from the last turn of a fake transcript; next retires an agent over the limit', () => {
   const r = repo({ context_window: 1000, context_limit: 60 });
   const dir = path.join(CLAUDE, 'projects', '-x-proj', 'sess1', 'subagents');
@@ -901,6 +935,26 @@ test('§119: next reuses an idle related worker, never the same one twice in a p
   assert.match(o.out, new RegExp(`^WORKER qSld idle ctx 20% tickets: ${c} SLD$`, 'm'));
   assert.match(o.out, new RegExp(`^WORKER qFrmBusy busy on ${b} ctx \\?% tickets: ${b} FRM$`, 'm'));
   assert.equal(o.out.trim().split('\n').length, 5);
+});
+
+test('§119/AGT-43: a ticket back to a worker busy elsewhere, or already named in the pass, is no plain resume', () => {
+  const r = repo({ max_parallel: 20 });
+  const a = todo(r, 'Satu');
+  const b = todo(r, 'Dua');
+  submitted(r, a);
+  submitted(r, b);
+  for (const id of [a, b]) assert.match(r.k('verdict', id, 'reject', '--note', 'baris tidak ada', '--grounds', 'done-when:1', R).out, /REJECTED/);
+  // both rejected to w1, which is idle: the first resumes it, the second waits for it
+  let o = r.k('next').out;
+  const [first, second] = [a, b].sort();
+  assert.match(o, new RegExp(`^WORK ${first} resume w1 rejected`, 'm'));
+  assert.match(o, new RegExp(`^WORK ${second} resume w1 \\(goes to ${first} now; wait for it, or new — AGT-43\\) rejected`, 'm'));
+  // w1 is then at work on a third ticket: neither comes back to it plainly
+  const c3 = todo(r, 'Tiga');
+  r.k('agent', c3, 'worker', 'w1');
+  o = r.k('next').out;
+  for (const id of [a, b]) assert.match(o, new RegExp(`^WORK ${id} resume w1 \\(busy on ${c3}; wait for it, or new — AGT-43\\) rejected`, 'm'));
+  assert.doesNotMatch(o, /^WORK \S+ resume w1 rejected/m);
 });
 
 test('§119: the worker brief names the related tickets whose Handoff to read', () => {

@@ -297,7 +297,7 @@ export function milestone(argv) {
   const sub = pos[0] || 'ls';
   if (sub === 'new') {
     const id = B.newMilestoneId(board);
-    B.boardLog(board, 'milestone', { id, title: opt.title || undefined });
+    B.boardLog(board, 'milestone', { id, title: opt.title || undefined, made: true });
     return say(`MILESTONE-CREATED ${id}`);
   }
   if (sub === 'ls') return status();

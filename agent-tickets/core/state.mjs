@@ -192,12 +192,34 @@ export const cancelledBlockers = (board, t) => t.fm.blocked_by.flatMap((id) => {
   return [{ id, words: e?.words || '' }];
 });
 
-// The order of agt next (and of the viewer's todo): tickets that block
-// more of the open tickets first, then by milestone, then by id. open: the
-// tickets in todo, in_progress and review.
+// The order of agt next (and of the viewer's todo): the earliest milestone
+// first (the one in progress, then the later ones in creation order, MIL-6;
+// a ticket without one last), then tickets that block more of the open
+// tickets, then by id (§120). open: the tickets in todo, in_progress and
+// review.
+// Assumption F2XC0F: §120. A ticket counts in the earliest milestone among
+// its own and those of the open tickets it blocks, directly or through
+// others: a blocker sitting in a later milestone is not left behind the
+// work of the earlier milestone that waits for it.
 export function nextOrder(open) {
   const blocking = new Map(open.map((t) => [t.id, open.filter((o) => o.fm.blocked_by.includes(t.id)).length]));
-  return (a, b) => blocking.get(b.id) - blocking.get(a.id) || String(a.fm.milestone).localeCompare(String(b.fm.milestone)) || a.id.localeCompare(b.id);
+  const earlier = (a, b) => (!a || (b && B.msCompare(b, a) < 0) ? b : a);
+  const ms = new Map(open.map((t) => [t.id, t.fm.milestone || null]));
+  for (let changed = true, n = 0; changed && n < open.length; n++) {
+    changed = false;
+    for (const t of open) {
+      for (const id of t.fm.blocked_by) {
+        if (!ms.has(id)) continue;
+        const m = earlier(ms.get(id), ms.get(t.id));
+        if (m !== ms.get(id)) { ms.set(id, m); changed = true; }
+      }
+    }
+  }
+  const byMs = (a, b) => {
+    const [x, y] = [ms.get(a.id), ms.get(b.id)];
+    return !x || !y ? !x - !y : B.msCompare(x, y);
+  };
+  return (a, b) => byMs(a, b) || blocking.get(b.id) - blocking.get(a.id) || a.id.localeCompare(b.id);
 }
 
 function actor(board, t, s) {

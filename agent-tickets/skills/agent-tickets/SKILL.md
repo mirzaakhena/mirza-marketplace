@@ -78,7 +78,7 @@ memory.
 | `LAND <id>` | `agt land` (in the background when it may reach a milestone: it then runs the full tests). `LANDED`: `ASSUMPTION` lines are reported to the owner (below); `MILESTONE-REACHED` is followed by the full run's `FULLTESTS` and `GATE` or `BUGS`. `BACK`, `RAISED`: `next` gives the agent. `HOLD`: the main tree must be on main, not mid-merge, clean outside the board: clean up what is yours; if the changes are the owner's, tell them land waits. `WAITING`: land the front first |
 | `DEBT <id> <how>` | The owner accepted it as is: resume its worker with "accepted" to write the TechDebt labels (brief below); it lands after that |
 | `REVIEW <id> <stage> <how>` | Dispatch or resume the ticket's reviewer with the stage (briefs below): `dod`, `dod amended`, `work round <n>`, `land-back round <n> since <commit>`, `changed-after-pass` or `changed-after-accept round <n> since <commit>`, `raised` |
-| `WORK <id> <how> <reason>` | Resume the worker (or a new one) for the work stage, with the reason. `reuse`, `new ... \| idle:` as for `DOD` |
+| `WORK <id> <how> <reason>` | Resume the worker (or a new one) for the work stage, with the reason. `reuse`, `new ... \| idle:` as for `DOD`. `resume X (busy on <other>; ...)` or `(goes to <other> now; ...)`: X is taken; wait for it, or dispatch a new worker and record it (AGT-43) |
 | `STUCK <id> worker <agent>` | The worker failed its hand-over on the same tests twice (or three times in a row): when it reports (or stop it), dispatch a new worker for the ticket and record it; the count starts again |
 | `PREREQ <id>: ...` | Find the prerequisite's ticket (`agt ls --all`); none: brief the analyst to write it with the worker's evidence. Then `agt set <id> blocked_by=<prereq id>`; a prerequisite still in backlog goes to todo through the analyst |
 | `SPLIT <id>: ...` | Brief the analyst to split it, with the worker's reason |
@@ -174,7 +174,7 @@ reviewer and analyst likewise. The board has already moved: run `agt next`.
   <!-- Assumption HBJ2CD: REC-6. A project rule agreed by the owner reaches CLAUDE.md as a light ticket written by the analyst, because land is the only way into main (LIFE-5). -->
 - Analyst `CREATED`: tell the owner, in a report, which milestone each
   ticket went into.
-- A milestone that grows past roughly ten tickets, or holds several areas
+- A milestone that grows past roughly ten tickets, or holds several business parts
   the owner would check separately (MIL-17): brief the analyst to split it by
   outcome before work spreads, keeping `blocked_by` as it is; tell the owner
   the new milestones.

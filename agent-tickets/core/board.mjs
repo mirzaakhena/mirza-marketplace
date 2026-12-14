@@ -20,7 +20,7 @@ export const PLUGIN_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.u
 
 // Assumption N3S1C4: project settings and their defaults. SET-1 context_limit
 // is a percentage of context_window tokens (1,000,000 by default: the window
-// of the current Claude models; 80% since §114); SET-2 lessons_limit counts lines;
+// of the current Claude models; 50% since §120); SET-2 lessons_limit counts lines;
 // SET-3 language; SET-4 sensitive_paths are .gitignore-style globs; SET-5
 // fast_test_threshold_seconds. light_max_files answers OPEN-17 and
 // max_parallel OPEN-16. main_branch, worktree_setup and test_timeout_minutes
@@ -29,7 +29,7 @@ export const PLUGIN_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.u
 export const DEFAULTS = {
   language: 'Bahasa Indonesia',
   main_branch: 'main',
-  context_limit: 80,
+  context_limit: 50,
   context_window: 1000000,
   lessons_limit: 30,
   fast_test_command: '',
@@ -259,10 +259,10 @@ export const newMilestoneId = (board) => {
 export function milestones(board, tickets = loadAll(board)) {
   const map = new Map();
   for (const e of readBoardLog(board)) {
-    if (e.event === 'milestone') map.set(e.id, { id: e.id, title: e.title || '', passed: false });
+    if (e.event === 'milestone') map.set(e.id, { id: e.id, title: e.title || '', passed: false, made: !!(e.made || e.title) });
     if (e.event === 'gate-passed' && map.has(e.id)) map.get(e.id).passed = true;
   }
-  for (const t of tickets) if (t.fm.milestone && !map.has(t.fm.milestone)) map.set(t.fm.milestone, { id: t.fm.milestone, title: '', passed: false });
+  for (const t of tickets) if (t.fm.milestone && !map.has(t.fm.milestone)) map.set(t.fm.milestone, { id: t.fm.milestone, title: '', passed: false, made: false });
   // Assumption EP8WTG: §112, MIL-12. A cancelled ticket leaves its
   // milestone: it is not among m.tickets (counts, the gate, Manual checks),
   // only in m.cancelled. A milestone is reached when it holds a ticket and
@@ -304,7 +304,15 @@ export function resolveMilestone(board, want) {
     if (cur) return cur.id;
     if (all.length) return all.at(-1).id;
   } else {
-    const open = all.filter((m) => !m.passed && !m.reached && !m.started && (!cur || msCompare(m.id, cur.id) > 0));
+    // Assumption 4FNASZ: MIL-8, MIL-17 (§120). A milestone made with `agt
+    // milestone new` (the analyst's split of a big request, or one the owner
+    // asked for) is the default only while it is empty: once it holds
+    // tickets they belong to the request it was made for, and its last one
+    // is that request's clean-up, so an unrelated ticket does not go there.
+    // The default is then an older default-made milestone, or a new one
+    // after all of them. The tickets of the split request name their
+    // milestone (--milestone, --same-as).
+    const open = all.filter((m) => !m.passed && !m.reached && !m.started && !(m.made && m.tickets.length) && (!cur || msCompare(m.id, cur.id) > 0));
     if (open.length) return open.at(-1).id;
   }
   const id = newMilestoneId(board);
