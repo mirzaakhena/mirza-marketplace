@@ -196,6 +196,13 @@ export function questionRows(p) {
 // from the transcript's last 256 KB, as agt context reads the whole file.
 export const measureCount = { n: 0 }; // measures made (for the tests)
 const measured = new Map(); // agent -> { key, ctx, step }
+const statMtime = (file) => {
+  try {
+    return fs.statSync(file).mtimeMs;
+  } catch {
+    return 0;
+  }
+};
 const statKey = (file) => {
   try {
     const st = fs.statSync(file);
@@ -204,24 +211,44 @@ const statKey = (file) => {
     return '-';
   }
 };
-function contextOf(board, tokens) {
+// §125: the limit is the role's own token maximum (settings *_context_max),
+// as agt context judges it: over it, or cold (idle past cache_safe_idle_minutes,
+// the prompt cache gone) with more than cold_retire_min_tokens, the agent is
+// to be retired. `limit` is the maximum as a percentage of the window (the
+// meter's mark); idle is counted from the transcript's last write, at `now`.
+const MAX_OF = { worker: 'worker_context_max', reviewer: 'reviewer_context_max', analyst: 'analyst_context_max' };
+// Assumption W6K3RB (§125): an agent at work is never cold: a long tool run
+// writes nothing to the transcript, so its mtime says nothing about its cache.
+export function contextOf(board, role, tokens, wrote, now = Date.now(), working = false) {
   if (tokens === null) return null;
-  const { context_window: window, context_limit: limit } = board.settings;
+  const st = board.settings;
+  const window = st.context_window;
+  const max = st[MAX_OF[role] || MAX_OF.worker];
   const pct = Math.round((tokens * 1000) / window) / 10;
-  return { pct, tokens, window, limit, retire: pct > limit };
+  const idle = wrote ? Math.max(0, Math.round((now - wrote) / 60000)) : 0;
+  const cold = !working && idle > st.cache_safe_idle_minutes;
+  const over = tokens > max;
+  return {
+    pct, tokens, window, max, limit: Math.round((max * 1000) / window) / 10, idle, cold,
+    over, retire: over || (cold && tokens > st.cold_retire_min_tokens),
+  };
 }
 // A retired agent is looked at only for its model (its transcript no longer
 // grows, so that is one read of its tail for the life of the server).
 function lookAt(board, agent, session, since, retired = false) {
   const file = transcriptOf(agent, session);
-  const key = `${file}|${file ? statKey(file) : ''}|${since}|${retired}|${board.settings.context_window}|${board.settings.context_limit}`;
+  const key = `${file}|${file ? statKey(file) : ''}|${since}|${retired}|${board.settings.context_window}`;
   const hit = measured.get(agent);
   if (hit && hit.key === key) return hit;
   measureCount.n++;
   const turn = file ? lastTurn(file) : { tokens: null, model: null };
+  let wrote = 0;
+  try {
+    wrote = file ? fs.statSync(file).mtimeMs : 0;
+  } catch {}
   const v = retired
-    ? { key, ctx: null, step: null, model: turn.model }
-    : { key, ctx: contextOf(board, turn.tokens), step: lastStep(file, since), model: turn.model };
+    ? { key, tokens: null, wrote, step: null, model: turn.model }
+    : { key, tokens: turn.tokens, wrote, step: lastStep(file, since), model: turn.model };
   measured.set(agent, v);
   return v;
 }
@@ -280,7 +307,7 @@ export function agentRows(p, state, role = null) {
     return {
       agent: a.agent, role: a.role, ticket, ticketTitle: titleOf(ticket),
       tickets: a.tickets, served: a.tickets.map((id) => ({ id, title: titleOf(id), status: status.get(id) || null, first: a.firstAt[id] })),
-      status: st, since, first: a.first, dispatches: a.dispatches, step: look.step, context: look.ctx, session: a.session,
+      status: st, since, first: a.first, dispatches: a.dispatches, step: look.step, context: contextOf(board, a.role, look.tokens, look.wrote, Date.now(), st === 'working'), session: a.session,
       model: modelName(look.model), modelId: look.model,
     };
   }).sort((a, b) => ({ working: 0, idle: 1, retired: 2 }[a.status] - { working: 0, idle: 1, retired: 2 }[b.status]) || b.since - a.since);
@@ -382,7 +409,7 @@ export function agentDetail(p, state, agentId) {
   const a = collect(board, status).byId.get(agentId);
   const file = transcriptOf(agentId, a.session);
   const act = activity(file);
-  const ctx = row.context || (file ? contextOf(board, lastTokens(file)) : null);
+  const ctx = row.context || (file ? contextOf(board, row.role, lastTokens(file), statMtime(file), Date.now(), row.status === 'working') : null);
   const out = { ...row, context: ctx, transcript: file ? { file, size: act?.size ?? null, truncated: !!act?.truncated, cap: act?.cap ?? null } : null, calls: 0, firstAt: null, lastAt: null, files: filesOf(board, a.tickets, status), agt: [], latest: [], perTicket: {} };
   if (!act) return out;
   if (act.model) Object.assign(out, { model: modelName(act.model), modelId: act.model });

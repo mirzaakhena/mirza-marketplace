@@ -1853,7 +1853,9 @@ function expandable(tag, cls, text, full) {
   el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(e); } });
   return el;
 }
-const ctxEl = (c, working = false) => (c ? h('span', { class: `ctx${c.retire ? ' over' : ''}`, title: `${c.tokens} of ${c.window} tokens; limit ${c.limit}%` }, h('span', { class: 'meter' }, h('i', { style: `width:${Math.min(100, c.pct)}%` })), `${c.pct}%`, c.retire ? h('b', { title: working ? 'Over the context limit: it finishes this job, then a new agent takes its place (AGT-47)' : 'Over the context limit: a new agent takes its place when it is next needed (AGT-45)' }, working ? 'retire after this job' : 'RETIRE') : null) : '—');
+const kTok = (n) => (n < 1000 ? String(n) : n < 10000 ? `${Math.round(n / 100) / 10}k` : `${Math.round(n / 1000)}k`);
+// §125: tokens against the role's own maximum, how long it has been idle, a marker when its cache is cold.
+const ctxEl = (c, working = false) => (c ? h('span', { class: `ctx${c.retire ? ' over' : ''}`, title: `${c.tokens} tokens of ${c.window} (${c.pct}%); limit ${c.max} tokens for its role; idle ${c.idle} min${c.cold ? ' (prompt cache cold: a resume writes its context again)' : ''}` }, h('span', { class: 'meter' }, h('i', { style: `width:${Math.min(100, (c.tokens * 100) / (c.max || c.window))}%` })), `${kTok(c.tokens)}`, ` · idle ${c.idle}m`, c.cold ? h('em', { class: 'cold', title: 'The prompt cache lives one hour from the last request; it is gone, so a resume pays for the whole context again' }, ' cold') : null, c.retire ? h('b', { title: working ? 'Over its limit: it finishes this job, then a new agent takes its place (AGT-47)' : c.over ? 'Over the context limit: a new agent takes its place when it is next needed (AGT-45)' : 'Cold and large: a new agent takes its place when it is next needed (AGT-45)' }, working ? 'retire after this job' : 'RETIRE') : null) : '—');
 
 // ----- Tests: runs going now and the latest finished (F28) -----
 const shortCmd = (c) => (String(c).length > 70 ? `${String(c).slice(0, 69)}…` : String(c));
@@ -2103,17 +2105,18 @@ const CTX_SHOWN = 8;
 const workerState = (x) => (x.status === 'working'
   ? h('span', { class: 'small wk-on', title: `at work on ${x.ticket}` }, 'at work · ', x.ticket ? `…${x.ticket.slice(-4)}` : '', x.since ? [' · ', since(x.since)] : null)
   : h('span', { class: 'muted small', title: x.ticket ? `last ticket ${x.ticket}` : null }, AGENT_WORDS[x.status] || x.status, x.since ? [' · ', ago(x.since)] : null));
-function contextRows(ctx, limit) {
+function contextRows(ctx) {
   if (!ctx.length) return h('p', { class: 'muted small' }, 'No worker that is not retired has a context reading.');
   const shown = ctx.slice(0, CTX_SHOWN);
   return h('div', {}, h('div', { class: 'meters' }, shown.map((c) => {
-    const over = limit !== null && c.pct > limit;
+    const over = !!c.retire;
+    const limit = c.limit;
     return h('div', { class: 'meter' },
       h('span', { class: 'ml' }, h('code', {}, c.agent.slice(0, 9)), ' ', workerState(c)),
-      h('span', { class: 'mt', ...tip(`${c.pct}% of the context window`, over ? `over the limit of ${limit}%` : `limit ${limit}%`, c.agent) },
+      h('span', { class: 'mt', ...tip(`${kTok(c.tokens)} tokens, ${c.pct}% of the context window, idle ${c.idle}m${c.cold ? ', cache cold' : ''}`, c.over ? `over its limit of ${kTok(c.max)} tokens` : c.cold && over ? 'cold and large' : `limit ${kTok(c.max)} tokens`, c.agent) },
         h('span', { class: `mf${over ? ' over' : ''}`, style: `width:${Math.min(100, c.pct)}%` }),
         limit !== null ? h('span', { class: 'mlim', style: `left:${limit}%` }) : null),
-      h('span', { class: 'mv' }, `${c.pct}%`, over ? h('span', { class: 'overw' }, ' over limit') : null));
+      h('span', { class: 'mv' }, `${kTok(c.tokens)} · ${c.idle}m`, c.cold ? h('span', { class: 'cold' }, ' cold') : null, over ? h('span', { class: 'overw' }, c.over ? ' over limit' : ' retire') : null));
   })), ctx.length > shown.length ? h('p', { class: 'muted small' }, `… and ${ctx.length - shown.length} more with less context (Agents tab).`) : null);
 }
 
@@ -2121,7 +2124,7 @@ function contextRows(ctx, limit) {
 // against the limit, the most reused, the latest active. A worker opens its
 // drawer of the Agents tab.
 const WORKER_VIEWS = [['context', 'Context'], ['reused', 'Most reused'], ['latest', 'Latest active'], ['busy', 'Longest at work'], ['retired', 'Retired'], ['rejects', 'Rejections'], ['reviewers', 'Reviewers']];
-function workersBody(a, limit) {
+function workersBody(a) {
   const on = WORKER_VIEWS.some(([k]) => k === S.route.q.get('wtab')) ? S.route.q.get('wtab') : 'context';
   const pick = h('div', { class: 'filterbar wrap' }, h('div', { class: 'segmented', role: 'group', 'aria-label': 'Workers shown' }, WORKER_VIEWS.map(([k, l]) => h('button', {
     'aria-pressed': String(k === on), onclick: () => { setParams({ wtab: k === 'context' ? null : k }); tabBody(); },
@@ -2131,14 +2134,15 @@ function workersBody(a, limit) {
   const s_ = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
   // two lines an agent: who, what, and a figure on the right; then its context against the limit
   const twoLines = (rows, right, role = false) => h('div', { class: 'wlatest' }, rows.map((x) => {
-    const over = x.ctx && limit !== null && x.ctx.pct > limit;
+    const over = !!(x.ctx && x.ctx.retire);
+    const limit = x.ctx ? x.ctx.limit : null;
     return h('div', { class: 'wl' },
       h('div', { class: 'wl1' }, role ? roleBadge(x.role) : null, who(x), ' ', workerState(x), h('span', { class: 'muted small wl-when' }, right(x))),
       x.ctx ? h('div', { class: 'meter wl2' },
-        h('span', { class: 'mt', ...tip(`${x.ctx.pct}% of the context window`, over ? `over the limit of ${limit}%` : `limit ${limit ?? '—'}%`, x.agent) },
+        h('span', { class: 'mt', ...tip(`${kTok(x.ctx.tokens)} tokens, ${x.ctx.pct}% of the context window, idle ${x.ctx.idle}m${x.ctx.cold ? ', cache cold' : ''}`, x.ctx.over ? `over its limit of ${kTok(x.ctx.max)} tokens` : over ? 'cold and large' : `limit ${kTok(x.ctx.max)} tokens`, x.agent) },
           h('span', { class: `mf${over ? ' over' : ''}`, style: `width:${Math.min(100, x.ctx.pct)}%` }),
           limit !== null ? h('span', { class: 'mlim', style: `left:${limit}%` }) : null),
-        h('span', { class: 'mv' }, `${x.ctx.pct}%`, over ? h('span', { class: 'overw' }, ' over limit') : null))
+        h('span', { class: 'mv' }, `${kTok(x.ctx.tokens)} · ${x.ctx.idle}m`, x.ctx.cold ? h('span', { class: 'cold' }, ' cold') : null, over ? h('span', { class: 'overw' }, x.ctx.over ? ' over limit' : ' retire') : null))
         : x.status === 'retired' ? null : h('div', { class: 'muted small wl2' }, 'no context reading'));
   }));
   // a bar a worker, its length the figure against the largest
@@ -2150,7 +2154,7 @@ function workersBody(a, limit) {
       h('span', { class: 'mv' }, words(x)))));
   };
   switch (on) {
-    case 'context': return [pick, contextRows(a.context, limit)];
+    case 'context': return [pick, contextRows(a.context)];
     case 'reused':
       return a.reused.length ? [pick, bars(a.reused, (x) => x.n, (x) => s_(x.n, 'ticket'), (x) => x.tickets.join(' '))] : none_('No worker has served more than one ticket yet.');
     case 'latest':
@@ -2158,7 +2162,7 @@ function workersBody(a, limit) {
     case 'busy':
       return a.busy.length ? [pick, h('p', { class: 'muted small' }, 'At work now, the longest first: one at work far longer than the rest may be stuck.'), twoLines(a.busy, (x) => (x.since ? ['for ', since(x.since)] : '—'), true)] : none_('No worker or reviewer is at work now.');
     case 'retired':
-      return a.retired.length ? [pick, h('p', { class: 'muted small' }, `${s_(a.retiredCount, 'worker')} replaced for their context (over ${limit ?? '—'}%, AGT-45); the latest:`), twoLines(a.retired, (x) => s_(x.n, 'ticket'))] : none_('No worker was retired for its context yet.');
+      return a.retired.length ? [pick, h('p', { class: 'muted small' }, `${s_(a.retiredCount, 'worker')} replaced for their context (over their token limit, or cold and large, AGT-45); the latest:`), twoLines(a.retired, (x) => s_(x.n, 'ticket'))] : none_('No worker was retired for its context yet.');
     case 'rejects':
       return a.rejects.length ? [pick, h('p', { class: 'muted small' }, 'Rejections and land-backs of each worker\'s work. A hard ticket is rejected more often, whoever works it.'),
         bars(a.rejects, (x) => x.rejected + x.landBacks, (x) => [x.rejected ? s_(x.rejected, 'rejection') : null, x.landBacks ? s_(x.landBacks, 'land-back') : null].filter(Boolean).join(' · '), (x) => `${s_(x.n, 'ticket')}: ${x.tickets.join(' ')}`)] : none_('No worker\'s work was rejected or sent back yet.');
@@ -2191,7 +2195,6 @@ function dashboardView(body, d) {
   const recent = landed.slice(-CYCLE_MAX).filter((x) => x.cycle !== null);
   const outliers = recent.filter((x) => x.cycle > OUTLIER_MS);
   const fast = d.fast || [];
-  const limit = d.settings?.contextLimit ?? null;
   const top = Math.max(1, ...d.rejections.map((r) => r.n), ...d.dodReturns.map((r) => r.n));
   const times = (l) => (l === '0' ? 'none' : l);
   const left = [
@@ -2219,7 +2222,7 @@ function dashboardView(body, d) {
       d.milestones.length ? [milestoneRows(d.milestones.filter(MS_SHOWS[msShown()].test)), h('ul', { class: 'legend' }, [['done', 'Done'], ['todo', 'Open'], ['cancel', 'Cancelled']].map(([k, l]) => h('li', {}, h('i', { class: 'sw', style: `background:var(--${k})` }), l)))] : nothing('No milestone on this board.'),
       null, '', d.milestones.length ? milestonePick(d.milestones) : null),
     dcard('Workers', `${d.agents.workers} for ${d.agents.tickets} tickets${d.agents.perWorker !== null ? ` · ${d.agents.perWorker} each` : ''}`,
-      workersBody(d.agents, limit)),
+      workersBody(d.agents)),
   ];
   const open = new Set([...body.querySelectorAll('details.dtable[open]')].map((x) => x.closest('.dcard')?.querySelector('h3')?.textContent));
   fill(body, h('div', { class: 'dash' }, kpis, h('div', { class: 'dcols' }, h('div', { class: 'dcol' }, left), h('div', { class: 'dcol side' }, right))));

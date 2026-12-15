@@ -19,7 +19,7 @@ export const BRANCH_PREFIX = 'agt/';
 export const PLUGIN_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
 // Assumption N3S1C4: project settings and their defaults. SET-1 context
-// limits are token counts (T-ECON; before that one percentage, context_limit,
+// limits are token counts (§125; before that one percentage, context_limit,
 // of context_window tokens): foreman_context_soft/hard, worker_/reviewer_/
 // analyst_context_max; context_window (1,000,000: the window of the current
 // Claude models) is only the base of the percentages shown. models names the
@@ -69,6 +69,7 @@ export function openBoard({ mustExist = true, cwd } = {}) {
   return board;
 }
 
+const MODEL_ALIASES = ['sonnet', 'opus', 'haiku', 'fable'];
 const MODEL_ROLES = Object.keys(DEFAULTS.models);
 const TOKEN_KEYS = ['context_window', 'foreman_context_soft', 'foreman_context_hard', 'worker_context_max', 'reviewer_context_max', 'analyst_context_max', 'cold_retire_min_tokens'];
 
@@ -83,14 +84,15 @@ export function readSettings(board) {
   const bad = [];
   const notes = [];
   for (const [k, v] of Object.entries(raw)) {
-    // T-ECON: the one percentage is gone; boards made before it still carry it.
+    // §125: the one percentage is gone; boards made before it still carry it.
     if (k === 'context_limit') notes.push('settings.json: context_limit (a percentage) is no longer used and is ignored; the limits are token counts now (foreman_context_soft, foreman_context_hard, worker_context_max, reviewer_context_max, analyst_context_max). Delete the line.');
     else if (k === 'models') {
       if (!v || typeof v !== 'object' || Array.isArray(v)) bad.push('models must be an object');
       else {
         for (const [role, model] of Object.entries(v)) {
           if (!MODEL_ROLES.includes(role)) bad.push(`unknown model role "${role}" (${MODEL_ROLES.join(', ')})`);
-          else if (typeof model !== 'string' || !/^[a-z][a-z0-9._-]*$/.test(model)) bad.push(`models.${role} must be a model name such as sonnet, opus or a full model id`);
+          // Assumption J4P9XC (§125): the Agent tool's `model` parameter accepts only these aliases (case-sensitive); a full model id would give an unusable `model=claude-...` on a line.
+          else if (!MODEL_ALIASES.includes(model)) bad.push(`models.${role} must be one of ${MODEL_ALIASES.join(', ')} (the Agent tool's model aliases), not ${JSON.stringify(model)}`);
           else s.models[role] = model;
         }
       }

@@ -140,8 +140,7 @@ milestone dengan gate dan full tests otomatis; label `Gap` dan Shortcut
 bertenggat; commit label-only reviewer; Gap uang/data/akses yang menahan
 tiket; analyst sebagai notulen dan penulis semua tiket; worker reuse; context
 limit terukur, kini dalam token per peran (bukan persen) dengan model per peran,
-deteksi cache dingin, dan alarm handoff foreman lewat `agt next` (T-ECON, belum
-bernomor §); tiga pilihan owner setelah dua penolakan; ambang fast tests;
+deteksi cache dingin, dan alarm handoff foreman lewat `agt next` (§125); tiga pilihan owner setelah dua penolakan; ambang fast tests;
 `agt questions` dengan id stabil per butir (§121); reminder.
 
 ## Ditunda: keamanan guard (§109)

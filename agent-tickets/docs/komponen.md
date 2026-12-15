@@ -385,12 +385,21 @@ belajar dari nol.
   baru, menunggu agent yang bekerja selesai dan menangani laporannya, lalu
   menulis handoff dan mengirimnya ke sesi lain yang disiapkan owner; di atas
   batas keras peringatannya mendesak. Agent yang sedang bekerja tidak pernah
-  dihentikan paksa.
+  dihentikan paksa. Setelah batas lunak terlewati, barisnya juga menyebut
+  laju pertumbuhan konteks per turn (rata-rata 20 turn terakhir di transkrip)
+  dan perkiraan sisa turn sampai `foreman_context_hard`; tanpa perkiraan bila
+  data kurang dari 5 turn atau konteks tidak bertambah. Satu "turn" di sini
+  berarti satu request API (setiap langkah tool), bukan satu giliran owner.
+  Sesudah `/compact` foreman dianggap belum terukur (tanpa kata apa-apa)
+  sampai ada turn assistant baru, dan perkiraan hanya menghitung turn
+  sesudah penanda compaction terakhir.
 - **AGT-45b.** Subagent yang jeda sejak request terakhirnya melewati
   `cache_safe_idle_minutes` (cache prompt satu jam sudah habis) retire bila
   konteksnya di atas `cold_retire_min_tokens`; yang lebih kecil dipakai lagi
   dan barisnya menyebut cache-nya dingin. Foreman boleh memakai lagi agent
-  dingin bila jedanya karena koneksi terputus.
+  dingin bila jedanya karena koneksi terputus. Agent yang sedang bekerja
+  tidak pernah dianggap dingin (tool yang berjalan lama tidak menulis apa pun
+  di transkrip); ia hanya retire setelah pekerjaannya bila di atas batas token.
 - **AGT-46.** Foreman menghitungnya dari pemakaian token di transkrip agent
   itu: request assistant terakhir (input, cache creation, cache read).
 - **AGT-47.** Pemeriksaan dilakukan di antara tiket atau review round, tidak
@@ -404,9 +413,16 @@ belajar dari nol.
   ditampilkan.
 - **AGT-48a.** Model tiap peran adalah project settings `models` (SET-6):
   foreman `sonnet`, worker `sonnet`, reviewer `opus`, analyst `opus`, dan
-  `worker_escalated` `opus`. File agent membawa model yang sama; baris `agt
-  next` untuk agent baru menyebut `model=<m>` yang dipakai foreman pada
-  panggilan Agent. Worker eskalasi selalu agent baru (cache terikat model),
+  `worker_escalated` `opus`. Nilainya hanya alias yang diterima parameter
+  `model` alat Agent: `sonnet`, `opus`, `haiku`, `fable` (huruf kecil persis;
+  yang lain ditolak). File agent membawa model yang sama; baris `agt next`
+  untuk worker dan reviewer baru menyebut `model=<m>` yang dipakai foreman
+  pada panggilan Agent. Analyst berjalan pada model di frontmatter file
+  agent-nya, jadi barisnya (PREREQ, SPLIT, BUGS, LESSONS-FULL, REEXAMINE)
+  tidak membawa `model=`; `models.analyst` hanya dasar pemeriksaan
+  `MODEL-MISMATCH`. Agent yang diluncurkan tanpa menyebut model (mewarisi
+  model foreman; catatannya `modelNotNamed`) dibandingkan dengan `models`
+  perannya, bukan dengan modelnya sendiri. Worker eskalasi selalu agent baru (cache terikat model),
   atas pertimbangan foreman dari laporan reviewer. `agt next` memberi
   `MODEL-MISMATCH` bila model yang berjalan (transkrip) lain dari yang
   dimaksud (catatan agent, atau `models`).
@@ -1171,7 +1187,7 @@ nilai itu disebut di aturannya.
 | SET-3 | Bahasa proyek (isi tiket, ticket record, code labels) | belum ditetapkan | OWN-17 | "ditetapkan sebagai project settings" |
 | SET-4 | Sensitive paths | belum ditetapkan; contoh jenisnya: uang, login, hak akses, data yang tidak bisa dipulihkan | REV-17, REV-18, DOD-29 | Disebut "ditetapkan proyek", tidak disebut "project settings" |
 | SET-5 | Ambang waktu fast tests | belum ditetapkan | TEST-1 | Disebut "ambang waktu proyek", tidak disebut "project settings" |
-| SET-6 | Model per peran (`models`) | foreman `sonnet`, worker `sonnet`, worker_escalated `opus`, reviewer `opus`, analyst `opus` | AGT-48a | Keputusan owner, token economy 2026-12-16 |
+| SET-6 | Model per peran (`models`; hanya alias `sonnet`, `opus`, `haiku`, `fable`) | foreman `sonnet`, worker `sonnet`, worker_escalated `opus`, reviewer `opus`, analyst `opus` | AGT-48a | Keputusan owner, token economy 2026-12-16 |
 
 ## 11. Open items
 

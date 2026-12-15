@@ -84,10 +84,10 @@ memory.
 | `SPLIT <id>: ...` | Brief the analyst to split it, with the worker's reason |
 | `REEXAMINE <id>: ...` | The owner cancelled a ticket `<id>` waits on; `<id>` stays blocked (§112). Brief the analyst: job `reexamine` ticket `<id>`, the cancelled blocker and the owner's cancel words from the line. On its report: `BLOCKER-DROPPED` needs nothing; for `AMEND-NEEDED` and `PROPOSE-CANCEL` the analyst has run `agt reexamined`, and `next` says `OWNER <id> reexamine` |
 | `START <id>` | `agt start <id>`; `next` then says `WORK` |
-| `DOD <id> <how>` | Dispatch a worker for the DoD stage. `reuse X from T (ctx 87k, idle 12m)`: send the job to X, an idle worker of the related ticket T, under its token maximum. `related worker X is busy` (or `goes to <id> now`): wait for X, or a new worker if speed matters more (the ticket blocks others, or the owner waits for it). `new \| idle: X [<id> <part>, ...] N%, ...`: no related worker is free; you choose: reuse X when it served the same business part (the rule-code prefix or title shows it), else a new worker. `agt workers` lists every worker, what it served and its context |
+| `DOD <id> <how>` | Dispatch a worker for the DoD stage. `reuse X from T (ctx 87k, idle 12m)`: send the job to X, an idle worker of the related ticket T, under its token maximum. `related worker X is busy` (or `goes to <id> now`): wait for X, or a new worker if speed matters more (the ticket blocks others, or the owner waits for it). `new model=<m> \| idle: X [<id> <part>, ...] 51k, ...`: no related worker is free (`51k` is its context in tokens; `51k cold` means idle past `cache_safe_idle_minutes`, its prompt cache is gone and a resume writes the context again); you choose: reuse X when it served the same business part (the rule-code prefix or title shows it), else a new worker. `agt workers` lists every worker, what it served and its context |
 | `RETIRE <role> <agent>` | That agent is over its role's token maximum (`worker_context_max`, ...), or its prompt cache is cold (idle past `cache_safe_idle_minutes`) and it holds more than `cold_retire_min_tokens`: its line says `new`; for a reviewer record with `--retire` |
 | `HANDOFF-SOON` / `HANDOFF-NOW` | Your own context is past `foreman_context_soft` / `foreman_context_hard` (first lines of `agt next`). Start nothing new, wait for the agents at work, then hand over (below). Never stop an agent at work |
-| `MODEL-MISMATCH <role> <agent>` | The agent ran on another model than was meant (its record, else `models.<role>`); for `foreman`, the owner's session runs on another model than `models.foreman`: say so to the owner, only they change it |
+| `MODEL-MISMATCH <role> <agent>` | The agent (named by a line of the output) ran on another model than was meant (the model named at its launch, else `models.<role>`); for `foreman`, the owner's session runs on another model than `models.foreman`: say so to the owner, only they change it |
 | `NOTE ...` | A settings.json remark (an old key); tell the owner once |
 | `FULLTESTS <ms>` | The landing that reached `<ms>` could not run its full tests (no `full_test_command`, a run cut short): fix the setting if needed, then `agt fulltest <ms>` (in the background; it is long) |
 | `GATE <ms>` | Open the milestone gate with the owner (below) |
@@ -107,8 +107,9 @@ side within `max_parallel`.
 - **Dispatch**: the Agent tool, `subagent_type` `agent-tickets:worker`,
   `agent-tickets:reviewer` or `agent-tickets:analyst`, in the background.
   A line that says `new model=<m>` is dispatched with that `model` on the
-  Agent call (the settings `models`; the agents' own files carry the same
-  defaults). The one case that differs is yours to judge: a worker for a
+  Agent call (the settings `models`, one of the Agent tool's aliases `sonnet`, `opus`,
+  `haiku`, `fable`; the agents' own files carry the same defaults; the
+  analyst's lines carry no `model=`). The one case that differs is yours to judge: a worker for a
   ticket the reviewers rejected for a mistake in its logic, or that is
   complex or security-sensitive, goes out as a **new** worker with
   `model: <models.worker_escalated>` (opus) and a short handoff of what the
@@ -138,7 +139,10 @@ side within `max_parallel`.
   `WAIT` line shows its size).
 - **Your own context**: `agt next` measures this session too
   (`foreman_context_soft` 150000, `foreman_context_hard` 250000).
-  `HANDOFF-SOON`: start nothing new; let the agents at work finish and
+  The line also gives the context growth per turn (one API request, every
+  tool step, not an owner turn) and the turns left to
+  `foreman_context_hard`: plan the handoff by it. After `/compact` nothing is
+  said until a new assistant turn exists. `HANDOFF-SOON`: start nothing new; let the agents at work finish and
   handle their reports. With no `WAIT` line left, write the handoff and
   send it to the session `handoff_to` names (or to the one the owner
   names), then stop. The handoff holds: what you know that the board does

@@ -243,7 +243,7 @@ test('MIL-8/MIL-17 (§120): an unrelated ticket never lands in a split request\'
 test('LIFE-T3/T4: DoD worker dispatched, question waits for the owner, an answer by its id resumes it', () => {
   const r = repo();
   const id = todo(r);
-  assert.match(r.k('next').out, new RegExp(`^DOD ${id} new$`, 'm'));
+  assert.match(r.k('next').out, new RegExp(`^DOD ${id} new model=sonnet$`, 'm'));
   r.k('agent', id, 'worker', 'w1');
   assert.match(r.k('next').out, new RegExp(`WAIT ${id} worker w1\nBUSY`));
   let o = r.k('ask', id, 'Warna apa yang dipakai?', W);
@@ -301,7 +301,7 @@ test('LIFE-T6: a split request; the analyst splits into todo tickets in the same
   assert.equal(phase(r, id), 'todo dod-stage');
   // AGT-40: the related ticket's worker is used again, but not for two
   // tickets in one pass (§119): w1 goes back to its own ticket first
-  assert.match(r.k('next').out, new RegExp(`DOD ${id} resume w1\nDOD ${part} new \\(related worker w1 goes to ${id} now; or wait for it, AGT-43\\)$`, 'm'));
+  assert.match(r.k('next').out, new RegExp(`DOD ${id} resume w1\nDOD ${part} new model=sonnet \\(related worker w1 goes to ${id} now; or wait for it, AGT-43\\)$`, 'm'));
 });
 
 // ----- LIFE-T7..T11, DOD-21, DOD-32 -----
@@ -559,7 +559,7 @@ test('REV-21 b/c: retry-new asks for a new worker; accept passes it and records 
   r.k('submit', id, W);
   rej('done-when:2');
   r.k('owner', id, 'retry-new', '--words', 'ganti pekerja');
-  assert.match(r.k('next').out, new RegExp(`WORK ${id} new owner chose`));
+  assert.match(r.k('next').out, new RegExp(`WORK ${id} new model=sonnet owner chose`));
   r.k('agent', id, 'worker', 'w9');
   commit(wt, 'app.txt', 'one\nfour\nsix\n');
   r.k('submit', id, { role: 'worker', agent: 'w9' });
@@ -1007,7 +1007,7 @@ test('labels: forms, duplicates, dangling references, the owner queue and debts 
 
 // ----- context (AGT-45..48) -----
 
-test('AGT-48 (T-ECON): the default limits are token counts per role, and models name the model of each role', () => {
+test('AGT-48 (§125): the default limits are token counts per role, and models name the model of each role', () => {
   const r = repo();
   const set = JSON.parse(fs.readFileSync(path.join(r.dir, '.agent-tickets', 'settings.json'), 'utf8'));
   assert.equal(set.context_limit, undefined);
@@ -1028,7 +1028,7 @@ test('AGT-48 (T-ECON): the default limits are token counts per role, and models 
   assert.match(r.k('context', 'rdef').out, /^CONTEXT rdef reviewer 155k tokens .* max 150k, .* RETIRE/);
 });
 
-test('T-ECON: settings.json is checked: an old context_limit is ignored with a note; bad token counts and models are refused', () => {
+test('§125: settings.json is checked: an old context_limit is ignored with a note; bad token counts and models are refused', () => {
   let r = repo({ context_limit: 50 });
   const o = r.k('next');
   assert.equal(o.code, 0, o.out);
@@ -1038,7 +1038,7 @@ test('T-ECON: settings.json is checked: an old context_limit is ignored with a n
   r = repo({ worker_context_max: 0 });
   assert.match(r.k('next').out, /worker_context_max must be a whole number of tokens/);
   r = repo({ models: { worker: 'Sonnet 5' } });
-  assert.match(r.k('next').out, /models\.worker must be a model name/);
+  assert.match(r.k('next').out, /models\.worker must be one of sonnet, opus, haiku, fable/);
   r = repo({ models: { cook: 'opus' } });
   assert.match(r.k('next').out, /unknown model role "cook"/);
   r = repo({ models: { worker: 'opus' } }); // a partial models keeps the other roles' defaults
@@ -1069,7 +1069,7 @@ test('context: measured from the last turn of a fake transcript; next retires an
   assert.match(o.out, new RegExp(`DOD ${id} new \\(retired wbig\\) model=sonnet`));
 });
 
-test('T-ECON: a cold agent (idle past cache_safe_idle_minutes) is retired only above cold_retire_min_tokens; the model it ran on is checked', () => {
+test('§125: a cold agent (idle past cache_safe_idle_minutes) is retired only above cold_retire_min_tokens; the model it ran on is checked', () => {
   const r = repo({ context_window: 1000000, cache_safe_idle_minutes: 55, cold_retire_min_tokens: 60000 });
   const dir = path.join(CLAUDE, 'projects', '-x-cold', 'sess1', 'subagents');
   fs.mkdirSync(dir, { recursive: true });
@@ -1100,7 +1100,7 @@ test('T-ECON: a cold agent (idle past cache_safe_idle_minutes) is retired only a
   assert.doesNotMatch(r.k('context', 'wopus').out, /MODEL-MISMATCH/); // opus was asked for (an escalated worker)
 });
 
-test('T-ECON: next tells the foreman to hand over past foreman_context_soft and _hard, measured from its own transcript', () => {
+test('§125: next tells the foreman to hand over past foreman_context_soft and _hard, measured from its own transcript', () => {
   const r = repo({ handoff_to: 'improve-agent-tickets-0132' });
   const dir = path.join(CLAUDE, 'projects', '-x-fore');
   fs.mkdirSync(dir, { recursive: true });
@@ -1126,7 +1126,45 @@ test('T-ECON: next tells the foreman to hand over past foreman_context_soft and 
   assert.doesNotMatch(r.k('next', { env: { CLAUDE_CODE_SESSION_ID: 'nobody-here' } }).out, /HANDOFF/);
 });
 
-test('T-ECON: session-start measures the foreman from the hook\'s session_id / transcript_path and is silent about it when no transcript is found', () => {
+test('§125: HANDOFF lines and agt context foreman state the growth per turn and the turns left, from the foreman\'s transcript', () => {
+  const r = repo({ handoff_to: 'improve-agent-tickets-0132' });
+  const dir = path.join(CLAUDE, 'projects', '-x-fore');
+  fs.mkdirSync(dir, { recursive: true });
+  const f = path.join(dir, 'sess-growth-1.jsonl');
+  const turn = (n, id) => JSON.stringify({ type: 'assistant', message: { id, role: 'assistant', model: 'claude-sonnet-5-5', usage: { input_tokens: 10, cache_read_input_tokens: n, output_tokens: 1 } } });
+  const env = { CLAUDE_CODE_SESSION_ID: 'sess-growth-1' };
+  const next = () => r.k('next', { env }).out;
+  const write = (sizes) => fs.writeFileSync(f, sizes.map((n, i) => turn(n, `m${i}`)).join('\n') + '\n');
+  const steady = (from, step, n) => Array.from({ length: n }, (_, i) => from + i * step);
+  // 30 turns of +3000 ending at 160010-ish: only the last 20 count; (250000 - 160000) / 3000 = 30 turns
+  write(steady(73000, 3000, 30).map((n, i, a) => n + 160000 - a.at(-1)));
+  let o = next();
+  assert.match(o, /^HANDOFF-SOON foreman context 160k tokens is over foreman_context_soft 150k \(hard 250k; ~3\.0k per turn over the last 20 turns, about 30 turns to foreman_context_hard\): start nothing new/m);
+  let c = r.k('context', 'foreman', { env });
+  assert.match(c.out, /^GROWTH ~3\.0k per turn over the last 20 turns, about 30 turns to foreman_context_hard$/m);
+  // fewer than 20 turns: all of them
+  write([160000 - 4000, 160000 - 3000, 160000 - 2000, 160000 - 1000, 160000]);
+  assert.match(next(), /~1\.0k per turn over the last 5 turns, about 90 turns to foreman_context_hard\)/);
+  // past hard: only the rate
+  write(steady(200000, 2000, 31));
+  o = next();
+  assert.match(o, /^HANDOFF-NOW foreman context 260k tokens is over foreman_context_hard 250k \(~2\.0k per turn over the last 20 turns\): overdue/m);
+  // flat, shrinking, or fewer than 5 turns: no estimate
+  for (const sizes of [steady(160000, 0, 10), steady(170000, -1000, 10), [150000, 155000, 160000, 161000]]) {
+    write(sizes);
+    assert.doesNotMatch(next(), /per turn|turns to/);
+    assert.doesNotMatch(r.k('context', 'foreman', { env }).out, /GROWTH/);
+  }
+  // the same message id written again (streamed records) counts once
+  const t = steady(150000, 2500, 8);
+  fs.writeFileSync(f, t.flatMap((n, i) => [turn(n - 100, `m${i}`), turn(n, `m${i}`), turn(n, `m${i}`)]).join('\n') + '\n');
+  assert.match(next(), /foreman context 168k tokens .*~2\.5k per turn over the last 8 turns, about 33 turns to foreman_context_hard\)/);
+  // synthetic and usage-less records are skipped
+  fs.appendFileSync(f, JSON.stringify({ type: 'assistant', message: { id: 'syn', model: '<synthetic>', usage: { input_tokens: 0 } } }) + '\n' + JSON.stringify({ type: 'assistant', message: { id: 'nou', model: 'claude-sonnet-5-5' } }) + '\n');
+  assert.match(next(), /~2\.5k per turn over the last 8 turns/);
+});
+
+test('§125: session-start measures the foreman from the hook\'s session_id / transcript_path and is silent about it when no transcript is found', () => {
   const r = repo({ handoff_to: 'improve-agent-tickets-0132' });
   const dir = path.join(CLAUDE, 'projects', '-x-fore2');
   fs.mkdirSync(dir, { recursive: true });
@@ -1143,6 +1181,127 @@ test('T-ECON: session-start measures the foreman from the hook\'s session_id / t
   const none = ss({ session_id: 'no-such-session', transcript_path: path.join(dir, 'missing.jsonl') });
   assert.match(none, /WAIT /); // the hook still speaks about the work in flight
   assert.doesNotMatch(none, /HANDOFF|MODEL-MISMATCH/);
+});
+
+// ----- §125 review fixes -----
+
+const subDir = (name) => {
+  const dir = path.join(CLAUDE, 'projects', `-x-${name}`, 'sess1', 'subagents');
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+};
+const aturn = (n, model) => JSON.stringify({ type: 'assistant', message: { role: 'assistant', model, usage: { input_tokens: n, output_tokens: 1 } } });
+const aged = (f, minutes) => fs.utimesSync(f, new Date(Date.now() - minutes * 60000), new Date(Date.now() - minutes * 60000));
+
+test('§125: an agent launched with no model named (meta modelNotNamed) is compared with models.<role>; a named model is still exempt', () => {
+  const r = repo();
+  const dir = subDir('inherit');
+  fs.writeFileSync(path.join(dir, 'agent-winh.jsonl'), aturn(20000, 'claude-opus-5-5') + '\n');
+  const meta = (m) => fs.writeFileSync(path.join(dir, 'agent-winh.meta.json'), JSON.stringify({ agentType: 'agent-tickets:worker', ...m }));
+  meta({ model: 'claude-opus-5-5', modelNotNamed: true });
+  assert.match(r.k('context', 'winh').out, /MODEL-MISMATCH \(sonnet was meant\)/);
+  meta({ model: 'claude-opus-5-5' });
+  assert.doesNotMatch(r.k('context', 'winh').out, /MODEL-MISMATCH/);
+  meta({ model: 'claude-opus-5-5', modelNotNamed: false });
+  assert.doesNotMatch(r.k('context', 'winh').out, /MODEL-MISMATCH/);
+});
+
+test('§125: next says MODEL-MISMATCH only for an agent a line names, once; retired historical workers say nothing', () => {
+  const r = repo({ context_window: 1000, worker_context_max: 600, max_parallel: 20 });
+  const dir = subDir('mm');
+  const tw = (agent, n) => fs.writeFileSync(path.join(dir, `agent-${agent}.jsonl`), aturn(n, 'claude-opus-5-5') + '\n'); // opus, models.worker is sonnet
+  idleOn(r, todo(r, 'Satu'), 'wmmold1');
+  idleOn(r, todo(r, 'Dua'), 'wmmold2');
+  tw('wmmold1', 700); // over the limit: retired, never named
+  tw('wmmold2', 700);
+  let o = r.k('next').out;
+  assert.doesNotMatch(o, /MODEL-MISMATCH/);
+  idleOn(r, todo(r, 'Tiga'), 'wmmnamed');
+  tw('wmmnamed', 100);
+  todo(r, 'Empat');
+  o = r.k('next').out;
+  assert.match(o, /^DOD \S+ new model=sonnet \| idle: wmmnamed /m);
+  assert.equal(o.match(/^MODEL-MISMATCH .*/gm).length, 1, o);
+  assert.match(o, /^MODEL-MISMATCH worker wmmnamed: it ran on claude-opus-5-5, sonnet was meant/m);
+});
+
+test('§125: after /compact the foreman is unmeasured until a new assistant turn; growth counts only the turns after the last marker', () => {
+  const r = repo({ handoff_to: 'x' });
+  const dir = path.join(CLAUDE, 'projects', '-x-compact');
+  fs.mkdirSync(dir, { recursive: true });
+  const f = path.join(dir, 'sess-compact-1.jsonl');
+  const env = { CLAUDE_CODE_SESSION_ID: 'sess-compact-1' };
+  r.k('agent', todo(r), 'worker', 'wcomp'); // work in flight, so there is something to say
+  const turn = (n, id) => JSON.stringify({ type: 'assistant', message: { id, role: 'assistant', model: 'claude-sonnet-5-5', usage: { input_tokens: 10, cache_read_input_tokens: n, output_tokens: 1 } } });
+  const boundary = JSON.stringify({ type: 'system', subtype: 'compact_boundary', content: 'Conversation compacted' });
+  const summary = JSON.stringify({ type: 'user', isCompactSummary: true, message: { role: 'user', content: 'summary' } });
+  const next = () => r.k('next', { env }).out;
+  const huge = Array.from({ length: 8 }, (_, i) => turn(170000 + i * 1000, `a${i}`));
+  fs.writeFileSync(f, huge.join('\n') + '\n');
+  assert.match(next(), /^HANDOFF-SOON foreman context 177k/m);
+  // either marker form, after the last usage record: nothing is said
+  for (const marks of [[boundary], [summary], [boundary, summary]]) {
+    fs.writeFileSync(f, [...huge, ...marks].join('\n') + '\n');
+    assert.doesNotMatch(next(), /HANDOFF|MODEL-MISMATCH/);
+    assert.equal(r.k('context', 'foreman', { env }).code, 2);
+  }
+  // a new assistant turn after the marker is measured again; growth ignores the turns before it
+  const after = Array.from({ length: 5 }, (_, i) => turn(148000 + i * 3000, `b${i}`)); // 148k..160k
+  fs.writeFileSync(f, [...huge, boundary, summary, ...after].join('\n') + '\n');
+  const o = next();
+  assert.match(o, /^HANDOFF-SOON foreman context 160k tokens .*~3\.0k per turn over the last 5 turns/m);
+  // fewer than 5 turns since the marker: no estimate, though the turns before it would give one
+  fs.writeFileSync(f, [...huge, boundary, ...after.slice(0, 3)].join('\n') + '\n');
+  assert.doesNotMatch(next(), /per turn/);
+});
+
+test('§125: models.* accepts only the Agent tool aliases sonnet, opus, haiku, fable', () => {
+  for (const m of ['sonnet', 'opus', 'haiku', 'fable']) assert.equal(repo({ models: { worker: m } }).k('next').code, 0, m);
+  for (const m of ['claude-opus-5-5', 'Opus', 'gpt', '']) {
+    const o = repo({ models: { reviewer: m } }).k('next');
+    assert.notEqual(o.code, 0, m);
+    assert.match(o.out, /models\.reviewer must be one of sonnet, opus, haiku, fable/);
+  }
+});
+
+test('§125: an agent at work is not cold or retired for its idle time; over the token maximum it still retires after the job', () => {
+  const r = repo();
+  const dir = subDir('atwork');
+  const id = todo(r);
+  r.k('agent', id, 'worker', 'wwork'); // at work on the DoD
+  const f = path.join(dir, 'agent-wwork.jsonl');
+  fs.writeFileSync(f, aturn(90000, 'claude-sonnet-5-5') + '\n');
+  aged(f, 70);
+  let o = r.k('next').out;
+  assert.match(o, new RegExp(`^WAIT ${id} worker wwork \\(ctx 90k, idle 7\\dm\\)$`, 'm'));
+  assert.doesNotMatch(o, /cache cold|retires/);
+  fs.writeFileSync(f, aturn(155000, 'claude-sonnet-5-5') + '\n');
+  aged(f, 70);
+  assert.match(r.k('next').out, new RegExp(`^WAIT ${id} worker wwork \\(ctx 155k, idle 7\\dm; retires at the next check\\)$`, 'm'));
+  // agt workers judges the busy worker the same way: over the maximum it retires, never for being cold alone
+  assert.match(r.k('workers').out, /^WORKER wwork busy on /m);
+  // the same 90k worker, idle (its DoD handed over), is cold and large: retired
+  const id2 = todo(r, 'Lain');
+  idleOn(r, id2, 'widle');
+  const g = path.join(dir, 'agent-widle.jsonl');
+  fs.writeFileSync(g, aturn(90000, 'claude-sonnet-5-5') + '\n');
+  aged(g, 70);
+  assert.match(r.k('workers').out, /^WORKER widle retired /m);
+});
+
+test('§125: an idle worker listed on a DOD line carries a cold marker when its prompt cache is gone', () => {
+  const r = repo({ max_parallel: 20 });
+  const dir = subDir('coldlist');
+  idleOn(r, todo(r, 'Satu'), 'wlistcold');
+  idleOn(r, todo(r, 'Dua'), 'wlistwarm');
+  const f = path.join(dir, 'agent-wlistcold.jsonl');
+  fs.writeFileSync(f, aturn(30000, 'claude-sonnet-5-5') + '\n');
+  aged(f, 70);
+  fs.writeFileSync(path.join(dir, 'agent-wlistwarm.jsonl'), aturn(31000, 'claude-sonnet-5-5') + '\n');
+  todo(r, 'Tiga');
+  const line = r.k('next').out.split('\n').find((l) => l.startsWith('DOD '));
+  assert.match(line, /wlistcold \[[^\]]*\] 30k cold/);
+  assert.match(line, /wlistwarm \[[^\]]*\] 31k(,|$)/);
 });
 
 // ----- worker reuse (AGT-40..43, §119) -----
@@ -1802,6 +1961,10 @@ test('session-start: a board with work in flight tells the session it is the for
   ready(r2, todo(r2, 'Ringan', ['--light']), { light: true });
   assert.match(r2.k('next').out, /^START /m);
   assert.equal(sh(r2.dir, AGT, ['session-start'], { input: JSON.stringify({ cwd: r2.dir }) }).out, '');
+  // §125: a NOTE (an old context_limit) alone is no work in flight: the hook stays silent on an idle board
+  const r3 = repo({ context_limit: 50 });
+  assert.match(r3.k('next').out, /^NOTE /m);
+  assert.equal(sh(r3.dir, AGT, ['session-start'], { input: JSON.stringify({ cwd: r3.dir }) }).out, '');
   // no board, not a repo: nothing; settings that cannot be read: said briefly
   const plain = tmpdir('agt-plain-');
   assert.equal(ss(plain), null);
@@ -2039,7 +2202,7 @@ test('LIFE-T26: release --stopped stops a ticket in in_progress; refusals; retry
   assert.match(r.k('history', id).out, /released/);
   o = r.k('owner', id, 'retry-new', '--words', 'backend sudah masuk, coba lagi');
   assert.match(o.out, /a new worker goes on/);
-  assert.match(r.k('next').out, new RegExp(`WORK ${id} new the owner chose retry-new after the ticket stopped`));
+  assert.match(r.k('next').out, new RegExp(`WORK ${id} new model=sonnet the owner chose retry-new after the ticket stopped`));
   r.k('agent', id, 'worker', 'w2');
   assert.match(r.k('brief', id, '--role', 'worker', { role: 'worker', agent: 'w2' }).out, /mode: stopped/);
   // stopped again, then the owner amends: the stop is cleared

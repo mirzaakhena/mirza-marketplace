@@ -9,7 +9,7 @@ import http from 'node:http';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { startServer } from '../viewer/server.mjs';
-import { rowsCount, measureCount } from '../viewer/tabs.mjs';
+import { rowsCount, measureCount, contextOf } from '../viewer/tabs.mjs';
 import { walks } from '../viewer/transcript.mjs';
 import { stagesOf, dodTime, pauseWins } from '../viewer/dashboard.mjs';
 
@@ -420,6 +420,10 @@ test('VIEW: the tabs: tickets as a table with durations, label rows per kind, qu
     assert.equal(ag('wx2').status, 'idle'); // its ticket waits for the owner's answer
     assert.equal(ag('wx2').context.pct, 10);
     assert.equal(ag('wx2').context.retire, false);
+    // §125: tokens against the role's own maximum, idle minutes and the cold marker
+    const c2 = ag('wx2').context;
+    assert.deepEqual([c2.tokens, c2.max, c2.limit, c2.over, c2.cold], [100000, 150000, 15, false, false]);
+    assert.ok(c2.idle >= 0 && c2.idle < 5);
     assert.equal(ag('wx2').step.step, 'Run the tests');
     // files changed of an agent: a landed ticket's from its land event
     const dx = (await getJson(s3.port, '/api/b/tabs/agent/wx1')).body;
@@ -1285,4 +1289,17 @@ test('BM8ZNA AGT-57 dashboard stages: the wait for a worker and a ticket\'s paus
   assert.equal(dodTime(log, wins), 4 * min, 'from the worker taking it up to the seal, without the pause');
   // without the board's windows a pause counts nothing away
   assert.equal(stagesOf(log).dod, 8 * min);
+});
+
+test('§125: an agent at work is never cold, whatever its transcript mtime says (the same rule as core measure)', () => {
+  const board = { settings: { context_window: 1000000, worker_context_max: 150000, reviewer_context_max: 150000, analyst_context_max: 150000, cache_safe_idle_minutes: 55, cold_retire_min_tokens: 60000 } };
+  const now = Date.now();
+  const wrote = now - 70 * 60000; // 70 minutes without a write
+  const idle = contextOf(board, 'worker', 90000, wrote, now);
+  assert.deepEqual([idle.idle, idle.cold, idle.over, idle.retire], [70, true, false, true]);
+  const busy = contextOf(board, 'worker', 90000, wrote, now, true);
+  assert.deepEqual([busy.idle, busy.cold, busy.over, busy.retire], [70, false, false, false]);
+  // over its token maximum it still retires after the job
+  const big = contextOf(board, 'worker', 155000, wrote, now, true);
+  assert.deepEqual([big.cold, big.over, big.retire], [false, true, true]);
 });

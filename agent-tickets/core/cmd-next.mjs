@@ -2,7 +2,7 @@
 // foreman's reaction table (AGT-F*) the tool can see on the board.
 import * as B from './board.mjs';
 import { stateOf, pausedBoard, active, landQueue, blockers, cancelledBlockers, debtOwed, reviewStage, workMode, nextOrder } from './state.mjs';
-import { measure, measureForeman, ctxText, tok } from './context.mjs';
+import { measure, measureForeman, growthText, ctxText, tok } from './context.mjs';
 import { workerIndex, ticketTag, ctxOf, isFree } from './cmd-workers.mjs';
 import { lessonLines, sinceGreen } from './cmd-board.mjs';
 import { reexamineText } from './cmd-dod.mjs';
@@ -21,12 +21,14 @@ export function nextLines(board, who = {}) {
   const lines = [];
   const waits = [];
   const measured = new Map();
+  // Assumption W6K3RB (§125): an agent at work (a WAIT line) is never cold.
+  const atWork = new Set([...st.values()].filter((s) => s.working && s[s.actor]).map((s) => s[s.actor]));
   const measureOf = (agent, role = null) => {
     const key = `${role || ''}:${agent}`;
-    if (!measured.has(key)) measured.set(key, measure(board, agent, undefined, role));
+    if (!measured.has(key)) measured.set(key, measure(board, agent, undefined, role, Date.now(), atWork.has(agent)));
     return measured.get(key);
   };
-  // T-ECON: the model a new agent of the role is dispatched with (settings
+  // §125: the model a new agent of the role is dispatched with (settings
   // models); the foreman passes it as the Agent tool's `model`.
   // An agent at work is not interrupted (AGT-47); its line says how big it is
   // and when it will retire at the next check.
@@ -84,7 +86,7 @@ export function nextLines(board, who = {}) {
   // The idle suffix, cut so the whole line stays near 200 characters.
   const withIdle = (line, idle) => {
     if (!idle || !idle.length) return line;
-    const text = () => ` | idle: ${idle.map(({ w, n }) => `${w.agent} [${w.tickets.slice(0, n).map(ticketTag).join(', ')}] ${ctxOf(w)}`).join(', ')}`;
+    const text = () => ` | idle: ${idle.map(({ w, n }) => `${w.agent} [${w.tickets.slice(0, n).map(ticketTag).join(', ')}] ${ctxOf(w)}${w.m?.cold ? ' cold' : ''}`).join(', ')}`;
     while ((line + text()).length > 200) {
       const most = idle.reduce((a, b) => (b.n > a.n ? b : a));
       if (most.n > 1) most.n--;
@@ -217,19 +219,26 @@ export function nextLines(board, who = {}) {
   // Assumption 6PZQ2D: AGT-54 names the subagents' work and land; the
   // analyst's jobs (REEXAMINE, PREREQ, SPLIT, LESSONS-FULL) and the full
   // test offers wait for the resume too: the owner paused the whole board.
-  // T-ECON: the foreman's own context, the model each measured agent ran on,
+  // §125: the foreman's own context, the model each measured agent ran on,
   // and settings notes: first lines, whatever else the board says.
   const head = [];
   const fm = process.env.AGT_ROLE ? null : measureForeman(board, who);
   if (fm && fm.level !== 'ok') {
     const to = board.settings.handoff_to ? `send it to the session "${board.settings.handoff_to}"` : 'send it to a fresh session of the owner (ask the owner which)';
     const how = `start nothing new (no START, DOD, WORK or REVIEW dispatch); let the agents at work finish and handle their reports; when no WAIT line is left write the handoff (what you know, what is in flight, what to do next; \`agt status\` and \`agt next\` are on disk for the new session), ${to}, and stop`;
+    const gt = growthText(fm);
     head.push(fm.level === 'hard'
-      ? `HANDOFF-NOW foreman context ${tok(fm.tokens)} tokens is over foreman_context_hard ${tok(fm.hard)}: overdue. ${how}. Never stop an agent at work`
-      : `HANDOFF-SOON foreman context ${tok(fm.tokens)} tokens is over foreman_context_soft ${tok(fm.soft)} (hard ${tok(fm.hard)}): ${how}`);
+      ? `HANDOFF-NOW foreman context ${tok(fm.tokens)} tokens is over foreman_context_hard ${tok(fm.hard)}${gt ? ` (${gt})` : ''}: overdue. ${how}. Never stop an agent at work`
+      : `HANDOFF-SOON foreman context ${tok(fm.tokens)} tokens is over foreman_context_soft ${tok(fm.soft)} (hard ${tok(fm.hard)}${gt ? `; ${gt}` : ''}): ${how}`);
   }
   if (fm?.mismatch) head.push(`MODEL-MISMATCH foreman: this session runs on ${fm.model}, models.foreman says ${fm.wanted}; only the owner changes a session's model (/model)`);
-  for (const m of measured.values()) if (m?.mismatch) head.push(`MODEL-MISMATCH ${m.role} ${m.agentId}: it ran on ${m.model}, ${m.wanted} was meant; dispatch new agents with the model= on the line, and do not resume this one for work that needs the other model`);
+  // Assumption Q3N7VD (§125): only an agent a line above actually names (a
+  // resume, WAIT, RETIRE, idle-list entry) is reported; the retired workers of
+  // the board's history are measured too but say nothing. Once per agent.
+  const text = [...lines, ...waits].join('\n');
+  const named = (id) => new RegExp(`(?<![\\w-])${id}(?![\\w-])`).test(text);
+  const said = new Set();
+  for (const m of measured.values()) if (m?.mismatch && !said.has(m.agentId) && named(m.agentId) && said.add(m.agentId)) head.push(`MODEL-MISMATCH ${m.role} ${m.agentId}: it ran on ${m.model}, ${m.wanted} was meant; dispatch new agents with the model= on the line, and do not resume this one for work that needs the other model`);
   for (const n of board.settings.notes || []) head.push(`NOTE ${n}`);
   const p = pausedBoard(board);
   if (p) {

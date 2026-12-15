@@ -117,6 +117,8 @@ export const sessionStart = () => quietly(async (inp) => {
     return;
   }
   const live = nextLines(board, { session: inp.session_id, transcript: inp.transcript_path }).filter((l) => !/^(START|OWNER|BUSY|IDLE|OFFER-FULLTESTS|LESSONS-FULL)\b/.test(l));
+  // NOTE, MODEL-MISMATCH and HANDOFF lines are warnings, not work in flight: alone they do not make the hook speak.
+  const inFlight = live.filter((l) => !/^(NOTE|MODEL-MISMATCH|HANDOFF-SOON|HANDOFF-NOW)\b/.test(l));
   let owner = 0;
   let split = '';
   try {
@@ -125,7 +127,7 @@ export const sessionStart = () => quietly(async (inp) => {
     owner = items.length;
     split = ` (${g.holds.length} hold work, ${g.review.length} to review)`;
   } catch {}
-  if (!live.length && !owner) return;
+  if (!inFlight.length && !owner) return;
   let viewer = null;
   try {
     viewer = await ensureViewer(board);

@@ -807,7 +807,12 @@ function agentRows(b, now, role = null) {
     const closed = a.tickets.length && a.tickets.every((id) => CLOSED.includes(statusOf(id)));
     const st = w ? 'working' : retired.has(a.agent) || (a.role === 'reviewer' && closed) || (a.role === 'analyst' && analysts[0] !== a) ? 'retired' : 'idle';
     const ticket = w ? w.s.id : a.ticket;
-    const pct = a.agent === over && st !== 'working' ? 56.4 : 8 + (hash(a.agent) % 400) / 10;
+    // tokens first: the worker maximum is 150k tokens of a 1M window (§125); the pool's one over it is 180k
+    const tokens = a.agent === over && st !== 'working' ? 180000 : 20000 + (hash(a.agent) % 1000) * 100;
+    const pct = tokens / 10000;
+    const max = 150000;
+    const idle = st === 'working' ? 0 : 5 + (hash(a.agent) % 60);
+    const cold = idle > 55;
     const modelId = MODELS[a.role === 'analyst' ? 0 : hash(a.agent) % MODELS.length];
     const lastStep = STEP_LINES[a.role === 'reviewer' ? 'reviewer' : 'worker'][hash(a.agent) % 5].replace('{id}', ticket || '');
     return {
@@ -815,7 +820,7 @@ function agentRows(b, now, role = null) {
       tickets: a.tickets, served: a.tickets.map((id) => ({ id, title: titleOf(id), status: statusOf(id), first: a.firstAt[id] })),
       status: st, since: w ? workingOf(w).since : a.last, first: a.first, dispatches: a.dispatches,
       step: w ? steps[w.s.id] : st === 'retired' ? null : { step: lastStep, tool: 'Bash', at: a.last },
-      context: st === 'retired' ? null : { pct, tokens: Math.round(pct * 10000), window: 1000000, limit: 50, retire: pct > 50 },
+      context: st === 'retired' ? null : { pct, tokens, window: 1000000, max, limit: max / 10000, idle, cold, over: tokens > max, retire: tokens > max || (cold && tokens > 60000) },
       session: 'demo-session', model: modelName(modelId), modelId,
     };
   }).sort((p, q) => ({ working: 0, idle: 1, retired: 2 }[p.status] - { working: 0, idle: 1, retired: 2 }[q.status]) || q.since - p.since);
@@ -968,7 +973,7 @@ function settingsOf(b, ov) {
 function demoDashboard(b, now) {
   const st = boardAnswer(b, now);
   const logs = new Map(b.tickets.map((x) => [x.s.id, x.log]));
-  return dashboardOf({ now, cards: st.tickets, milestones: st.milestones, logs, agents: agentRows(b, now), settings: { fast_test_threshold_seconds: 60, context_limit: 50 }, owner: questionRows(b) });
+  return dashboardOf({ now, cards: st.tickets, milestones: st.milestones, logs, agents: agentRows(b, now), settings: { fast_test_threshold_seconds: 60 }, owner: questionRows(b) });
 }
 
 // Boards computed once per settings (and demo clock), a few kept.

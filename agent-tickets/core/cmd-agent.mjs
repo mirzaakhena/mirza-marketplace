@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import * as B from './board.mjs';
 import { stateOf, pausedBoard, pauseTicket, atWork } from './state.mjs';
-import { measure, measureForeman, findTranscript, tok } from './context.mjs';
+import { measure, measureForeman, growthText, findTranscript, tok } from './context.mjs';
 import { guardDecision, ROLE_OF_TYPE } from './roles.mjs';
 import { recordStop } from './cmd-dod.mjs';
 import { die, parseArgs } from './util.mjs';
@@ -104,11 +104,11 @@ export function context(argv) {
   const { pos, opt } = parseArgs(argv, { values: ['transcript', 'role'] });
   const id = pos[0] || die('usage: agt context <agentId> [--role worker|reviewer|analyst] [--transcript <file>]   |   agt context foreman');
   const board = B.openBoard();
-  // T-ECON: the foreman's own context, from its session transcript.
+  // §125: the foreman's own context, from its session transcript.
   if (id === 'foreman') {
     const f = measureForeman(board, {});
-    if (!f) die('no transcript found for this session (CLAUDE_CODE_SESSION_ID is not set, or its file is not under ~/.claude/projects)', 2);
-    console.log(`CONTEXT foreman ${tok(f.tokens)} tokens (${f.tokens}/${board.settings.context_window}), soft ${tok(f.soft)}, hard ${tok(f.hard)}, model ${f.model || '?'} ${f.level === 'ok' ? 'OK' : f.level === 'soft' ? 'HANDOFF-SOON' : 'HANDOFF-NOW'}${f.mismatch ? ` MODEL-MISMATCH (models.foreman ${f.wanted})` : ''}\nTRANSCRIPT ${f.file}`);
+    if (!f) die('no transcript found for this session (CLAUDE_CODE_SESSION_ID is not set, or its file is not under ~/.claude/projects, or it holds no measured turn yet, as just after /compact)', 2);
+    console.log(`CONTEXT foreman ${tok(f.tokens)} tokens (${f.tokens}/${board.settings.context_window}), soft ${tok(f.soft)}, hard ${tok(f.hard)}, model ${f.model || '?'} ${f.level === 'ok' ? 'OK' : f.level === 'soft' ? 'HANDOFF-SOON' : 'HANDOFF-NOW'}${f.mismatch ? ` MODEL-MISMATCH (models.foreman ${f.wanted})` : ''}${growthText(f) ? `\nGROWTH ${growthText(f)}` : ''}\nTRANSCRIPT ${f.file}`);
     if (f.level !== 'ok') process.exitCode = 3;
     return;
   }

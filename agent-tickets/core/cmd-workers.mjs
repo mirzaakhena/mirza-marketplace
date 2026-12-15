@@ -17,13 +17,13 @@ export function ticketTag(t) {
 // Assumption XQ3NTG: §119. A worker is busy while it is recorded at work on a
 // ticket (the same test as WAIT); otherwise it is idle, even when its own
 // ticket may come back to it later (AGT-43). It is retired once a later
-// worker was recorded over it with --retire, or when its context is over
-// context_limit. A worker with no transcript found is not measured: it
-// counts as under the limit and shows ?%.
+// worker was recorded over it with --retire, or when measure() says retire
+// (over worker_context_max, or cold and large). A worker with no transcript
+// found is not measured: it counts as under the limit and shows `?` tokens.
 // Every worker recorded on any ticket, newest activity first:
 // { agent, tickets: [ticket, newest first], last, busyOn, retired, m }.
 // measure(agent) is the caller's (memoised) measure.
-export function workerIndex(board, measureOf = (a, role) => measure(board, a, undefined, role)) {
+export function workerIndex(board, measureOf = (a, role, working) => measure(board, a, undefined, role, Date.now(), working)) {
   const all = B.loadAll(board);
   const byId = new Map(all.map((t) => [t.id, t]));
   const ws = new Map();
@@ -45,7 +45,7 @@ export function workerIndex(board, measureOf = (a, role) => measure(board, a, un
     if (s.working && s.actor === 'worker' && s.worker) busy.set(s.worker, t.id);
   }
   return [...ws.values()].map((w) => {
-    const m = measureOf(w.agent, 'worker');
+    const m = measureOf(w.agent, 'worker', busy.has(w.agent)); // a worker at work is never cold (§125)
     return {
       agent: w.agent,
       tickets: [...w.at.entries()].sort((a, b) => b[1].localeCompare(a[1])).map(([id]) => byId.get(id)),

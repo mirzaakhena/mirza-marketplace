@@ -163,7 +163,7 @@ export function dashboardOf({ now, cards, milestones, logs, agents = [], setting
   fast.sort((a, b) => a.at - b.at);
   return {
     now,
-    settings: { fastThreshold: settings.fast_test_threshold_seconds ?? null, contextLimit: settings.context_limit ?? null },
+    settings: { fastThreshold: settings.fast_test_threshold_seconds ?? null },
     summary: {
       landed: landed.length, landed24h: landed.filter((x) => x.at > now - 24 * H).length,
       cycleMedian: median(landed.map((x) => x.cycle)), dodMedian: median(dods), dodCount: dods.length,
@@ -235,14 +235,14 @@ export function agentsPart(agents, stats = {}) {
   const workedOn = new Set(workers.flatMap((a) => a.tickets || []));
   const row = (a) => ({
     agent: a.agent, role: a.role, ticket: a.ticket || null, status: a.status, since: a.since || null, n: (a.tickets || []).length, tickets: a.tickets || [],
-    pct: a.context ? a.context.pct : null, ctx: a.context ? { pct: a.context.pct, limit: a.context.limit, tokens: a.context.tokens, window: a.context.window, retire: !!a.context.retire } : null,
+    pct: a.context ? a.context.pct : null, ctx: a.context ? { pct: a.context.pct, limit: a.context.limit, max: a.context.max, tokens: a.context.tokens, window: a.context.window, idle: a.context.idle, cold: !!a.context.cold, over: !!a.context.over, retire: !!a.context.retire } : null,
     rejected: stats[a.agent]?.rejected || 0, landBacks: stats[a.agent]?.landBacks || 0, rounds: stats[a.agent]?.rounds || 0,
   });
   const bySince = (a, b) => (b.since || 0) - (a.since || 0);
   const top = (xs) => xs.slice(0, WORKERS_MAX);
   return {
     workers: workers.length, tickets: workedOn.size, perWorker: workers.length ? Math.round((workedOn.size / workers.length) * 10) / 10 : null,
-    context: workers.filter((a) => a.status !== 'retired' && a.context).map((a) => ({ agent: a.agent, ticket: a.ticket || null, status: a.status, since: a.since || null, pct: a.context.pct, limit: a.context.limit })).sort((a, b) => b.pct - a.pct),
+    context: workers.filter((a) => a.status !== 'retired' && a.context).map((a) => ({ agent: a.agent, ticket: a.ticket || null, status: a.status, since: a.since || null, pct: a.context.pct, limit: a.context.limit, max: a.context.max, tokens: a.context.tokens, idle: a.context.idle, cold: !!a.context.cold, over: !!a.context.over, retire: !!a.context.retire })).sort((a, b) => b.pct - a.pct),
     reused: top(workers.map(row).filter((x) => x.n > 1).sort((a, b) => b.n - a.n || bySince(a, b))),
     latest: top(workers.map(row).sort(bySince)),
     busy: top(agents.filter((a) => (a.role === 'worker' || a.role === 'reviewer') && a.status === 'working').map(row).sort((a, b) => (a.since || 0) - (b.since || 0))),
