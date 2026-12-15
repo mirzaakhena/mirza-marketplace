@@ -5,6 +5,7 @@
 // both answer the same shape. Nothing here writes.
 import * as B from '../core/board.mjs';
 import { statusAfter, ticketStats, openProject } from './snapshot.mjs';
+import { pauseWindows } from '../core/state.mjs';
 
 const ms = (t) => (t ? new Date(String(t).replace(' ', 'T')).getTime() : null);
 const H = 3600000;
@@ -19,46 +20,81 @@ export function median(xs) {
   return v.length % 2 ? v[m] : Math.round((v[m - 1] + v[m]) / 2);
 }
 
+// The DoD stage starts when a worker takes the ticket up: the foreman
+// records its worker (agent event, role worker), or a worker acts on it.
+const pickedUp = (e) => (e.event === 'agent' && e.role === 'worker') || String(e.by || '').startsWith('worker:');
+const reopens = (e) => (e.event === 'moved' && e.to === 'todo') || (e.event === 'amend' && e.from === 'done');
+
 // Assumption BM8ZNA: the time of a landed ticket is split by where it
-// stood, walking its log up to its last land: in todo before its DoD was
-// sealed "dod" (the DoD stage), in todo after the seal "ready" (waiting
-// to start), in_progress "work", in review until a pass "review", in
-// review after a pass (a verdict pass, or a submit that passed without
-// reviewer) "land" (waiting to land). A move to todo, or an amend of a
-// landed ticket, starts a new DoD stage; a reject, a land-back, an amend
-// or a new submit ends the "passed" time. Columns follow the replay's
-// rule (snapshot.mjs statusAfter). Backlog time is not counted.
-export function stagesOf(log) {
+// stood, walking its log up to its last land: in todo from a worker
+// taking it up until its DoD was sealed "dod" (the DoD stage, its
+// questions to the owner included),
+// in todo after the seal "ready" (waiting to start), in_progress "work",
+// in review until a pass "review", in review after a pass (a verdict
+// pass, or a submit that passed without reviewer) "land" (waiting to
+// land). A move to todo, or an amend of a landed ticket, starts a new
+// wait for a worker; a reject, a land-back, an amend or a new submit ends
+// the "passed" time. Columns follow the replay's rule (snapshot.mjs
+// statusAfter). Not counted: backlog time, the wait in todo before a
+// worker takes the ticket up (blockers, the limit of concurrent work, the
+// foreman's order), which says nothing of how the ticket was worked, and
+// a pause of the ticket (AGT-55, AGT-57): from its paused event to the
+// board's resume. boardWins: the board's pause windows (pauseWins).
+export function stagesOf(log, boardWins = []) {
   const ev = log.filter((e) => typeof e.event === 'string').map((e) => ({ ...e, at: ms(e.t) })).filter((e) => Number.isFinite(e.at));
   const end = ev.map((e) => e.event).lastIndexOf('land');
   if (end < 0) return null;
+  const P = ticketPauses(ev, boardWins);
   const out = Object.fromEntries(STAGES.map((k) => [k, 0]));
   let col = null;
   let sealed = false;
+  let picked = false;
   let passed = false;
   let bucket = null;
   for (let i = 0; i <= end; i++) {
     const e = ev[i];
-    if (bucket && i > 0) out[bucket] += Math.max(0, e.at - ev[i - 1].at);
+    if (bucket && i > 0) out[bucket] += worked(ev[i - 1].at, e.at, P);
     if (e.event === 'seal') sealed = true;
-    if ((e.event === 'moved' && e.to === 'todo') || (e.event === 'amend' && e.from === 'done')) sealed = false;
+    if (reopens(e)) sealed = picked = false;
+    if (pickedUp(e)) picked = true;
     if ((e.event === 'verdict' && e.result === 'pass') || (e.event === 'submit' && e.passed)) passed = true;
     else if (['verdict', 'land-back', 'amend', 'submit'].includes(e.event)) passed = false;
     col = statusAfter(e, ev.slice(i + 1), 'done') || col;
-    bucket = col === 'todo' ? (sealed ? 'ready' : 'dod') : col === 'in_progress' ? 'work' : col === 'review' ? (passed ? 'land' : 'review') : null;
+    bucket = col === 'todo' ? (sealed ? 'ready' : picked ? 'dod' : null) : col === 'in_progress' ? 'work' : col === 'review' ? (passed ? 'land' : 'review') : null;
   }
   return out;
 }
 
-// The first DoD stage of a ticket: from its move to todo (the last one
-// before its first seal) to that seal; null when never sealed.
-export function dodTime(log) {
+// The first DoD stage of a ticket: from the first time a worker took it
+// up (after its last move to todo before its first seal) to that seal;
+// the wait for a worker is not in it. null when never sealed, or when no
+// worker is seen before the seal.
+export function dodTime(log, boardWins = []) {
   const i = log.findIndex((e) => e.event === 'seal');
   if (i < 0) return null;
-  const from = log.slice(0, i).filter((e) => (e.event === 'moved' && e.to === 'todo') || (e.event === 'created' && e.status === 'todo')).at(-1);
+  const before = log.slice(0, i);
+  const open = before.findLastIndex((e) => reopens(e) || (e.event === 'created' && e.status === 'todo'));
+  const from = before.slice(Math.max(0, open)).find(pickedUp);
   const a = ms(from?.t);
   const b = ms(log[i].t);
-  return a !== null && b !== null ? Math.max(0, b - a) : null;
+  return a !== null && b !== null ? worked(a, b, ticketPauses(log.map((e) => ({ ...e, at: ms(e.t) })), boardWins)) : null;
+}
+
+// The board's pause windows in ms ({ from, to }, to Infinity while it goes on).
+export const pauseWins = (boardLog) => pauseWindows(boardLog).map((w) => ({ from: ms(w.from), to: w.to ? ms(w.to) : Infinity }));
+// A ticket's pauses ([from, to] in ms): each paused event to the end of the
+// board pause it falls in. ev: its events with at.
+function ticketPauses(ev, boardWins) {
+  return ev.filter((e) => e.event === 'paused' && Number.isFinite(e.at)).map((e) => {
+    const w = boardWins.find((x) => x.from <= e.at && e.at <= x.to);
+    return [e.at, w ? w.to : e.at];
+  });
+}
+// The time from a to b outside the pauses P.
+function worked(a, b, P) {
+  let t = Math.max(0, b - a);
+  for (const [f, to] of P) t -= Math.max(0, Math.min(b, to) - Math.max(a, f));
+  return Math.max(0, t);
 }
 
 // What a bar list of counts shows: how many tickets had 0, 1, ... top+ of something.
@@ -75,8 +111,9 @@ const spread = (xs, top) => Array.from({ length: top + 1 }, (_, k) => ({ label: 
 // in: { now, cards (board state tickets), milestones (board state),
 // logs (Map id -> ticket log), agents (Agents tab rows), settings,
 // owner (the Question tab's rows) }.
-export function dashboardOf({ now, cards, milestones, logs, agents = [], settings = {}, owner = [] }) {
+export function dashboardOf({ now, cards, milestones, logs, agents = [], settings = {}, owner = [], boardLog = [] }) {
   const logOf = (id) => logs.get(id) || [];
+  const wins = pauseWins(boardLog);
   const landed = [];
   const dods = [];
   let landBacks = 0;
@@ -87,7 +124,7 @@ export function dashboardOf({ now, cards, milestones, logs, agents = [], setting
     const st = ticketStats(log);
     landBacks += st.landBacks;
     if (st.landBacks) landBackTickets++;
-    const d = dodTime(log);
+    const d = dodTime(log, wins);
     if (d !== null) dods.push(d);
     if (log.some((e) => e.event === 'seal')) dodReturns.push(st.dodReturned);
     if (c.status !== 'done') continue;
@@ -95,8 +132,8 @@ export function dashboardOf({ now, cards, milestones, logs, agents = [], setting
     const at = ms(land?.t);
     if (!at) continue;
     landed.push({
-      id: c.id, title: c.title, at, cycle: st.started ? Math.max(0, at - st.started) : null,
-      stages: stagesOf(log), rejected: st.rejected, landBacks: st.landBacks, dodReturned: st.dodReturned,
+      id: c.id, title: c.title, at, cycle: st.started ? worked(st.started, at, ticketPauses(log.map((e) => ({ ...e, at: ms(e.t) })), wins)) : null,
+      stages: stagesOf(log, wins), rejected: st.rejected, landBacks: st.landBacks, dodReturned: st.dodReturned,
       reviewed: log.some((e) => e.event === 'verdict'),
     });
   }
@@ -175,5 +212,5 @@ export function agentsPart(agents) {
 export function dashboard(p, state, agents) {
   const board = openProject(p);
   const logs = new Map(state.tickets.map((c) => [c.id, B.readLog(board, c.id)]));
-  return dashboardOf({ now: Date.now(), cards: state.tickets, milestones: state.milestones, logs, agents, settings: board.settings });
+  return dashboardOf({ now: Date.now(), cards: state.tickets, milestones: state.milestones, logs, agents, settings: board.settings, boardLog: B.readLog(board, 'board') });
 }

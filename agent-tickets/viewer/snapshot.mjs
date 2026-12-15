@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as B from '../core/board.mjs';
 import * as T from '../core/ticket.mjs';
-import { stateOf, phase, blockers, nextOrder } from '../core/state.mjs';
+import { stateOf, phase, blockers, nextOrder, pausedBoard } from '../core/state.mjs';
 import { lastStep, transcriptOf } from './transcript.mjs';
 
 export const MAX_DEPTH = 3;
@@ -150,12 +150,14 @@ export function ticketCard(board, t, log = B.readLog(board, t.id)) {
   const land = log.filter((e) => e.event === 'land').at(-1);
   const closed = B.CLOSED.includes(t.status);
   // A blocked ticket names what it waits for.
-  const phaseText = ph === 'blocked' ? waitsFor(blockers(board, t)) : phaseWords(ph);
+  // AGT-55: a paused ticket says so before its phase.
+  const paused = !closed && t.status !== 'backlog' && s.paused;
+  const phaseText = `${paused ? 'paused · ' : ''}${ph === 'blocked' ? waitsFor(blockers(board, t)) : phaseWords(ph)}`;
   return {
     id: t.id, status: t.status, type: t.fm.type || 'task', title: t.title, milestone: t.fm.milestone || null, light: !!t.fm.light,
     created: t.fm.created || null, phase: ph, phaseText, phaseTip: ph.startsWith('rejected:') ? rejectTip(log) : null,
     checks, met, questions: closed ? 0 : s.openQuestions.length, ownerWait: closed ? null : s.ownerWait,
-    working: working(board, t, s, log), lamp: lampOf(t, s), landed: land ? ms(land.t) : null,
+    paused, working: working(board, t, s, log), lamp: lampOf(t, s), landed: land ? ms(land.t) : null,
     last: log.length ? ms(log.at(-1).t) : null,
   };
 }
@@ -196,6 +198,7 @@ export function boardState(p) {
   const rank = new Map([...open].sort(nextOrder(open)).map((t, i) => [t.id, i]));
   return {
     name: p.name, path: p.path, now: Date.now(),
+    paused: (({ t, words } = {}) => (t ? { t, words } : null))(pausedBoard(board) || undefined),
     milestones: ms_.map((m) => ({ id: m.id, title: m.title, passed: m.passed, reached: m.reached, current: m.id === cur?.id })),
     tickets: all.map((t) => ({ ...ticketCard(board, t), rank: rank.has(t.id) ? rank.get(t.id) : null })),
   };

@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { startServer } from '../viewer/server.mjs';
 import { rowsCount, measureCount } from '../viewer/tabs.mjs';
 import { walks } from '../viewer/transcript.mjs';
+import { stagesOf, dodTime, pauseWins } from '../viewer/dashboard.mjs';
 
 const AGT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'agt');
 const made = [];
@@ -1215,9 +1216,10 @@ test('VIEW Dashboard: counts and medians from the ticket logs (a rejection, a la
     const logA = fs.readFileSync(path.join(q.dir, '.agent-tickets', 'log', `${a}.jsonl`), 'utf8').trim().split('\n').map(JSON.parse);
     const t = (ev) => new Date(logA.filter((e) => e.event === ev).at(-1).t.replace(' ', 'T')).getTime();
     assert.equal(la.cycle, t('land') - new Date(logA.find((e) => e.event === 'start').t.replace(' ', 'T')).getTime());
-    // the stages of a add up to its time from entering todo to landing
+    // the stages of a add up to its time from its worker taking it up to landing:
+    // the wait in todo before the worker is recorded is not counted
     const total = Object.values(la.stages).reduce((n, x) => n + x, 0);
-    assert.equal(total, t('land') - new Date(logA.find((e) => e.event === 'moved' && e.to === 'todo').t.replace(' ', 'T')).getTime());
+    assert.equal(total, t('land') - new Date(logA.find((e) => e.event === 'agent' && e.role === 'worker').t.replace(' ', 'T')).getTime());
     assert.deepEqual(d.stages.keys, ['dod', 'ready', 'work', 'review', 'land']);
     assert.equal(d.stages.n, 1);
     const m = d.milestones[0];
@@ -1253,4 +1255,34 @@ test('VIEW Dashboard: counts and medians from the ticket logs (a rejection, a la
   } finally {
     await s.close();
   }
+});
+
+test('BM8ZNA AGT-57 dashboard stages: the wait for a worker and a ticket\'s pause are not counted', () => {
+  const at = (m) => `2026-12-15 08:${String(m).padStart(2, '0')}:00`;
+  const min = 60000;
+  const log = [
+    { t: at(0), event: 'moved', from: 'backlog', to: 'todo' },
+    { t: at(10), event: 'agent', role: 'worker', agent: 'w1' }, // 10 min waiting for a worker
+    { t: at(11), event: 'paused', role: 'worker', agent: 'w1' }, // a first board pause, in the DoD stage
+    { t: at(13), event: 'answer', n: 1 }, // the owner answers while paused: the pause goes on
+    { t: at(16), event: 'agent', role: 'worker', agent: 'w1' },
+    { t: at(17), event: 'propose', by: 'worker:w1' },
+    { t: at(18), event: 'seal', via: 'reviewer' },
+    { t: at(19), event: 'start' },
+    { t: at(20), event: 'agent', role: 'worker', agent: 'w1' },
+    { t: at(25), event: 'paused', role: 'worker', agent: 'w1' }, // its worker ended at the second pause
+    { t: at(40), event: 'agent', role: 'worker', agent: 'w1' }, // sent again after the resume at 38
+    { t: at(45), event: 'submit', by: 'worker:w1', passed: true },
+    { t: at(47), event: 'land' },
+  ];
+  const board = [
+    { t: at(11), event: 'pause', words: 'stop' }, { t: at(15), event: 'resume', words: 'go' },
+    { t: at(24), event: 'pause', words: 'stop' }, { t: at(38), event: 'resume', words: 'go' },
+  ];
+  const wins = pauseWins(board);
+  // DoD stage: 10-11 and 15-18; work: 19-25 and 38-45; ready 18-19; land 45-47
+  assert.deepEqual(stagesOf(log, wins), { dod: 4 * min, ready: 1 * min, work: 13 * min, review: 0, land: 2 * min });
+  assert.equal(dodTime(log, wins), 4 * min, 'from the worker taking it up to the seal, without the pause');
+  // without the board's windows a pause counts nothing away
+  assert.equal(stagesOf(log).dod, 8 * min);
 });

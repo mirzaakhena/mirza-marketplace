@@ -1,5 +1,5 @@
 {
-  "description": "agent-tickets: tell agt which agent is calling it and refuse what is not that agent's to do, and shell commands that never end (agt guard); record every worker, reviewer and analyst the moment it is dispatched or resumed (agt agent --hook); tell a starting, resumed or summarized session what the board has in flight (agt session-start); keep a worker from ending before it hands over (agt subagent-stop)",
+  "description": "agent-tickets: tell agt which agent is calling it and refuse what is not that agent's to do, and shell commands that never end (agt guard); record every worker, reviewer and analyst the moment it is dispatched or resumed (agt agent --hook); tell a starting, resumed or summarized session what the board has in flight (agt session-start); keep a worker from ending before it hands over, and record a ticket's pause when its agent ends while the board is paused (agt subagent-stop)",
   "hooks": {
     "SessionStart": [
       {
@@ -14,7 +14,7 @@
     ],
     "SubagentStop": [
       {
-        "matcher": "^agent-tickets:worker$",
+        "matcher": "^agent-tickets:(worker|reviewer)$",
         "hooks": [
           {
             "type": "command",

@@ -92,6 +92,7 @@ memory.
 | `OFFER-FULLTESTS <n>` | Offer the owner a full test run, naming `<n>` tickets landed since the last green run. Offer once when the queue goes idle; after a no, offer again only when more have landed. Red: the analyst writes the bug tickets in the milestone the `BUGS` line names (the one in progress, MIL-18) |
 | `LESSONS-FULL` | Brief the analyst to tidy `lessons.md` |
 | `WAIT <id> <role> <agent>`, `WAIT <id> landing` | Nothing: a notification comes when it (or the background `agt land`) reports. Never poll, never sleep |
+| `PAUSED since ...` | The owner paused the board: dispatch, resume and land nothing; put `OWNER` lines to the owner as usual; `WAIT` lines are agents still finishing their step (a worker labelling debt included). Wait for the owner to resume |
 | `BUSY` / `IDLE` | Agents work: wait for their reports / nothing is left: `agt commit-board`, then report to the owner (below) |
 <!-- Assumption NF8FMG: TEST-9 leaves "many tickets" open; agt next offers full tests after any landing since the last green run, and the foreman offers once when the queue goes idle, and again after a no only when more tickets have landed. -->
 
@@ -217,6 +218,15 @@ reviewer and analyst likewise. The board has already moved: run `agt next`.
   `agt remove-reviewer <id> --words "..."`; so does making a ticket light
   once it has a reviewer or a proposed DoD: `agt set <id> light=true --words
   "..."` (the analyst is refused).
+- **Pause** (AGT-53..57): the owner asks to stop the work for a while:
+  `agt pause --words "<their words>"`. Send each agent its `FINISH` line
+  names (SendMessage, the agent id): "The owner paused the board: finish the
+  step you are on cleanly, start nothing new, report PAUSED and end." Do not
+  stop them by force; each ends in its own time and its ticket is paused
+  when it does. Their `PAUSED` reports need nothing; an agent that ended
+  before the pause was recorded is named with `agt pause --ended <id>,...`. When the owner says go
+  on: `agt resume --words "<their words>"`, then the loop as usual (`next`
+  resumes each paused ticket's agent).
 - **A ticket the owner no longer wants** (not landed yet): `agt cancel <id>
   --words "<their words>"`; stop its agent if one is at work. The tickets
   waiting on it stay blocked: `agt next` says `REEXAMINE` for each.

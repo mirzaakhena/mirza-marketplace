@@ -1,7 +1,7 @@
 // `agt next`: the foreman's driver. One action per line, the rows of the
 // foreman's reaction table (AGT-F*) the tool can see on the board.
 import * as B from './board.mjs';
-import { stateOf, active, landQueue, blockers, cancelledBlockers, debtOwed, reviewStage, workMode, nextOrder } from './state.mjs';
+import { stateOf, pausedBoard, active, landQueue, blockers, cancelledBlockers, debtOwed, reviewStage, workMode, nextOrder } from './state.mjs';
 import { measure } from './context.mjs';
 import { workerIndex, ticketTag, ctxOf, isFree } from './cmd-workers.mjs';
 import { lessonLines, sinceGreen } from './cmd-board.mjs';
@@ -119,7 +119,7 @@ export function nextLines(board) {
     const s = st.get(t.id);
     // TNRCT4: accepted as is, its debt labels come before it lands.
     if (t.status === 'review' && t.fm.passed && s.accepted && debtOwed(board, t, s)) {
-      if (s.agentAt.worker > s.need) waits.push(`WAIT ${t.id} worker ${s.worker}`);
+      if (s.sent('worker') && !s.paused) waits.push(`WAIT ${t.id} worker ${s.worker}`);
       else lines.push(`DEBT ${t.id} ${assign(s.worker, 'worker', t.id)}: accepted as is; its worker writes TechDebt Shortcut ${t.fm.milestone} labels naming ${t.id} for Done when ${s.accepted.unmet.join(',')}, label lines only, in one commit; then it lands (REV-21 c)`);
       continue;
     }
@@ -199,6 +199,17 @@ export function nextLines(board) {
   if (!gateLine && since && board.settings.full_test_command) lines.push(`OFFER-FULLTESTS ${since} ticket(s) landed since the last green full run (TEST-9)`);
   const nLessons = lessonLines(board).length;
   if (nLessons > board.settings.lessons_limit) lines.push(`LESSONS-FULL ${nLessons}/${board.settings.lessons_limit}: ask the analyst to tidy lessons.md (AGT-A5)`);
+  // AGT-54: a paused board dispatches, resumes and lands nothing: only the
+  // owner's items and the agents still finishing their step are shown.
+  // Assumption 6PZQ2D: AGT-54 names the subagents' work and land; the
+  // analyst's jobs (REEXAMINE, PREREQ, SPLIT, LESSONS-FULL) and the full
+  // test offers wait for the resume too: the owner paused the whole board.
+  const p = pausedBoard(board);
+  if (p) {
+    const paused = [...st.values()].filter((s) => s.paused).length;
+    return [`PAUSED since ${p.t} ("${p.words}"): dispatch, resume and land nothing; ${paused} ticket(s) paused, ${waits.filter((w) => !/ landing:/.test(w)).length} agent(s) still finishing their step; agt resume when the owner says so`,
+      ...lines.filter((l) => l.startsWith('OWNER ')), ...waits];
+  }
   const acting = lines.filter((l) => !/^(OFFER-FULLTESTS|LESSONS-FULL)/.test(l));
   return [...lines, ...waits, acting.length ? null : waits.length ? 'BUSY' : 'IDLE'].filter(Boolean);
 }

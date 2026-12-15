@@ -4,6 +4,7 @@
 // gives the status (TKT-15), two frontmatter marks give ready and passed,
 // and everything else (who must act next, round trips, rejections, waiting
 // for the owner) is computed here from the log, the same way every time.
+import fs from 'node:fs';
 import * as B from './board.mjs';
 import * as T from './ticket.mjs';
 import { parseLine, namesDebt } from './labels.mjs';
@@ -12,7 +13,7 @@ import { isRunning, landFullRun } from './testrun.mjs';
 
 export function stateOf(board, t, log = B.readLog(board, t.id)) {
   const s = {
-    need: -1, agentAt: { worker: -1, reviewer: -1 }, worker: null, reviewer: null,
+    need: -1, pausedAt: -1, agentAt: { worker: -1, reviewer: -1 }, worker: null, reviewer: null,
     dodReturns: 0, proposed: false, rejections: 0, owner: null, stop: null,
     seal: null, sealAt: -1, amendAt: -1, raised: false, everRaised: false, removed: false,
     passedAt: null, judged: null, submitted: null, redproofAt: -1, startAt: -1,
@@ -86,6 +87,10 @@ export function stateOf(board, t, log = B.readLog(board, t.id)) {
       case 'remove-reviewer':
         Object.assign(s, { removed: true, raised: false });
         break;
+      case 'paused':
+        s.pausedAt = i;
+        s.pausedT = e.t;
+        break;
       case 'agent':
         if (e.role === 'worker' || e.role === 'reviewer') {
           if (e.role === 'worker' && s.worker !== e.agent) s.fails = [];
@@ -154,7 +159,14 @@ export function stateOf(board, t, log = B.readLog(board, t.id)) {
   s.amendOpen = s.amendAt > s.sealAt;
   s.sealOk = !s.seal || s.seal === T.sealPrint(t);
   s.actor = actor(board, t, s);
-  s.working = (s.actor === 'worker' || s.actor === 'reviewer') && s.agentAt[s.actor] > s.need;
+  // AGT-55: a ticket is paused from its paused event until the board's
+  // resume; nothing logged in between ends it. An agent sent before a pause
+  // of its ticket ended at that pause: it is at work again only once sent
+  // after it (AGT-57: agt next resumes it).
+  const p = pausedBoard(board);
+  s.paused = !!p && s.pausedAt >= 0 && s.pausedT >= p.t;
+  s.sent = (role) => s.agentAt[role] > Math.max(s.need, s.pausedAt);
+  s.working = (s.actor === 'worker' || s.actor === 'reviewer') && s.sent(s.actor) && !s.paused;
   // §123: a landing that completes a milestone runs its full tests first.
   s.landing = t.status === 'review' && !!t.fm.passed && !!board.runs && isRunning(board.runs, landFullRun(t.id));
   return s;
@@ -365,4 +377,53 @@ export function landQueue(board) {
     .map((t) => ({ t, s: stateOf(board, t) }))
     .filter(({ t, s }) => !debtOwed(board, t, s))
     .sort((a, b) => String(a.s.passedAt).localeCompare(String(b.s.passedAt)) || a.t.id.localeCompare(b.t.id));
+}
+
+// AGT-53: the board is paused when its last pause or resume is a pause:
+// that board log line ({ t, words }), else null. Read again only when the
+// board log changed.
+const pauseCache = new Map();
+export function pausedBoard(board) {
+  const f = `${board.logDir}/board.jsonl`;
+  let key = '';
+  try {
+    const st = fs.statSync(f);
+    key = `${st.mtimeMs}:${st.size}`;
+  } catch {
+    return null;
+  }
+  const hit = pauseCache.get(f);
+  if (hit && hit.key === key) return hit.value;
+  const last = B.readLog(board, 'board').filter((e) => e.event === 'pause' || e.event === 'resume').at(-1);
+  const value = last?.event === 'pause' ? last : null;
+  pauseCache.set(f, { key, value });
+  return value;
+}
+
+// The agent at work on a ticket ({ role, agent }) or null: its next actor
+// sent and not ended, or the worker labelling the debt of an owner's accept
+// (TNRCT4), whose ticket's next actor is land.
+export function atWork(board, t, s) {
+  if (s.working) return { role: s.actor, agent: s[s.actor] };
+  if (!s.paused && t.status === 'review' && t.fm.passed && s.accepted && s.sent('worker') && debtOwed(board, t, s)) return { role: 'worker', agent: s.worker };
+  return null;
+}
+
+// The board's pause windows, for time counts: [{ from, to }] as log times,
+// to null while the pause goes on.
+export function pauseWindows(boardLog) {
+  const out = [];
+  for (const e of boardLog) {
+    if (e.event === 'pause') out.push({ from: e.t, to: null });
+    else if (e.event === 'resume' && out.length && out.at(-1).to === null) out.at(-1).to = e.t;
+  }
+  return out;
+}
+
+// AGT-55: records the pause of one ticket, once per board pause: false when
+// it is already paused. s: its stateOf.
+export function pauseTicket(board, t, s, by = {}) {
+  if (!pausedBoard(board) || s.paused) return false;
+  B.log(board, t.id, 'paused', by);
+  return true;
 }

@@ -553,7 +553,7 @@ function cardOf(b, x) {
     id: s.id, status: s.status, type: s.type, title: s.title, milestone: s.milestone, light: s.light,
     created: x.log[0].t.slice(0, 10), phase: d.phase, phaseText: d.phaseText, phaseTip: d.phase.startsWith('rejected:') ? rejectTip(x.log) : null,
     checks: Array.from({ length: lines }, (_, i) => met && !unmet.includes(i + 1)), met,
-    questions: d.questions, ownerWait: d.ownerWait, working: workingOf(x),
+    questions: d.questions, ownerWait: d.ownerWait, paused: false, working: workingOf(x),
     lamp: s.status !== 'review' ? null : passed ? 'land' : d.ownerWait ? 'owner' : 'review',
     landed: land ? ms(land.t) : null, last: ms(x.log.at(-1).t),
   };
@@ -597,7 +597,7 @@ function runningOf(b) {
 export function boardAnswer(b, now) {
   const rank = ranks(b);
   return {
-    name: b.name, path: b.name, now, demo: true,
+    name: b.name, path: b.name, now, demo: true, paused: null,
     milestones: b.milestones,
     tickets: b.tickets.map((x) => ({ ...cardOf(b, x), rank: rank.has(x.s.id) ? rank.get(x.s.id) : null })),
     steps: stepsOf(b, now), running: runningOf(b),

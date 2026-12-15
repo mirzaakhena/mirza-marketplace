@@ -7,7 +7,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import * as B from './board.mjs';
-import { stateOf, debtOwed } from './state.mjs';
+import { stateOf, debtOwed, pausedBoard, pauseTicket } from './state.mjs';
 import { nextLines } from './cmd-next.mjs';
 import { ownerItems, ownerGroups } from './cmd-dod.mjs';
 
@@ -149,11 +149,20 @@ const say = (text) => console.log(JSON.stringify({ hookSpecificOutput: { hookEve
 export function owedBy(board, agent) {
   for (const t of B.loadAll(board, ['todo', 'in_progress', 'review'])) {
     const s = stateOf(board, t);
-    if (s.worker !== agent || s.agentAt.worker <= s.need) continue;
+    if (s.worker !== agent || !s.sent('worker')) continue;
     if (s.actor === 'worker' && t.status !== 'review') return { t, stage: t.status === 'todo' ? 'dod' : 'work' };
     if (t.status === 'review' && t.fm.passed && s.accepted && debtOwed(board, t, s)) return { t, stage: 'debt' };
   }
   return null;
+}
+
+// Every open ticket recorded to the agent that is not paused yet is paused:
+// the one it was at work on, and any it served before (a reused worker).
+function pauseEnded(board, role, agent) {
+  for (const t of B.loadAll(board, ['todo', 'in_progress', 'review'])) {
+    const s = stateOf(board, t);
+    if (s[role] === agent) pauseTicket(board, t, s, { role, agent });
+  }
 }
 
 const ENDS = {
@@ -167,10 +176,14 @@ const ENDS = {
 // reads agt next. A stopped ticket (TEST-15, LIFE-T26) waits for the owner,
 // not its worker: owedBy finds nothing and its worker ends. agent-tickets runs tests in the foreground only, so no run
 // of the worker's own can still be alive here (kerjaan2 let such a worker go).
+// AGT-55, AGT-56: while the board is paused, a worker or reviewer that ends
+// is let go, and the tickets recorded to it are paused from now.
 export const subagentStop = () => quietly((inp) => {
-  if (inp.stop_hook_active === true) return;
-  if (!/^agent-tickets:worker$/.test(String(inp.agent_type || '')) || !inp.agent_id) return;
+  const role = String(inp.agent_type || '').match(/^agent-tickets:(worker|reviewer)$/)?.[1];
+  if (!role || !inp.agent_id) return;
   const board = B.openBoard({ cwd: inp.cwd || process.cwd() });
+  if (pausedBoard(board)) return pauseEnded(board, role, String(inp.agent_id));
+  if (inp.stop_hook_active === true || role !== 'worker') return;
   const owed = owedBy(board, String(inp.agent_id));
   if (!owed) return;
   const { t, stage } = owed;

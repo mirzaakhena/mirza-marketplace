@@ -180,6 +180,7 @@ ticket log, pemeriksaan label).
 | AGT-F20 | Ada pertanyaan yang belum dijawab owner | Menutup setiap pesan dengan reminder satu baris yang menyebut id butir yang menahan pekerjaan | OWN-14, OWN-20 |
 | AGT-F22 | Analyst menulis tiket ke `backlog` dari permintaan owner yang tidak menyebut milestone | Menawarkan milestone ke owner sekali per permintaan, dengan sarannya (permintaan besar: rencana milestone-nya), juga bila owner berkata "langsung kerjakan saja"; owner memilih: meminta analyst memasukkan tiketnya ke `todo`; owner belum tahu atau tidak menjawab: tiket tetap di `backlog` | MIL-8, LIFE-T2 |
 | AGT-F21 | Tiket menunggu tiket yang dibatalkan owner (`blocked_by`) | Meminta analyst mengkajinya ulang, dengan tiket yang batal dan kata-kata owner saat membatalkan; usulan amend atau batal dari analyst, yang dicatatnya dengan `agt reexamined`, dibawa ke owner sebagai pertanyaan | AGT-50, AGT-51, LIFE-T27 |
+| AGT-F23 | Owner meminta pekerjaan dijeda, atau dilanjutkan | Mencatat `agt pause`, lalu memberi tahu setiap subagent yang sedang bekerja agar menuntaskan langkahnya dan berakhir; saat owner meminta lanjut, mencatat `agt resume` dan melanjutkan subagent tiap tiket yang dijeda | AGT-53..AGT-57 |
 
 ### 2.2 Analyst
 
@@ -387,6 +388,32 @@ belajar dari nol.
 
 **Alasan.** Pemeriksaan di antara pekerjaan tidak memotong hasil kerja siapa
 pun.
+
+### 2.7 Pause
+
+- **AGT-53.** Owner boleh menjeda seluruh board kapan saja; foreman
+  mencatatnya dengan kata-kata owner (`agt pause`), dan mencatat lanjutnya
+  (`agt resume`) juga dengan kata-kata owner.
+- **AGT-54.** Selama board dijeda, foreman tidak mengutus, tidak melanjutkan
+  subagent, dan tidak me-land; pertanyaan untuk owner tetap dibawa.
+- **AGT-55.** Jeda tidak serentak: jeda sebuah tiket dimulai saat tiket itu
+  berhenti, yaitu seketika bagi tiket yang subagent-nya tidak sedang
+  bekerja, dan saat subagent-nya berakhir bagi tiket yang subagent-nya
+  sedang bekerja (termasuk worker yang memasang label debt). Jeda semua
+  tiket berakhir bersama saat `agt resume`; catatan lain selama jeda,
+  misalnya jawaban owner, tidak mengakhirinya. Sesudah resume, subagent
+  tiket yang dijeda diutus lagi.
+- **AGT-56.** Subagent yang sedang bekerja tidak dihentikan paksa: foreman
+  memberitahunya, ia menuntaskan langkah yang sedang dikerjakannya dengan
+  bersih, tidak memulai yang baru, melapor `PAUSED`, lalu berakhir. Pesan
+  foreman selama jeda bukan pengutusan dan tidak dicatat sebagai pengutusan.
+- **AGT-57.** Waktu jeda sebuah tiket tidak dihitung sebagai waktu bekerja
+  di tahap mana pun.
+
+**Alasan.** Owner kadang perlu menghentikan pekerjaan sebentar. Memotong
+subagent di tengah langkah meninggalkan pekerjaan setengah jadi; menunggu
+tiap subagent selesai dengan bersih membuat tiap tiket berhenti pada
+waktunya sendiri, jadi jeda dicatat per tiket.
 
 ## 3. Ticket
 
@@ -1020,6 +1047,7 @@ tertulis di dua tempat, dan berkas lessons tetap kecil sehingga dibaca utuh.
 |---|---|
 | DoD stage | DoD diajukan, ada pertanyaan, berhenti karena prerequisite, atau minta dipecah |
 | Work stage | Diserahkan, atau berhenti karena `Gap` uang, data, atau akses |
+| Tahap mana pun, saat board dijeda | Berhenti karena jeda (`PAUSED`), dengan tempat ia berhenti (AGT-56) |
 
 - **REC-11.** Worker report memberi tahu foreman langkah berikutnya.
   Rinciannya ada di tiket, log, dan kode, dan foreman membukanya hanya bila

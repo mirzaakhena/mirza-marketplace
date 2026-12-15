@@ -1714,6 +1714,68 @@ test('session-start: a board with work in flight tells the session it is the for
   assert.equal(o.code, 0, o.out);
 });
 
+test('AGT-53..57 pause: nothing is sent; each ticket is paused when it stops; resume sends its agent again', () => {
+  const r = repo();
+  const id = todo(r);
+  const id2 = todo(r, 'Kedua');
+  r.k('agent', id, 'worker', 'w1');
+  const stop = (agent_id, agent_type = 'agent-tickets:worker') => sh(r.dir, AGT, ['subagent-stop'], { input: JSON.stringify({ cwd: r.dir, hook_event_name: 'SubagentStop', agent_type, agent_id, stop_hook_active: false }) });
+  const paused = (t) => fs.readFileSync(path.join(r.dir, '.agent-tickets', 'log', `${t}.jsonl`), 'utf8').trim().split('\n').map(JSON.parse).filter((e) => e.event === 'paused');
+  assert.notEqual(r.k('pause').code, 0, 'the owner\'s words are needed');
+  assert.notEqual(r.k('pause', '--words', 'berhenti dulu', W).code, 0, 'not the worker\'s to run');
+  assert.notEqual(r.k('resume', '--words', 'lanjut').code, 0, 'not paused');
+  // a bad --ended writes nothing (review)
+  assert.notEqual(r.k('pause', '--words', 'berhenti dulu', '--ended', id2).code, 0, 'no agent at work on it');
+  assert.notEqual(r.k('resume', '--words', 'lanjut').code, 0, 'the refused pause was not recorded');
+  let o = r.k('pause', '--words', 'berhenti dulu');
+  assert.equal(o.code, 0, o.out);
+  assert.match(o.out, new RegExp(`PAUSED-NOW ${id2}`));
+  assert.match(o.out, new RegExp(`FINISH ${id} worker w1`));
+  assert.notEqual(r.k('pause', '--words', 'lagi').code, 0, 'already paused');
+  assert.equal(paused(id2).length, 1);
+  assert.equal(paused(id).length, 0, 'its worker is still finishing its step');
+  // the foreman's notice to finish is no resume: not recorded
+  const hook = (inp) => sh(r.dir, AGT, ['agent', '--hook'], { input: JSON.stringify({ cwd: r.dir, ...inp }) });
+  const agentsOf = (t) => fs.readFileSync(path.join(r.dir, '.agent-tickets', 'log', `${t}.jsonl`), 'utf8').trim().split('\n').map(JSON.parse).filter((e) => e.event === 'agent').length;
+  const before = agentsOf(id);
+  hook({ tool_name: 'SendMessage', tool_input: { to: 'w1', message: `Ticket ${id}. The owner paused the board: finish and end.` } });
+  assert.equal(agentsOf(id), before);
+  o = r.k('next');
+  assert.match(o.out, /^PAUSED since .*"berhenti dulu".*1 ticket\(s\) paused, 1 agent\(s\) still finishing/);
+  assert.match(o.out, new RegExp(`WAIT ${id} worker w1`));
+  assert.doesNotMatch(o.out, /^(DOD|WORK|REVIEW|START|LAND) /m);
+  // the worker ends in its own time: let go, and its ticket is paused from now
+  o = stop('w1');
+  assert.equal(o.code, 0);
+  assert.equal(o.out.trim(), '', 'not told to go on while the board is paused');
+  assert.equal(paused(id).length, 1);
+  assert.equal(paused(id)[0].agent, 'w1');
+  stop('w1');
+  assert.equal(paused(id).length, 1, 'once per pause');
+  assert.match(r.k('next').out, /2 ticket\(s\) paused, 0 agent\(s\)/);
+  // the owner answers a question while paused: the ticket stays paused (review)
+  r.k('ask', id2, 'Warna apa?', { role: 'worker', agent: 'w2' });
+  r.k('agent', id2, 'worker', 'w2');
+  assert.match(r.k('answer', id2, 'Q1', 'biru').out, /after agt resume/);
+  assert.match(r.k('next').out, /2 ticket\(s\) paused/);
+  assert.notEqual(r.k('pause', '--ended', id).code, 0, 'no agent at work any more');
+  // resume: its worker is sent again; the pause ends with that record
+  assert.equal(r.k('resume', '--words', 'lanjut').code, 0);
+  o = r.k('next');
+  assert.match(o.out, new RegExp(`DOD ${id} resume w1`));
+  r.k('agent', id, 'worker', 'w1');
+  assert.match(r.k('next').out, new RegExp(`WAIT ${id} worker w1`));
+  // not paused any more: a worker stopping unhanded is told to go on again
+  assert.equal(JSON.parse(stop('w1').out).decision, 'block');
+  // an agent that ended before the pause was recorded: the foreman names it
+  o = r.k('pause', '--words', 'berhenti lagi', '--ended', id);
+  assert.equal(o.code, 0, o.out);
+  assert.match(o.out, new RegExp(`PAUSED-NOW .*${id}`));
+  assert.doesNotMatch(o.out, /FINISH/);
+  assert.equal(paused(id).length, 2);
+  assert.doesNotMatch(r.k('next').out, /WAIT/);
+});
+
 test('subagent-stop: a worker that stops before handing over is told once to end its job', () => {
   const r = repo();
   const id = todo(r);

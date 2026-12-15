@@ -137,4 +137,9 @@ note lines:
 AGT {id} reviewer: DOD-AGREED | DOD-RETURNED | PASSED | REJECTED (round <n>) | NOT-DONE — <reason>
 <what decided it; what was judged by reading only; labels added>
 ```
+When the foreman tells you the owner paused the board (AGT-56): finish the
+step you are on cleanly (a verdict you have proven you give; otherwise stop
+your checks and clean up what you started), start nothing new, report
+`AGT {id} reviewer: PAUSED — <where you stopped>` and end. You are resumed
+after the pause; run your brief again.
 <!-- Assumption CQ6JZ9: the reviewer closes like the worker report (REC-9): one status line, at most three notes; the spec names no reviewer report. -->

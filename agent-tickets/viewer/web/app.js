@@ -212,6 +212,8 @@ function topBar() {
   add(top, h('span', { class: 'spacer' }));
   const c = S.conn === true ? 'on' : S.conn === false ? 'off' : '';
   add(top, demoBits());
+  // AGT-53: the owner paused the board; its agents finish their step and end.
+  if (S.board?.paused) add(top, h('span', { class: 'bpaused', title: `Paused by the owner since ${S.board.paused.t}: "${S.board.paused.words}". Nobody is dispatched or resumed; agents at work finish their step and end (agt resume).` }, '❚❚ paused'));
   add(top, h('span', { class: `conn ${c}`, title: c === 'on' ? 'Live: changes appear as they happen' : 'Not connected: changes do not appear until the stream is back' }, h('i'), c === 'on' ? 'live' : c === 'off' ? 'offline' : 'connecting'));
   add(top, themeButton());
 }
@@ -1559,9 +1561,17 @@ function subTabs() {
   }));
 }
 
-function table(heads, rows) {
+// sort (optional): { key, dir, on(key) }; a head with a third item, its
+// sort key, becomes a button that sorts the table by that column.
+function table(heads, rows, sort = null) {
+  const head = ([label, cls, key]) => {
+    if (!sort || !key) return h('th', { class: cls || null }, label);
+    const on = sort.key === key;
+    return h('th', { class: cls || null, 'aria-sort': on ? (sort.dir === 'asc' ? 'ascending' : 'descending') : null },
+      h('button', { class: `thsort${on ? ' on' : ''}`, title: `Sort by ${String(label).toLowerCase()}`, onclick: () => sort.on(key) }, label, h('span', { class: 'arrow', 'aria-hidden': 'true' }, on ? (sort.dir === 'asc' ? ' ▲' : ' ▼') : ' ↕')));
+  };
   return h('div', { class: 'tablewrap' }, h('table', { class: 'grid' },
-    h('thead', {}, h('tr', {}, heads.map(([label, cls]) => h('th', { class: cls || null }, label)))),
+    h('thead', {}, h('tr', {}, heads.map(head))),
     h('tbody', {}, rows)));
 }
 const tr = (cells, attrs = {}) => h('tr', attrs, cells.map(([v, cls]) => h('td', { class: cls || null }, v)));
@@ -1727,7 +1737,8 @@ function agentsTable(all) {
   const role = roleOf();
   const hideIdle = S.route.q.get('hideidle') === '1';
   const hideRetired = S.route.q.get('hideretired') === '1';
-  const rows = all.filter((a) => (!role || a.role === role) && !(hideIdle && a.status === 'idle') && !(hideRetired && a.status === 'retired'));
+  const sort = agentSort();
+  const rows = sortAgents(all.filter((a) => (!role || a.role === role) && !(hideIdle && a.status === 'idle') && !(hideRetired && a.status === 'retired')), sort);
   const filter = h('div', { class: 'segmented', role: 'group', 'aria-label': 'Filter agents by role' }, ROLES.map((r) => h('button', {
     'aria-pressed': String(r.id === role), onclick: () => { setParams({ role: r.id }); tabBody(); },
   }, r.id ? h('i', { class: `roledot r-${r.id}`, 'aria-hidden': 'true' }) : null, r.label, ' ', h('span', { class: 'muted' }, r.id ? all.filter((a) => a.role === r.id).length : all.length))));
@@ -1735,7 +1746,8 @@ function agentsTable(all) {
   const open = S.route.q.get('agent');
   const box = (key, on, label) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: on ? '' : null, onchange: (e) => { setParams({ [key]: e.target.checked ? '1' : null }); tabBody(); } }), label);
   fill($('#toolslot'), h('div', { class: 'agentfilters' }, box('hideidle', hideIdle, 'Hide idle'), box('hideretired', hideRetired, 'Hide retired'), filter));
-  return [rows.length ? table([['Role'], ['Agent', 'c-id'], ['Model'], ['Tickets served', 'c-text'], ['Status'], ['Doing now', 'c-text'], ['Since'], ['Context', 'num']], rows.map((a) => {
+  const sorter = { ...sort, on: (k) => { setParams(k === sort.key ? { adir: sort.dir === 'asc' ? 'desc' : 'asc' } : { asort: k, adir: AGENT_SORTS[k].dir === 'asc' ? null : 'desc' }); tabBody(); } };
+  return [rows.length ? table([['Role', null, 'role'], ['Agent', 'c-id', 'agent'], ['Model', null, 'model'], ['Tickets served', 'c-text', 'served'], ['Status', null, 'status'], ['Doing now', 'c-text'], ['Since', null, 'since'], ['Context', 'num', 'context']], rows.map((a) => {
     const step = a.status === 'working' ? (S.steps[a.ticket] || a.step) : a.step;
     return tr([
       [roleBadge(a.role)],
@@ -1747,7 +1759,38 @@ function agentsTable(all) {
       [a.since ? (a.status === 'working' ? since(a.since) : ago(a.since)) : '–', 'nowrap'],
       [ctxEl(a.context, a.status === 'working'), 'num'],
     ], { class: `clickable${a.status === 'retired' ? ' dim' : ''}${a.agent === open ? ' sel' : ''}`, 'data-agent': a.agent, onclick: () => openAgent(a.agent) });
-  })) : none(role && !all.some((a) => a.role === role) ? `No ${role} recorded on this board.` : 'No agent to show: the filters hide them all (untick Hide idle or Hide retired).')];
+  }), sorter) : none(role && !all.some((a) => a.role === role) ? `No ${role} recorded on this board.` : 'No agent to show: the filters hide them all (untick Hide idle or Hide retired).')];
+}
+// The Agents table sorts by a column (address parameters asort and adir):
+// without asort it keeps the order the server gives. Each column has the
+// direction of its first click (numbers and times high first, words A to
+// Z); a second click turns it. Rows without a value (no model, no context
+// reading) stay at the bottom either way; ties keep the server's order.
+const toTime = (v) => (typeof v === 'number' ? v : v ? new Date(String(v).replace(' ', 'T')).getTime() : null);
+const AGENT_SORTS = {
+  role: { dir: 'asc', of: (a) => a.role || null },
+  agent: { dir: 'asc', of: (a) => a.agent || null },
+  model: { dir: 'asc', of: (a) => a.model || null },
+  served: { dir: 'desc', of: (a) => (a.served ? a.served.length : 0) },
+  status: { dir: 'asc', of: (a) => ({ working: 0, idle: 1, retired: 2 })[a.status] ?? 3 },
+  since: { dir: 'desc', of: (a) => toTime(a.since) },
+  context: { dir: 'desc', of: (a) => (a.context ? a.context.pct : null) },
+};
+function agentSort() {
+  const key = AGENT_SORTS[S.route.q.get('asort')] ? S.route.q.get('asort') : null;
+  const d = S.route.q.get('adir');
+  return { key, dir: d === 'asc' || d === 'desc' ? d : key ? AGENT_SORTS[key].dir : null };
+}
+function sortAgents(rows, { key, dir }) {
+  if (!key) return rows;
+  const of = AGENT_SORTS[key].of;
+  const sign = dir === 'asc' ? 1 : -1;
+  const blank = (v) => v === null || v === undefined || Number.isNaN(v);
+  return rows.map((a, i) => ({ a, i, v: of(a) })).sort((x, y) => {
+    if (blank(x.v) || blank(y.v)) return blank(x.v) - blank(y.v) || x.i - y.i;
+    const c = typeof x.v === 'number' && typeof y.v === 'number' ? x.v - y.v : String(x.v).localeCompare(String(y.v), undefined, { numeric: true });
+    return sign * c || x.i - y.i;
+  }).map((x) => x.a);
 }
 const modelEl = (a) => (a.model ? h('span', { title: a.modelId || a.model }, a.model) : '—');
 // A shortened command: a click shows the whole of it, another click shortens it again.
@@ -1983,7 +2026,24 @@ function drawFast(w, runs, limit) {
 }
 
 const GATE_WORDS = { passed: 'gate passed', waiting: 'all done · gate waits', 'in progress': 'in progress', later: 'later' };
+// Assumption 4RQW7K: the Milestones card shows all milestones, the done
+// ones or the not done ones (address parameter msf). A milestone is done
+// once its gate passed; one whose tickets are all done while its gate
+// waits for the owner is not done yet.
+const MS_SHOWS = {
+  all: { label: 'All', test: () => true },
+  done: { label: 'Done', test: (m) => m.gate === 'passed' },
+  open: { label: 'Not done', test: (m) => m.gate !== 'passed' },
+};
+const msShown = () => (MS_SHOWS[S.route.q.get('msf')] ? S.route.q.get('msf') : 'all');
+function milestonePick(ms) {
+  const on = msShown();
+  return h('div', { class: 'filterbar' }, h('div', { class: 'segmented', role: 'group', 'aria-label': 'Milestones shown' }, Object.entries(MS_SHOWS).map(([k, x]) => h('button', {
+    'aria-pressed': String(k === on), onclick: () => { setParams({ msf: k === 'all' ? null : k }); tabBody(); },
+  }, x.label, ' ', h('span', { class: 'muted' }, ms.filter(x.test).length)))));
+}
 function milestoneRows(ms) {
+  if (!ms.length) return h('p', { class: 'dnone' }, 'No milestone of this kind.');
   return h('div', { class: 'mlist' }, ms.map((m) => {
     const total = m.done + m.open + m.cancel;
     return h('div', { class: `mrow${m.current ? ' cur' : ''}` },
@@ -2024,7 +2084,7 @@ function dashboardView(body, d) {
   const kpis = h('div', { class: 'kpis' },
     kpi('Landed', s.landed, `${day24} in the last 24 h`),
     kpi('Start to landed', dur(s.cycleMedian), 'median per landed ticket'),
-    kpi('DoD stage', dur(s.dodMedian), `median to ready · ${s.dodCount} ticket(s)`),
+    kpi('DoD stage', dur(s.dodMedian), `median, worker to ready · ${s.dodCount} ticket(s)`),
     kpi('First pass', s.reviewed ? `${Math.round((100 * s.firstPass) / s.reviewed)}%` : '—', `${s.firstPass} of ${s.reviewed} reviewed passed without a rejection`),
     kpi('Land-backs', s.landBacks, s.landBacks ? h('a', { href: href('board', S.route.name, { tab: 'tickets', lb: '1' }), 'data-nav': '', title: 'Show these tickets in the Tickets tab' }, `on ${s.landBackTickets} ticket(s)`) : 'none sent back by land'),
     waitingTile(s, d.waiting || []));
@@ -2040,7 +2100,7 @@ function dashboardView(body, d) {
     dcard('Start to landed', `Time from first start to landing, per landed ticket (latest ${CYCLE_MAX}), newest right.`,
       recent.length ? chart('Start to landed per ticket', (w) => drawCycle(w, recent, d.summary.cycleMedian)) : nothing('No landed ticket with a start yet.'),
       recent.length ? table([['Landed'], ['Ticket', 'c-id'], ['Title', 'c-text'], ['Start to landed', 'num'], ['Rejections', 'num'], ['Land-backs', 'num']], recent.slice().reverse().map((x) => tr([[dayClock(x.at), 'mono nowrap'], [ticketLinks([x.id]), 'c-id'], [x.title, 'c-text'], [span(x.cycle), 'num nowrap'], [x.rejected, 'num'], [x.landBacks, 'num']]))) : null),
-    dcard('Where the time goes', `Share of all time the ${d.stages.n} landed ticket(s) spent in each stage, from entering todo to landing.`,
+    dcard('Where the time goes', `Share of all time the ${d.stages.n} landed ticket(s) spent in each stage, from a worker taking it up for its DoD to landing; the wait in todo before that is not counted.`,
       d.stages.n ? chart('Share of time per stage', (w) => drawStages(w, d.stages)) : nothing('No ticket has landed yet.'),
       d.stages.n ? table([['Stage'], ['Share', 'num'], ['Median per ticket', 'num'], ['Total', 'num']], (() => {
         const total = d.stages.keys.reduce((n, k) => n + d.stages.total[k], 0) || 1;
@@ -2051,7 +2111,7 @@ function dashboardView(body, d) {
         h('div', {}, h('h4', {}, 'Rejections'), s.reviewed ? barList(d.rejections, (l) => `${l} rejection${l === '1' ? '' : 's'}`, (l) => (l === '0' ? null : href('board', S.route.name, { tab: 'tickets', rej: '1' }))) : nothing('No reviewed ticket has landed yet.')),
         h('div', {}, h('h4', {}, 'DoD returns'), s.dodCount ? barList(d.dodReturns, (l) => `${l} return${l === '1' ? '' : 's'}`) : nothing('No DoD sealed yet.')))),
     dcard('Milestones', 'Tickets of each milestone: done, open and cancelled; the current one is marked.',
-      d.milestones.length ? [milestoneRows(d.milestones), h('ul', { class: 'legend' }, [['done', 'Done'], ['todo', 'Open'], ['cancel', 'Cancelled']].map(([k, l]) => h('li', {}, h('i', { class: 'sw', style: `background:var(--${k})` }), l)))] : nothing('No milestone on this board.')),
+      d.milestones.length ? [milestonePick(d.milestones), milestoneRows(d.milestones.filter(MS_SHOWS[msShown()].test)), h('ul', { class: 'legend' }, [['done', 'Done'], ['todo', 'Open'], ['cancel', 'Cancelled']].map(([k, l]) => h('li', {}, h('i', { class: 'sw', style: `background:var(--${k})` }), l)))] : nothing('No milestone on this board.')),
     dcard('Workers', `Workers recorded against the tickets they served, and the context each worker not retired uses against the limit (${limit ?? '—'}%).`,
       [h('p', { class: 'reuse' }, h('b', {}, d.agents.workers), ` worker${d.agents.workers === 1 ? '' : 's'} for `, h('b', {}, d.agents.tickets), ` ticket${d.agents.tickets === 1 ? '' : 's'}`, d.agents.perWorker !== null ? h('span', { class: 'muted' }, ` · ${d.agents.perWorker} tickets per worker`) : null), contextRows(d.agents.context, limit)]),
     dcard('Fast test runs', `Seconds of the fast part of the latest ${fast.length || ''} test run(s), against fast_test_threshold_seconds.`,

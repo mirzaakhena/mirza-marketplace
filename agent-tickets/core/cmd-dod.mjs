@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import * as B from './board.mjs';
 import * as T from './ticket.mjs';
 import * as L from './labels.mjs';
-import { stateOf, blockers, cancelledBlockers } from './state.mjs';
+import { stateOf, blockers, cancelledBlockers, pausedBoard } from './state.mjs';
 import { role, ownTicket } from './roles.mjs';
 import { labelAnswers, textArg, gateConditions } from './cmd-board.mjs';
 import { die, today, minute, parseArgs, gitTry } from './util.mjs';
@@ -279,7 +279,7 @@ function answerQuestion(board, t, n, said) {
   B.save(board, t);
   B.log(board, t.id, 'answer', { n: q.n, words: said });
   const left = qs.filter((x) => x.status === 'open').length;
-  return `ANSWERED ${t.id} Q${q.n}${left ? `; ${left} question(s) still open` : `; its worker continues${t.status === 'in_progress' ? ', writing a Decision label where the answer takes effect (TKT-14)' : ''}`}`;
+  return `ANSWERED ${t.id} Q${q.n}${left ? `; ${left} question(s) still open` : `; its worker continues${t.status === 'in_progress' ? ', writing a Decision label where the answer takes effect (TKT-14)' : ''}${pausedBoard(board) ? ' after agt resume (the board is paused)' : ''}`}`;
 }
 
 // ----- stop (LIFE-T5, LIFE-T6) -----

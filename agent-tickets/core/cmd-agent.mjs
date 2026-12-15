@@ -1,7 +1,8 @@
-// Agents: agent (REC-3, AGT-41), context (AGT-45..48), guard (AGT-27..33).
+// Agents: agent (REC-3, AGT-41), context (AGT-45..48), guard (AGT-27..33),
+// pause and resume (AGT-53..57).
 import fs from 'node:fs';
 import * as B from './board.mjs';
-import { stateOf } from './state.mjs';
+import { stateOf, pausedBoard, pauseTicket, atWork } from './state.mjs';
 import { measure, findTranscript } from './context.mjs';
 import { guardDecision, ROLE_OF_TYPE } from './roles.mjs';
 import { recordStop } from './cmd-dod.mjs';
@@ -55,6 +56,9 @@ function fromHook() {
     let ticket = text.match(/\bTicket (\d{12})\b/i)?.[1] || (ids.length === 1 ? ids[0] : null);
     let role;
     let id;
+    // AGT-56: while the board is paused nobody is sent; a message then is
+    // the foreman's notice to finish and end, not a resume.
+    if (pausedBoard(board)) return;
     if (inp.tool_name === 'SendMessage') {
       id = String(ti.to || ti.recipient || '');
       const found = B.loadAll(board, ['todo', 'in_progress', 'review']).map((t) => ({ t, s: stateOf(board, t) }))
@@ -129,4 +133,60 @@ export function guard() {
     ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: d.deny } }
     : { hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput: d.updatedInput } };
   console.log(JSON.stringify(out));
+}
+
+// ----- pause, resume (AGT-53..57) -----
+// The owner pauses the whole board: nobody is dispatched or resumed, the
+// agents at work finish the step they are on and end. Each ticket's pause
+// is recorded when it stops: a ticket whose agent is not at work at once,
+// one whose agent is at work when that agent ends (agt subagent-stop).
+// --ended: tickets whose agent ended already, without the hook seeing it
+// (it ended before the pause was recorded): paused now, by the foreman.
+export function pause(argv) {
+  const { opt } = parseArgs(argv, { values: ['words', 'ended'] });
+  const words = String(opt.words || '').replace(/\s+/g, ' ').trim();
+  const ended = String(opt.ended || '').split(',').map((x) => x.trim()).filter(Boolean);
+  if (!words && !ended.length) die('usage: agt pause --words "<owner\'s words>" [--ended <id>,...]   |   agt pause --ended <id>,...');
+  const board = B.openBoard();
+  B.withLock(board, 'board', () => {
+    const was = pausedBoard(board);
+    if (was && words) die(`the board is already paused since ${was.t} ("${was.words}"); agt resume when the owner says so`);
+    if (!was && !words) die('the board is not paused: agt pause --words "<owner\'s words>" first');
+    // every --ended ticket is checked before anything is written
+    const gone = new Map();
+    for (const x of ended) {
+      const t = B.get(board, x);
+      const w = atWork(board, t, stateOf(board, t));
+      if (!w) die(`${t.id} has no agent at work; it is paused already or has nothing to pause`);
+      gone.set(t.id, w);
+    }
+    if (!was) B.boardLog(board, 'pause', { words });
+    for (const [id, w] of gone) B.log(board, id, 'paused', { ...w, ended: true });
+    if (was) return console.log(`PAUSED ${[...gone.keys()].join(' ')}: their agents ended`);
+    const busy = [];
+    const now = [...gone.keys()];
+    for (const t of B.loadAll(board, ['todo', 'in_progress', 'review'])) {
+      if (gone.has(t.id)) continue;
+      const s = stateOf(board, t);
+      const w = atWork(board, t, s);
+      if (w) busy.push(`${t.id} ${w.role} ${w.agent}`);
+      else if (pauseTicket(board, t, s)) now.push(t.id);
+    }
+    console.log([
+      `PAUSED the board ("${words}"): agt next dispatches and resumes nobody until agt resume.`,
+      now.length ? `PAUSED-NOW ${now.join(' ')}` : null,
+      ...busy.map((x) => `FINISH ${x}: tell it the owner paused the board; it finishes the step it is on cleanly and ends (its ticket is paused when it ends; one that has ended already: agt pause --ended <id>)`),
+    ].filter(Boolean).join('\n'));
+  });
+}
+
+export function resume(argv) {
+  const { opt } = parseArgs(argv, { values: ['words'] });
+  const words = String(opt.words || '').replace(/\s+/g, ' ').trim() || die('usage: agt resume --words "<owner\'s words>"');
+  const board = B.openBoard();
+  B.withLock(board, 'board', () => {
+    const was = pausedBoard(board) || die('the board is not paused');
+    B.boardLog(board, 'resume', { words });
+    console.log(`RESUMED the board, paused since ${was.t}: every ticket's pause ends now; run agt next, which sends the agents of the paused tickets again`);
+  });
 }

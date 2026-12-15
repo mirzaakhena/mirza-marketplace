@@ -245,7 +245,13 @@ AGT {id} worker: <status>
 @@ always
 When `agt` refuses something you cannot fix from inside your ticket, report
 `NOT-DONE — <the refusal or reason, one line>` and end.
-<!-- Assumption B7392W: besides the statuses of REC-10, a worker that cannot reach one of them (an agt refusal or a broken environment it cannot fix from inside its ticket) reports NOT-DONE with the reason; the foreman treats a repeat as a worker going round the same failure (AGT-44). DOD-PROPOSED in the work stage (an amended DoD) and DEBT-LABELLED (the debt of an accept, REV-21 c) are the two other jobs the work stage can end with. -->
+
+When the foreman tells you the owner paused the board (AGT-56): finish the
+step you are on cleanly (a step `agt` can finish now, such as a submit or a
+propose, you finish; otherwise leave the worktree as it is, with work in
+progress committed), start nothing new, report `PAUSED — <where you
+stopped>` and end. You are resumed after the pause; run your brief again.
+<!-- Assumption B7392W: besides the statuses of REC-10, a worker that cannot reach one of them (an agt refusal or a broken environment it cannot fix from inside its ticket) reports NOT-DONE with the reason; the foreman treats a repeat as a worker going round the same failure (AGT-44). DOD-PROPOSED in the work stage (an amended DoD) and DEBT-LABELLED (the debt of an accept, REV-21 c) are the two other jobs the work stage can end with; PAUSED (AGT-56, REC-10) ends any stage while the board is paused. -->
 
 Stop every server, watcher or background process you started before you
 report.
