@@ -2,7 +2,7 @@
 // foreman's reaction table (AGT-F*) the tool can see on the board.
 import * as B from './board.mjs';
 import { stateOf, pausedBoard, active, landQueue, blockers, cancelledBlockers, debtOwed, reviewStage, workMode, nextOrder } from './state.mjs';
-import { measure } from './context.mjs';
+import { measure, measureForeman, ctxText, tok } from './context.mjs';
 import { workerIndex, ticketTag, ctxOf, isFree } from './cmd-workers.mjs';
 import { lessonLines, sinceGreen } from './cmd-board.mjs';
 import { reexamineText } from './cmd-dod.mjs';
@@ -12,30 +12,43 @@ export function next() {
 }
 
 // The lines of agt next, for the command and the SessionStart hook.
-export function nextLines(board) {
+// who: the caller's session ({ session, transcript }, from a hook); with
+// none, Claude Code's CLAUDE_CODE_SESSION_ID of the foreman's own shell.
+export function nextLines(board, who = {}) {
   const lim = board.settings.max_parallel;
   const tickets = B.loadAll(board, ['todo', 'in_progress', 'review']);
   const st = new Map(tickets.map((t) => [t.id, stateOf(board, t)]));
   const lines = [];
   const waits = [];
   const measured = new Map();
-  const measureOf = (agent) => {
-    if (!measured.has(agent)) measured.set(agent, measure(board, agent));
-    return measured.get(agent);
+  const measureOf = (agent, role = null) => {
+    const key = `${role || ''}:${agent}`;
+    if (!measured.has(key)) measured.set(key, measure(board, agent, undefined, role));
+    return measured.get(key);
   };
+  // T-ECON: the model a new agent of the role is dispatched with (settings
+  // models); the foreman passes it as the Agent tool's `model`.
+  // An agent at work is not interrupted (AGT-47); its line says how big it is
+  // and when it will retire at the next check.
+  const atWorkInfo = (role, agent) => {
+    const m = agent ? measureOf(agent, role) : null;
+    if (!m) return '';
+    return ` (${ctxText(m)}${m.retire ? '; retires at the next check' : ''})`;
+  };
+  const modelFor = (role) => ` model=${board.settings.models[role]}`;
   // Workers already named on a line of this pass: one idle worker is not
   // suggested for two tickets at once (§119).
   const suggested = new Map();
   // AGT-45, AGT-47: an agent about to be used again is measured first.
   const assign = (agent, role, id) => {
-    if (!agent) return 'new';
-    const m = measureOf(agent);
+    if (!agent) return `new${modelFor(role)}`;
+    const m = measureOf(agent, role);
     if (m?.retire) {
-      lines.push(`RETIRE ${role} ${agent}: context ${m.pct}% is over context_limit ${m.limit}% (AGT-45); send a new agent`);
-      return `new (retired ${agent})`;
+      lines.push(`RETIRE ${role} ${agent}: ${m.why}; send a new agent`);
+      return `new (retired ${agent})${modelFor(role)}`;
     }
     if (role === 'worker') suggested.set(agent, id);
-    return `resume ${agent}${m ? ` (context ${m.pct}%)` : ''}`;
+    return `resume ${agent}${m ? ` (${ctxText(m)})` : ''}`;
   };
   // AGT-40, AGT-42, AGT-43 (§119): a line that needs a new worker takes an
   // idle worker of a related ticket, under the context limit; with none, it
@@ -59,7 +72,7 @@ export function nextLines(board) {
     const pick = relWorkers.find((w) => isFree(w) && !suggested.has(w.agent));
     if (pick) {
       suggested.set(pick.agent, t.id);
-      return { how: `reuse ${pick.agent} from ${pick.tickets.find((x) => rel.has(x.id)).id}${pick.m ? ` (ctx ${pick.m.pct}%)` : ''}`, idle: '' };
+      return { how: `reuse ${pick.agent} from ${pick.tickets.find((x) => rel.has(x.id)).id}${pick.m ? ` (${ctxText(pick.m)})` : ''}`, idle: '' };
     }
     const busy = relWorkers.find((w) => w.busyOn);
     const taken = relWorkers.find((w) => isFree(w) && suggested.has(w.agent));
@@ -105,7 +118,7 @@ export function nextLines(board) {
     const what = {
       question: `${s.openQuestions.length} open question(s): ${s.openQuestions.map((q) => `Q${q.n}`).join(' ')}`,
       dod: 'DoD not agreed after two round trips (DOD-32): agree | retry, or amend',
-      rejections: 'rejected twice (REV-4): retry-same | retry-new | accept',
+      rejections: `rejected twice (REV-4): retry-same | retry-new | accept; a retry-new worker runs on ${board.settings.models.worker} unless you send it with model=${board.settings.models.worker_escalated} (models.worker_escalated), which is for a logic mistake the reviewers reported, not a mechanical rule`,
       'raised-dod': 'reviewer disputes the DoD of this raised light ticket: keep, or amend',
       stopped: `stopped (${s.stopped?.why}): retry-same | retry-new, or amend (TEST-15, LIFE-T26)`,
     }[s.ownerWait];
@@ -119,7 +132,7 @@ export function nextLines(board) {
     const s = st.get(t.id);
     // TNRCT4: accepted as is, its debt labels come before it lands.
     if (t.status === 'review' && t.fm.passed && s.accepted && debtOwed(board, t, s)) {
-      if (s.sent('worker') && !s.paused) waits.push(`WAIT ${t.id} worker ${s.worker}`);
+      if (s.sent('worker') && !s.paused) waits.push(`WAIT ${t.id} worker ${s.worker}${atWorkInfo('worker', s.worker)}`);
       else lines.push(`DEBT ${t.id} ${assign(s.worker, 'worker', t.id)}: accepted as is; its worker writes TechDebt Shortcut ${t.fm.milestone} labels naming ${t.id} for Done when ${s.accepted.unmet.join(',')}, label lines only, in one commit; then it lands (REV-21 c)`);
       continue;
     }
@@ -130,7 +143,7 @@ export function nextLines(board) {
       continue;
     }
     if (s.working) {
-      waits.push(`WAIT ${t.id} ${s.actor} ${s[s.actor]}`);
+      waits.push(`WAIT ${t.id} ${s.actor} ${s[s.actor]}${atWorkInfo(s.actor, s[s.actor])}`);
       continue;
     }
     if (s.actor === 'reviewer') {
@@ -204,14 +217,28 @@ export function nextLines(board) {
   // Assumption 6PZQ2D: AGT-54 names the subagents' work and land; the
   // analyst's jobs (REEXAMINE, PREREQ, SPLIT, LESSONS-FULL) and the full
   // test offers wait for the resume too: the owner paused the whole board.
+  // T-ECON: the foreman's own context, the model each measured agent ran on,
+  // and settings notes: first lines, whatever else the board says.
+  const head = [];
+  const fm = process.env.AGT_ROLE ? null : measureForeman(board, who);
+  if (fm && fm.level !== 'ok') {
+    const to = board.settings.handoff_to ? `send it to the session "${board.settings.handoff_to}"` : 'send it to a fresh session of the owner (ask the owner which)';
+    const how = `start nothing new (no START, DOD, WORK or REVIEW dispatch); let the agents at work finish and handle their reports; when no WAIT line is left write the handoff (what you know, what is in flight, what to do next; \`agt status\` and \`agt next\` are on disk for the new session), ${to}, and stop`;
+    head.push(fm.level === 'hard'
+      ? `HANDOFF-NOW foreman context ${tok(fm.tokens)} tokens is over foreman_context_hard ${tok(fm.hard)}: overdue. ${how}. Never stop an agent at work`
+      : `HANDOFF-SOON foreman context ${tok(fm.tokens)} tokens is over foreman_context_soft ${tok(fm.soft)} (hard ${tok(fm.hard)}): ${how}`);
+  }
+  if (fm?.mismatch) head.push(`MODEL-MISMATCH foreman: this session runs on ${fm.model}, models.foreman says ${fm.wanted}; only the owner changes a session's model (/model)`);
+  for (const m of measured.values()) if (m?.mismatch) head.push(`MODEL-MISMATCH ${m.role} ${m.agentId}: it ran on ${m.model}, ${m.wanted} was meant; dispatch new agents with the model= on the line, and do not resume this one for work that needs the other model`);
+  for (const n of board.settings.notes || []) head.push(`NOTE ${n}`);
   const p = pausedBoard(board);
   if (p) {
     const paused = [...st.values()].filter((s) => s.paused).length;
     return [`PAUSED since ${p.t} ("${p.words}"): dispatch, resume and land nothing; ${paused} ticket(s) paused, ${waits.filter((w) => !/ landing:/.test(w)).length} agent(s) still finishing their step; agt resume when the owner says so`,
-      ...lines.filter((l) => l.startsWith('OWNER ')), ...waits];
+      ...head, ...lines.filter((l) => l.startsWith('OWNER ')), ...waits];
   }
   const acting = lines.filter((l) => !/^(OFFER-FULLTESTS|LESSONS-FULL)/.test(l));
-  return [...lines, ...waits, acting.length ? null : waits.length ? 'BUSY' : 'IDLE'].filter(Boolean);
+  return [...head, ...lines, ...waits, acting.length ? null : waits.length ? 'BUSY' : 'IDLE'].filter(Boolean);
 }
 
 // The review round after land sent a ticket back and it was resubmitted:

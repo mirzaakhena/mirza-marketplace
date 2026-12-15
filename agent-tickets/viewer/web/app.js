@@ -121,10 +121,31 @@ setInterval(() => {
 }, 1000);
 
 // ----- address -----
+// The view choices this browser remembers (localStorage): the Control
+// sub-tab, filters, sorts and the views inside cards. A choice in the
+// address wins and is kept; one left out of the address comes back from
+// what was kept; going back to a default forgets it (setParams).
+const PREFS_KEY = 'agt-view:prefs:v1';
+const STICKY = ['sub', 'msf', 'wtab', 'tsub', 'role', 'asort', 'adir', 'hideidle', 'hideretired', 'hide'];
+const prefs = () => {
+  try { return JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; } catch { return {}; }
+};
+function savePrefs(changes) {
+  const p = prefs();
+  for (const [k, v] of Object.entries(changes)) if (STICKY.includes(k)) (v ? (p[k] = v) : delete p[k]);
+  try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch {}
+}
 function readRoute() {
   const parts = location.pathname.split('/').filter(Boolean).map(decodeURIComponent);
   const q = new URLSearchParams(location.search);
-  if (parts[0] === 'b' && parts[1]) return { page: 'board', name: parts[1], q };
+  if (parts[0] === 'b' && parts[1]) {
+    const kept = {};
+    for (const k of STICKY) if (q.has(k) && (k !== 'sub' || q.get('tab') === 'control')) kept[k] = q.get(k);
+    if (Object.keys(kept).length) savePrefs(kept);
+    const p = prefs();
+    for (const k of STICKY) if (!q.has(k) && p[k]) q.set(k, p[k]);
+    return { page: 'board', name: parts[1], q };
+  }
   return { page: 'home', q };
 }
 function href(page, name, params = {}) {
@@ -137,6 +158,7 @@ function href(page, name, params = {}) {
 function setParams(changes, push = false) {
   const q = new URLSearchParams(location.search);
   for (const [k, v] of Object.entries(changes)) (v ? q.set(k, v) : q.delete(k));
+  savePrefs(changes);
   const s = q.toString();
   history[push ? 'pushState' : 'replaceState'](null, '', location.pathname + (s ? `?${s}` : ''));
   S.route = readRoute();
@@ -1556,7 +1578,7 @@ function subTabs() {
   const open = tabOf();
   fill(nav, SUB_TABS.map((t) => {
     const n = tabCount(t);
-    return h('a', { href: href('board', S.route.name, { tab: 'control', sub: t.id === 'question' ? null : t.id }), 'data-nav': '', 'aria-current': t.id === open ? 'page' : null },
+    return h('a', { href: href('board', S.route.name, { tab: 'control', sub: t.id }), 'data-nav': '', 'aria-current': t.id === open ? 'page' : null },
       t.label, t.id === 'question' ? ownerCountEl() : n === null ? null : h('span', { class: 'n' }, n));
   }));
 }
@@ -1658,8 +1680,27 @@ const qContext = (r) => {
 };
 // A code label says its kind (Assumption, Gap, ...); a ticket question about a Gap says so.
 const qKind = (r) => (r.kind === 'label' && r.name && !r.name.startsWith('label ') ? `${r.name.split(' ')[0]} label` : r.gap ? 'ticket question (Gap)' : Q_KIND[r.kind] || r.kind);
-// An owner's choice reads in plain words; the agt command is its tooltip (for the foreman).
-const qItem = (r) => (r.cmd ? h('span', { title: `agt: ${r.cmd}` }, r.item) : inline(r.item ?? r.text));
+// The Item column shows one line, cut with an ellipsis; a click opens the
+// whole item in a dialog in the middle of the screen, easier to read.
+// Assumption 7QH3LC: in the dialog the options of a question ("(a) ...",
+// "Pilihan (b) ...") each start a new line; the text itself is not changed.
+const qItemShort = (r) => h('button', { class: 'qitem', title: 'Click to read it whole', onclick: (e) => { e.stopPropagation(); openItem(r); } }, String(r.item ?? r.text ?? '').replace(/\s+/g, ' '));
+const optionLines = (text) => String(text ?? '').split(/(?<=[.:;?!])\s+(?=(?:Pilihan|Option|Opsi)?\s*\([a-z]\)\s)/i);
+function openItem(r) {
+  document.querySelector('dialog.qdialog')?.remove();
+  const close = () => dlg.close();
+  const dlg = h('dialog', { class: 'qdialog', 'aria-label': `${qKind(r)} ${r.copyId || ''}`.trim(), onclick: (e) => { if (e.target === dlg) close(); }, onclose: () => dlg.remove() },
+    h('div', { class: 'qdhead' },
+      h('span', { class: `st st-${r.status}` }, STATUS_WORDS[r.status] || r.status), h('span', { class: 'muted' }, qKind(r)), qId(r),
+      h('button', { class: 'close', 'aria-label': 'Close', title: 'Close (Esc)', onclick: close }, '×')),
+    r.title ? h('h3', {}, qContext(r)) : null,
+    r.where ? h('p', { class: 'muted small' }, where(r.where)) : null,
+    // an owner's choice reads in plain words; the agt command is its tooltip (for the foreman)
+    h('div', { class: 'qdbody' }, r.cmd ? h('p', { title: `agt: ${r.cmd}` }, r.item) : optionLines(r.item ?? r.text).map((x) => h('p', {}, inline(x)))),
+    r.answer ? h('div', { class: 'qdanswer' }, h('b', {}, 'Answer '), inline(r.answer)) : null);
+  document.body.append(dlg);
+  dlg.showModal();
+}
 function qTable(rows) {
   return table([['ID', 'c-id'], ['Status'], ['Kind'], ['Ticket', 'c-text'], ['Where', 'c-where'], ['Item', 'c-text'], ['Answer', 'c-text']], rows.map((r) => tr([
     [qId(r), 'c-id nowrap'],
@@ -1667,7 +1708,7 @@ function qTable(rows) {
     [qKind(r), 'nowrap'],
     [qContext(r), 'c-text'],
     [r.where ? where(r.where) : '–', 'c-where'],
-    [qItem(r), 'c-text'],
+    [qItemShort(r), 'c-text c-item'],
     [r.answer ? inline(r.answer) : '–', 'c-text'],
   ], { class: r.status === 'open' ? `open${r.group === 'holds' ? ' holds' : ''}` : null })));
 }
@@ -1896,15 +1937,15 @@ function frame(w, H, pad, axis, fmt) {
   return { y, g, ih };
 }
 // A dashed reference line over the plot, ending in its name and number.
-function refLine(w, pad, yv, words) {
-  return sv('g', { class: 'ref' }, sv('line', { x1: pad.l, x2: w - pad.r, y1: yv, y2: yv }), sv('text', { x: w - pad.r, y: yv - 5, 'text-anchor': 'end' }, words));
+function refLine(w, pad, yv, words, left = false) {
+  return sv('g', { class: 'ref' }, sv('line', { x1: pad.l, x2: w - pad.r, y1: yv, y2: yv }), sv('text', left ? { x: pad.l + 4, y: yv - 5 } : { x: w - pad.r, y: yv - 5, 'text-anchor': 'end' }, words));
 }
 
 // The "Waiting for you" tile: what holds work, named by its id and ticket
 // title (up to three, §121), the labels to review under it; the whole tile opens Control → Question.
 function waitingTile(s, items) {
   const more = s.waiting - items.length;
-  return h('a', { class: `kpi waiting${s.waiting ? ' hot' : ''}`, href: href('board', S.route.name, { tab: 'control' }), 'data-nav': '', title: 'Open Control → Question' },
+  return h('a', { class: `kpi kgroup waiting${s.waiting ? ' hot' : ''}`, href: href('board', S.route.name, { tab: 'control' }), 'data-nav': '', title: 'Open Control → Question' },
     h('span', { class: 'kl' }, 'Waiting for you'), h('b', {}, s.waiting),
     items.length ? h('ul', { class: 'kw' }, items.map((x) => h('li', {}, x.id ? h('code', { class: 'qn' }, x.id) : null, ' ', x.title, h('span', { class: 'muted' }, x.kind === 'choice' ? ' · your choice' : ' · question'))), more > 0 ? h('li', { class: 'muted' }, `… and ${more} more`) : null) : null,
     h('span', { class: 'ks' }, `${s.toReview || 0} to review`));
@@ -1912,8 +1953,23 @@ function waitingTile(s, items) {
 function kpi(label, value, sub, cls = '') {
   return h('div', { class: `kpi ${cls}` }, h('span', { class: 'kl' }, label), h('b', {}, value), h('span', { class: 'ks' }, sub));
 }
-function dcard(title, sub, body, twin = null, cls = '') {
-  return h('section', { class: `dcard ${cls}` }, h('h3', {}, title), h('p', { class: 'dsub' }, sub), body, twin ? h('details', { class: 'dtable' }, h('summary', {}, 'Table'), twin) : null);
+// A card: its title and one short line on what it answers, its filter on
+// the right of the title (tools), its chart or list, its table folded below.
+function dcard(title, sub, body, twin = null, cls = '', tools = null) {
+  return h('section', { class: `dcard ${cls}` },
+    h('div', { class: 'dhead' }, h('h3', {}, title), sub ? h('span', { class: 'dsub' }, sub) : null, tools ? h('div', { class: 'dtools' }, tools) : null),
+    body, twin ? h('details', { class: 'dtable' }, h('summary', {}, 'Table'), twin) : null);
+}
+// A group of figures in the top row: its name, then each figure with its line.
+const fig = (value, sub) => h('div', { class: 'fig' }, h('b', {}, value), h('span', { class: 'ks' }, sub));
+const kgroup = (label, ...figs) => h('div', { class: 'kpi kgroup' }, h('span', { class: 'kl' }, label), h('div', { class: 'kfigs' }, figs));
+// The last DAYS days as small columns, today on the right.
+function miniDays(days) {
+  const max = Math.max(1, ...days.map((d) => d.ids.length));
+  return h('div', { class: 'minidays', title: `Landed per day, the last ${days.length} days` }, days.map((d, i) => h('i', {
+    style: `height:${d.ids.length ? Math.max(8, (100 * d.ids.length) / max) : 0}%`,
+    ...tip(`${d.ids.length} landed`, i === days.length - 1 ? 'today' : dayWords(d.t)),
+  })));
 }
 
 // Landed per day: the last 14 days, today on the right.
@@ -1929,30 +1985,13 @@ function landedDays(landed, now) {
   for (const x of landed) days.find((d) => d.key === dayKey(x.at))?.ids.push(x.id);
   return days;
 }
-function drawDays(w, days) {
-  const H = 170;
-  const pad = { t: 20, r: 8, b: 24, l: 30 };
-  const axis = niceAxis(Math.max(1, ...days.map((d) => d.ids.length)), 3);
-  const { y, g } = frame(w, H, pad, axis, (v) => (Number.isInteger(v) ? v : ''));
-  const band = (w - pad.l - pad.r) / days.length;
-  const bw = Math.max(3, Math.min(24, band - 4));
-  const max = Math.max(...days.map((d) => d.ids.length));
-  const every = Math.ceil(48 / band);
-  const s = sv('svg', { width: w, height: H, class: 'plot' }, g);
-  days.forEach((d, i) => {
-    const n = d.ids.length;
-    const x0 = pad.l + i * band;
-    const cx = x0 + band / 2;
-    if (n) add(s, sv('path', { d: colPath(cx - bw / 2, y(n), bw, y(0) - y(n)), class: 'm1' }));
-    if (n && n === max && days.findIndex((e) => e.ids.length === max) === i) add(s, sv('text', { x: cx, y: y(n) - 5, 'text-anchor': 'middle', class: 'val' }, n));
-    if ((days.length - 1 - i) % every === 0) add(s, sv('text', { x: cx, y: H - 6, 'text-anchor': 'middle', class: 'tick' }, i === days.length - 1 ? 'today' : dayWords(d.t)));
-    add(s, sv('rect', { x: x0, y: pad.t, width: band, height: H - pad.t - pad.b, class: 'hit', ...tip(`${n} landed`, dayWords(d.t), n ? d.ids.join(', ') : null) }));
-  });
-  return s;
-}
 
 // Start to landed per landed ticket, oldest left, newest right, with the median.
 const CYCLE_MAX = 40;
+// Assumption 9DLR4V: a landed ticket is an outlier of Start to landed when
+// it took over an hour; such points take the second colour, and one line
+// under the chart counts them.
+const OUTLIER_MS = 3600000;
 function unitOf(maxMs) {
   if (maxMs < 2 * 3600000) return { ms: 60000, sx: 'm' };
   if (maxMs < 72 * 3600000) return { ms: 3600000, sx: 'h' };
@@ -1966,15 +2005,16 @@ function drawCycle(w, rows, med) {
   const { y, g } = frame(w, H, pad, axis, (v) => `${v}${u.sx}`);
   const step = (w - pad.l - pad.r) / rows.length;
   const s = sv('svg', { width: w, height: H, class: 'plot' }, g);
-  if (med !== null) add(s, refLine(w, pad, y(med / u.ms), `median ${span(med)}`));
   const [e0, e1] = ends(rows[0].at, rows.at(-1).at);
   add(s, sv('text', { x: pad.l, y: H - 6, class: 'tick' }, e0), sv('text', { x: w - pad.r, y: H - 6, 'text-anchor': 'end', class: 'tick' }, `${e1} (newest)`));
   rows.forEach((r, i) => {
     const cx = pad.l + step * (i + 0.5);
     const cy = y(r.cycle / u.ms);
-    add(s, sv('circle', { cx, cy, r: 4, class: 'dot m1' }));
+    add(s, sv('circle', { cx, cy, r: 4, class: `dot ${r.cycle > OUTLIER_MS ? 'm2' : 'm1'}` }));
     add(s, sv('circle', { cx, cy, r: Math.max(8, Math.min(14, step / 2)), class: 'hit', ...tip(span(r.cycle), `${r.id} ${r.title}`, `landed ${dayWords(r.at)}`, r.rejected ? `${r.rejected} rejection(s)` : null, r.landBacks ? `${r.landBacks} land-back(s)` : null) }));
   });
+  // the median over the dots, its label readable on top of them
+  if (med !== null) add(s, refLine(w, pad, y(med / u.ms), `median ${span(med)}`, true));
   return s;
 }
 
@@ -1989,14 +2029,17 @@ function drawStages(w, st) {
     const fits = share * room >= pct.length * 8 + 12;
     return h('div', { class: `s${p.i}`, style: `flex-grow:${p.v}`, ...tip(pct, STAGE_WORDS[p.k], `median ${dur(st.median[p.k])} per ticket`) }, fits ? pct : null);
   }));
-  const legend = h('ul', { class: 'legend' }, st.keys.map((k, i) => h('li', {}, h('i', { class: `sw s${i + 1}` }), STAGE_WORDS[k], h('span', { class: 'muted' }, ` · median ${dur(st.median[k])}`))));
-  return h('div', {}, bar, legend);
+  // every stage under the bar: its colour, name, share and median per ticket
+  const cols = h('div', { class: 'stagecols' }, st.keys.map((k, i) => h('div', {},
+    h('div', { class: 'sc1' }, h('i', { class: `sw s${i + 1}` }), STAGE_WORDS[k]),
+    h('b', {}, dur(st.median[k])), h('span', { class: 'muted small' }, ` median · ${Math.round((100 * st.total[k]) / (total || 1))}%`))));
+  return h('div', {}, bar, cols);
 }
 
 // A list of bars on one baseline, a count at each tip.
 // link(label): the address a bar's label leads to (none: plain text).
-function barList(rows, words, link = () => null) {
-  const max = Math.max(1, ...rows.map((r) => r.n));
+function barList(rows, words, link = () => null, top = null) {
+  const max = top || Math.max(1, ...rows.map((r) => r.n));
   return h('div', { class: 'blist' }, rows.map((r) => [
     h('span', { class: 'bl' }, link(r.label) ? h('a', { href: link(r.label), 'data-nav': '', title: 'Show these tickets in the Tickets tab' }, words(r.label)) : words(r.label)),
     h('span', { class: 'bt' }, r.n ? h('span', { class: 'bb m1', style: `width:${(r.n / max) * 100}%`, ...tip(`${r.n} ticket(s)`, words(r.label)) }) : null, h('span', { class: 'bv' }, r.n)),
@@ -2026,20 +2069,20 @@ function drawFast(w, runs, limit) {
 }
 
 const GATE_WORDS = { passed: 'gate passed', waiting: 'all done · gate waits', 'in progress': 'in progress', later: 'later' };
-// Assumption 4RQW7K: the Milestones card shows all milestones, the done
-// ones or the not done ones (address parameter msf). A milestone is done
+// Assumption 4RQW7K: the Milestones card shows the not done milestones
+// (by default), the done ones or all (address parameter msf). A milestone is done
 // once its gate passed; one whose tickets are all done while its gate
 // waits for the owner is not done yet.
 const MS_SHOWS = {
-  all: { label: 'All', test: () => true },
-  done: { label: 'Done', test: (m) => m.gate === 'passed' },
   open: { label: 'Not done', test: (m) => m.gate !== 'passed' },
+  done: { label: 'Done', test: (m) => m.gate === 'passed' },
+  all: { label: 'All', test: () => true },
 };
-const msShown = () => (MS_SHOWS[S.route.q.get('msf')] ? S.route.q.get('msf') : 'all');
+const msShown = () => (MS_SHOWS[S.route.q.get('msf')] ? S.route.q.get('msf') : 'open');
 function milestonePick(ms) {
   const on = msShown();
   return h('div', { class: 'filterbar' }, h('div', { class: 'segmented', role: 'group', 'aria-label': 'Milestones shown' }, Object.entries(MS_SHOWS).map(([k, x]) => h('button', {
-    'aria-pressed': String(k === on), onclick: () => { setParams({ msf: k === 'all' ? null : k }); tabBody(); },
+    'aria-pressed': String(k === on), onclick: () => { setParams({ msf: k === 'open' ? null : k }); tabBody(); },
   }, x.label, ' ', h('span', { class: 'muted' }, ms.filter(x.test).length)))));
 }
 function milestoneRows(ms) {
@@ -2047,21 +2090,26 @@ function milestoneRows(ms) {
   return h('div', { class: 'mlist' }, ms.map((m) => {
     const total = m.done + m.open + m.cancel;
     return h('div', { class: `mrow${m.current ? ' cur' : ''}` },
-      h('div', { class: 'mhead' }, h('b', {}, m.title || m.id), m.current ? h('span', { class: 'chip' }, 'current') : null, m.title ? h('span', { class: 'muted small' }, ` ${m.id}`) : null),
+      h('div', { class: 'mhead' }, m.current ? h('span', { class: 'chip' }, 'current') : null, h('b', {}, m.title || m.id)),
       h('div', { class: 'seg thin', ...tip(`${m.done} done, ${m.open} open, ${m.cancel} cancelled`, m.title || m.id) }, total ? [['done', m.done], ['todo', m.open], ['cancel', m.cancel]].filter(([, n]) => n).map(([k, n]) => h('div', { style: `flex-grow:${n};background:var(--${k})` })) : h('div', { class: 'empty-seg' })),
-      h('div', { class: 'mfoot' }, h('span', {}, `${m.done} of ${total - m.cancel} done`, m.cancel ? ` · ${m.cancel} cancelled` : ''), h('span', { class: `gate g-${m.gate.replace(' ', '-')}` }, GATE_WORDS[m.gate] || m.gate)));
+      h('div', { class: 'mfoot' }, h('span', {}, `${m.done} of ${total - m.cancel} done`, m.cancel ? ` · ${m.cancel} cancelled` : '', m.title ? h('span', { class: 'mid', title: m.id }, ` · …${m.id.slice(-4)}`) : null), h('span', { class: `gate g-${m.gate.replace(' ', '-')}` }, GATE_WORDS[m.gate] || m.gate)));
   }));
 }
 
 // The workers using the most context; the rest are counted.
 const CTX_SHOWN = 8;
+// What a worker is doing, in words a glance reads: at work on a ticket for
+// how long, or idle (retired) since when; the ticket it served last is the tooltip.
+const workerState = (x) => (x.status === 'working'
+  ? h('span', { class: 'small wk-on', title: `at work on ${x.ticket}` }, 'at work · ', x.ticket ? `…${x.ticket.slice(-4)}` : '', x.since ? [' · ', since(x.since)] : null)
+  : h('span', { class: 'muted small', title: x.ticket ? `last ticket ${x.ticket}` : null }, AGENT_WORDS[x.status] || x.status, x.since ? [' · ', ago(x.since)] : null));
 function contextRows(ctx, limit) {
   if (!ctx.length) return h('p', { class: 'muted small' }, 'No worker that is not retired has a context reading.');
   const shown = ctx.slice(0, CTX_SHOWN);
   return h('div', {}, h('div', { class: 'meters' }, shown.map((c) => {
     const over = limit !== null && c.pct > limit;
     return h('div', { class: 'meter' },
-      h('span', { class: 'ml' }, h('code', {}, c.agent.slice(0, 9)), ' ', h('span', { class: 'muted small' }, c.status === 'working' ? `at work on ${c.ticket}` : `idle · last ${c.ticket || '—'}`)),
+      h('span', { class: 'ml' }, h('code', {}, c.agent.slice(0, 9)), ' ', workerState(c)),
       h('span', { class: 'mt', ...tip(`${c.pct}% of the context window`, over ? `over the limit of ${limit}%` : `limit ${limit}%`, c.agent) },
         h('span', { class: `mf${over ? ' over' : ''}`, style: `width:${Math.min(100, c.pct)}%` }),
         limit !== null ? h('span', { class: 'mlim', style: `left:${limit}%` }) : null),
@@ -2069,57 +2117,112 @@ function contextRows(ctx, limit) {
   })), ctx.length > shown.length ? h('p', { class: 'muted small' }, `… and ${ctx.length - shown.length} more with less context (Agents tab).`) : null);
 }
 
+// The Workers card in three views (address parameter wtab): context
+// against the limit, the most reused, the latest active. A worker opens its
+// drawer of the Agents tab.
+const WORKER_VIEWS = [['context', 'Context'], ['reused', 'Most reused'], ['latest', 'Latest active'], ['busy', 'Longest at work'], ['retired', 'Retired'], ['rejects', 'Rejections'], ['reviewers', 'Reviewers']];
+function workersBody(a, limit) {
+  const on = WORKER_VIEWS.some(([k]) => k === S.route.q.get('wtab')) ? S.route.q.get('wtab') : 'context';
+  const pick = h('div', { class: 'filterbar wrap' }, h('div', { class: 'segmented', role: 'group', 'aria-label': 'Workers shown' }, WORKER_VIEWS.map(([k, l]) => h('button', {
+    'aria-pressed': String(k === on), onclick: () => { setParams({ wtab: k === 'context' ? null : k }); tabBody(); },
+  }, l))));
+  const who = (x) => h('button', { class: 'linkish', title: `Show what ${x.agent} did`, onclick: () => openAgent(x.agent) }, h('code', {}, x.agent.slice(0, 9)));
+  const none_ = (text) => [pick, h('p', { class: 'muted small' }, text)];
+  const s_ = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+  // two lines an agent: who, what, and a figure on the right; then its context against the limit
+  const twoLines = (rows, right, role = false) => h('div', { class: 'wlatest' }, rows.map((x) => {
+    const over = x.ctx && limit !== null && x.ctx.pct > limit;
+    return h('div', { class: 'wl' },
+      h('div', { class: 'wl1' }, role ? roleBadge(x.role) : null, who(x), ' ', workerState(x), h('span', { class: 'muted small wl-when' }, right(x))),
+      x.ctx ? h('div', { class: 'meter wl2' },
+        h('span', { class: 'mt', ...tip(`${x.ctx.pct}% of the context window`, over ? `over the limit of ${limit}%` : `limit ${limit ?? '—'}%`, x.agent) },
+          h('span', { class: `mf${over ? ' over' : ''}`, style: `width:${Math.min(100, x.ctx.pct)}%` }),
+          limit !== null ? h('span', { class: 'mlim', style: `left:${limit}%` }) : null),
+        h('span', { class: 'mv' }, `${x.ctx.pct}%`, over ? h('span', { class: 'overw' }, ' over limit') : null))
+        : x.status === 'retired' ? null : h('div', { class: 'muted small wl2' }, 'no context reading'));
+  }));
+  // a bar a worker, its length the figure against the largest
+  const bars = (rows, value, words, detail) => {
+    const top = Math.max(1, ...rows.map(value));
+    return h('div', { class: 'meters' }, rows.map((x) => h('div', { class: 'meter' },
+      h('span', { class: 'ml' }, who(x), ' ', workerState(x)),
+      h('span', { class: 'mt', ...tip(words(x), detail(x), x.agent) }, h('span', { class: 'mf', style: `width:${(100 * value(x)) / top}%` })),
+      h('span', { class: 'mv' }, words(x)))));
+  };
+  switch (on) {
+    case 'context': return [pick, contextRows(a.context, limit)];
+    case 'reused':
+      return a.reused.length ? [pick, bars(a.reused, (x) => x.n, (x) => s_(x.n, 'ticket'), (x) => x.tickets.join(' '))] : none_('No worker has served more than one ticket yet.');
+    case 'latest':
+      return a.latest.length ? [pick, twoLines(a.latest, (x) => s_(x.n, 'ticket'))] : none_('No worker recorded yet.');
+    case 'busy':
+      return a.busy.length ? [pick, h('p', { class: 'muted small' }, 'At work now, the longest first: one at work far longer than the rest may be stuck.'), twoLines(a.busy, (x) => (x.since ? ['for ', since(x.since)] : '—'), true)] : none_('No worker or reviewer is at work now.');
+    case 'retired':
+      return a.retired.length ? [pick, h('p', { class: 'muted small' }, `${s_(a.retiredCount, 'worker')} replaced for their context (over ${limit ?? '—'}%, AGT-45); the latest:`), twoLines(a.retired, (x) => s_(x.n, 'ticket'))] : none_('No worker was retired for its context yet.');
+    case 'rejects':
+      return a.rejects.length ? [pick, h('p', { class: 'muted small' }, 'Rejections and land-backs of each worker\'s work. A hard ticket is rejected more often, whoever works it.'),
+        bars(a.rejects, (x) => x.rejected + x.landBacks, (x) => [x.rejected ? s_(x.rejected, 'rejection') : null, x.landBacks ? s_(x.landBacks, 'land-back') : null].filter(Boolean).join(' · '), (x) => `${s_(x.n, 'ticket')}: ${x.tickets.join(' ')}`)] : none_('No worker\'s work was rejected or sent back yet.');
+    default:
+      return a.reviewers.length ? [pick, twoLines(a.reviewers, (x) => s_(x.rounds, 'round'))] : none_('No reviewer recorded yet.');
+  }
+}
 let dashDraws = [];
 function dashboardView(body, d) {
   const s = d.summary;
   const now = Date.now();
   const landed = d.landed || [];
   const day24 = landed.filter((x) => x.at > now - 86400000).length;
+  const day48 = landed.filter((x) => x.at > now - 2 * 86400000 && x.at <= now - 86400000).length;
   dashDraws = [];
   const chart = (label, fn) => {
     const el = h('div', { class: 'chart', role: 'img', 'aria-label': label });
     dashDraws.push([el, fn]);
     return el;
   };
-  const kpis = h('div', { class: 'kpis' },
-    kpi('Landed', s.landed, `${day24} in the last 24 h`),
-    kpi('Start to landed', dur(s.cycleMedian), 'median per landed ticket'),
-    kpi('DoD stage', dur(s.dodMedian), `median, worker to ready · ${s.dodCount} ticket(s)`),
-    kpi('First pass', s.reviewed ? `${Math.round((100 * s.firstPass) / s.reviewed)}%` : '—', `${s.firstPass} of ${s.reviewed} reviewed passed without a rejection`),
-    kpi('Land-backs', s.landBacks, s.landBacks ? h('a', { href: href('board', S.route.name, { tab: 'tickets', lb: '1' }), 'data-nav': '', title: 'Show these tickets in the Tickets tab' }, `on ${s.landBackTickets} ticket(s)`) : 'none sent back by land'),
-    waitingTile(s, d.waiting || []));
-  const nothing = (text) => h('p', { class: 'dnone' }, text);
   const days = landedDays(landed, now);
+  // the top row: what waits for you first, then throughput, speed, quality
+  const kpis = h('div', { class: 'kpis' },
+    waitingTile(s, d.waiting || []),
+    kgroup('Throughput', fig(day24, `landed in 24 h · ${day48} the 24 h before`), fig(s.landed, 'landed in all'), landed.length ? miniDays(days) : null),
+    kgroup('Speed (median)', fig(dur(s.cycleMedian), 'start to landed'), fig(dur(s.dodMedian), `DoD stage · ${s.dodCount} ticket(s)`)),
+    kgroup('Quality', fig(s.reviewed ? `${Math.round((100 * s.firstPass) / s.reviewed)}%` : '—', `first pass · ${s.firstPass} of ${s.reviewed}`),
+      fig(s.landBacks, s.landBacks ? h('a', { href: href('board', S.route.name, { tab: 'tickets', lb: '1' }), 'data-nav': '', title: 'Show these tickets in the Tickets tab' }, `land-backs · ${s.landBackTickets} ticket(s)`) : 'land-backs')));
+  const nothing = (text) => h('p', { class: 'dnone' }, text);
   const recent = landed.slice(-CYCLE_MAX).filter((x) => x.cycle !== null);
+  const outliers = recent.filter((x) => x.cycle > OUTLIER_MS);
   const fast = d.fast || [];
   const limit = d.settings?.contextLimit ?? null;
-  const cards = [
-    dcard('Landed per day', `Tickets landed on each of the last ${DAYS} days.`,
-      landed.length ? chart(`Tickets landed per day, last ${DAYS} days`, (w) => drawDays(w, days)) : nothing('No ticket has landed yet.'),
-      landed.length ? table([['Day'], ['Landed', 'num'], ['Tickets', 'c-text']], days.slice().reverse().filter((x) => x.ids.length).map((x) => tr([[dayWords(x.t), 'nowrap'], [x.ids.length, 'num'], [ticketLinks(x.ids), 'c-text']]))) : null),
-    dcard('Start to landed', `Time from first start to landing, per landed ticket (latest ${CYCLE_MAX}), newest right.`,
-      recent.length ? chart('Start to landed per ticket', (w) => drawCycle(w, recent, d.summary.cycleMedian)) : nothing('No landed ticket with a start yet.'),
-      recent.length ? table([['Landed'], ['Ticket', 'c-id'], ['Title', 'c-text'], ['Start to landed', 'num'], ['Rejections', 'num'], ['Land-backs', 'num']], recent.slice().reverse().map((x) => tr([[dayClock(x.at), 'mono nowrap'], [ticketLinks([x.id]), 'c-id'], [x.title, 'c-text'], [span(x.cycle), 'num nowrap'], [x.rejected, 'num'], [x.landBacks, 'num']]))) : null),
-    dcard('Where the time goes', `Share of all time the ${d.stages.n} landed ticket(s) spent in each stage, from a worker taking it up for its DoD to landing; the wait in todo before that is not counted.`,
+  const top = Math.max(1, ...d.rejections.map((r) => r.n), ...d.dodReturns.map((r) => r.n));
+  const times = (l) => (l === '0' ? 'none' : l);
+  const left = [
+    dcard('Where the time goes', `share of worked time, ${d.stages.n} landed ticket(s); the wait in todo and pauses not counted`,
       d.stages.n ? chart('Share of time per stage', (w) => drawStages(w, d.stages)) : nothing('No ticket has landed yet.'),
       d.stages.n ? table([['Stage'], ['Share', 'num'], ['Median per ticket', 'num'], ['Total', 'num']], (() => {
         const total = d.stages.keys.reduce((n, k) => n + d.stages.total[k], 0) || 1;
         return d.stages.keys.map((k) => tr([[STAGE_WORDS[k]], [`${Math.round((100 * d.stages.total[k]) / total)}%`, 'num'], [dur(d.stages.median[k]), 'num'], [dur(d.stages.total[k]), 'num']]));
       })()) : null),
-    dcard('Review outcomes', 'Rejections per landed ticket that was reviewed, and DoD returns per ticket whose DoD was sealed.',
-      h('div', { class: 'two' },
-        h('div', {}, h('h4', {}, 'Rejections'), s.reviewed ? barList(d.rejections, (l) => `${l} rejection${l === '1' ? '' : 's'}`, (l) => (l === '0' ? null : href('board', S.route.name, { tab: 'tickets', rej: '1' }))) : nothing('No reviewed ticket has landed yet.')),
-        h('div', {}, h('h4', {}, 'DoD returns'), s.dodCount ? barList(d.dodReturns, (l) => `${l} return${l === '1' ? '' : 's'}`) : nothing('No DoD sealed yet.')))),
-    dcard('Milestones', 'Tickets of each milestone: done, open and cancelled; the current one is marked.',
-      d.milestones.length ? [milestonePick(d.milestones), milestoneRows(d.milestones.filter(MS_SHOWS[msShown()].test)), h('ul', { class: 'legend' }, [['done', 'Done'], ['todo', 'Open'], ['cancel', 'Cancelled']].map(([k, l]) => h('li', {}, h('i', { class: 'sw', style: `background:var(--${k})` }), l)))] : nothing('No milestone on this board.')),
-    dcard('Workers', `Workers recorded against the tickets they served, and the context each worker not retired uses against the limit (${limit ?? '—'}%).`,
-      [h('p', { class: 'reuse' }, h('b', {}, d.agents.workers), ` worker${d.agents.workers === 1 ? '' : 's'} for `, h('b', {}, d.agents.tickets), ` ticket${d.agents.tickets === 1 ? '' : 's'}`, d.agents.perWorker !== null ? h('span', { class: 'muted' }, ` · ${d.agents.perWorker} tickets per worker`) : null), contextRows(d.agents.context, limit)]),
-    dcard('Fast test runs', `Seconds of the fast part of the latest ${fast.length || ''} test run(s), against fast_test_threshold_seconds.`,
-      fast.length ? chart('Fast test run seconds against the threshold', (w) => drawFast(w, fast, d.settings?.fastThreshold)) : nothing('No fast test run recorded yet.'),
-      fast.length ? table([['Time'], ['Ticket', 'c-id'], ['Seconds', 'num'], ['Result']], fast.slice().reverse().map((r) => tr([[dayClock(r.at), 'mono nowrap'], [ticketLinks([r.ticket]), 'c-id'], [r.seconds, 'num'], [r.ok ? 'pass' : 'fail']]))) : null),
+    dcard('Start to landed, per ticket', `latest ${CYCLE_MAX} landed, newest right`,
+      recent.length ? [chart('Start to landed per ticket', (w) => drawCycle(w, recent, d.summary.cycleMedian)),
+        outliers.length ? h('p', { class: 'muted small' }, h('i', { class: 'sw s2' }), ` ${outliers.length} over 1 h: ${outliers.map((x) => x.id).join(', ')}`) : null] : nothing('No landed ticket with a start yet.'),
+      recent.length ? table([['Landed'], ['Ticket', 'c-id'], ['Title', 'c-text'], ['Start to landed', 'num'], ['Rejections', 'num'], ['Land-backs', 'num']], recent.slice().reverse().map((x) => tr([[dayClock(x.at), 'mono nowrap'], [ticketLinks([x.id]), 'c-id'], [x.title, 'c-text'], [span(x.cycle), 'num nowrap'], [x.rejected, 'num'], [x.landBacks, 'num']]))) : null),
+    h('div', { class: 'dpair' },
+      dcard('Review outcomes', 'tickets per number of returns',
+        h('div', {},
+          h('h4', {}, `Rejections · ${s.reviewed} reviewed`), s.reviewed ? barList(d.rejections, times, (l) => (l === '0' ? null : href('board', S.route.name, { tab: 'tickets', rej: '1' })), top) : nothing('No reviewed ticket has landed yet.'),
+          h('h4', { class: 'h4gap' }, `DoD returns · ${s.dodCount} sealed`), s.dodCount ? barList(d.dodReturns, times, () => null, top) : nothing('No DoD sealed yet.'))),
+      dcard('Fast test runs', `seconds, latest ${fast.length || ''}`,
+        fast.length ? chart('Fast test run seconds against the threshold', (w) => drawFast(w, fast, d.settings?.fastThreshold)) : nothing('No fast test run recorded yet.'),
+        fast.length ? table([['Time'], ['Ticket', 'c-id'], ['Seconds', 'num'], ['Result']], fast.slice().reverse().map((r) => tr([[dayClock(r.at), 'mono nowrap'], [ticketLinks([r.ticket]), 'c-id'], [r.seconds, 'num'], [r.ok ? 'pass' : 'fail']]))) : null)),
+  ];
+  const right = [
+    dcard('Milestones', null,
+      d.milestones.length ? [milestoneRows(d.milestones.filter(MS_SHOWS[msShown()].test)), h('ul', { class: 'legend' }, [['done', 'Done'], ['todo', 'Open'], ['cancel', 'Cancelled']].map(([k, l]) => h('li', {}, h('i', { class: 'sw', style: `background:var(--${k})` }), l)))] : nothing('No milestone on this board.'),
+      null, '', d.milestones.length ? milestonePick(d.milestones) : null),
+    dcard('Workers', `${d.agents.workers} for ${d.agents.tickets} tickets${d.agents.perWorker !== null ? ` · ${d.agents.perWorker} each` : ''}`,
+      workersBody(d.agents, limit)),
   ];
   const open = new Set([...body.querySelectorAll('details.dtable[open]')].map((x) => x.closest('.dcard')?.querySelector('h3')?.textContent));
-  fill(body, h('div', { class: 'dash' }, kpis, h('div', { class: 'dgrid' }, cards)));
+  fill(body, h('div', { class: 'dash' }, kpis, h('div', { class: 'dcols' }, h('div', { class: 'dcol' }, left), h('div', { class: 'dcol side' }, right))));
   for (const c of body.querySelectorAll('.dcard')) if (open.has(c.querySelector('h3').textContent)) c.querySelector('details')?.setAttribute('open', '');
   drawDash();
 }

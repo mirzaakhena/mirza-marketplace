@@ -114,6 +114,7 @@ const spread = (xs, top) => Array.from({ length: top + 1 }, (_, k) => ({ label: 
 export function dashboardOf({ now, cards, milestones, logs, agents = [], settings = {}, owner = [], boardLog = [] }) {
   const logOf = (id) => logs.get(id) || [];
   const wins = pauseWins(boardLog);
+  const stats = agentStatsOf(cards.map((c) => logOf(c.id)));
   const landed = [];
   const dods = [];
   let landBacks = 0;
@@ -177,7 +178,8 @@ export function dashboardOf({ now, cards, milestones, logs, agents = [], setting
     rejections: spread(reviewed.map((x) => x.rejected), 3),
     dodReturns: spread(dodReturns, 2),
     milestones: ms_,
-    agents: agentsPart(agents),
+    agentStats: stats,
+    agents: agentsPart(agents, stats),
     fast: fast.slice(-FAST_MAX),
   };
 }
@@ -197,12 +199,57 @@ export function ownerPart(rows) {
 
 // Workers used against tickets worked, and the context of the workers not
 // retired against the limit.
-export function agentsPart(agents) {
+// Assumption 2WJ8TX: the Workers card's lists, at most WORKERS_MAX each.
+// "Most reused": the workers that served more than one ticket, most tickets
+// first (ties: the latest active first). "Latest active": the workers by
+// the time they were last sent or are at work since, newest first, retired
+// ones included (they did the work). "Longest at work": the workers and
+// reviewers at work now, the longest first. "Retired": the workers replaced
+// for their context (AGT-45), the latest first. "Rejections": the workers
+// whose work was rejected or sent back by land, counted against the worker
+// recorded on the ticket at that moment, most first. "Reviewers": the
+// reviewers by the time they were last sent, newest first, with the rounds
+// they judged (DoD verdicts and verdicts).
+export const WORKERS_MAX = 10;
+
+// Per agent, from the ticket logs: rejections and land-backs of the work of
+// a worker, rounds judged by a reviewer.
+export function agentStatsOf(logs) {
+  const out = {};
+  const of = (a) => (out[a] ||= { rejected: 0, landBacks: 0, rounds: 0 });
+  for (const log of logs) {
+    let worker = null;
+    for (const e of log) {
+      if (e.event === 'agent' && e.role === 'worker') worker = e.agent;
+      if (e.event === 'verdict' && e.result !== 'pass' && worker) of(worker).rejected++;
+      if (e.event === 'land-back' && worker) of(worker).landBacks++;
+      const by = String(e.by || '').match(/^reviewer:(.+)$/)?.[1];
+      if (by && (e.event === 'verdict' || e.event === 'dod-verdict')) of(by).rounds++;
+    }
+  }
+  return out;
+}
+
+export function agentsPart(agents, stats = {}) {
   const workers = agents.filter((a) => a.role === 'worker');
   const workedOn = new Set(workers.flatMap((a) => a.tickets || []));
+  const row = (a) => ({
+    agent: a.agent, role: a.role, ticket: a.ticket || null, status: a.status, since: a.since || null, n: (a.tickets || []).length, tickets: a.tickets || [],
+    pct: a.context ? a.context.pct : null, ctx: a.context ? { pct: a.context.pct, limit: a.context.limit, tokens: a.context.tokens, window: a.context.window, retire: !!a.context.retire } : null,
+    rejected: stats[a.agent]?.rejected || 0, landBacks: stats[a.agent]?.landBacks || 0, rounds: stats[a.agent]?.rounds || 0,
+  });
+  const bySince = (a, b) => (b.since || 0) - (a.since || 0);
+  const top = (xs) => xs.slice(0, WORKERS_MAX);
   return {
     workers: workers.length, tickets: workedOn.size, perWorker: workers.length ? Math.round((workedOn.size / workers.length) * 10) / 10 : null,
-    context: workers.filter((a) => a.status !== 'retired' && a.context).map((a) => ({ agent: a.agent, ticket: a.ticket || null, status: a.status, pct: a.context.pct, limit: a.context.limit })).sort((a, b) => b.pct - a.pct),
+    context: workers.filter((a) => a.status !== 'retired' && a.context).map((a) => ({ agent: a.agent, ticket: a.ticket || null, status: a.status, since: a.since || null, pct: a.context.pct, limit: a.context.limit })).sort((a, b) => b.pct - a.pct),
+    reused: top(workers.map(row).filter((x) => x.n > 1).sort((a, b) => b.n - a.n || bySince(a, b))),
+    latest: top(workers.map(row).sort(bySince)),
+    busy: top(agents.filter((a) => (a.role === 'worker' || a.role === 'reviewer') && a.status === 'working').map(row).sort((a, b) => (a.since || 0) - (b.since || 0))),
+    retired: top(workers.filter((a) => a.status === 'retired').map(row).sort(bySince)),
+    retiredCount: workers.filter((a) => a.status === 'retired').length,
+    rejects: top(workers.map(row).filter((x) => x.rejected + x.landBacks > 0).sort((a, b) => b.rejected + b.landBacks - (a.rejected + a.landBacks) || b.n - a.n)),
+    reviewers: top(agents.filter((a) => a.role === 'reviewer').map(row).sort(bySince)),
   };
 }
 

@@ -18,9 +18,12 @@ export const CLOSED = ['done', 'cancel'];
 export const BRANCH_PREFIX = 'agt/';
 export const PLUGIN_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
-// Assumption N3S1C4: project settings and their defaults. SET-1 context_limit
-// is a percentage of context_window tokens (1,000,000 by default: the window
-// of the current Claude models; 50% since §120); SET-2 lessons_limit counts lines;
+// Assumption N3S1C4: project settings and their defaults. SET-1 context
+// limits are token counts (T-ECON; before that one percentage, context_limit,
+// of context_window tokens): foreman_context_soft/hard, worker_/reviewer_/
+// analyst_context_max; context_window (1,000,000: the window of the current
+// Claude models) is only the base of the percentages shown. models names the
+// model each role runs on (SET-6). SET-2 lessons_limit counts lines;
 // SET-3 language; SET-4 sensitive_paths are .gitignore-style globs; SET-5
 // fast_test_threshold_seconds. light_max_files answers OPEN-17 and
 // max_parallel OPEN-16. main_branch, worktree_setup and test_timeout_minutes
@@ -29,8 +32,16 @@ export const PLUGIN_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.u
 export const DEFAULTS = {
   language: 'Bahasa Indonesia',
   main_branch: 'main',
-  context_limit: 50,
   context_window: 1000000,
+  foreman_context_soft: 150000,
+  foreman_context_hard: 250000,
+  worker_context_max: 150000,
+  reviewer_context_max: 150000,
+  analyst_context_max: 150000,
+  cache_safe_idle_minutes: 55,
+  cold_retire_min_tokens: 60000,
+  handoff_to: '',
+  models: { foreman: 'sonnet', worker: 'sonnet', worker_escalated: 'opus', reviewer: 'opus', analyst: 'opus' },
   lessons_limit: 30,
   fast_test_command: '',
   full_test_command: '',
@@ -58,6 +69,9 @@ export function openBoard({ mustExist = true, cwd } = {}) {
   return board;
 }
 
+const MODEL_ROLES = Object.keys(DEFAULTS.models);
+const TOKEN_KEYS = ['context_window', 'foreman_context_soft', 'foreman_context_hard', 'worker_context_max', 'reviewer_context_max', 'analyst_context_max', 'cold_retire_min_tokens'];
+
 export function readSettings(board) {
   let raw;
   try {
@@ -65,15 +79,33 @@ export function readSettings(board) {
   } catch (e) {
     die(`${board.dir}/settings.json cannot be read: ${e.message}`);
   }
-  const s = { ...DEFAULTS };
+  const s = { ...DEFAULTS, models: { ...DEFAULTS.models } };
   const bad = [];
+  const notes = [];
   for (const [k, v] of Object.entries(raw)) {
-    if (!(k in DEFAULTS)) bad.push(`unknown setting "${k}"`);
+    // T-ECON: the one percentage is gone; boards made before it still carry it.
+    if (k === 'context_limit') notes.push('settings.json: context_limit (a percentage) is no longer used and is ignored; the limits are token counts now (foreman_context_soft, foreman_context_hard, worker_context_max, reviewer_context_max, analyst_context_max). Delete the line.');
+    else if (k === 'models') {
+      if (!v || typeof v !== 'object' || Array.isArray(v)) bad.push('models must be an object');
+      else {
+        for (const [role, model] of Object.entries(v)) {
+          if (!MODEL_ROLES.includes(role)) bad.push(`unknown model role "${role}" (${MODEL_ROLES.join(', ')})`);
+          else if (typeof model !== 'string' || !/^[a-z][a-z0-9._-]*$/.test(model)) bad.push(`models.${role} must be a model name such as sonnet, opus or a full model id`);
+          else s.models[role] = model;
+        }
+      }
+    } else if (!(k in DEFAULTS)) bad.push(`unknown setting "${k}"`);
     else if (typeof v !== typeof DEFAULTS[k] || Array.isArray(v) !== Array.isArray(DEFAULTS[k])) bad.push(`${k} must be ${Array.isArray(DEFAULTS[k]) ? 'a list' : typeof DEFAULTS[k]}`);
     else s[k] = v;
   }
   if (s.max_parallel < 1) bad.push('max_parallel must be at least 1');
+  for (const k of TOKEN_KEYS) if (!Number.isInteger(s[k]) || s[k] < 1) bad.push(`${k} must be a whole number of tokens, at least 1`);
+  if (!Number.isFinite(s.cache_safe_idle_minutes) || s.cache_safe_idle_minutes <= 0) bad.push('cache_safe_idle_minutes must be above 0');
+  if (s.foreman_context_soft > s.foreman_context_hard) bad.push('foreman_context_soft must not be above foreman_context_hard');
   if (bad.length) die(`${board.dir}/settings.json: ${bad.join('; ')}`);
+  Object.defineProperty(s, 'notes', { value: notes, enumerable: false });
+  // The viewer still shows one percentage (until it learns the roles): the worker's.
+  Object.defineProperty(s, 'context_limit', { value: Math.round((s.worker_context_max * 1000) / s.context_window) / 10, enumerable: false });
   return s;
 }
 

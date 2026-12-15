@@ -1007,22 +1007,46 @@ test('labels: forms, duplicates, dangling references, the owner queue and debts 
 
 // ----- context (AGT-45..48) -----
 
-test('AGT-48 (§120): the default context limit is 50% of 1,000,000 tokens', () => {
+test('AGT-48 (T-ECON): the default limits are token counts per role, and models name the model of each role', () => {
   const r = repo();
-  assert.equal(JSON.parse(fs.readFileSync(path.join(r.dir, '.agent-tickets', 'settings.json'), 'utf8')).context_limit, 50);
+  const set = JSON.parse(fs.readFileSync(path.join(r.dir, '.agent-tickets', 'settings.json'), 'utf8'));
+  assert.equal(set.context_limit, undefined);
+  assert.deepEqual([set.foreman_context_soft, set.foreman_context_hard, set.worker_context_max, set.reviewer_context_max, set.analyst_context_max, set.cache_safe_idle_minutes, set.cold_retire_min_tokens], [150000, 250000, 150000, 150000, 150000, 55, 60000]);
+  assert.deepEqual(set.models, { foreman: 'sonnet', worker: 'sonnet', worker_escalated: 'opus', reviewer: 'opus', analyst: 'opus' });
   const dir = path.join(CLAUDE, 'projects', '-x-def', 'sess1', 'subagents');
   fs.mkdirSync(dir, { recursive: true });
   const turn = (n) => JSON.stringify({ type: 'assistant', message: { role: 'assistant', usage: { input_tokens: n, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, output_tokens: 1 } } });
-  fs.writeFileSync(path.join(dir, 'agent-wdef49.jsonl'), turn(490000) + '\n');
-  fs.writeFileSync(path.join(dir, 'agent-wdef55.jsonl'), turn(550000) + '\n');
-  assert.match(r.k('context', 'wdef49').out, /^CONTEXT wdef49 49% \(490000\/1000000 tokens, limit 50%\) OK/);
+  fs.writeFileSync(path.join(dir, 'agent-wdef49.jsonl'), turn(149000) + '\n');
+  fs.writeFileSync(path.join(dir, 'agent-wdef55.jsonl'), turn(155000) + '\n');
+  assert.match(r.k('context', 'wdef49').out, /^CONTEXT wdef49 worker 149k tokens \(149000\/1000000, 14.9%\), max 150k, idle \d+m, model \? OK/);
   const o = r.k('context', 'wdef55');
   assert.equal(o.code, 3);
-  assert.match(o.out, /CONTEXT wdef55 55% .*limit 50%\) RETIRE/);
+  assert.match(o.out, /CONTEXT wdef55 worker 155k .* RETIRE\nWHY context 155k tokens is over worker_context_max 150k/);
+  // a reviewer has its own maximum
+  fs.writeFileSync(path.join(dir, 'agent-rdef.jsonl'), turn(155000) + '\n');
+  fs.writeFileSync(path.join(dir, 'agent-rdef.meta.json'), JSON.stringify({ agentType: 'agent-tickets:reviewer' }));
+  assert.match(r.k('context', 'rdef').out, /^CONTEXT rdef reviewer 155k tokens .* max 150k, .* RETIRE/);
 });
 
-test('context: measured from the last turn of a fake transcript; next retires an agent over the limit', () => {
-  const r = repo({ context_window: 1000, context_limit: 60 });
+test('T-ECON: settings.json is checked: an old context_limit is ignored with a note; bad token counts and models are refused', () => {
+  let r = repo({ context_limit: 50 });
+  const o = r.k('next');
+  assert.equal(o.code, 0, o.out);
+  assert.match(o.out, /^NOTE settings\.json: context_limit \(a percentage\) is no longer used and is ignored/m);
+  r = repo({ foreman_context_soft: 300000, foreman_context_hard: 200000 });
+  assert.match(r.k('next').out, /foreman_context_soft must not be above foreman_context_hard/);
+  r = repo({ worker_context_max: 0 });
+  assert.match(r.k('next').out, /worker_context_max must be a whole number of tokens/);
+  r = repo({ models: { worker: 'Sonnet 5' } });
+  assert.match(r.k('next').out, /models\.worker must be a model name/);
+  r = repo({ models: { cook: 'opus' } });
+  assert.match(r.k('next').out, /unknown model role "cook"/);
+  r = repo({ models: { worker: 'opus' } }); // a partial models keeps the other roles' defaults
+  assert.equal(r.k('next').code, 0);
+});
+
+test('context: measured from the last turn of a fake transcript; next retires an agent over the limit, and says the model for a new one', () => {
+  const r = repo({ context_window: 1000, worker_context_max: 600 });
   const dir = path.join(CLAUDE, 'projects', '-x-proj', 'sess1', 'subagents');
   fs.mkdirSync(dir, { recursive: true });
   const turn = (inp, cr, cc) => JSON.stringify({ type: 'assistant', message: { role: 'assistant', usage: { input_tokens: inp, cache_read_input_tokens: cr, cache_creation_input_tokens: cc, output_tokens: 50 } } });
@@ -1030,10 +1054,10 @@ test('context: measured from the last turn of a fake transcript; next retires an
   fs.writeFileSync(path.join(dir, 'agent-wbig.jsonl'), [turn(100, 500, 100)].join('\n') + '\n');
   let o = r.k('context', 'wsmall');
   assert.equal(o.code, 0);
-  assert.match(o.out, /^CONTEXT wsmall 35% \(350\/1000 tokens, limit 60%\) OK\nTRANSCRIPT \S+agent-wsmall\.jsonl\n$/);
+  assert.match(o.out, /^CONTEXT wsmall worker 350 tokens \(350\/1000, 35%\), max 600, idle \d+m, model \? OK\nTRANSCRIPT \S+agent-wsmall\.jsonl\n$/);
   o = r.k('context', 'wbig');
   assert.equal(o.code, 3);
-  assert.match(o.out, /CONTEXT wbig 70% .* RETIRE/);
+  assert.match(o.out, /CONTEXT wbig worker 700 .* RETIRE/);
   assert.equal(r.k('context', 'nobody').code, 2);
   const id = todo(r);
   r.k('agent', id, 'worker', 'wbig');
@@ -1041,8 +1065,84 @@ test('context: measured from the last turn of a fake transcript; next retires an
   r.k('ask', id, 'apa?', { role: 'worker', agent: 'wbig' });
   r.k('answer', id, 'Q1', 'itu');
   o = r.k('next');
-  assert.match(o.out, /RETIRE worker wbig: context 70% is over context_limit 60%/);
-  assert.match(o.out, new RegExp(`DOD ${id} new \\(retired wbig\\)`));
+  assert.match(o.out, /RETIRE worker wbig: context 700 tokens is over worker_context_max 600 \(AGT-45\)/);
+  assert.match(o.out, new RegExp(`DOD ${id} new \\(retired wbig\\) model=sonnet`));
+});
+
+test('T-ECON: a cold agent (idle past cache_safe_idle_minutes) is retired only above cold_retire_min_tokens; the model it ran on is checked', () => {
+  const r = repo({ context_window: 1000000, cache_safe_idle_minutes: 55, cold_retire_min_tokens: 60000 });
+  const dir = path.join(CLAUDE, 'projects', '-x-cold', 'sess1', 'subagents');
+  fs.mkdirSync(dir, { recursive: true });
+  const turn = (n, model) => JSON.stringify({ type: 'assistant', message: { role: 'assistant', model, usage: { input_tokens: n, output_tokens: 1 } } });
+  const old = (f) => fs.utimesSync(f, new Date(Date.now() - 70 * 60000), new Date(Date.now() - 70 * 60000));
+  for (const [a, n, model] of [['wcoldsmall', 30000, 'claude-sonnet-5-5'], ['wcoldbig', 90000, 'claude-sonnet-5-5'], ['wopus', 20000, 'claude-opus-5-5']]) {
+    const f = path.join(dir, `agent-${a}.jsonl`);
+    // a transcript also holds a record naming another model, and a synthetic one: neither counts
+    fs.writeFileSync(f, [turn(n, model), JSON.stringify({ type: 'system', message: { model: 'claude-opus-5-5', usage: { input_tokens: 1 } } }), JSON.stringify({ type: 'assistant', message: { model: '<synthetic>', usage: { input_tokens: 0 } } })].join('\n') + '\n');
+    old(f);
+  }
+  let o = r.k('context', 'wcoldsmall');
+  assert.equal(o.code, 0);
+  assert.match(o.out, /^CONTEXT wcoldsmall worker 30k .* idle 7\dm, model claude-sonnet-5-5 COLD\n/);
+  o = r.k('context', 'wcoldbig');
+  assert.equal(o.code, 3);
+  assert.match(o.out, /RETIRE\nWHY idle 7\d minutes is over cache_safe_idle_minutes 55/);
+  o = r.k('context', 'wopus');
+  assert.match(o.out, /MODEL-MISMATCH \(sonnet was meant\)/);
+  // next: a small cold worker is resumed with the cold note; a model asked for in the agent's record is the one that counts
+  const id = todo(r);
+  r.k('agent', id, 'worker', 'wcoldsmall');
+  r.k('ask', id, 'apa?', { role: 'worker', agent: 'wcoldsmall' });
+  r.k('answer', id, 'Q1', 'itu');
+  o = r.k('next').out;
+  assert.match(o, new RegExp(`DOD ${id} resume wcoldsmall \\(ctx 30k, idle 7\\dm, cache cold: the resume writes its context again\\)`));
+  fs.writeFileSync(path.join(dir, 'agent-wopus.meta.json'), JSON.stringify({ agentType: 'agent-tickets:worker', model: 'opus' }));
+  assert.doesNotMatch(r.k('context', 'wopus').out, /MODEL-MISMATCH/); // opus was asked for (an escalated worker)
+});
+
+test('T-ECON: next tells the foreman to hand over past foreman_context_soft and _hard, measured from its own transcript', () => {
+  const r = repo({ handoff_to: 'improve-agent-tickets-0132' });
+  const dir = path.join(CLAUDE, 'projects', '-x-fore');
+  fs.mkdirSync(dir, { recursive: true });
+  const turn = (n, model) => JSON.stringify({ type: 'assistant', message: { role: 'assistant', model, usage: { input_tokens: 10, cache_read_input_tokens: n, output_tokens: 1 } } });
+  const f = path.join(dir, 'sess-foreman-1.jsonl');
+  const id = todo(r);
+  r.k('agent', id, 'worker', 'wfore'); // something in flight, so session-start has something to say
+  const next = (extra = {}) => r.k('next', { env: { CLAUDE_CODE_SESSION_ID: 'sess-foreman-1', ...extra } }).out;
+  fs.writeFileSync(f, turn(100000, 'claude-sonnet-5-5') + '\n');
+  assert.doesNotMatch(next(), /HANDOFF|MODEL-MISMATCH/);
+  fs.writeFileSync(f, turn(160000, 'claude-sonnet-5-5') + '\n');
+  let o = next();
+  assert.match(o, /^HANDOFF-SOON foreman context 160k tokens is over foreman_context_soft 150k \(hard 250k\): start nothing new .* send it to the session "improve-agent-tickets-0132", and stop$/m);
+  assert.equal(o.split('\n')[0].startsWith('HANDOFF-SOON'), true);
+  fs.writeFileSync(f, turn(260000, 'claude-opus-5-5') + '\n');
+  o = next();
+  assert.match(o, /^HANDOFF-NOW foreman context 260k tokens is over foreman_context_hard 250k: overdue/m);
+  assert.match(o, /^MODEL-MISMATCH foreman: this session runs on claude-opus-5-5, models\.foreman says sonnet/m);
+  assert.equal(r.k('context', 'foreman', { env: { CLAUDE_CODE_SESSION_ID: 'sess-foreman-1' } }).code, 3);
+  // a subagent calling agt next is not measured as the foreman
+  assert.doesNotMatch(r.k('next', { role: 'worker', agent: 'wfore', env: { CLAUDE_CODE_SESSION_ID: 'sess-foreman-1' } }).out, /HANDOFF/);
+  // no transcript found: nothing is said
+  assert.doesNotMatch(r.k('next', { env: { CLAUDE_CODE_SESSION_ID: 'nobody-here' } }).out, /HANDOFF/);
+});
+
+test('T-ECON: session-start measures the foreman from the hook\'s session_id / transcript_path and is silent about it when no transcript is found', () => {
+  const r = repo({ handoff_to: 'improve-agent-tickets-0132' });
+  const dir = path.join(CLAUDE, 'projects', '-x-fore2');
+  fs.mkdirSync(dir, { recursive: true });
+  const f = path.join(dir, 'sess-hook-1.jsonl');
+  fs.writeFileSync(f, JSON.stringify({ type: 'assistant', message: { role: 'assistant', model: 'claude-sonnet-5-5', usage: { input_tokens: 10, cache_read_input_tokens: 170000, output_tokens: 1 } } }) + '\n');
+  r.k('agent', todo(r), 'worker', 'wfore2'); // work in flight, so the hook speaks
+  const ss = (inp) => {
+    const o = sh(r.dir, AGT, ['session-start'], { input: JSON.stringify({ cwd: r.dir, hook_event_name: 'SessionStart', ...inp }) });
+    assert.equal(o.code, 0, o.out);
+    return o.out.trim() ? JSON.parse(o.out).hookSpecificOutput.additionalContext : '';
+  };
+  assert.match(ss({ session_id: 'sess-hook-1' }), /^HANDOFF-SOON foreman context 170k tokens is over foreman_context_soft/m);
+  assert.match(ss({ transcript_path: f }), /^HANDOFF-SOON foreman context 170k tokens/m);
+  const none = ss({ session_id: 'no-such-session', transcript_path: path.join(dir, 'missing.jsonl') });
+  assert.match(none, /WAIT /); // the hook still speaks about the work in flight
+  assert.doesNotMatch(none, /HANDOFF|MODEL-MISMATCH/);
 });
 
 // ----- worker reuse (AGT-40..43, §119) -----
@@ -1060,7 +1160,7 @@ const fakeTranscript = (agent, tokens) => {
 };
 
 test('§119: next reuses an idle related worker, never the same one twice in a pass, else lists idle workers', () => {
-  const r = repo({ context_window: 1000, context_limit: 60, max_parallel: 20 });
+  const r = repo({ context_window: 1000, worker_context_max: 600, max_parallel: 20 });
   const a = todo(r, 'FRM-03 Formulir alamat');
   const b = todo(r, 'FRM-04 Formulir telepon');
   idleOn(r, a, 'qFrmIdle');
@@ -1069,8 +1169,8 @@ test('§119: next reuses an idle related worker, never the same one twice in a p
   const t1 = todo(r, 'FRM-05 Formulir kota', ['--related', `${a},${b}`]);
   const t2 = todo(r, 'FRM-06 Formulir pos', ['--related', a]);
   let o = r.k('next').out;
-  assert.match(o, new RegExp(`^DOD ${t1} reuse qFrmIdle from ${a} \\(ctx 12%\\)$`, 'm'));
-  assert.match(o, new RegExp(`^DOD ${t2} new \\(related worker qFrmIdle goes to ${t1} now; or wait for it, AGT-43\\)$`, 'm'));
+  assert.match(o, new RegExp(`^DOD ${t1} reuse qFrmIdle from ${a} \\(ctx 120, idle \\d+m\\)$`, 'm'));
+  assert.match(o, new RegExp(`^DOD ${t2} new model=sonnet \\(related worker qFrmIdle goes to ${t1} now; or wait for it, AGT-43\\)$`, 'm'));
   // no related worker free: new, with at most two idle workers (newest first)
   const c = todo(r, 'SLD-04 Slider harga');
   const d = todo(r, 'Halaman profil pengguna dengan foto dan riwayat pesanan lengkap');
@@ -1084,16 +1184,16 @@ test('§119: next reuses an idle related worker, never the same one twice in a p
   const n = todo(r, 'Ekspor CSV');
   o = r.k('next').out;
   const line = o.split('\n').find((l) => l.startsWith(`DOD ${n} `));
-  assert.equal(line, `DOD ${n} new | idle: qLong [${d} Halaman profil pengguna dengan foto dan…] ?%, qSld [${c} SLD] 20%`);
+  assert.equal(line, `DOD ${n} new model=sonnet | idle: qLong [${d} Halaman profil pengguna dengan foto dan…] ?, qSld [${c} SLD] 200`);
   assert.ok(line.length <= 200);
   assert.doesNotMatch(o, /qOver/);
   // agt workers: one line per worker, for every role
   o = r.k('workers', { role: 'analyst' });
   assert.equal(o.code, 0, o.out);
-  assert.match(o.out, new RegExp(`^WORKER qFrmIdle busy on ${t1} ctx 12% tickets: ${t1} FRM, ${a} FRM$`, 'm'));
-  assert.match(o.out, new RegExp(`^WORKER qOver retired ctx 70% tickets: ${e} Laporan bulanan$`, 'm'));
-  assert.match(o.out, new RegExp(`^WORKER qSld idle ctx 20% tickets: ${c} SLD$`, 'm'));
-  assert.match(o.out, new RegExp(`^WORKER qFrmBusy busy on ${b} ctx \\?% tickets: ${b} FRM$`, 'm'));
+  assert.match(o.out, new RegExp(`^WORKER qFrmIdle busy on ${t1} ctx 120 tickets: ${t1} FRM, ${a} FRM$`, 'm'));
+  assert.match(o.out, new RegExp(`^WORKER qOver retired ctx 700(, idle \\d+m)? tickets: ${e} Laporan bulanan$`, 'm'));
+  assert.match(o.out, new RegExp(`^WORKER qSld idle ctx 200(, idle \\d+m)? tickets: ${c} SLD$`, 'm'));
+  assert.match(o.out, new RegExp(`^WORKER qFrmBusy busy on ${b} ctx \\? tickets: ${b} FRM$`, 'm'));
   assert.equal(o.out.trim().split('\n').length, 5);
 });
 

@@ -26,7 +26,7 @@ agt init --language "<project language>" --fast "<fast test command>" --full "<f
 
 This creates `.agent-tickets/`: one folder per status (backlog, todo,
 in_progress, review, done), the ticket logs, `lessons.md` and
-`settings.json` (context limit, sensitive paths, test commands,
+`settings.json` (context limits in tokens, models per role, sensitive paths, test commands,
 parallel work), and commits it on the main branch. After that each land
 commits the board with its merge, and Claude runs `agt commit-board` once per
 batch for the rest. Then talk to Claude about what you want built.

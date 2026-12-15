@@ -93,8 +93,8 @@ ticket log, pemeriksaan label).
 | worker report | Satu baris status penutup kerja worker, ditambah paling banyak tiga baris catatan | REC-9 |
 | lessons | Pelajaran umum dari worker yang pernah terjebak dan menemukan jalan keluarnya, di `lessons.md` | REC-5 |
 | worker reuse | Memakai lagi worker yang sudah mengerjakan sebuah tiket untuk tiket yang berhubungan | AGT-40 |
-| context limit | Batas konteks subagent saat akan dipakai lagi; project settings, bawaan 50% dari jendela konteks 1.000.000 token (§120) | AGT-45, SET-1 |
-| retire | Subagent di atas context limit berhenti dipakai dan diganti agent baru | AGT-45 |
+| context limit | Batas konteks per peran, dalam jumlah token, saat agent akan dipakai lagi (subagent) atau terus bekerja (foreman); project settings, bawaan 150.000 token (foreman: lunak 150.000, keras 250.000) | AGT-45, SET-1 |
+| retire | Subagent di atas context limit, atau cache-nya dingin dan besar, berhenti dipakai dan diganti agent baru | AGT-45 |
 | worker boundaries | Yang tidak boleh dilakukan worker | AGT-27 |
 | prerequisite | Sesuatu yang harus masuk main lebih dulu sebelum sebuah tiket bisa dikerjakan | DOD-19 |
 | reminder | Satu baris penutup setiap pesan foreman selama ada pertanyaan yang belum dijawab, menyebut id butir yang menahan pekerjaan | OWN-14 |
@@ -175,7 +175,8 @@ ticket log, pemeriksaan label).
 | AGT-F15 | Semua tiket sebuah milestone `done` (tiket `cancel` tidak dihitung) | Full tests berjalan secara mekanis; foreman membuka milestone gate ke owner | MIL-12, TEST-8 |
 | AGT-F16 | Banyak tiket masuk main sejak full tests terakhir yang hijau | Menawarkan full tests ke owner, dengan menyebut jumlahnya | TEST-9 |
 | AGT-F17 | Error di full tests | Meminta analyst menulis tiket bug | TEST-10 |
-| AGT-F18 | Akan memakai lagi seorang subagent | Memeriksa konteksnya; di atas context limit, subagent itu retire | AGT-45 |
+| AGT-F18 | Akan memakai lagi seorang subagent | Memeriksa konteksnya dan jeda sejak request terakhirnya; di atas context limit, atau dingin dan besar, subagent itu retire | AGT-45, AGT-45b |
+| AGT-F24 | `agt next` menyebut konteks foreman sendiri di atas batas lunak atau keras | Tidak mengambil tiket baru, menunggu agent yang bekerja selesai, menulis handoff, mengirimnya ke sesi lain, lalu berhenti | AGT-45a |
 | AGT-F19 | Worker berputar di kegagalan yang sama dua atau tiga kali | Mengutus worker baru, kecuali setelah dua penolakan atau dua timeout tes, yang diputuskan owner | AGT-44, TEST-15 |
 | AGT-F20 | Ada pertanyaan yang belum dijawab owner | Menutup setiap pesan dengan reminder satu baris yang menyebut id butir yang menahan pekerjaan | OWN-14, OWN-20 |
 | AGT-F22 | Analyst menulis tiket ke `backlog` dari permintaan owner yang tidak menyebut milestone | Menawarkan milestone ke owner sekali per permintaan, dengan sarannya (permintaan besar: rencana milestone-nya), juga bila owner berkata "langsung kerjakan saja"; owner memilih: meminta analyst memasukkan tiketnya ke `todo`; owner belum tahu atau tidak menjawab: tiket tetap di `backlog` | MIL-8, LIFE-T2 |
@@ -377,14 +378,38 @@ belajar dari nol.
 ### 2.6 Context limit
 
 - **AGT-45.** Setiap subagent (worker, reviewer, analyst) yang konteksnya di
-  atas context limit saat akan dipakai lagi retire dan diganti agent baru.
-- **AGT-46.** Foreman menghitungnya dari pemakaian token di transkrip subagent
-  itu.
+  atas context limit perannya saat akan dipakai lagi retire dan diganti agent
+  baru.
+- **AGT-45a.** Foreman memantau konteksnya sendiri: `agt next` mengukurnya
+  dari transkrip sesi foreman. Di atas batas lunak ia tidak mengambil tiket
+  baru, menunggu agent yang bekerja selesai dan menangani laporannya, lalu
+  menulis handoff dan mengirimnya ke sesi lain yang disiapkan owner; di atas
+  batas keras peringatannya mendesak. Agent yang sedang bekerja tidak pernah
+  dihentikan paksa.
+- **AGT-45b.** Subagent yang jeda sejak request terakhirnya melewati
+  `cache_safe_idle_minutes` (cache prompt satu jam sudah habis) retire bila
+  konteksnya di atas `cold_retire_min_tokens`; yang lebih kecil dipakai lagi
+  dan barisnya menyebut cache-nya dingin. Foreman boleh memakai lagi agent
+  dingin bila jedanya karena koneksi terputus.
+- **AGT-46.** Foreman menghitungnya dari pemakaian token di transkrip agent
+  itu: request assistant terakhir (input, cache creation, cache read).
 - **AGT-47.** Pemeriksaan dilakukan di antara tiket atau review round, tidak
   di tengah pekerjaan: subagent yang masih bekerja dibiarkan selesai meski
   melewati batasnya, baru sesudah itu ia retire.
-- **AGT-48.** Angka context limit adalah project settings, bawaan 50% dari
-  jendela konteks model, bawaan 1.000.000 token (SET-1, §114, §120).
+- **AGT-48.** Angka context limit adalah project settings dalam jumlah token:
+  `foreman_context_soft` 150.000, `foreman_context_hard` 250.000,
+  `worker_context_max`, `reviewer_context_max`, `analyst_context_max` masing-masing
+  150.000, `cache_safe_idle_minutes` 55, `cold_retire_min_tokens` 60.000
+  (SET-1). `context_window` (1.000.000) hanya dasar persentase yang
+  ditampilkan.
+- **AGT-48a.** Model tiap peran adalah project settings `models` (SET-6):
+  foreman `sonnet`, worker `sonnet`, reviewer `opus`, analyst `opus`, dan
+  `worker_escalated` `opus`. File agent membawa model yang sama; baris `agt
+  next` untuk agent baru menyebut `model=<m>` yang dipakai foreman pada
+  panggilan Agent. Worker eskalasi selalu agent baru (cache terikat model),
+  atas pertimbangan foreman dari laporan reviewer. `agt next` memberi
+  `MODEL-MISMATCH` bila model yang berjalan (transkrip) lain dari yang
+  dimaksud (catatan agent, atau `models`).
 
 **Alasan.** Pemeriksaan di antara pekerjaan tidak memotong hasil kerja siapa
 pun.
@@ -1141,11 +1166,12 @@ nilai itu disebut di aturannya.
 
 | Id | Setting | Bawaan | Dipakai di | Sebutan |
 |---|---|---|---|---|
-| SET-1 | Context limit | 50% dari 1.000.000 token | AGT-45 sampai AGT-48 | "project settings, bawaan 60%"; diubah owner menjadi 80% dan jendela 1 juta (§114), lalu 50% (§120) |
+| SET-1 | Context limit per peran, dalam token (`foreman_context_soft/_hard`, `worker_/reviewer_/analyst_context_max`), `cache_safe_idle_minutes`, `cold_retire_min_tokens`, `handoff_to` | 150.000 / 250.000 / 150.000 ×3 / 55 / 60.000 / kosong | AGT-45 sampai AGT-48 | "project settings, bawaan 60%"; diubah owner menjadi 80% dan jendela 1 juta (§114), lalu 50% (§120), lalu token per peran (token economy, 2026-12-16) |
 | SET-2 | Batas jumlah lessons di `lessons.md` | belum ditetapkan | REC-8 | "batas jumlah (project settings)" |
 | SET-3 | Bahasa proyek (isi tiket, ticket record, code labels) | belum ditetapkan | OWN-17 | "ditetapkan sebagai project settings" |
 | SET-4 | Sensitive paths | belum ditetapkan; contoh jenisnya: uang, login, hak akses, data yang tidak bisa dipulihkan | REV-17, REV-18, DOD-29 | Disebut "ditetapkan proyek", tidak disebut "project settings" |
 | SET-5 | Ambang waktu fast tests | belum ditetapkan | TEST-1 | Disebut "ambang waktu proyek", tidak disebut "project settings" |
+| SET-6 | Model per peran (`models`) | foreman `sonnet`, worker `sonnet`, worker_escalated `opus`, reviewer `opus`, analyst `opus` | AGT-48a | Keputusan owner, token economy 2026-12-16 |
 
 ## 11. Open items
 

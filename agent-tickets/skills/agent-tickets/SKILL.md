@@ -84,8 +84,11 @@ memory.
 | `SPLIT <id>: ...` | Brief the analyst to split it, with the worker's reason |
 | `REEXAMINE <id>: ...` | The owner cancelled a ticket `<id>` waits on; `<id>` stays blocked (§112). Brief the analyst: job `reexamine` ticket `<id>`, the cancelled blocker and the owner's cancel words from the line. On its report: `BLOCKER-DROPPED` needs nothing; for `AMEND-NEEDED` and `PROPOSE-CANCEL` the analyst has run `agt reexamined`, and `next` says `OWNER <id> reexamine` |
 | `START <id>` | `agt start <id>`; `next` then says `WORK` |
-| `DOD <id> <how>` | Dispatch a worker for the DoD stage. `reuse X from T (ctx N%)`: send the job to X, an idle worker of the related ticket T, under the context limit. `related worker X is busy` (or `goes to <id> now`): wait for X, or a new worker if speed matters more (the ticket blocks others, or the owner waits for it). `new \| idle: X [<id> <part>, ...] N%, ...`: no related worker is free; you choose: reuse X when it served the same business part (the rule-code prefix or title shows it), else a new worker. `agt workers` lists every worker, what it served and its context |
-| `RETIRE <role> <agent>` | That agent is over the context limit: its line says `new`; for a reviewer record with `--retire` |
+| `DOD <id> <how>` | Dispatch a worker for the DoD stage. `reuse X from T (ctx 87k, idle 12m)`: send the job to X, an idle worker of the related ticket T, under its token maximum. `related worker X is busy` (or `goes to <id> now`): wait for X, or a new worker if speed matters more (the ticket blocks others, or the owner waits for it). `new \| idle: X [<id> <part>, ...] N%, ...`: no related worker is free; you choose: reuse X when it served the same business part (the rule-code prefix or title shows it), else a new worker. `agt workers` lists every worker, what it served and its context |
+| `RETIRE <role> <agent>` | That agent is over its role's token maximum (`worker_context_max`, ...), or its prompt cache is cold (idle past `cache_safe_idle_minutes`) and it holds more than `cold_retire_min_tokens`: its line says `new`; for a reviewer record with `--retire` |
+| `HANDOFF-SOON` / `HANDOFF-NOW` | Your own context is past `foreman_context_soft` / `foreman_context_hard` (first lines of `agt next`). Start nothing new, wait for the agents at work, then hand over (below). Never stop an agent at work |
+| `MODEL-MISMATCH <role> <agent>` | The agent ran on another model than was meant (its record, else `models.<role>`); for `foreman`, the owner's session runs on another model than `models.foreman`: say so to the owner, only they change it |
+| `NOTE ...` | A settings.json remark (an old key); tell the owner once |
 | `FULLTESTS <ms>` | The landing that reached `<ms>` could not run its full tests (no `full_test_command`, a run cut short): fix the setting if needed, then `agt fulltest <ms>` (in the background; it is long) |
 | `GATE <ms>` | Open the milestone gate with the owner (below) |
 | `BUGS <ms>` | Brief the analyst for one bug ticket per error, in `<ms>`, with the log path from the line and the output of `agt fulltest --since` |
@@ -103,6 +106,15 @@ side within `max_parallel`.
 
 - **Dispatch**: the Agent tool, `subagent_type` `agent-tickets:worker`,
   `agent-tickets:reviewer` or `agent-tickets:analyst`, in the background.
+  A line that says `new model=<m>` is dispatched with that `model` on the
+  Agent call (the settings `models`; the agents' own files carry the same
+  defaults). The one case that differs is yours to judge: a worker for a
+  ticket the reviewers rejected for a mistake in its logic, or that is
+  complex or security-sensitive, goes out as a **new** worker with
+  `model: <models.worker_escalated>` (opus) and a short handoff of what the
+  reviewers found and what was tried. Never change an agent's model by
+  resuming it: the cache belongs to the model. Back to the default model for
+  the next ticket.
   **Resume**: SendMessage to the agent id.
 - **Record every dispatch and every resume at once**:
   `agt agent <id> worker|reviewer <agentId>` (`agt agent - analyst <agentId>`
@@ -113,10 +125,26 @@ side within `max_parallel`.
   reviewer).
   <!-- Assumption M37GQW: OPEN-13. A worker or reviewer that cannot be resumed any more (its session ended) is replaced by a new agent the way a retired one is; for a reviewer, agt agent --retire. -->
 - Never send a job to an agent that a `WAIT` line shows at work.
-- **Context limit**: `agt next` measures every agent it suggests resuming and
-  prints `RETIRE` above the limit. Before resuming the analyst, run
-  `agt context <agentId>`; `RETIRE`: dispatch a new analyst. Check only
-  between jobs; an agent at work finishes first.
+- **Context limits** (tokens, per role; settings `worker_context_max`,
+  `reviewer_context_max`, `analyst_context_max`, defaults 150000):
+  `agt next` measures every agent it suggests resuming and prints `RETIRE`
+  above the maximum, or when its cache is cold (idle over
+  `cache_safe_idle_minutes`, 55) and it holds more than
+  `cold_retire_min_tokens` (60000); a small cold agent is resumed, its line
+  says the cache is cold. If you know the gap came from a lost connection
+  and not from waiting, a cold agent may still be resumed. Before resuming
+  the analyst, run `agt context <agentId>`; `RETIRE`: dispatch a new
+  analyst. Check only between jobs; an agent at work finishes first (its
+  `WAIT` line shows its size).
+- **Your own context**: `agt next` measures this session too
+  (`foreman_context_soft` 150000, `foreman_context_hard` 250000).
+  `HANDOFF-SOON`: start nothing new; let the agents at work finish and
+  handle their reports. With no `WAIT` line left, write the handoff and
+  send it to the session `handoff_to` names (or to the one the owner
+  names), then stop. The handoff holds: what you know that the board does
+  not say (the owner's wishes in this conversation, decisions, worries),
+  what is in flight, what to do first. The board itself (`agt status`,
+  `agt next`, `agt questions`) is the rest; the new session starts there.
 - **One analyst per session**: dispatch it once, resume it for every later
   request.
 

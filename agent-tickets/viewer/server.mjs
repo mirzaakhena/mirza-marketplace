@@ -120,7 +120,7 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1, lan = false,
     dashCache.set(p.name, { sig, data: d });
     // What waits for the owner follows the label scan, not only the board.
     const o = ownerPart(questionRows(p));
-    return { ...d, now: Date.now(), summary: { ...d.summary, ...o.summary }, waiting: o.waiting, agents: agentsPart(agentRows(p, state(p))) };
+    return { ...d, now: Date.now(), summary: { ...d.summary, ...o.summary }, waiting: o.waiting, agents: agentsPart(agentRows(p, state(p)), d.agentStats) };
   }
   // The replay's whole history (F34): read only when a page asks for it,
   // and again only when a board file changed.

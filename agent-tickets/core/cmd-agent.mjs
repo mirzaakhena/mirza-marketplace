@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import * as B from './board.mjs';
 import { stateOf, pausedBoard, pauseTicket, atWork } from './state.mjs';
-import { measure, findTranscript } from './context.mjs';
+import { measure, measureForeman, findTranscript, tok } from './context.mjs';
 import { guardDecision, ROLE_OF_TYPE } from './roles.mjs';
 import { recordStop } from './cmd-dod.mjs';
 import { die, parseArgs } from './util.mjs';
@@ -101,13 +101,23 @@ export function release(argv) {
 }
 
 export function context(argv) {
-  const { pos, opt } = parseArgs(argv, { values: ['transcript'] });
-  const id = pos[0] || die('usage: agt context <agentId> [--transcript <file>]');
+  const { pos, opt } = parseArgs(argv, { values: ['transcript', 'role'] });
+  const id = pos[0] || die('usage: agt context <agentId> [--role worker|reviewer|analyst] [--transcript <file>]   |   agt context foreman');
   const board = B.openBoard();
+  // T-ECON: the foreman's own context, from its session transcript.
+  if (id === 'foreman') {
+    const f = measureForeman(board, {});
+    if (!f) die('no transcript found for this session (CLAUDE_CODE_SESSION_ID is not set, or its file is not under ~/.claude/projects)', 2);
+    console.log(`CONTEXT foreman ${tok(f.tokens)} tokens (${f.tokens}/${board.settings.context_window}), soft ${tok(f.soft)}, hard ${tok(f.hard)}, model ${f.model || '?'} ${f.level === 'ok' ? 'OK' : f.level === 'soft' ? 'HANDOFF-SOON' : 'HANDOFF-NOW'}${f.mismatch ? ` MODEL-MISMATCH (models.foreman ${f.wanted})` : ''}\nTRANSCRIPT ${f.file}`);
+    if (f.level !== 'ok') process.exitCode = 3;
+    return;
+  }
+  if (opt.role && !['worker', 'reviewer', 'analyst'].includes(opt.role)) die('--role is worker, reviewer or analyst');
   const file = opt.transcript || findTranscript(id);
   if (!file || !fs.existsSync(file)) die(`no transcript found for agent ${id} (looked under ${process.env.AGT_CLAUDE_DIR || '~/.claude'}/projects)`, 2);
-  const m = measure(board, id, file) || die(`the transcript ${file} has no token use yet`, 2);
-  console.log(`CONTEXT ${id} ${m.pct}% (${m.tokens}/${m.window} tokens, limit ${m.limit}%) ${m.retire ? 'RETIRE' : 'OK'}\nTRANSCRIPT ${file}`);
+  const m = measure(board, id, file, opt.role || null) || die(`the transcript ${file} has no token use yet`, 2);
+  const flag = m.retire ? 'RETIRE' : m.cold ? 'COLD' : 'OK';
+  console.log(`CONTEXT ${id} ${m.role} ${tok(m.tokens)} tokens (${m.tokens}/${m.window}, ${m.pct}%), max ${tok(m.max)}, idle ${m.idle}m, model ${m.model || '?'} ${flag}${m.mismatch ? ` MODEL-MISMATCH (${m.wanted} was meant)` : ''}${m.retire ? `\nWHY ${m.why}` : ''}\nTRANSCRIPT ${file}`);
   if (m.retire) process.exitCode = 3;
 }
 

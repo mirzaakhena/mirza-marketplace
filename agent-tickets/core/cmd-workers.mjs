@@ -3,7 +3,7 @@
 // `agt workers` and the DOD/WORK lines of `agt next`.
 import * as B from './board.mjs';
 import { stateOf } from './state.mjs';
-import { measure } from './context.mjs';
+import { measure, tok, ctxText } from './context.mjs';
 
 // A ticket in a few words: its id and the prefix of the first rule code in
 // its title (FRM-03 gives FRM), else its title cut to 40 characters.
@@ -23,7 +23,7 @@ export function ticketTag(t) {
 // Every worker recorded on any ticket, newest activity first:
 // { agent, tickets: [ticket, newest first], last, busyOn, retired, m }.
 // measure(agent) is the caller's (memoised) measure.
-export function workerIndex(board, measureOf = (a) => measure(board, a)) {
+export function workerIndex(board, measureOf = (a, role) => measure(board, a, undefined, role)) {
   const all = B.loadAll(board);
   const byId = new Map(all.map((t) => [t.id, t]));
   const ws = new Map();
@@ -45,7 +45,7 @@ export function workerIndex(board, measureOf = (a) => measure(board, a)) {
     if (s.working && s.actor === 'worker' && s.worker) busy.set(s.worker, t.id);
   }
   return [...ws.values()].map((w) => {
-    const m = measureOf(w.agent);
+    const m = measureOf(w.agent, 'worker');
     return {
       agent: w.agent,
       tickets: [...w.at.entries()].sort((a, b) => b[1].localeCompare(a[1])).map(([id]) => byId.get(id)),
@@ -57,7 +57,7 @@ export function workerIndex(board, measureOf = (a) => measure(board, a)) {
   }).sort((a, b) => b.last.localeCompare(a.last) || a.agent.localeCompare(b.agent));
 }
 
-export const ctxOf = (w) => (w.m ? `${w.m.pct}%` : '?%');
+export const ctxOf = (w) => (w.m ? tok(w.m.tokens) : '?');
 export const isFree = (w) => !w.busyOn && !w.retired;
 
 // `agt workers`: one line per worker, nothing else.
@@ -67,6 +67,6 @@ export function workers() {
   if (!list.length) return console.log('NO-WORKERS no worker is recorded on this board');
   for (const w of list) {
     const how = w.busyOn ? `busy on ${w.busyOn}` : w.retired ? 'retired' : 'idle';
-    console.log(`WORKER ${w.agent} ${how} ctx ${ctxOf(w)} tickets: ${w.tickets.map(ticketTag).join(', ')}`);
+    console.log(`WORKER ${w.agent} ${how} ctx ${ctxOf(w)}${w.m && !w.busyOn ? `, idle ${w.m.idle}m${w.m.cold ? ' (cold)' : ''}` : ''} tickets: ${w.tickets.map(ticketTag).join(', ')}`);
   }
 }

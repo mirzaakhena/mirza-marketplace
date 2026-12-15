@@ -116,7 +116,7 @@ export const sessionStart = () => quietly(async (inp) => {
     if (/settings\.json/.test(m) && !/^no board here/.test(m)) say(`agent-tickets: the board here cannot be read. ${m}`);
     return;
   }
-  const live = nextLines(board).filter((l) => !/^(START|OWNER|BUSY|IDLE|OFFER-FULLTESTS|LESSONS-FULL)\b/.test(l));
+  const live = nextLines(board, { session: inp.session_id, transcript: inp.transcript_path }).filter((l) => !/^(START|OWNER|BUSY|IDLE|OFFER-FULLTESTS|LESSONS-FULL)\b/.test(l));
   let owner = 0;
   let split = '';
   try {
