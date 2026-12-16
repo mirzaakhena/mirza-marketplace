@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import * as B from './board.mjs';
 import * as T from './ticket.mjs';
 import * as L from './labels.mjs';
+import * as QF from './questions.mjs';
 import { stateOf, blockers, cancelledBlockers, pausedBoard } from './state.mjs';
 import { role, ownTicket } from './roles.mjs';
 import { labelAnswers, textArg, gateConditions } from './cmd-board.mjs';
@@ -46,9 +47,10 @@ export function seal(board, t, by) {
 // ----- ask (LIFE-T4, LIFE-T13) -----
 
 export function ask(argv) {
-  const { pos, opt } = parseArgs(argv, { values: ['gap'] });
+  const { pos, opt } = parseArgs(argv, { values: ['gap', 'detail'] });
   const board = B.openBoard();
-  const text = T.oneLine(pos.slice(1).join(' ')) || die('usage: agt ask <id> "<question>" [--gap <labelId>]');
+  const text = T.oneLine(pos.slice(1).join(' ')) || die('usage: agt ask <id> "<question>" [--detail "<situation, options, recommendation>"|-] [--gap <labelId>]');
+  const detail = opt.detail === undefined ? '' : textArg(opt.detail);
   B.withLock(board, 'board', () => {
     const t = B.get(board, pos[0]);
     ownTicket(board, t);
@@ -57,16 +59,91 @@ export function ask(argv) {
     } else if (t.status === 'in_progress') {
       // DOD-18: in the work stage only a Gap about money, data or access waits for the owner.
       if (!opt.gap) die('in the work stage a business choice inside the ticket becomes an Assumption label and work goes on (LBL-20); only a Gap about money, data or access waits for the owner: write the Gap label in the code, then agt ask <id> "<question>" --gap <its id> (DOD-18)');
-      if (!new RegExp(`^[${'0123456789ABCDEFGHJKMNPQRSTVWXYZ'}]{6}$`).test(opt.gap)) die(`--gap takes the 6-character id of the Gap label`);
     } else die(`${t.id} is in ${t.status}; questions are asked in the DoD stage (todo) or, for a Gap, in in_progress`);
+    if (opt.gap !== undefined && !QF.QID.test(opt.gap)) die(`--gap takes the 6-character id of the Gap label`);
+    // §126, OWN-21: the text goes to questions/<id>; the ticket gets a reference.
+    // Assumption H4T6XB: a Gap whose question is on the board already (the
+    // foreman recorded it, or another ticket asked it) is not written again:
+    // the ticket waits on that file and joins its tickets. An answered one
+    // is refused with the answer, since there is nothing left to wait for.
+    let file = opt.gap ? QF.find(board, opt.gap) : null;
+    if (file && file.answered) die(`question ${file.id} is answered already: ${file.answer}. Write the Decision label (LBL-8); the ticket waits for nothing`);
     const qs = T.questions(t);
+    if (file && qs.some((q) => q.status === 'open' && QF.refOf(q) === file.id)) die(`${t.id} waits on question ${file.id} already`);
+    if (file) QF.addTickets(board, file, [t.id]);
+    else file = QF.create(board, { text, detail, gap: opt.gap || null, tickets: [t.id] });
     const n = qs.reduce((m, q) => Math.max(m, q.n), 0) + 1;
-    qs.push({ n, status: 'open', text: opt.gap ? `${text} (Gap ${opt.gap})` : text, sub: [] });
+    qs.push({ n, status: 'open', text: QF.refText(file.id), sub: [] });
     T.writeQuestions(t, qs);
     B.save(board, t);
-    B.log(board, t.id, 'question', { n, gap: opt.gap });
-    say(`ASKED ${t.id} Q${n}: the ticket waits for the owner's answer; the foreman brings it (agt questions)`);
+    B.log(board, t.id, 'question', { n, id: file.id, gap: opt.gap });
+    say(`ASKED ${t.id} Q${n} question ${file.id}: the ticket waits for the owner's answer; the foreman brings it (agt questions)`, `FILE ${file.file}`);
   });
+}
+
+// ----- question: record, read, link to tickets (§126) -----
+
+const QUESTION_USAGE = 'usage: agt question new "<question>" [--detail "<situation, options, recommendation>"|-] [--gap <labelId>]  |  agt question ls  |  agt question show <id>  |  agt question ticket <id> <ticket...>|none --words "<owner\'s words>"';
+export function question(argv) {
+  const { pos, opt } = parseArgs(argv, { values: ['gap', 'detail', 'words'] });
+  const board = B.openBoard();
+  const [sub, ...rest] = pos;
+  if (sub === 'ls' || sub === undefined) {
+    const all = QF.loadAll(board);
+    return say(...(all.length ? all.map((q) => `${q.id} [${QF.stateWord(q)}] ${q.text}`) : ['NONE']));
+  }
+  if (sub === 'show') {
+    const q = QF.find(board, rest[0]) || die(`no question ${rest[0] || '<id>'} (agt question ls)`);
+    return say(`QUESTION ${q.id}: ${QF.stateText(q)}`, `FILE ${q.file}`, q.text, q.detail, q.answer ? `Owner's answer: ${q.answer}` : null);
+  }
+  if (sub === 'new') {
+    ownerOnly('a question from the conversation');
+    const text = T.oneLine(rest.join(' ')) || die(QUESTION_USAGE);
+    const detail = opt.detail === undefined ? '' : textArg(opt.detail);
+    return B.withLock(board, 'board', () => {
+      let gap = null;
+      if (opt.gap !== undefined) {
+        const c = L.check(board.root, { answered: labelAnswers(board) });
+        const l = c.queue.find((x) => x.id === opt.gap && x.kind === 'Gap');
+        if (!l) die(`no open Gap label ${opt.gap} in the code of the main tree (agt labels): --gap names an existing, unanswered Gap; leave it out for a question with no code`);
+        const asked = gapQuestion(board, opt.gap);
+        if (asked) die(`Gap ${opt.gap} is asked already as ${asked.t.id} Q${asked.q.n}; answer that one`);
+        gap = opt.gap;
+      }
+      const q = QF.create(board, { text, detail, gap });
+      say(`QUESTION ${q.id} recorded: it waits for the owner's answer (agt questions)`, `FILE ${q.file}`);
+    });
+  }
+  if (sub === 'ticket') {
+    ownerOnly('whether an answer becomes a ticket');
+    const [id, ...ids] = rest;
+    if (!id || !ids.length) die(QUESTION_USAGE);
+    return B.withLock(board, 'board', () => {
+      const q = QF.find(board, id) || die(`no question ${id} (agt question ls)`);
+      if (!q.answered) die(`question ${id} is not answered yet: the answer comes first (agt answer ${id} "<owner's words>")`);
+      // Assumption N6RC3J: §126. "none" is the owner's decision, so it needs
+      // their words; linking tickets that exist does not. A link adds to the
+      // tickets named before and takes a "none" back.
+      if (ids.length === 1 && ids[0] === 'none') {
+        const said = words(opt);
+        if (q.live.length) die(`question ${id} has ticket ${q.live.join(', ')} already; cancel a ticket the owner no longer wants (agt cancel)`);
+        QF.setNone(board, q);
+        B.boardLog(board, 'question-ticket', { id, none: true, words: said });
+        // No ticket means no worker who would write the Decision label (LBL-8).
+        const gap = q.gap && L.scan(board.root).labels.find((l) => l.id === id && l.kind === 'Gap');
+        return say(`QUESTION ${id}: no ticket needed`, gap ? `DECISION-DUE ${id}: the Gap label still stands at ${gap.at}, and no ticket will replace it with its Decision label (LBL-8): tell the owner, or have a light ticket write it` : null);
+      }
+      const found = ids.flatMap((x) => x.split(',')).filter(Boolean).map((x) => {
+        const t = B.findTicket(board, x);
+        if (t.status === 'cancel') die(`${t.id} is cancelled: it cannot hold the answer of question ${id}; name a ticket that will be worked, or write a new one`);
+        return t.id;
+      });
+      QF.addTickets(board, q, found);
+      B.boardLog(board, 'question-ticket', { id, tickets: found, words: opt.words ? T.oneLine(opt.words) : undefined });
+      say(`QUESTION ${id}: ticket ${q.tickets.join(', ')}`);
+    });
+  }
+  die(QUESTION_USAGE);
 }
 
 // ----- questions: one list for the owner, each item by its id (OWN-10, OPEN-7, §121) -----
@@ -92,15 +169,26 @@ export function ownerItems(board, c = L.check(board.root, { answered: labelAnswe
   const items = [];
   const queued = new Map(c.queue.map((l) => [l.id, l]));
   const merged = new Set();
+  // §126: a question file is one item, whichever tickets wait on it.
+  const files = QF.loadAll(board);
+  const fileIds = new Set(files.map((f) => f.id));
+  const waiters = new Map();
+  const bornFree = new Set(B.readBoardLog(board).filter((e) => e.event === 'question-new' && !e.tickets).map((e) => e.id));
   for (const t of B.loadAll(board, ['backlog', 'todo', 'in_progress', 'review'])) {
     const s = stateOf(board, t);
     for (const q of s.openQuestions) {
+      const fid = QF.refOf(q);
+      if (fid && fileIds.has(fid)) {
+        (waiters.get(fid) || waiters.set(fid, []).get(fid)).push({ t, n: q.n });
+        continue;
+      }
       const ref = `Q:${t.id}:${q.n}`;
-      const head = `${t.id} Q${q.n} [${t.status === 'todo' ? 'DoD stage' : 'work stage'}] ${q.text}`;
+      const gone = fid ? ` (its file is MISSING in .agent-tickets/questions/: restore it, or answer ${t.id} Q${q.n} and the words close the entry)` : '';
+      const head = `${t.id} Q${q.n} [${t.status === 'todo' ? 'DoD stage' : 'work stage'}] ${q.text}${gone}`;
       const g = gapOf(q);
       const l = g && !merged.has(g) ? queued.get(g) : null;
       if (!l) {
-        items.push({ id: `${t.id} Q${q.n}`, ref, holds: true, ticket: t.id, title: t.title, q: q.n, ask: q.text, text: head });
+        items.push({ id: `${t.id} Q${q.n}`, ref, holds: true, ticket: t.id, title: t.title, q: q.n, ask: `${q.text}${gone}`, text: head });
         continue;
       }
       merged.add(g);
@@ -114,7 +202,33 @@ export function ownerItems(board, c = L.check(board.root, { answered: labelAnswe
     if (s.owner === 'reexamine') choice(`O:${t.id}:reexamine:${s.need}`, reexamineText(t, s));
     if (s.owner === 'raised-dod') choice(`O:${t.id}:raised-dod:${s.need}`, `${t.id} the reviewer of this raised light ticket finds its DoD wrong: agt owner ${t.id} keep --words "..." or agt amend`);
   }
-  for (const l of c.queue) if (!merged.has(l.id)) items.push({ id: l.id, ref: `L:${l.id}`, holds: false, label: l, text: `${l.kind} ${l.id} ${l.at} ${l.text}` });
+  const labelAt = new Map(c.labels.filter((l) => l.kind === 'Gap').map((l) => [l.id, l.at]));
+  // Assumption C8WY5E: §126, OWN-25. A question a ticket waits on holds
+  // work; another unanswered one waits for the owner without holding any; an
+  // answered one stays listed until it has a ticket or the owner said none.
+  // A Gap label with a question file is that one item, never a second.
+  for (const f of files) {
+    const w = waiters.get(f.id) || [];
+    // An entry still open in a ticket keeps its question listed, whatever the
+    // file says (an answer written by hand or cut off half way).
+    const state = w.length ? 'waiting' : QF.stateWord(f);
+    if (state === 'ticketed' || state === 'no-ticket') continue;
+    // Assumption T5GX9R: §126, LIFE-T27. An unanswered question asked only
+    // by tickets the owner cancelled (or that are gone) leaves the list with
+    // them; its file stays. One recorded from the conversation, or about a
+    // Gap that still stands in main's code, was never theirs alone and stays.
+    if (state === 'waiting' && !w.length && f.tickets.length && !f.live.length && !bornFree.has(f.id) && !(f.gap && queued.has(f.id))) continue;
+    const first = w[0];
+    const at = f.gap ? labelAt.get(f.id) || null : null;
+    const on = w.map((x) => `${x.t.id} Q${x.n} [${x.t.status === 'todo' ? 'DoD stage' : 'work stage'}]`).join(', ');
+    items.push({
+      id: f.id, ref: `N:${f.id}`, file: f, state, holds: state === 'waiting' && w.length > 0,
+      ticket: first ? first.t.id : null, title: first ? first.t.title : null, q: first ? first.n : null,
+      gap: f.gap ? f.id : null, at, ask: f.text,
+      text: `${on ? `${on} ` : ''}${f.text}${state === 'to-ticket' ? ` => ${f.answer}` : ''}${w.length && f.answered ? ` (its file holds an answer already: ${f.answer}; agt answer ${f.id} "<owner's words>" closes the ticket's entry)` : ''}${at ? `; the Gap label stands at ${at}` : ''}`,
+    });
+  }
+  for (const l of c.queue) if (!merged.has(l.id) && !fileIds.has(l.id)) items.push({ id: l.id, ref: `L:${l.id}`, holds: false, label: l, text: `${l.kind} ${l.id} ${l.at} ${l.text}` });
   const blog = B.readBoardLog(board);
   for (const m of B.milestones(board).filter((x) => x.reached && !x.passed)) {
     const cond = gateConditions(board, m, c, blog);
@@ -154,13 +268,19 @@ export function choiceWords(on, { id, title, stage = 'work stage', why = '', can
   return who;
 }
 
-// Assumption PG5BBP: the owner's list in two groups. "Holds work": the
-// owner's choices and the open ticket questions (a Gap asked in a ticket
-// with them), since a ticket waits on each. "To review": the open owner
-// queue in the code (an Assumption, a Recommendation, a Gap not asked in a
-// ticket), which holds no ticket, and a milestone gate waiting for the
-// owner (23JXDZ).
-export const ownerGroups = (items) => ({ holds: items.filter((it) => it.holds), review: items.filter((it) => !it.holds) });
+// Assumption PG5BBP: the owner's list in groups, in the order it is shown
+// (§126): "holds" (the owner's choices and the open questions a ticket waits
+// on), "waiting" (open questions no ticket waits on), "toTicket" (answered,
+// not yet a ticket and not said to need none), and "review" (the open owner
+// queue in the code: an Assumption, a Recommendation, a Gap nobody asked;
+// and a milestone gate waiting for the owner, 23JXDZ).
+export const groupOf = (it) => (it.holds ? 'holds' : !it.file ? 'review' : it.state === 'to-ticket' ? 'toTicket' : 'waiting');
+export const ownerGroups = (items) => {
+  const g = { holds: [], waiting: [], toTicket: [], review: [] };
+  for (const it of items) g[groupOf(it)].push(it);
+  return g;
+};
+export const groupCounts = (g) => `${g.holds.length} hold work${g.waiting.length ? `, ${g.waiting.length} more waiting for an answer` : ''}${g.toTicket.length ? `, ${g.toTicket.length} answered and not yet a ticket` : ''}, ${g.review.length} to review`;
 
 // The open ticket question that asks about Gap <id> (agt ask --gap), if any.
 export function gapQuestion(board, id) {
@@ -182,12 +302,14 @@ export function questions() {
   const board = B.openBoard();
   const items = ownerItems(board);
   if (!items.length) return say('NONE');
-  const { holds, review } = ownerGroups(items);
+  const { holds, waiting, toTicket, review } = ownerGroups(items);
   say(
     ...(holds.length ? [`HOLDS WORK ${holds.length}: a ticket waits on each; put these to the owner first`, ...holds.map(itemLine)] : []),
+    ...(waiting.length ? [`WAITING FOR YOUR ANSWER ${waiting.length}: questions no ticket waits on`, ...waiting.map(itemLine)] : []),
+    ...(toTicket.length ? [`ANSWERED, NOT YET A TICKET ${toTicket.length}: record the owner's choice with agt question ticket <id> <ticket...>|none`, ...toTicket.map(itemLine)] : []),
     ...(review.length ? [`TO REVIEW ${review.length}: labels in the code and milestone gates; they hold no work`, ...review.map(itemLine)] : []),
     `TOTAL ${items.length}`,
-    'Name each item by its id, as given here; agt answer <id> "<owner\'s words>"',
+    'Name each item by its id, as given here; agt answer <id> "<owner\'s words>"; the whole text of a question: agt question show <id>',
   );
 }
 
@@ -206,10 +328,17 @@ export function answer(argv) {
       const t = B.get(board, a);
       const s = stateOf(board, t);
       if (s.owner) die(`${t.id} names the owner's choice for that ticket: owner choices are recorded with agt owner ${t.id} <choice> --words "${said || '...'}" (the choices are in agt questions)`);
-      const open = s.openQuestions.map((q) => `${t.id} Q${q.n}`);
+      const open = s.openQuestions.map((q) => QF.refOf(q) || `${t.id} Q${q.n}`);
       die(open.length ? `${t.id} waits on its questions: name one by its id, ${open.join(', ')}: agt answer ${open[0]} "<owner's words>"` : `${t.id} waits for no answer from the owner (agt questions)`);
     }
     if (!said) die('the owner\'s words are needed, as said (OWN-9)');
+    // §126: a question file is answered in its file, also when it was named
+    // by "<ticket> Q<n>" of a ticket that waits on it.
+    const fid = kind === 'N' ? a : kind === 'Q' ? QF.refOf(T.questions(B.get(board, a)).find((x) => x.n === Number(b)) || {}) : null;
+    // An entry whose question file is gone is closed like an entry from before §126.
+    const orphans = kind === 'L' && !QF.find(board, a) ? B.loadAll(board, ['backlog', 'todo', 'in_progress', 'review']).flatMap((t) => T.questions(t).filter((x) => x.status === 'open' && QF.refOf(x) === a).map((x) => ({ t, n: x.n }))) : [];
+    if (orphans.length) return say(...orphans.map((o) => answerQuestion(board, B.get(board, o.t.id), o.n, said)));
+    if (fid && QF.find(board, fid)) return say(answerFile(board, fid, said));
     // DPT39Y: a Gap asked in a ticket is one item; its answer goes to both places.
     const answered = labelAnswers(board);
     const labelAnswer = (id, via) => {
@@ -237,6 +366,39 @@ export function answer(argv) {
   });
 }
 
+// §126, OWN-23, OWN-26: the owner's words go into the question's file; every
+// open ticket entry that points at it is closed with a pointer to it (the
+// words are not copied), and a Gap's answer is also kept as a label answer
+// until the Decision label stands in the code (LBL-8), which may still be in
+// a worktree now. The caller holds the board lock.
+function answerFile(board, id, said) {
+  const f = QF.find(board, id) || die(`no question ${id} (agt question ls)`);
+  // Answered already, with a ticket entry still open: the recorded answer
+  // stands and the entries are closed (a half-done answer is finished).
+  const before = !!f.answered;
+  if (before && !B.loadAll(board, ['backlog', 'todo', 'in_progress', 'review']).some((t) => T.questions(t).some((q) => q.status === 'open' && QF.refOf(q) === id))) die(`question ${id} is already answered: ${f.answer}`);
+  if (!before) QF.recordAnswer(board, f, said);
+  if (!B.readBoardLog(board).some((e) => e.event === 'question-answer' && e.id === id)) B.boardLog(board, 'question-answer', { id, words: said });
+  if (f.gap && !labelAnswers(board).has(id)) B.boardLog(board, 'label-answer', { id, words: said, via: `N:${id}` });
+  const out = [before ? `ANSWERED question ${id} already, its recorded answer stands: ${f.answer}` : `ANSWERED question ${id}`];
+  for (const t of B.loadAll(board, ['backlog', 'todo', 'in_progress', 'review'])) {
+    const qs = T.questions(t);
+    const open = qs.filter((q) => q.status === 'open' && QF.refOf(q) === id);
+    if (!open.length) continue;
+    for (const q of open) {
+      q.status = 'answered';
+      q.sub.push(`→ answered ${f.answered} in question ${id}`);
+    }
+    T.writeQuestions(t, qs);
+    B.save(board, t);
+    for (const q of open) B.log(board, t.id, 'answer', { n: q.n, id, words: said });
+    const left = qs.filter((x) => x.status === 'open').length;
+    out.push(`ANSWERED ${t.id} Q${open.map((q) => q.n).join(' Q')}${left ? `; ${left} question(s) still open` : `; its worker continues${t.status === 'in_progress' ? ', writing a Decision label where the answer takes effect (TKT-14)' : ''}${pausedBoard(board) ? ' after agt resume (the board is paused)' : ''}`}`);
+  }
+  if (!f.live.length && !f.none) out.push(`OFFER ${id}: no ticket holds this answer. If it means work, ask the owner first whether it becomes a ticket now or later; record the choice: agt question ticket ${id} <ticket...> or agt question ticket ${id} none --words "<owner's words>" (later: record nothing, it stays listed)`);
+  return out.join('\n');
+}
+
 // §121: which item an answer names, by its id as agt questions gives it:
 // a label id (6 characters), "<ticket> Q<n>" (two words or one with a
 // space), a ticket id alone (an owner's choice), a milestone id (a gate).
@@ -256,6 +418,7 @@ function answerRef(board, pos) {
     rest = [glued[2], ...rest];
   }
   if (B.MS_ID.test(first)) return { ref: `G:${first}`, rest };
+  if (QF.QID.test(first) && QF.find(board, first)) return { ref: `N:${first}`, rest };
   // An all-digit label id is rare but possible: it is a label only when the code has it.
   if (/^[0-9A-Z]{6}$/.test(first) && (!/^\d+$/.test(first) || L.scan(board.root).labels.some((l) => l.id === first))) return { ref: `L:${first}`, rest };
   if (/^\d{1,6}$/.test(first)) die(`questions have no numbers any more (§121): name the item by its id from agt questions: a label id, or "<ticket> Q<n>"; ${ANSWER_USAGE}`);

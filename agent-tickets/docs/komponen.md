@@ -97,6 +97,7 @@ ticket log, pemeriksaan label).
 | retire | Subagent di atas context limit, atau cache-nya dingin dan besar, berhenti dipakai dan diganti agent baru | AGT-45 |
 | worker boundaries | Yang tidak boleh dilakukan worker | AGT-27 |
 | prerequisite | Sesuatu yang harus masuk main lebih dulu sebelum sebuah tiket bisa dikerjakan | DOD-19 |
+| question | Satu pertanyaan ke owner: satu berkas di `.agent-tickets/questions/`, satu-satunya rumah teks dan jawabannya | OWN-21 |
 | reminder | Satu baris penutup setiap pesan foreman selama ada pertanyaan yang belum dijawab, menyebut id butir yang menahan pekerjaan | OWN-14 |
 | item id | Satu id stabil untuk setiap butir yang menunggu owner, sama di viewer, `agt questions`, `agt answer`, dan pesan foreman; tidak ada nomor urut (§121) | OWN-20 |
 | project settings | Nilai yang ditetapkan per proyek | bab 10 |
@@ -193,8 +194,8 @@ ticket log, pemeriksaan label).
 - **AGT-16.** Note-taker: bila diminta foreman, analyst mencatat percakapan
   owner dan foreman sebagai catatan keputusan, dari ringkasan foreman atau
   transkrip aslinya.
-- **AGT-17.** Hal yang perlu konfirmasi ditinggalkan sebagai checklist siap
-  tanya.
+- **AGT-17.** Hal yang perlu konfirmasi dilaporkan siap tanya ke foreman, yang
+  mencatatnya sebagai question (OWN-22, §126); catatan hanya menyebut id-nya.
 - **AGT-18.** Sambil mencatat, analyst menantang yang diminta: apakah sudah
   pernah dicatat, apakah bertentangan dengan catatan lain.
 - **AGT-19.** Penulis tiket: analyst menulis semua tiket dari yang
@@ -229,7 +230,7 @@ pengetahuannya tinggal di berkas.
 
 | Id | Keadaan | Reaksi | Aturan |
 |---|---|---|---|
-| AGT-A1 | Diminta mencatat | Menulis catatan keputusan dan checklist siap tanya; menantang yang sudah pernah dicatat atau bertentangan | AGT-16 sampai AGT-18 |
+| AGT-A1 | Diminta mencatat | Menulis catatan keputusan; melaporkan yang perlu owner siap tanya; menantang yang sudah pernah dicatat atau bertentangan | AGT-16 sampai AGT-18 |
 | AGT-A2 | Diminta membuat tiket | Memeriksa duplikat (tiket yang hasilnya sama diperluas) dan kontradiksi; menulis Title, Background, Request, How to reproduce untuk bug; mencatat ketergantungan dan hubungan; menandai light ticket bila memenuhi syarat; memasukkan tiket ke `todo` dengan milestone yang dipilih owner (atau milestone tiket asalnya, MIL-18), selain itu ke `backlog` | AGT-20, AGT-21, AGT-49, TKT-6 sampai TKT-8, MIL-7, MIL-8, MIL-18, DOD-26, LIFE-T1, LIFE-T2, LIFE-T28 |
 | AGT-A3 | Diminta tiket bug dari full tests | Memakai perintah tes yang gagal dan keluarannya sebagai How to reproduce; mencatat hubungan bila errornya terkait tiket yang sudah masuk | TEST-10, TEST-12 |
 | AGT-A4 | Diminta memecah tiket yang terlalu besar | Memecahnya menjadi beberapa tiket | AGT-22 |
@@ -517,7 +518,8 @@ Questions: OPEN-19.
   menunggunya.
 - **TKT-13.** Tiket tidak menyimpan asumsi atau utang; keduanya ditulis
   sebagai code labels.
-- **TKT-14.** Jawaban owner di Questions tetap di tiket sebagai riwayat kenapa
+- **TKT-14.** (Sejak §126 jawabannya ada di berkas question yang ditunjuk entri
+  Questions, OWN-23.) Jawaban owner di Questions tetap di tiket sebagai riwayat kenapa
   DoD-nya begitu. Bila jawaban itu menentukan kode, worker juga menuliskannya
   sebagai `Decision` di tempat kode yang menjalankannya (LBL-22); `Gap` yang
   dijawab diganti `Decision` dengan id yang sama (LBL-8).
@@ -654,7 +656,7 @@ yang diputuskan; mesin keadaannya OPEN-2.
 | LIFE-T2 | `backlog` | `todo` | owner memilih milestone, lalu analyst | Owner memilih milestone (MIL-8); analyst melengkapi Request (dan How to reproduce untuk tiket bug), mencatat ketergantungan dan hubungan, menandai light ticket bila memenuhi syarat, lalu memasukkannya ke milestone itu |
 | LIFE-T28 | (belum ada) | `todo` | analyst | Milestone sudah dipilih saat tiket ditulis: disebut owner, atau milestone tiket asalnya untuk tiket pecahan, prerequisite, dan bug dari full tests (MIL-18). Syarat isiannya sama dengan LIFE-T2; tiket yang `blocked_by`-nya belum land langsung menunggu tiket itu (§124) |
 | LIFE-T3 | `todo` | `todo`, DoD stage | foreman | Untuk setiap tiket yang DoD-nya belum disepakati, foreman memanggil worker (worker tiket yang berhubungan dipakai lagi), di dalam batas jumlah pekerjaan bersamaan |
-| LIFE-T4 | `todo`, DoD stage | `todo`, menunggu owner | worker, lalu foreman | Worker mencatat pertanyaan di tiket (termasuk bug yang tidak muncul lewat How to reproduce); foreman membawanya ke owner. Setelah dijawab, worker menulis Done when dan Out of scope |
+| LIFE-T4 | `todo`, DoD stage | `todo`, menunggu owner | worker, lalu foreman | Worker mencatat pertanyaan sebagai question di `questions/`, dan tiket menunjuk id-nya (OWN-21; termasuk bug yang tidak muncul lewat How to reproduce); foreman membawanya ke owner. Setelah dijawab, worker menulis Done when dan Out of scope |
 | LIFE-T5 | `todo`, DoD stage | `todo`, menunggu prerequisite | worker, lalu foreman | Prerequisite belum ada di main: worker berhenti sebelum mengajukan DoD, dengan bukti `berkas:baris`. Foreman mendahulukan tiket prerequisite-nya, atau meminta analyst menuliskannya bila belum ada |
 | LIFE-T6 | `todo`, DoD stage | dipecah | worker, foreman, analyst | Tiket terlalu besar: worker memintanya dipecah, foreman meminta analyst, analyst memecahnya menjadi beberapa tiket |
 | LIFE-T7 | `todo`, DoD stage | `todo`, DoD diajukan | worker | Semua sudah jelas: worker menulis Done when beserta kedalaman pembuktiannya dan Out of scope, lalu mengajukannya ke reviewer |
@@ -1004,7 +1006,9 @@ dicari dan dihitung.
 - **LBL-11.** `Assumption` atau `Recommendation` yang ditolak dihapus, dan
   rujukannya diperbaiki.
 - **LBL-12.** Kode usang dihapus bersama labelnya.
-- **LBL-13.** Label mengungkap masalahnya lengkap di tempatnya, sehingga
+- **LBL-13.** Kecuali `Gap` yang punya question (OWN-21), yang cukup satu baris
+  pendek penanda tempat karena teks lengkapnya ada di question ber-id sama
+  (§126): label mengungkap masalahnya lengkap di tempatnya, sehingga
   pembaca kode tidak perlu membuka tiket. Nomor tiket boleh dicantumkan
   sebagai rujukan tambahan bila perlu detail, tidak sebagai pengganti
   penjelasan.
@@ -1025,7 +1029,8 @@ dicari dan dihitung.
 
 ### 7.6 Business decisions during work
 
-- **LBL-19.** Pertanyaan yang ditemukan di DoD stage dicatat di tiket dan
+- **LBL-19.** Pertanyaan yang ditemukan di DoD stage dicatat sebagai question
+  yang ditunjuk tiketnya (OWN-21, OWN-23) dan
   dibawa foreman ke owner, karena di tahap itu belum ada kode.
 - **LBL-20.** Saat coding, untuk keputusan bisnis di dalam lingkup tiket,
   worker tidak berhenti menunggu owner: ia mengambil pilihan yang paling masuk
@@ -1120,24 +1125,78 @@ agent lain tetap bekerja dalam lingkupnya sendiri.
 - **OWN-7.** Laporan tidak digabung dengan pertanyaan.
 - **OWN-8.** Yang memblokir pekerjaan didahulukan.
 - **OWN-9.** Jawaban dicatat dengan kata-kata owner.
-- **OWN-19.** Di `agt questions`, `Gap` yang ditanyakan di tiket
+- **OWN-19.** Berlaku untuk data sebelum §126 saja (tidak dimigrasi); pertanyaan
+  baru mengikuti OWN-21 sampai OWN-27. Di `agt questions`, `Gap` yang ditanyakan di tiket
   (`agt ask --gap`) dan label `Gap`-nya adalah satu butir dengan satu id,
   id labelnya; menjawab dengan id label atau dengan `<id tiket> Q<n>`
   mencatat jawabannya di Questions tiket dan sebagai jawaban label (§113,
   §121).
 - **OWN-20.** Butir yang menunggu owner tidak bernomor urut. Setiap butir
   dikenali dengan satu id stabil yang sama di viewer, `agt questions`,
-  `agt answer`, serta pertanyaan dan reminder foreman: id label untuk label
-  kode dan `Gap` yang ditanyakan di tiket; `<id tiket> Q<n>` untuk
-  pertanyaan tiket (n adalah nomornya di Questions tiket itu); id tiket
+  `agt answer`, serta pertanyaan dan reminder foreman: id question untuk
+  question (id labelnya bila tentang `Gap`); id label untuk label kode;
+  `<id tiket> Q<n>` untuk pertanyaan tiket dari sebelum §126 (n adalah nomornya di Questions tiket itu); id tiket
   untuk pilihan owner; id milestone untuk milestone gate. Foreman mengambil
   id hanya dari `agt questions`, tidak pernah menebak atau mendahuluinya,
   dan menerima jawaban owner yang menyebut id (§121).
+
+### 9.2a Questions (§126)
+
+- **OWN-21.** Setiap pertanyaan ke owner adalah satu question: satu berkas
+  markdown di `.agent-tickets/questions/`, dengan id 6 karakter dari alfabet
+  id label (question tentang sebuah `Gap` memakai id labelnya). Berkas itu
+  satu-satunya rumah teks pertanyaan (situasi dengan contoh, pilihan dan
+  akibatnya, rekomendasi) dan jawaban owner. Berkasnya ditulis alat
+  (`agt ask`, `agt question`, `agt answer`), tidak oleh subagent.
+- **OWN-22.** Question masuk dari tiga pintu: foreman, dari obrolan dengan
+  owner (owner menunda: "nanti dulu", "catat dulu"; langsung dicatat dengan
+  `agt question new`, tanpa bertanya dulu); worker di DoD stage (`agt ask`);
+  worker saat coding (`agt ask --gap`, LIFE-T13). `Gap` yang sudah ada di kode
+  dan belum pernah ditanyakan diberi question ber-id sama dengan
+  `agt question new --gap <id>`.
+- **OWN-23.** Questions di tiket hanya menunjuk: satu entri
+  `- Q<n> [open] question <id>`; jawaban menutup setiap entri yang menunjuk
+  ke question itu, tanpa menyalin kata-kata owner. `agt show` dan `agt brief`
+  mencetak question yang ditunjuk bersama tiketnya. Di kode, `Gap`-nya satu
+  baris pendek (LBL-13). Berkas question ada di main sejak ditanyakan, jadi
+  owner membacanya lengkap walau label `Gap`-nya masih di worktree tiket.
+- **OWN-24.** Question punya dua field: `answered` (tanggal, atau kosong) dan
+  `ticket` (kosong: belum diputuskan; `none`: tidak perlu tiket; atau id-id
+  tiket). Keadaannya dihitung dari keduanya: menunggu jawaban; sudah dijawab
+  dan belum jadi tiket; selesai dengan tiket; selesai tanpa tiket. Question
+  yang ditanyakan sebuah tiket lahir dengan tiket itu di `ticket`. Tiket yang
+  di-cancel tidak memegang jawaban: bila tidak ada lagi tiketnya yang belum
+  di-cancel, question yang sudah dijawab kembali ke "belum jadi tiket", dan
+  menautkan tiket yang sudah di-cancel ditolak. Question yang belum dijawab
+  dan hanya ditanyakan tiket-tiket yang di-cancel keluar dari daftar, kecuali
+  yang dicatat dari obrolan atau yang `Gap`-nya masih ada di kode main. Entri
+  tiket yang masih terbuka membuat question-nya tetap terdaftar dan bisa
+  dijawab, apa pun isi berkasnya, juga bila berkasnya hilang.
+- **OWN-25.** Urutan di `agt questions` dan tab Control: yang menahan
+  pekerjaan; question lain yang menunggu jawaban; sudah dijawab dan belum jadi
+  tiket; lalu to review (`Assumption`, `Recommendation`, `Gap` yang belum
+  ditanyakan, milestone gate). `Gap` yang punya question muncul satu kali,
+  sebagai question itu.
+- **OWN-26.** Sesudah owner menjawab question yang belum punya tiket, foreman
+  menawarkan dulu bila jawabannya berarti pekerjaan: jadi tiket sekarang atau
+  nanti. Tidak ada tiket yang dibuat tanpa kata owner. Pilihannya dicatat
+  dengan `agt question ticket <id> <tiket...>` atau
+  `agt question ticket <id> none --words "..."`; "nanti" tidak dicatat, dan
+  question itu tetap terlihat.
+- **OWN-27.** Bila ada kodenya, sesudah dijawab `Gap` menjadi `Decision`
+  seperti biasa (LBL-8, LBL-22).
+
+**Alasan.** Sebelum §126 pertanyaan worker tertulis dua kali (tiket dan label)
+dan pertanyaan tanpa tiket dan tanpa kode tidak punya rumah. Satu rumah
+membuat satu tempat mencari, satu id, dan satu cara menjawab.
 
 ### 9.3 What may be asked
 
 - **OWN-10.** Yang ditanyakan hanya yang bersumber dari keputusan
   agent-tickets:
+  - question di `questions/`, dari obrolan maupun dari tiket (OWN-21);
+  - tawaran menjadikan question yang sudah dijawab sebagai tiket, sekarang
+    atau nanti (OWN-26);
   - pertanyaan DoD stage;
   - DoD yang belum disepakati setelah dua kali bolak-balik;
   - `Gap` uang/data/akses saat coding;
@@ -1157,7 +1216,9 @@ agent lain tetap bekerja dalam lingkupnya sendiri.
 
 - **OWN-14.** Selama ada pertanyaan yang belum dijawab, setiap pesan foreman
   ditutup dengan reminder satu baris: jumlah dan id butir yang menahan
-  pekerjaan, lalu jumlah yang untuk ditinjau (§121).
+  pekerjaan, lalu jumlah question lain yang menunggu jawaban, jumlah yang
+  sudah dijawab dan belum jadi tiket, dan jumlah yang untuk ditinjau (§121,
+  §126); hitungan yang nol tidak disebut.
 
 **Alasan.** Di terminal pertanyaan cepat tenggelam, dan pertanyaan yang tidak
 terlihat tidak pernah dijawab.

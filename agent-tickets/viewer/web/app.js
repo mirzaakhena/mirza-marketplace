@@ -267,7 +267,7 @@ const workBadge = (n, small) => (n ? h('span', { class: `badge work${small ? ' s
 // "need you": the items that hold work; the labels to review are in its
 // tooltip, or a quiet badge of their own when nothing holds work.
 const needBadge = (n, small, review = 0) => (n
-  ? h('span', { class: `badge need${small ? ' small' : ''}`, title: `${n} item(s) hold work: a ticket waits for your answer${review ? ` · ${review} to review` : ''} (agt questions)` }, `${n} need you`)
+  ? h('span', { class: `badge need${small ? ' small' : ''}`, title: `${n} item(s) wait for your answer${review ? ` · ${review} to review` : ''} (agt questions)` }, `${n} need you`)
   : review ? h('span', { class: `badge review${small ? ' small' : ''}`, title: `${review} to review (labels, milestone gates); nothing holds work (agt questions)` }, `${review} to review`) : null);
 
 // F15: the other active boards, with their badges; switching keeps the tab.
@@ -1457,7 +1457,9 @@ function ownerCounts() {
   const rows = S.tabs.questions?.rows;
   if (!rows) return null;
   const open = rows.filter((r) => r.status === 'open');
-  const holds = open.filter((r) => r.group === 'holds').length;
+  // §126: a question waiting for an answer counts with what holds work;
+  // answered and not yet a ticket is shown in the tab, not counted here.
+  const holds = open.filter((r) => r.group === 'holds' || r.group === 'waiting').length;
   return { holds, review: open.length - holds };
 }
 // The count on Control and Question: the items that hold work, loud; the
@@ -1466,7 +1468,7 @@ function ownerCountEl() {
   const c = ownerCounts();
   if (!c) return null;
   return [
-    h('span', { class: `n${c.holds ? ' hot' : ''}`, title: `${c.holds} item(s) hold work: a ticket waits for your answer` }, c.holds),
+    h('span', { class: `n${c.holds ? ' hot' : ''}`, title: `${c.holds} item(s) wait for your answer` }, c.holds),
     c.review ? h('span', { class: 'n2', title: `${c.review} to review (labels, milestone gates); they hold no work` }, `· ${c.review}`) : null,
   ];
 }
@@ -1603,7 +1605,7 @@ const where = (at) => h('code', { class: 'path' }, String(at).split('/').flatMap
 const ticketLinks = (ids) => (ids && ids.length ? ids.flatMap((id, i) => [i ? ' ' : null, h('button', { class: 'idlink', title: `Open ticket ${id}`, onclick: () => openTicket(id) }, id)]) : '—');
 // In the label sub-tabs: each id copies, its arrow opens the ticket.
 const ticketRefs = (ids) => (ids && ids.length ? ids.flatMap((id, i) => [i ? ' ' : null, ticketRef(id)]) : '—');
-const STATUS_WORDS = { queue: 'in owner queue', answered: 'answered', decided: 'decided', planned: 'planned', due: 'due now', overdue: 'overdue', accepted: 'accepted for good', later: 'later', open: 'open', gone: 'gone' };
+const STATUS_WORDS = { 'to-ticket': 'answered, no ticket yet', queue: 'in owner queue', answered: 'answered', decided: 'decided', planned: 'planned', due: 'due now', overdue: 'overdue', accepted: 'accepted for good', later: 'later', open: 'open', gone: 'gone' };
 // Owner decision A: a label in the owner queue says so loudly; it is named by its id (§121).
 const labelStatus = (l) => (l.status === 'queue'
   ? h('span', { class: 'st st-waiting', title: `In the owner queue: agt answer ${l.id} "<words>"` }, 'waiting for you')
@@ -1679,7 +1681,7 @@ const qContext = (r) => {
   return '–';
 };
 // A code label says its kind (Assumption, Gap, ...); a ticket question about a Gap says so.
-const qKind = (r) => (r.kind === 'label' && r.name && !r.name.startsWith('label ') ? `${r.name.split(' ')[0]} label` : r.gap ? 'ticket question (Gap)' : Q_KIND[r.kind] || r.kind);
+const qKind = (r) => (r.file ? (r.gap ? 'question (Gap)' : 'question') : r.kind === 'label' && r.name && !r.name.startsWith('label ') ? `${r.name.split(' ')[0]} label` : r.gap ? 'ticket question (Gap)' : Q_KIND[r.kind] || r.kind);
 // The Item column shows one line, cut with an ellipsis; a click opens the
 // whole item in a dialog in the middle of the screen, easier to read.
 // Assumption 7QH3LC: in the dialog the options of a question ("(a) ...",
@@ -1697,6 +1699,7 @@ function openItem(r) {
     r.where ? h('p', { class: 'muted small' }, where(r.where)) : null,
     // an owner's choice reads in plain words; the agt command is its tooltip (for the foreman)
     h('div', { class: 'qdbody' }, r.cmd ? h('p', { title: `agt: ${r.cmd}` }, r.item) : optionLines(r.item ?? r.text).map((x) => h('p', {}, inline(x)))),
+    r.detail ? h('div', { class: 'qddetail' }, md(r.detail)) : null,
     r.answer ? h('div', { class: 'qdanswer' }, h('b', {}, 'Answer '), inline(r.answer)) : null);
   document.body.append(dlg);
   dlg.showModal();
@@ -1719,16 +1722,26 @@ function qTable(rows) {
 // search opens it); then what was answered.
 function questionTable(rows) {
   if (!rows.length) return none('Nothing waits for the owner, and nothing was answered yet.');
+  // §126: after what holds work come the questions no ticket waits on, then
+  // what was answered and is not a ticket yet.
   const open = rows.filter((r) => r.status === 'open');
   const holds = open.filter((r) => r.group === 'holds');
-  const review = open.filter((r) => r.group !== 'holds');
-  const done = rows.filter((r) => r.status !== 'open');
+  const waiting = open.filter((r) => r.group === 'waiting');
+  const toTicket = rows.filter((r) => r.status === 'to-ticket');
+  const review = open.filter((r) => r.group === 'review');
+  const done = rows.filter((r) => r.status !== 'open' && r.status !== 'to-ticket');
   const rev = S.route.q.get('rev');
-  const unfold = !!(S.route.q.get('q') || '').trim() || (rev ? rev === '1' : !holds.length);
+  const unfold = !!(S.route.q.get('q') || '').trim() || (rev ? rev === '1' : !holds.length && !waiting.length && !toTicket.length);
   return h('div', { class: 'qgroups' },
     h('section', { class: `qgroup holds${holds.length ? ' hot' : ''}` },
       h('h3', {}, 'Holds work', h('span', { class: 'qcount' }, holds.length), h('span', { class: 'qhint' }, 'a ticket waits for your answer on each')),
       holds.length ? qTable(holds) : h('p', { class: 'empty' }, 'Nothing holds work: no ticket waits for you.')),
+    waiting.length ? h('section', { class: 'qgroup waiting' },
+      h('h3', {}, 'Waiting for your answer', h('span', { class: 'qcount' }, waiting.length), h('span', { class: 'qhint' }, 'questions no ticket waits on')),
+      qTable(waiting)) : null,
+    toTicket.length ? h('section', { class: 'qgroup to-ticket' },
+      h('h3', {}, 'Answered, not yet a ticket', h('span', { class: 'qcount' }, toTicket.length), h('span', { class: 'qhint' }, 'tell Claude to make the ticket, or that none is needed')),
+      qTable(toTicket)) : null,
     review.length ? h('details', { class: 'qgroup review', open: unfold, ontoggle: (e) => { if (e.target.open !== unfold) setParams({ rev: e.target.open ? '1' : '0' }); } },
       h('summary', {}, h('h3', {}, 'To review (does not hold work)', h('span', { class: 'qcount' }, review.length), h('span', { class: 'qhint' }, 'labels in the code and milestone gates: answer when you can'))),
       qTable(review)) : null,

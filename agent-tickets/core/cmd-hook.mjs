@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import * as B from './board.mjs';
 import { stateOf, debtOwed, pausedBoard, pauseTicket } from './state.mjs';
 import { nextLines } from './cmd-next.mjs';
-import { ownerItems, ownerGroups } from './cmd-dod.mjs';
+import { ownerItems, ownerGroups, groupCounts } from './cmd-dod.mjs';
 
 function input() {
   try {
@@ -125,7 +125,7 @@ export const sessionStart = () => quietly(async (inp) => {
     const items = ownerItems(board);
     const g = ownerGroups(items);
     owner = items.length;
-    split = ` (${g.holds.length} hold work, ${g.review.length} to review)`;
+    split = ` (${groupCounts(g)})`;
   } catch {}
   if (!inFlight.length && !owner) return;
   let viewer = null;
@@ -169,7 +169,7 @@ function pauseEnded(board, role, agent) {
 
 const ENDS = {
   dod: (id) => `\`agt propose ${id}\` (DOD-PROPOSED), \`agt ask ${id} "<question>"\` (QUESTION) or \`agt stop ${id} --prerequisite ...|--split ...\` (PREREQUISITE, SPLIT)`,
-  work: (id) => `\`agt submit ${id}\` (SUBMITTED), \`agt ask ${id} "<question>" --gap <labelId>\` (GAP) or, for a DoD the owner amended, \`agt propose ${id}\` (DOD-PROPOSED)`,
+  work: (id) => `\`agt submit ${id}\` (SUBMITTED), \`agt ask ${id} "<question>" --detail "<...>" --gap <labelId>\` (GAP) or, for a DoD the owner amended, \`agt propose ${id}\` (DOD-PROPOSED)`,
   debt: (id) => `the commit of the TechDebt Shortcut labels naming ${id} on its branch (DEBT-LABELLED)`,
 };
 

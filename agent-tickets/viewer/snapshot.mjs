@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as B from '../core/board.mjs';
 import * as T from '../core/ticket.mjs';
+import * as QF from '../core/questions.mjs';
 import { stateOf, phase, blockers, nextOrder, pausedBoard } from '../core/state.mjs';
 import { lastStep, transcriptOf } from './transcript.mjs';
 
@@ -79,7 +80,7 @@ const landingSig = (dir) => {
 // Changes when anything the pages show changed on the board.
 export function boardSignature(p) {
   const dir = path.join(p.dir, B.BOARD_DIR);
-  return [...B.STATUSES.map((s) => dirSig(path.join(dir, s))), dirSig(path.join(dir, 'log')), statSig(path.join(dir, 'settings.json')), landingSig(path.join(dir, 'runs'))].join('\n');
+  return [...B.STATUSES.map((s) => dirSig(path.join(dir, s))), dirSig(path.join(dir, 'log')), dirSig(path.join(dir, 'questions')), statSig(path.join(dir, 'settings.json')), landingSig(path.join(dir, 'runs'))].join('\n');
 }
 
 // ----- tickets -----
@@ -302,11 +303,20 @@ export function ticketDetail(p, id) {
   return {
     ...card, step,
     fm: t.fm, sections: { ...t.sections, Review: reviewTimes(t.sections.Review, log) }, extra: t.extra,
-    doneWhen: doneWhen(t), questionList: T.questions(t),
+    doneWhen: doneWhen(t), questionList: questionList(board, t),
     sealed: !!s.seal, sealOk: s.sealOk, amendOpen: s.amendOpen,
     worker: s.worker, reviewer: s.reviewer,
     log: log.map((e) => ({ ...e, at: ms(e.t) })),
   };
+}
+
+// §126: an entry that points at a question file is shown with that file's
+// text and answer.
+function questionList(board, t) {
+  return T.questions(t).map((q) => {
+    const f = QF.refOf(q) ? QF.find(board, QF.refOf(q)) : null;
+    return f ? { ...q, text: `${f.id}: ${f.text}`, sub: [...q.sub, ...(f.detail ? f.detail.split('\n').filter((l) => l.trim()) : []), ...(f.answer ? [`→ ${f.answer}`] : [])] } : q;
+  });
 }
 
 // ----- the whole history, for the replay of the board (F34–F39) -----

@@ -51,16 +51,19 @@ when done. The guard refuses Bash writes into the main tree.
 Check, in this order:
 
 1. **Bug ticket**: run `How to reproduce` in a scratch copy (above). If the
-   bug does not appear, that is a question:
-   `agt ask {id} "<what you ran and what you saw instead>"`.
+   bug does not appear, that is a question (see 3):
+   `agt ask {id} "<the question in one sentence>" --detail "<what you ran and what you saw instead; the options>"`.
 2. **Prerequisite**: while reading the code, if something must be in main
    first, do not propose a DoD:
    `agt stop {id} --prerequisite "<what must land first>" --at <file:line>`.
 3. **Unclear Request, or a business decision not made**:
-   `agt ask {id} "<question>"`, one per decision. A question stands on its
-   own: the situation with one example, the options and what each leads to,
-   terms defined; the foreman puts it to the owner as written. Technical
-   choices are yours, never a question.
+   `agt ask {id} "<the question in one sentence>" --detail -` with the rest on
+   stdin, one per decision. The detail makes it stand on its own: the
+   situation with one example, the options and what each leads to, your
+   recommendation, terms defined; the foreman puts it to the owner as
+   written. The tool writes it into `.agent-tickets/questions/`, its only
+   home: do not copy its text into the ticket or a note. Technical choices
+   are yours, never a question.
 4. **Too big** (several outcomes that could land separately):
    `agt stop {id} --split "<why, and where it divides>"`.
 5. **All clear**: write the DoD and hand it over:
@@ -75,8 +78,9 @@ Check, in this order:
    - A light ticket is sealed at once and becomes ready.
 
 @@ dod:answered
-After the owner answers (the answer is under `Questions`), continue from the
-check you stopped at.
+After the owner answers (the answer is with the question, printed below the
+ticket under "The questions this ticket points at"; an older one is under
+`Questions`), continue from the check you stopped at.
 
 @@ dod:amended
 **Amended by the owner**: the owner's words are under `Questions`; the
@@ -93,9 +97,13 @@ them. Revise the DoD and propose again, as in the DoD stage.
    is not built: leave a `TechDebt` label if it is technical, a `Gap` label if
    business has not decided it.
 3. **Money, data or access**: such a case outside `Done when` is never
-   guessed. Write the `Gap` label where it applies, then
-   `agt ask {id} "<question>" --gap <its id>`, report `GAP`, and end: the
-   ticket waits for the owner.
+   guessed. Write the `Gap` label where it applies, one short line
+   (`Gap <id>: <what is undecided, in a few words>`), then
+   `agt ask {id} "<the question in one sentence>" --detail - --gap <its id>`
+   with the situation and one example, the options with what each leads to
+   and your recommendation on stdin; report `GAP`, and end: the ticket waits
+   for the owner. The full question lives in `.agent-tickets/questions/`
+   under the label's id; the label only marks the place.
 4. **A business choice inside the ticket's scope**: do not wait. Take the
    most sensible choice, write an `Assumption` label at the code that depends
    on it, and go on.
@@ -202,7 +210,8 @@ complete enough that a reader never needs the ticket. Get each id from
 `agt label-id`.
 
 - `Assumption <id>: <the choice taken>`
-- `Gap <id>: <the business question>`
+- `Gap <id>: <the business question>` (asked with `agt ask --gap`: one short
+  line; the full text is question `<id>`, `agt question show <id>`)
 - `Recommendation <id>: <a proposal the code does not depend on yet>`
 - `TechDebt Planned <layer>: <why>` / `TechDebt Shortcut <milestone>: <why>`
   (the milestone is the deadline, e.g. `MS-261203212101`)

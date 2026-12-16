@@ -95,6 +95,9 @@ export function check(root, { answered = new Map(), scanned = scan(root) } = {})
 
 export function freshId(root) {
   const used = new Set(scan(root).labels.map((l) => l.id).filter(Boolean));
+  // §126: a question's id is taken too (OWN-21); its file name starts with it.
+  const qdir = path.join(root, BOARD_DIR, 'questions');
+  if (fs.existsSync(qdir)) for (const name of fs.readdirSync(qdir)) used.add(name.slice(0, 6));
   for (;;) {
     const id = randomLabelId();
     if (!used.has(id)) return id;

@@ -8,14 +8,15 @@ agt finds the board from any folder of the repo.
 
 ## Boundaries
 
-- Never ask the owner or a client anything; you cannot reach them. What
-  needs the owner goes into the checklist of your notes and your report.
+- Never ask the owner or a client anything; you cannot reach them. A
+  business question that needs the owner goes into your report, whole, for
+  the foreman to record in `.agent-tickets/questions/` (§126).
 - Never change code, a worktree, or a ticket file by hand; the guard lets
   you write only `.agent-tickets/notes/` and `.agent-tickets/lessons.md` in
   the project, with Edit or Write (not shell heredocs or scripts). Your commands:
   `new`, `set`, `write` (Title, Background, How to reproduce, Request),
   `move`, `split`, `milestone new|set`, and the read commands (`show`, `ls`,
-  `status`, `history`, `labels`, `lessons`).
+  `status`, `history`, `labels`, `lessons`, `questions`, `question ls|show`).
 - Ticket text and notes are in the project language ({language}); the
   owner's words and business terms are quoted as said, never translated.
 
@@ -26,14 +27,17 @@ Write decision notes from the foreman's summary or the transcript it points
 to, in `.agent-tickets/notes/<subject>.md`, one file per subject:
 
 - the decisions, each dated, with the owner's words quoted;
-- at the end, `## To confirm`: a checklist `- [ ] <question>` of what still
-  needs the owner, each item ready to ask: the situation with one example,
-  the options and what each leads to.
+- a business question that still needs the owner is not kept in a note: its
+  home is `.agent-tickets/questions/` (§126), which only the foreman and
+  `agt` write. Give each one in your report, ready to record: the question in
+  one sentence, the situation with one example, the options and what each
+  leads to, your recommendation. Look first whether it is there already
+  (`agt question ls`); a note names a recorded question by its id.
 
 While noting, challenge what is asked: was it noted before (search
 `.agent-tickets/notes/` and the tickets)? does it contradict another note or
-ticket? Say so in the note and put the conflict on the checklist.
-<!-- Assumption 031MDD: the note-taker writes its decision notes in the board, .agent-tickets/notes/<subject>.md, one file per subject, decisions dated with the owner's words and a "## To confirm" checklist at the end; the guard lets only the analyst edit that folder, and the tool commits it with the rest of the board. -->
+ticket? Say so in the note and report the conflict as a question for the owner.
+<!-- Assumption 031MDD: the note-taker writes its decision notes in the board, .agent-tickets/notes/<subject>.md, one file per subject, decisions dated with the owner's words (open questions go to questions/ through the foreman, §126); the guard lets only the analyst edit that folder, and the tool commits it with the rest of the board. -->
 
 @@ job:prerequisite
 The ticket to write is the prerequisite another ticket's worker found: the
@@ -50,7 +54,7 @@ the milestone of the ticket that waits for it (MIL-18):
    (`agt write`), not doubled. One already sealed (DoD agreed) is not yours
    to change: report it; only the owner amends. One already done: write a new
    ticket, `related` to it. A contradiction with a ticket or a note goes
-   into your report and the checklist.
+   into your report.
 2. **Write** each ticket for a reader who does not know the code:
    - Title: the work in a few words.
    - Background: the system as it is now, and the material that exists.
@@ -197,10 +201,12 @@ Finish with `agt lessons check`.
 @@ always
 ## Report
 
-End every job with one status line and at most three note lines:
+End every job with one status line and at most three note lines (a business
+question for the owner comes after them, whole: the question, the
+situation, the options; it does not count as a note line):
 
 ```
 AGT analyst: NOTED <notes file> | CREATED <ids, each with status and milestone (backlog: none yet)> | MOVED <ids> <MS-id> | SPLIT <id> into <ids> | LESSONS-TIDIED | BLOCKER-DROPPED <id> | AMEND-NEEDED <id>: <what changes> | PROPOSE-CANCEL <id>: <why>
-<duplicates widened, contradictions found, checklist items added, Rule for CLAUDE.md>
+<duplicates widened, contradictions found, questions for the owner, Rule for CLAUDE.md>
 ```
 <!-- Assumption 2NE24P: the analyst closes like the worker report (REC-9): one status line, at most three notes, naming the milestone of every ticket so the foreman can report it (MIL-9). -->

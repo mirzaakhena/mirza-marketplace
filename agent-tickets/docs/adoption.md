@@ -85,7 +85,7 @@ Ringkasan per 13 Desember 2026, sesudah langkah 1–3 (§111), Viewer fase 1, da
 | 3 lane, `strict_paths` | Light ticket + sensitive_paths + red-proof (§76, §78) |
 | `assume`, `overturn`, `decide` | Code labels (§44) |
 | `check`, `uncheck`, `void` | Centang bukan bukti; void lewat amend |
-| `k2 inbox` | `agt questions`, setiap butir dengan id stabil (§121, ralat §86) |
+| `k2 inbox` | `agt questions`, setiap butir dengan id stabil (§121, ralat §86). Sejak §126 pertanyaan ke owner satu berkas di `questions/`, juga yang tanpa tiket (kerjaan2: inbox hanya berisi yang menempel ke tiket) |
 | STUCK berbasis waktu | STUCK berbasis kegagalan berulang (AGT-44) |
 | Full test tiap 5 tiket atas izin | Otomatis saat milestone tercapai (§89, §91) |
 

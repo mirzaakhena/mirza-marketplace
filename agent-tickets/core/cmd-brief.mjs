@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as B from './board.mjs';
 import * as T from './ticket.mjs';
+import { ofTicket as questionsOf } from './questions.mjs';
 import { stateOf, phase, reviewStage, cancelledBlockers, workMode, dodMode, debtOwed } from './state.mjs';
 import { ownTicket } from './roles.mjs';
 import { die, parseArgs } from './util.mjs';
@@ -61,7 +62,8 @@ const handoffsOf = (board, t) => B.loadAll(board, ['review', 'done'])
 const ticketPart = (board, t, role) => {
   const n = notesOf(board, t);
   const h = role === 'worker' ? handoffsOf(board, t) : [];
-  return `\n## The ticket — ${t.id} ${t.title}\n\n${n.length ? `${n.join('\n')}\n(the ticket's Background points to these notes: read them before the ticket)\n\n` : ''}${h.length ? `READ THE HANDOFF OF ${h.join(' ')} before you start (agt show <id>; related tickets)\n\n` : ''}${body(t)}`;
+  const q = questionsOf(board, t);
+  return `\n## The ticket — ${t.id} ${t.title}\n\n${n.length ? `${n.join('\n')}\n(the ticket's Background points to these notes: read them before the ticket)\n\n` : ''}${h.length ? `READ THE HANDOFF OF ${h.join(' ')} before you start (agt show <id>; related tickets)\n\n` : ''}${body(t)}${q ? `\n\n## The questions this ticket points at (from .agent-tickets/questions/)\n\n${q}` : ''}`;
 };
 const nothing = (t, s, role, why = '') => die(`${t.id} is in ${t.status} (${phase(t, s)})${why}; there is nothing for a ${role} to do on it now. Change nothing, report that, and end.`, 6);
 

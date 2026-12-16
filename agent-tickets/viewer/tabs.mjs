@@ -6,7 +6,8 @@ import path from 'node:path';
 import * as B from '../core/board.mjs';
 import * as T from '../core/ticket.mjs';
 import * as L from '../core/labels.mjs';
-import { ownerItems, ownerGroups, gapOf } from '../core/cmd-dod.mjs';
+import * as QF from '../core/questions.mjs';
+import { ownerItems, ownerGroups, groupOf, gapOf } from '../core/cmd-dod.mjs';
 import { labelAnswers } from '../core/cmd-board.mjs';
 import { gitTry } from '../core/util.mjs';
 import { openProject, boardSignature } from './snapshot.mjs';
@@ -52,7 +53,8 @@ export function ownerCount(p) {
   const hit = owed.get(p.dir);
   if (hit && hit.key === key) return hit.n;
   const g = ownerGroups(ownerItems(board, L.check(p.dir, { answered: labelAnswers(board), scanned })));
-  const n = { holds: g.holds.length, review: g.review.length };
+  // §126: a question waiting for an answer needs the owner, whether a ticket waits on it or not.
+  const n = { holds: g.holds.length + g.waiting.length, review: g.review.length };
   owed.set(p.dir, { key, n });
   return n;
 }
@@ -121,7 +123,7 @@ export function labelRows(p) {
 // id for a code label and for a Gap asked in a ticket (one item, OWN-19),
 // "<ticket> Q<n>" for a ticket question without a label, the ticket id for
 // an owner's choice, and the milestone id for a gate.
-export const qCopyId = (r) => r.gap || r.label || (r.kind === 'gate' ? r.milestone : r.kind === 'choice' ? r.ticket : r.kind === 'question' ? `${r.ticket} Q${r.q}` : null);
+export const qCopyId = (r) => r.file || r.gap || r.label || (r.kind === 'gate' ? r.milestone : r.kind === 'choice' ? r.ticket : r.kind === 'question' ? `${r.ticket} Q${r.q}` : null);
 export function questionRows(p) {
   const board = openProject(p);
   const blog = B.readBoardLog(board);
@@ -131,7 +133,9 @@ export function questionRows(p) {
   // review: a label to review); an owner's choice reads in the owner's
   // words (item), with the agt command for the foreman (cmd).
   const rows = ownerItems(board, c).map((it) => {
-    const row = { ref: it.ref, kind: it.label ? 'label' : it.choice ? 'choice' : it.gate ? 'gate' : 'question', group: it.holds ? 'holds' : 'review', ticket: it.ticket || null, title: it.title || null, label: it.label ? it.label.id : null, text: it.text, status: 'open' };
+    const row = { ref: it.ref, kind: it.label ? 'label' : it.choice ? 'choice' : it.gate ? 'gate' : 'question', group: groupOf(it), ticket: it.ticket || null, title: it.title || null, label: it.label ? it.label.id : null, text: it.text, status: 'open' };
+    // §126: a question file, open or answered and not yet a ticket.
+    if (it.file) return { ...row, file: it.id, gap: it.gap, q: it.q, name: it.id, where: it.at, item: it.ask, detail: it.file.detail, status: it.state === 'to-ticket' ? 'to-ticket' : 'open', answer: it.file.answer, at: null };
     // 23JXDZ: a milestone gate waiting for the owner.
     if (it.gate) return { ...row, milestone: it.gate, name: it.title ? `${it.title} (${it.gate})` : it.gate, where: null, item: it.words, cmd: it.cmd };
     if (it.label) return { ...row, name: `${it.label.kind} ${it.label.id}`, where: it.label.at, item: bodyOf(it.label) };
@@ -141,7 +145,7 @@ export function questionRows(p) {
   for (const t of B.loadAll(board)) {
     const tlog = B.readLog(board, t.id);
     const answeredAt = new Map(tlog.filter((e) => e.event === 'answer').map((e) => [e.n, ms(e.t)]));
-    for (const q of T.questions(t).filter((x) => x.status !== 'open')) {
+    for (const q of T.questions(t).filter((x) => x.status !== 'open' && !QF.refOf(x))) {
       const ref = `Q:${t.id}:${q.n}`;
       const g = gapOf(q);
       rows.push({
@@ -157,6 +161,15 @@ export function questionRows(p) {
         text: `${t.id} ${item}`, status: 'answered', answer: e.words ? `"${e.words}"` : '', name: t.id, where: null, item,
       });
     }
+  }
+  // §126: a question that is done (it has a ticket, or needs none) is history.
+  const answeredOn = new Map(blog.filter((e) => e.event === 'question-answer').map((e) => [e.id, ms(e.t)]));
+  for (const f of QF.loadAll(board)) {
+    const state = QF.stateWord(f);
+    if (state !== 'ticketed' && state !== 'no-ticket') continue;
+    if (!f.answered || rows.some((r) => r.file === f.id && r.status !== 'answered')) continue;
+    const t = f.tickets.length ? B.loadAll(board).find((x) => x.id === f.tickets[0]) : null;
+    rows.push({ ref: `N:${f.id}`, kind: 'question', file: f.id, ticket: t ? t.id : null, title: t ? t.title : null, label: null, at: answeredOn.get(f.id) ?? null, text: `${f.id} ${f.text}`, status: 'answered', answer: `${f.answer}${state === 'no-ticket' ? ' · no ticket needed' : ''}`, gap: f.gap ? f.id : null, name: f.id, where: f.gap && labels.get(f.id) && labels.get(f.id).kind !== 'Decision' ? labels.get(f.id).at : null, item: f.text, detail: f.detail });
   }
   const open = new Set(c.queue.map((l) => l.id));
   for (const e of blog.filter((x) => x.event === 'label-answer')) {
@@ -185,8 +198,9 @@ export function questionRows(p) {
   // the answer was recorded (a ticket question by its answer event in the
   // ticket log), those without a time last.
   const when = (r) => (typeof r.at === 'number' && !Number.isNaN(r.at) ? r.at : -1);
-  const done = rows.filter((r) => r.status !== 'open').map((r, i) => [r, i]).sort((x, y) => when(y[0]) - when(x[0]) || x[1] - y[1]).map(([r]) => r);
-  return [...rows.filter((r) => r.status === 'open'), ...done];
+  const isOpen = (r) => r.status === 'open' || r.status === 'to-ticket';
+  const done = rows.filter((r) => !isOpen(r)).map((r, i) => [r, i]).sort((x, y) => when(y[0]) - when(x[0]) || x[1] - y[1]).map(([r]) => r);
+  return [...rows.filter(isOpen), ...done];
 }
 
 // ----- Agents -----

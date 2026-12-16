@@ -14,7 +14,7 @@ import { shellEffects } from './shell.mjs';
 import { hangReason, hangMessage } from './hang.mjs';
 import { run, die } from './util.mjs';
 
-const READ = ['help', 'brief', 'show', 'ls', 'status', 'history', 'questions', 'labels', 'label-id', 'next', 'milestone', 'lessons', 'context', 'workers'];
+const READ = ['help', 'brief', 'show', 'ls', 'status', 'history', 'questions', 'question', 'labels', 'label-id', 'next', 'milestone', 'lessons', 'context', 'workers'];
 
 export const MAY = {
   analyst: [...READ, 'new', 'set', 'write', 'move', 'split', 'reexamined'],
@@ -89,6 +89,7 @@ export function refusal(cmd, pos) {
   if (cmd === 'milestone' && pos[0] && pos[0] !== 'ls' && pos[0] !== 'show' && r !== 'analyst') return `\`agt milestone ${pos[0]}\` is not the ${r}'s to run`;
   if (cmd === 'milestone' && pos[0] === 'pass') return 'a milestone gate is passed by the owner, through the foreman';
   if (cmd === 'milestone' && pos[0] === 'checked') return 'Manual checks are reviewed by the owner, recorded through the foreman';
+  if (cmd === 'question' && pos[0] && !['ls', 'show'].includes(pos[0])) return `\`agt question ${pos[0]}\` is the foreman's: ${r === 'analyst' ? 'an analyst names the question in its report, and the foreman records it' : `a ${r} asks with agt ask, or names the question in its report`}`;
   if (cmd === 'lessons' && pos[0] === 'add' && r === 'reviewer') return 'lessons come from workers (REC-5)';
   return null;
 }

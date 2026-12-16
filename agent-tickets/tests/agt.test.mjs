@@ -251,11 +251,12 @@ test('LIFE-T3/T4: DoD worker dispatched, question waits for the owner, an answer
   assert.match(r.k('next').out, new RegExp(`OWNER ${id} question`));
   assert.equal(r.k('propose', id, '--done-when', '- [ ] x', '--out-of-scope', 'y', W).code, 1);
   o = r.k('questions');
-  assert.match(o.out, new RegExp(`^${id} Q1: \\[DoD stage\\] Warna apa yang dipakai\\?`, 'm'));
+  const qid = o.out.match(new RegExp(`^(\\w{6}): ${id} Q1 \\[DoD stage\\] Warna apa yang dipakai\\?`, 'm'))?.[1];
+  assert.ok(qid, o.out);
   const id2 = todo(r, 'Lain');
   r.k('agent', id2, 'worker', 'w2');
   r.k('ask', id2, 'Pertanyaan kedua', { role: 'worker', agent: 'w2' });
-  assert.match(r.k('questions').out, new RegExp(`^${id2} Q1: `, 'm'));
+  assert.match(r.k('questions').out, new RegExp(`: ${id2} Q1 \\[DoD stage\\] Pertanyaan kedua`, 'm'));
   // the worker cannot answer; the foreman records the owner's words by the item's id
   assert.equal(r.k('answer', id, 'Q1', 'biru', W).code, 6);
   // §121: no numbers; a number names nothing
@@ -264,8 +265,10 @@ test('LIFE-T3/T4: DoD worker dispatched, question waits for the owner, an answer
   assert.match(o.out, /no numbers[^\n]*<ticket> Q<n>/);
   o = r.k('answer', `${id} Q1`, 'biru saja'); // the id as one word, copied from the viewer
   assert.match(o.out, new RegExp(`ANSWERED ${id} Q1`));
-  assert.match(fs.readFileSync(ticketFile(r, id), 'utf8'), /- Q1 \[answered\] Warna apa yang dipakai\?\n {2}→ "biru saja" \(owner, /);
-  assert.doesNotMatch(r.k('questions').out, new RegExp(`^${id} Q1`, 'm'));
+  assert.match(fs.readFileSync(ticketFile(r, id), 'utf8'), new RegExp(`- Q1 \\[answered\\] question ${qid}\n {2}→ answered \\S+ in question ${qid}`));
+  assert.doesNotMatch(fs.readFileSync(ticketFile(r, id), 'utf8'), /Warna|biru/);
+  assert.match(r.k('show', id).out, /Warna apa yang dipakai\?\n\nOwner's answer: "biru saja" \(owner, /);
+  assert.doesNotMatch(r.k('questions').out, new RegExp(`${id} Q1`));
   assert.match(r.k('next').out, new RegExp(`DOD ${id} resume w1`));
 });
 
@@ -385,18 +388,22 @@ test('LIFE-T13: in the work stage only a Gap waits for the owner; submit is refu
 });
 
 // §113: a Gap asked in a ticket and its label in the owner queue are one item.
-test('§113, §121: ask --gap and its Gap label are one item under the label id; an answer by either id marks both', () => {
+test('§113, §121: a Gap question from before §126 (text in the ticket, "(Gap id)") is still one item under the label id; an answer by either id marks both', () => {
   const r = repo();
   const id = todo(r);
   started(r, id);
+  const old = (tid, text) => {
+    const f = ticketFile(r, tid);
+    fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/## Questions\n/, `## Questions\n\n- Q1 [open] ${text}\n`));
+  };
   const g = r.k('label-id').out.trim();
   fs.writeFileSync(path.join(r.dir, 'gap.js'), c(`Gap ${g}: refund dua kali boleh? (${id})`) + '\n');
-  assert.match(r.k('ask', id, 'refund dua kali?', '--gap', g, W).out, /ASKED \S+ Q1/);
+  if (!/## Questions/.test(fs.readFileSync(ticketFile(r, id), 'utf8'))) fs.appendFileSync(ticketFile(r, id), '\n## Questions\n');
+  old(id, `refund dua kali? (Gap ${g})`);
   const itemLines = () => r.k('questions').out.split('\n').filter((l) => !/^(HOLDS WORK|TO REVIEW|TOTAL|Name each)/.test(l) && l);
   let items = itemLines();
   assert.equal(items.length, 1, items.join('\n'));
   assert.equal(items[0], `${g}: ${id} Q1 [work stage] refund dua kali? (Gap ${g}); the Gap label stands at gap.js:1`);
-  // the counts: one owner line in next, one item for the session-start hook
   assert.equal(r.k('next').out.split('\n').filter((l) => l.startsWith('OWNER ')).length, 1);
   assert.match(r.k('status').out, /^OWNER 1 item\(s\) hold work \(1 ticket\(s\) wait for the owner\), 0 to review/m);
   const hook = sh(r.dir, AGT, ['session-start'], { input: JSON.stringify({ cwd: r.dir }) }).out;
@@ -405,19 +412,263 @@ test('§113, §121: ask --gap and its Gap label are one item under the label id;
   assert.match(r.k('show', id).out, /Q1 \[answered\] refund dua kali\? .*\n\s+→ "tidak boleh"/);
   assert.match(r.k('labels').out, new RegExp(`^ANSWERED Gap ${g} gap\\.js:1: owner said "tidak boleh"`, 'm'));
   assert.equal(r.k('questions').out.trim(), 'NONE');
-  // a label listed before the question keeps its id; answering the label id answers the question too
+  assert.ok(!fs.existsSync(path.join(r.dir, '.agent-tickets', 'questions')), 'old data is not migrated');
+  // answering by the label id answers the old ticket question too
   const id2 = todo(r, 'Kedua');
   started(r, id2, { worker: { role: 'worker', agent: 'w2' } });
   const g2 = r.k('label-id').out.trim();
   fs.appendFileSync(path.join(r.dir, 'gap.js'), c(`Gap ${g2}: data pelanggan disimpan berapa lama?`) + '\n');
-  assert.match(r.k('questions').out, new RegExp(`^${g2}: Gap ${g2} gap\\.js:2`, 'm'));
-  assert.match(r.k('ask', id2, 'berapa lama?', '--gap', g2, { role: 'worker', agent: 'w2' }).out, /ASKED/);
-  items = itemLines();
-  assert.deepEqual(items.map((l) => l.split(' ')[0]), [`${g2}:`]);
-  assert.match(items[0], new RegExp(`${id2} Q1 .*the Gap label stands at gap\\.js:2`));
+  if (!/## Questions/.test(fs.readFileSync(ticketFile(r, id2), 'utf8'))) fs.appendFileSync(ticketFile(r, id2), '\n## Questions\n');
+  old(id2, `berapa lama? (Gap ${g2})`);
   assert.match(r.k('answer', g2, 'setahun').out, new RegExp(`ANSWERED label ${g2}[^\\n]*\\nANSWERED ${id2} Q1`));
   assert.match(r.k('show', id2).out, /Q1 \[answered\]/);
   assert.equal(r.k('questions').out.trim(), 'NONE');
+});
+
+// ----- §126: questions/ -----
+
+const qFiles = (r) => {
+  const d = path.join(r.dir, '.agent-tickets', 'questions');
+  return fs.existsSync(d) ? fs.readdirSync(d) : [];
+};
+const qText = (r, id) => fs.readFileSync(path.join(r.dir, '.agent-tickets', 'questions', qFiles(r).find((f) => f.startsWith(id))), 'utf8');
+
+test('§126, OWN-21/24/26: a question from the conversation waits, is answered, offers a ticket, and stays until it has one or the owner says none', () => {
+  const r = repo();
+  let o = r.k('question', 'new', 'Perlukah Admin bisa membuat akun Admin baru?', '--detail', '-', { input: 'Contoh: Admin kedua direkrut.\n\n- A. dari dashboard: praktis\n- B. lewat developer: aman\n\nSaran: B.\n' });
+  assert.equal(o.code, 0, o.out);
+  const id = o.out.match(/QUESTION (\w{6}) recorded/)[1];
+  assert.equal(qFiles(r).length, 1);
+  assert.match(qText(r, id), /answered:\nticket:\n---\n\n# Perlukah Admin bisa membuat akun Admin baru\?\n\nContoh: Admin kedua direkrut\./);
+  o = r.k('questions');
+  assert.match(o.out, new RegExp(`^WAITING FOR YOUR ANSWER 1: questions no ticket waits on\\n${id}: Perlukah Admin`, 'm'));
+  assert.doesNotMatch(o.out, /HOLDS WORK/);
+  assert.match(r.k('status').out, /^OWNER 0 item\(s\) hold work \(0 ticket\(s\) wait for the owner\), 1 more waiting for an answer, 0 to review/m);
+  assert.match(r.k('question', 'show', id).out, /waiting for the owner's answer\nFILE .*\nPerlukah[^]*Saran: B\./);
+  // no ticket choice before the answer
+  o = r.k('question', 'ticket', id, 'none', '--words', 'tidak');
+  assert.equal(o.code, 1);
+  assert.match(o.out, /not answered yet/);
+  o = r.k('answer', id, 'perlu, dari dashboard saja');
+  assert.match(o.out, new RegExp(`^ANSWERED question ${id}\\nOFFER ${id}: no ticket holds this answer`));
+  assert.match(qText(r, id), /answered: \d{4}-\d\d-\d\d\nticket:\n---[^]*## Answer\n\n"perlu, dari dashboard saja" \(owner, /);
+  o = r.k('questions');
+  assert.match(o.out, new RegExp(`^ANSWERED, NOT YET A TICKET 1:[^\\n]*\\n${id}: Perlukah Admin bisa membuat akun Admin baru\\? => "perlu, dari dashboard saja"`, 'm'));
+  assert.doesNotMatch(o.out, /WAITING FOR YOUR ANSWER/);
+  assert.match(r.k('status').out, /1 answered and not yet a ticket/);
+  assert.equal(r.k('answer', id, 'lain lagi').code, 1);
+  // it becomes tickets: several may be linked, each must exist
+  assert.notEqual(r.k('question', 'ticket', id, '999999999999').code, 0);
+  const t1 = idOf(r.k('new', 'Layar Admin baru', '--background', `dari question ${id}`).out);
+  const t2 = idOf(r.k('new', 'Hak Admin utama', '--background', `dari question ${id}`).out);
+  assert.match(r.k('question', 'ticket', id, t1).out, new RegExp(`QUESTION ${id}: ticket ${t1}$`, 'm'));
+  assert.match(r.k('question', 'ticket', id, t2).out, new RegExp(`QUESTION ${id}: ticket ${t1}, ${t2}`));
+  assert.equal(r.k('questions').out.trim(), 'NONE');
+  assert.match(r.k('question', 'ls').out, new RegExp(`^${id} \\[ticketed\\]`, 'm'));
+  o = r.k('question', 'ticket', id, 'none', '--words', 'batal');
+  assert.equal(o.code, 1);
+  // the other way out: no ticket needed, in the owner's words
+  const id2 = r.k('question', 'new', 'Perlukah mode gelap?').out.match(/QUESTION (\w{6})/)[1];
+  r.k('answer', id2, 'tidak perlu');
+  o = r.k('question', 'ticket', id2, 'none');
+  assert.equal(o.code, 1);
+  assert.match(o.out, /owner's words are needed/);
+  assert.match(r.k('question', 'ticket', id2, 'none', '--words', 'tidak perlu').out, /no ticket needed/);
+  assert.match(qText(r, id2), /\nticket: none\n/);
+  assert.equal(r.k('questions').out.trim(), 'NONE');
+});
+
+test('§126, review 1: a Gap still in main, and a question from the conversation, stay listed when the ticket that asked is cancelled', () => {
+  const r = repo();
+  const id = r.k('question', 'new', 'Perlukah ekspor PDF?').out.match(/QUESTION (\w{6})/)[1];
+  const only = r.k('question', 'new', 'Sementara').out.match(/QUESTION (\w{6})/)[1];
+  const t = idOf(r.k('new', 'Laporan', '--background', 'x').out);
+  // the conversation question gains a ticket, which is then cancelled
+  const qdir = path.join(r.dir, '.agent-tickets', 'questions');
+  const link = (qid) => {
+    const f = path.join(qdir, fs.readdirSync(qdir).find((n) => n.startsWith(qid)));
+    fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^ticket:.*$/m, `ticket: [${t}]`));
+  };
+  link(id);
+  // a question born with that ticket only (no free birth in the board log) leaves with it
+  link(only);
+  const blog = path.join(r.dir, '.agent-tickets', 'log', 'board.jsonl');
+  fs.writeFileSync(blog, fs.readFileSync(blog, 'utf8').split('\n').map((l) => (l.includes(`"id":"${only}"`) ? l.replace('"event":"question-new"', '"event":"question-new","tickets":["x"]') : l)).join('\n'));
+  // a Gap label in main's code whose question was asked by that ticket
+  fs.writeFileSync(path.join(r.dir, 'gap.js'), '// Gap QBNVY0: bolehkah data dihapus?\n');
+  fs.writeFileSync(path.join(qdir, 'QBNVY0 bolehkah.md'), `---\ncreated: 2026-12-16 10:00\nby: worker\ngap: true\nanswered:\nticket: [${t}]\n---\n\n# Bolehkah data dihapus?\n\n## Answer\n`);
+  assert.equal(r.k('cancel', t, '--words', 'tidak jadi').code, 0);
+  const o = r.k('questions');
+  assert.match(o.out, /WAITING FOR YOUR ANSWER 2/);
+  assert.match(o.out, new RegExp(`^${id}: Perlukah ekspor PDF`, 'm'));
+  assert.match(o.out, /^QBNVY0: Bolehkah data dihapus/m);
+  assert.doesNotMatch(o.out, new RegExp(only));
+});
+
+test('§126, review 2: a question answered in its file while its ticket entry is still open stays listed and agt answer finishes it', () => {
+  const r = repo();
+  const t = todo(r);
+  r.k('agent', t, 'worker', 'w1');
+  const id = r.k('ask', t, 'CSV atau XLSX?', W).out.match(/question (\w{6})/)[1];
+  const qdir = path.join(r.dir, '.agent-tickets', 'questions');
+  const f = path.join(qdir, fs.readdirSync(qdir).find((n) => n.startsWith(id)));
+  fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^answered:.*$/m, 'answered: 2026-12-16').replace(/## Answer\n$/, '## Answer\n\n"CSV" (owner, 2026-12-16)\n'));
+  let o = r.k('questions');
+  assert.match(o.out, /^HOLDS WORK 1:/m);
+  assert.match(o.out, /its file holds an answer already: "CSV"/);
+  o = r.k('answer', id, 'lain');
+  assert.equal(o.code, 0, o.out);
+  assert.match(o.out, /already, its recorded answer stands: "CSV"/);
+  assert.match(o.out, new RegExp(`ANSWERED ${t} Q1; its worker continues`));
+  assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /lain/);
+  assert.equal(r.k('questions').out.trim(), 'NONE');
+  assert.equal(r.k('answer', id, 'sekali lagi').code, 1);
+});
+
+test('§126, review 3: a question file renamed to <id>.md still resolves; a ticket entry whose file is gone is listed as missing and can be closed', () => {
+  for (const by of ['id', 'ticket', 'renamed']) {
+    const r = repo();
+    const t = todo(r);
+    r.k('agent', t, 'worker', 'w1');
+    const id = r.k('ask', t, 'CSV atau XLSX?', W).out.match(/question (\w{6})/)[1];
+    const qdir = path.join(r.dir, '.agent-tickets', 'questions');
+    const f = path.join(qdir, fs.readdirSync(qdir)[0]);
+    if (by === 'renamed') fs.renameSync(f, path.join(qdir, `${id}.md`));
+    else fs.rmSync(f);
+    let o = r.k('questions');
+    assert.match(o.out, /HOLDS WORK 1/);
+    assert.match(o.out, by === 'renamed' ? /CSV atau XLSX/ : /its file is MISSING/);
+    o = by === 'ticket' ? r.k('answer', `${t} Q1`, 'CSV') : r.k('answer', id, 'CSV');
+    assert.equal(o.code, 0, o.out);
+    assert.match(o.out, new RegExp(`ANSWERED ${t} Q1`));
+    assert.doesNotMatch(r.k('questions').out, /HOLDS WORK/);
+  }
+});
+
+test('§126, review 4: an answer whose tickets are all cancelled is "not yet a ticket" again; a cancelled ticket cannot be linked', () => {
+  const r = repo();
+  const id = r.k('question', 'new', 'Perlukah ekspor CSV?').out.match(/QUESTION (\w{6})/)[1];
+  r.k('answer', id, 'ya, ekspor CSV');
+  const t1 = idOf(r.k('new', 'Ekspor CSV', '--background', 'x').out);
+  const t2 = idOf(r.k('new', 'Tombol ekspor', '--background', 'x').out);
+  assert.equal(r.k('question', 'ticket', id, t1, t2).code, 0);
+  r.k('cancel', t1, '--words', 'salah tulis');
+  assert.equal(r.k('questions').out.trim(), 'NONE');
+  r.k('cancel', t2, '--words', 'dipecah ulang');
+  assert.match(r.k('questions').out, new RegExp(`^ANSWERED, NOT YET A TICKET 1:[^\\n]*\\n${id}: Perlukah ekspor CSV\\? => "ya, ekspor CSV"`, 'm'));
+  assert.match(r.k('question', 'show', id).out, /not yet a ticket \(.*cancelled or gone\)/);
+  let o = r.k('question', 'ticket', id, t1);
+  assert.equal(o.code, 1);
+  assert.match(o.out, /is cancelled/);
+  o = r.k('question', 'ticket', id, 'none', '--words', 'sudah tidak perlu');
+  assert.equal(o.code, 0, o.out);
+  assert.equal(r.k('questions').out.trim(), 'NONE');
+});
+
+test('§126, OWN-23: a DoD-stage question lives in its file; the ticket only points at it, and brief and show print it', () => {
+  const r = repo();
+  const id = todo(r);
+  r.k('agent', id, 'worker', 'w1');
+  let o = r.k('ask', id, 'Faktur batal ikut diekspor?', '--detail', 'Contoh: INV-0042.\n(a) ikut\n(b) tidak', W);
+  const qid = o.out.match(/ASKED \S+ Q1 question (\w{6})/)[1];
+  assert.match(qText(r, qid), new RegExp(`by: worker:w1\\nanswered:\\nticket: \\[${id}\\]`));
+  const tf = fs.readFileSync(ticketFile(r, id), 'utf8');
+  assert.match(tf, new RegExp(`- Q1 \\[open\\] question ${qid}$`, 'm'));
+  assert.doesNotMatch(tf, /Faktur|INV-0042/);
+  assert.match(r.k('show', id).out, /## The questions this ticket points at[^]*Faktur batal ikut diekspor\?\n\nContoh: INV-0042\./);
+  assert.match(r.k('next').out, new RegExp(`OWNER ${id} question: 1 open question\\(s\\): Q1 \\(question ${qid}\\)`));
+  o = r.k('questions');
+  assert.match(o.out, new RegExp(`^HOLDS WORK 1:[^\\n]*\\n${qid}: ${id} Q1 \\[DoD stage\\] Faktur batal ikut diekspor\\?`, 'm'));
+  // "<ticket> Q<n>" still names it
+  o = r.k('answer', id, 'Q1', 'ikut, dengan kolom status');
+  assert.match(o.out, new RegExp(`^ANSWERED question ${qid}\\nANSWERED ${id} Q1; its worker continues$`, 'm'));
+  assert.doesNotMatch(o.out, /OFFER/);
+  assert.equal(r.k('questions').out.trim(), 'NONE');
+  assert.match(r.k('next').out, new RegExp(`DOD ${id} resume w1`));
+  o = r.k('brief', id, '--role', 'worker', W);
+  assert.match(o.out, /## The questions this ticket points at[^]*Owner's answer: "ikut, dengan kolom status"/);
+});
+
+test('§126, OWN-22/27: a Gap asked while coding takes the label id; the owner reads it whole though the label is only in the worktree', () => {
+  const r = repo();
+  const id = todo(r);
+  const wt = started(r, id);
+  const g = r.k('label-id').out.trim();
+  commit(wt, 'gap.js', c(`Gap ${g}: refund dua kali`) + '\n');
+  let o = r.k('ask', id, 'Bolehkah refund dua kali?', '--detail', 'Contoh: Rina minta lagi hari Jumat.', '--gap', g, W);
+  assert.match(o.out, new RegExp(`ASKED ${id} Q1 question ${g}:`));
+  assert.ok(!fs.existsSync(path.join(r.dir, 'gap.js')), 'the label is not on main');
+  o = r.k('questions');
+  assert.match(o.out, new RegExp(`^${g}: ${id} Q1 \\[work stage\\] Bolehkah refund dua kali\\?$`, 'm'));
+  assert.match(r.k('question', 'show', g).out, /Rina minta lagi hari Jumat/);
+  o = r.k('answer', g, 'tidak boleh');
+  assert.match(o.out, new RegExp(`^ANSWERED question ${g}\\nANSWERED ${id} Q1; its worker continues, writing a Decision label`));
+  assert.equal(r.k('questions').out.trim(), 'NONE');
+  // once the label reaches main it is known as answered, and the Decision replaces it
+  fs.copyFileSync(path.join(wt, 'gap.js'), path.join(r.dir, 'gap.js'));
+  assert.match(r.k('labels').out, new RegExp(`^ANSWERED Gap ${g} gap\\.js:1: owner said "tidak boleh"`, 'm'));
+  assert.equal(r.k('questions').out.trim(), 'NONE');
+  assert.match(r.k('ask', id, 'lagi?', '--gap', g, W).out, /answered already/);
+});
+
+test('§126, OWN-22/25: an unasked Gap label gets its question under the same id and is listed once, under waiting; a ticket can then wait on it', () => {
+  const r = repo();
+  const g = r.k('label-id').out.trim();
+  fs.writeFileSync(path.join(r.dir, 'gap.js'), c(`Gap ${g}: komisi berapa persen`) + '\n');
+  assert.match(r.k('questions').out, new RegExp(`^TO REVIEW 1:[^\\n]*\\n${g}: Gap ${g} gap\\.js:1`, 'm'));
+  let o = r.k('question', 'new', 'Berapa persen komisi?', '--gap', 'ZZZZZZ');
+  assert.equal(o.code, 1);
+  assert.match(o.out, /no open Gap label ZZZZZZ/);
+  o = r.k('question', 'new', 'Berapa persen komisi?', '--gap', g);
+  assert.match(o.out, new RegExp(`QUESTION ${g} recorded`));
+  o = r.k('questions');
+  assert.match(o.out, new RegExp(`^WAITING FOR YOUR ANSWER 1:[^\\n]*\\n${g}: Berapa persen komisi\\?; the Gap label stands at gap\\.js:1\\nTOTAL 1`, 'm'));
+  assert.doesNotMatch(o.out, /TO REVIEW/);
+  assert.equal(r.k('question', 'new', 'dobel?', '--gap', g).code, 1);
+  // a worker that runs into it waits on the same question
+  const id = todo(r);
+  started(r, id);
+  o = r.k('ask', id, 'komisi?', '--gap', g, W);
+  assert.match(o.out, new RegExp(`ASKED ${id} Q1 question ${g}`));
+  assert.equal(qFiles(r).length, 1);
+  assert.match(qText(r, g), new RegExp(`ticket: \\[${id}\\][^]*# Berapa persen komisi\\?`));
+  assert.match(r.k('questions').out, new RegExp(`^HOLDS WORK 1:[^\\n]*\\n${g}: ${id} Q1 \\[work stage\\] Berapa persen komisi\\?`, 'm'));
+  o = r.k('answer', g, '10 persen');
+  assert.match(o.out, new RegExp(`ANSWERED ${id} Q1`));
+  assert.match(r.k('labels').out, new RegExp(`^ANSWERED Gap ${g}`, 'm'));
+  assert.equal(r.k('questions').out.trim(), 'NONE');
+});
+
+test('§126, OWN-25: the four blocks in order; session-start counts them', () => {
+  const r = repo();
+  const g = r.k('label-id').out.trim();
+  fs.writeFileSync(path.join(r.dir, 'src.js'), c(`Assumption ${g}: urut abjad.`) + '\n');
+  const later = r.k('question', 'new', 'Sudah dijawab?').out.match(/QUESTION (\w{6})/)[1];
+  r.k('answer', later, 'perlu');
+  r.k('question', 'new', 'Belum dijawab?');
+  const id = todo(r);
+  r.k('agent', id, 'worker', 'w1');
+  r.k('ask', id, 'Menahan tiket?', W);
+  const o = r.k('questions').out;
+  const heads = o.split('\n').filter((l) => /^(HOLDS WORK|WAITING FOR|ANSWERED, NOT|TO REVIEW)/.test(l)).map((l) => l.replace(/:.*/, ''));
+  assert.deepEqual(heads, ['HOLDS WORK 1', 'WAITING FOR YOUR ANSWER 1', 'ANSWERED, NOT YET A TICKET 1', 'TO REVIEW 1']);
+  const hook = sh(r.dir, AGT, ['session-start'], { input: JSON.stringify({ cwd: r.dir }) }).out;
+  assert.match(hook, /4 item\(s\) wait for the owner[^]*\(1 hold work, 1 more waiting for an answer, 1 answered and not yet a ticket, 1 to review\)/);
+});
+
+test('§126, OWN-21: subagents read questions and write none: question new/ticket are refused, and so is a Bash write into questions/', () => {
+  const r = repo();
+  const id = r.k('question', 'new', 'Ada?').out.match(/QUESTION (\w{6})/)[1];
+  for (const who of [W, R, { role: 'analyst', agent: 'a1' }]) {
+    assert.equal(r.k('question', 'ls', who).code, 0);
+    assert.equal(r.k('question', 'show', id, who).code, 0);
+    assert.equal(r.k('question', 'new', 'dari agent', who).code, 6);
+    assert.equal(r.k('question', 'ticket', id, 'none', '--words', 'x', who).code, 6);
+    assert.equal(r.k('answer', id, 'ya', who).code, 6);
+    const input = JSON.stringify({ agent_type: `agent-tickets:${who.role}`, agent_id: 'x1', cwd: r.dir, tool_name: 'Write', tool_input: { file_path: path.join(r.dir, '.agent-tickets', 'questions', 'ABC123 x.md') } });
+    assert.match(sh(r.dir, AGT, ['guard'], { input }).out, /deny/);
+  }
+  assert.equal(qFiles(r).length, 1);
 });
 
 test('LIFE-T14: submit needs a clean worktree, a Handoff, an unchanged contract; failing tests are named', () => {
@@ -504,7 +755,7 @@ test('§121: an owner\'s choice is named by its ticket id; agt answer points to 
   r.k('ask', id2, 'Warna apa?', { role: 'worker', agent: 'w2' });
   o = r.k('answer', id2, 'biru');
   assert.notEqual(o.code, 0);
-  assert.match(o.out, new RegExp(`${id2} waits on its questions: name one by its id, ${id2} Q1`));
+  assert.match(o.out, new RegExp(`${id2} waits on its questions: name one by its id, [0-9A-Z]{6}: agt answer [0-9A-Z]{6} `));
   assert.match(r.k('answer', id2, 'q1', 'biru').out, new RegExp(`ANSWERED ${id2} Q1`));
 });
 

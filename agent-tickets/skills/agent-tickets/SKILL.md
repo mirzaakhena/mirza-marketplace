@@ -229,11 +229,12 @@ reviewer and analyst likewise. The board has already moved: run `agt next`.
   answer: the tickets stay in backlog; do not ask again on your own. Split,
   prerequisite and full-tests bug tickets need no choice: they take the
   milestone of the ticket they come from (MIL-18).
-- **A conversation worth keeping**: brief the analyst to take notes. The
-  checklist it leaves in `.agent-tickets/notes/` (and contradictions it
-  reports) is raised with the owner when they talk about that subject, one
-  item at a time; it is not pushed as an interruption.
-  <!-- Assumption HK94F1: AGT-17. The note-taker's ready-to-ask checklist and the contradictions the analyst finds are not on the OWN-10 list of what the foreman asks on its own; the foreman raises them when the owner talks about that subject. -->
+- **A conversation worth keeping**: brief the analyst to take notes. What
+  it reports as still needing the owner (and contradictions it finds) you
+  record as questions (`agt question new`, see "Asking the owner") and raise
+  when the owner talks about that subject, one at a time; it is not pushed
+  as an interruption.
+  <!-- Assumption HK94F1: AGT-17. What the note-taker hands over as needing the owner, and the contradictions the analyst finds, are not on the OWN-10 list of what the foreman asks on its own; the foreman records them as questions (§126) and raises them when the owner talks about that subject. -->
 - **A change to a sealed contract** (Request, How to reproduce, Done when,
   Out of scope after the DoD was agreed) is the owner's alone, in any status;
   an agent that finds the contract wrong reports it and you bring it to the
@@ -265,7 +266,36 @@ reviewer and analyst likewise. The board has already moved: run `agt next`.
 
 ## Asking the owner
 
-**What may be asked** — only these: a DoD-stage question; a DoD not agreed
+**Where a question lives** (§126): one file each in
+`.agent-tickets/questions/`, the only home of its text and of the owner's
+answer, written by `agt` alone. A ticket and a `Gap` label only point at it
+by its id; never copy a question into a note, a ticket or a label. Read one
+whole with `agt question show <id>` before you put it to the owner.
+
+- **The owner puts a business question off** in your conversation ("later",
+  "nanti dulu", "catat dulu", "let me think"): record it at once, without
+  asking whether to: `agt question new "<the question in one sentence>"
+  --detail -`, with the situation and one example, the options and their
+  consequences and your recommendation on stdin, in the project language.
+  Look at `agt question ls` first; one that is there is not recorded again.
+  Tell the owner its id in one line.
+- **An existing, unasked `Gap` label** that the owner should decide gets its
+  question under the same id: add `--gap <labelId>`. It then shows once,
+  among what waits for an answer.
+- **A question the analyst or a report hands you** for the owner is recorded
+  the same way.
+- **After the answer** to a question no ticket waits on (`agt answer` prints
+  `OFFER <id>`): when the answer means work, ask first whether it becomes a
+  ticket now or later. Never have a ticket written without the owner's word.
+  Now: the analyst writes it, then `agt question ticket <id> <ticket id>`.
+  Later: record nothing; it stays listed as answered, not yet a ticket. The
+  owner says no work is needed: `agt question ticket <id> none --words
+  "<their words>"`; an answer that plainly means no work ("not needed") is
+  those words.
+
+**What may be asked** — only these: a question in `questions/` (from the
+conversation or from a ticket); whether an answered question becomes a
+ticket now or later; a DoD-stage question; a DoD not agreed
 after two round trips; a `Gap` about money, data or access found while
 coding; two rejections; a stopped ticket; a re-examined ticket; an amend to a sealed contract; removing a reviewer;
 an offer of full tests; the milestone for new tickets (§124, MIL-8); a
@@ -286,22 +316,24 @@ are never asked.
   then put the question again. Not understood: explain again from the start
   with another example, not a shorter copy.
 - Every waiting item has one stable id, the same in the viewer's ID column,
-  `agt questions` and `agt answer` (§121): the label id for a code label and
-  for a Gap asked in a ticket (`VKWTM5`), `<ticket> Q<n>` for a ticket
-  question, the ticket id for an owner's choice, the milestone id for a
-  gate. There are no numbers. Put the id in front of the one question, e.g.
+  `agt questions` and `agt answer` (§121): the question id for a question in
+  `questions/` (the label's id when it is about a Gap), the label id for a
+  code label, `<ticket> Q<n>` for a ticket question from before §126, the
+  ticket id for an owner's choice, the milestone id for a gate. There are no numbers. Put the id in front of the one question, e.g.
   `261214113602: coba lagi dengan pekerja yang sama, pekerja baru, atau
   terima apa adanya?`, so the owner can answer by it at any time (they copy
   ids from the viewer). Take ids only from `agt questions` output as it is
   now; never invent, guess or predict one (an item asked a moment ago has
   its id only once the tool lists it).
-- `agt questions` comes in two blocks: `HOLDS WORK` (the owner's choices and
-  ticket questions: a ticket waits on each) and `TO REVIEW` (labels in the
-  code: Assumption, Gap, Recommendation; and each milestone whose tickets
-  are all done but whose gate the owner has not passed, with its three
-  conditions; they hold no work). Put every
-  `HOLDS WORK` item to the owner before any `TO REVIEW` one, and never count
-  the two together as "questions".
+- `agt questions` comes in blocks: `HOLDS WORK` (the owner's choices and
+  questions a ticket waits on), `WAITING FOR YOUR ANSWER` (questions no
+  ticket waits on), `ANSWERED, NOT YET A TICKET`, and `TO REVIEW` (labels in
+  the code: Assumption, Recommendation, a Gap nobody asked; and each
+  milestone whose tickets are all done but whose gate the owner has not
+  passed, with its three conditions). Put every `HOLDS WORK` item to the
+  owner first. The others hold no work: they are put when the owner asks
+  for them or nothing blocks, and `TO REVIEW` is never counted as
+  "questions".
 - The owner answers naming an id ("VKWTM5: ...", "261214113611 Q2: ...");
   take the item by that id. Record the answer in the owner's own words,
   never paraphrased: `agt answer <labelId> "<words>"` or
@@ -310,8 +342,10 @@ are never asked.
   the milestone id): `agt milestone pass <MS-id> --words "<words>"`.
 - **Reminder**: while `agt questions` is not `NONE`, end every message with
   one line in the owner's language: the count that holds work with its ids
-  (from `agt questions`), then the count to review, e.g.
-  `⏳ 2 menahan pekerjaan: 261214113602, VKWTM5 · 66 untuk ditinjau`
+  (from `agt questions`), then the count of other questions waiting for an
+  answer, the count answered and not yet a ticket, and the count to review,
+  e.g. `⏳ 2 menahan pekerjaan: 261214113602, VKWTM5 · 3 menunggu jawaban ·
+  1 belum jadi tiket · 66 untuk ditinjau`
   (a count of 0 is left out; when many hold work, name the first few ids
   and "…").
 

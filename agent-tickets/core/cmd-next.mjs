@@ -1,6 +1,7 @@
 // `agt next`: the foreman's driver. One action per line, the rows of the
 // foreman's reaction table (AGT-F*) the tool can see on the board.
 import * as B from './board.mjs';
+import { refOf } from './questions.mjs';
 import { stateOf, pausedBoard, active, landQueue, blockers, cancelledBlockers, debtOwed, reviewStage, workMode, nextOrder } from './state.mjs';
 import { measure, measureForeman, growthText, ctxText, tok } from './context.mjs';
 import { workerIndex, ticketTag, ctxOf, isFree } from './cmd-workers.mjs';
@@ -118,7 +119,7 @@ export function nextLines(board, who = {}) {
     }
     if (s.actor !== 'owner') continue;
     const what = {
-      question: `${s.openQuestions.length} open question(s): ${s.openQuestions.map((q) => `Q${q.n}`).join(' ')}`,
+      question: `${s.openQuestions.length} open question(s): ${s.openQuestions.map((q) => `Q${q.n}${refOf(q) ? ` (question ${refOf(q)})` : ''}`).join(' ')}`,
       dod: 'DoD not agreed after two round trips (DOD-32): agree | retry, or amend',
       rejections: `rejected twice (REV-4): retry-same | retry-new | accept; a retry-new worker runs on ${board.settings.models.worker} unless you send it with model=${board.settings.models.worker_escalated} (models.worker_escalated), which is for a logic mistake the reviewers reported, not a mechanical rule`,
       'raised-dod': 'reviewer disputes the DoD of this raised light ticket: keep, or amend',

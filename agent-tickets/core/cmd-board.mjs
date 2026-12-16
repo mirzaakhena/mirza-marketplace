@@ -5,6 +5,7 @@ import path from 'node:path';
 import * as B from './board.mjs';
 import * as T from './ticket.mjs';
 import * as L from './labels.mjs';
+import { ofTicket as questionsOf } from './questions.mjs';
 import { stateOf, phase, active, landQueue, blockers } from './state.mjs';
 import { role, WRITES } from './roles.mjs';
 import { seal, ownerItems, ownerGroups } from './cmd-dod.mjs';
@@ -218,7 +219,11 @@ export function show(argv) {
   const board = B.openBoard();
   const t = B.get(board, pos[0]);
   if (opt.path) return say(t.file);
-  if (!opt.state) process.stdout.write(fs.readFileSync(t.file, 'utf8') + '\n');
+  if (!opt.state) {
+    process.stdout.write(fs.readFileSync(t.file, 'utf8') + '\n');
+    const q = questionsOf(board, t);
+    if (q) process.stdout.write(`## The questions this ticket points at\n\n${q}\n\n`);
+  }
   say(`FILE ${t.file}`, ...stateLines(board, t));
 }
 
@@ -265,7 +270,7 @@ export function status() {
   if (noMs) lines.push(`NO-MILESTONE ${noMs} (backlog)`);
   const owner = all.filter((t) => !B.CLOSED.includes(t.status) && stateOf(board, t).ownerWait).length;
   const g = ownerGroups(ownerItems(board));
-  lines.push(`ACTIVE ${active(board).length}/${board.settings.max_parallel}`, `OWNER ${g.holds.length} item(s) hold work (${owner} ticket(s) wait for the owner), ${g.review.length} to review (agt questions)`);
+  lines.push(`ACTIVE ${active(board).length}/${board.settings.max_parallel}`, `OWNER ${g.holds.length} item(s) hold work (${owner} ticket(s) wait for the owner)${g.waiting.length ? `, ${g.waiting.length} more waiting for an answer` : ''}${g.toTicket.length ? `, ${g.toTicket.length} answered and not yet a ticket` : ''}, ${g.review.length} to review (agt questions)`);
   const q = landQueue(board);
   if (q.length) lines.push(`LAND-QUEUE ${q.map((x) => x.t.id).join(' ')}`);
   lines.push(`SINCE-GREEN-FULLTESTS ${sinceGreen(board).length} ticket(s) landed since the last green full run`);

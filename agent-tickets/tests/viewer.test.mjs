@@ -259,6 +259,43 @@ test('VIEW: agt view is refused to no role and checks its options', () => {
 // Label fixtures are written as c('...') so this file itself holds no label.
 const c = (text) => `// ${text}`;
 
+test('VIEW §126: questions from questions/: waiting with their detail, answered and not yet a ticket, then history; the drawer shows the text a ticket points at', async () => {
+  const root7 = tmpdir('agt-view7-');
+  const q = repo(root7, 'ask');
+  const nw = (text, detail) => q.k('question', 'new', text, '--detail', detail).out.match(/QUESTION (\w{6})/)[1];
+  const waitId = nw('Perlukah mode gelap?', 'Contoh: kasir malam.\n- A. ya\n- B. tidak');
+  const laterId = nw('Perlukah ekspor PDF?', 'Contoh: akuntan.');
+  assert.match(q.k('answer', laterId, 'perlu, nanti').out, /OFFER/);
+  const noneId = nw('Perlukah suara?', '');
+  q.k('answer', noneId, 'tidak');
+  assert.equal(q.k('question', 'ticket', noneId, 'none', '--words', 'tidak').code, 0);
+  const t = todo(q, 'Menunggu jawaban');
+  q.k('agent', t, 'worker', 'w1');
+  const holdId = q.k('ask', t, 'Warna apa?', '--detail', 'Contoh: tombol bayar.', W).out.match(/question (\w{6})/)[1];
+  const s7 = await startServer({ root: root7, port: 0, depth: 1 });
+  try {
+    let Q = (await getJson(s7.port, '/api/b/ask/questions')).body.rows;
+    assert.deepEqual(Q.map((x) => [x.copyId, x.status, x.status === 'answered' ? null : x.group]).sort(), [
+      [holdId, 'open', 'holds'], [waitId, 'open', 'waiting'], [laterId, 'to-ticket', 'toTicket'], [noneId, 'answered', null],
+    ].sort());
+    const w = Q.find((x) => x.copyId === waitId);
+    assert.match(w.detail, /kasir malam/);
+    assert.match(Q.find((x) => x.copyId === laterId).answer, /perlu, nanti/);
+    assert.match(Q.find((x) => x.copyId === noneId).answer, /no ticket needed/);
+    const card = (await getJson(s7.port, '/api/boards')).body.boards[0];
+    assert.deepEqual([card.needYou, card.toReview], [2, 0]);
+    const d = (await getJson(s7.port, `/api/b/ask/ticket/${t}`)).body;
+    assert.equal(d.questionList[0].text, `${holdId}: Warna apa?`);
+    assert.ok(d.questionList[0].sub.includes('Contoh: tombol bayar.'));
+    // the answer shows without a restart
+    assert.equal(q.k('answer', holdId, 'hijau').code, 0);
+    Q = (await getJson(s7.port, '/api/b/ask/questions')).body.rows;
+    assert.equal(Q.find((x) => x.copyId === holdId).status, 'answered');
+  } finally {
+    await s7.close();
+  }
+});
+
 test('VIEW: the tabs: tickets as a table with durations, label rows per kind, questions by the ids of agt questions, agents', async () => {
   const root3 = tmpdir('agt-view3-');
   const q = repo(root3, 'tabs');
@@ -315,12 +352,15 @@ test('VIEW: the tabs: tickets as a table with durations, label rows per kind, qu
     c(`TechDebt Shortcut ${ms}: tanpa validasi tanggal (${busy}).`),
     c(`TechDebt Shortcut ${ms}: tanpa cache.`),
     'module.exports = 1;', ''].join('\n'));
-  // §113: a Gap asked in a ticket is one item with its label
+  // §126: a Gap asked in a ticket is one question under its label's id
   assert.equal(q.k('ask', busy, 'Nol boleh?', '--gap', g, { role: 'worker', agent: 'wx2' }).code, 0);
   // agt questions lists the items by id; the owner answers by id (§121)
   const listed = q.k('questions').out;
   const idOf = (text) => listed.split('\n').find((l) => l.includes(text)).split(': ')[0];
-  assert.equal(idOf('Boleh kosong?'), `${busy} Q2`);
+  const komaId = idOf('Pakai koma');
+  const kosongId = idOf('Boleh kosong?');
+  assert.match(komaId, /^[0-9A-Z]{6}$/);
+  assert.match(kosongId, /^[0-9A-Z]{6}$/);
   assert.equal(idOf('Nol boleh?'), g);
   assert.match(q.k('answer', idOf('Boleh kosong?'), 'boleh').out, /ANSWERED/);
   assert.match(q.k('answer', idOf(`Recommendation ${rc}`), 'setuju').out, /ANSWERED/);
@@ -390,17 +430,18 @@ test('VIEW: the tabs: tickets as a table with durations, label rows per kind, qu
     const qa = open.find((x) => x.label === a);
     assert.deepEqual([qa.name, qa.where, qa.item], [`Assumption ${a}`, 'src.js:2', 'kategori diurutkan menurut kemunculan.']);
     const qq = open.find((x) => x.text.includes('Pakai koma'));
-    assert.deepEqual([qq.name, qq.where, qq.item, qq.ticket, qq.q], [`${busy} Q1`, null, 'Pakai koma atau titik?', busy, 1]);
-    // §113: the Gap and its ticket question are one row, naming both
+    assert.deepEqual([qq.name, qq.where, qq.item, qq.ticket, qq.q], [komaId, null, 'Pakai koma atau titik?', busy, 1]);
+    // §126: the Gap and its question are one row, naming both
     assert.ok(!open.some((x) => x.kind === 'label' && x.label === g));
     const qg = open.find((x) => x.gap === g);
-    assert.deepEqual([qg.kind, qg.ticket, qg.where, qg.item], ['question', busy, 'src.js:1', `Nol boleh? (Gap ${g})`]);
+    assert.deepEqual([qg.kind, qg.ticket, qg.where, qg.item], ['question', busy, 'src.js:1', 'Nol boleh?']);
     // 9JBJQT: one copied identifier per row
-    assert.deepEqual([qa.copyId, qq.copyId, qg.copyId], [a, `${busy} Q1`, g]);
+    assert.deepEqual([qa.copyId, qq.copyId, qg.copyId], [a, komaId, g]);
     const ans = Q.find((x) => x.text.includes('Boleh kosong?'));
     assert.equal(ans.status, 'answered');
     assert.match(ans.answer, /boleh/);
-    assert.equal(ans.copyId, `${ans.ticket} Q${ans.q}`);
+    assert.equal(ans.copyId, kosongId);
+    assert.equal(Q.filter((x) => x.text.includes('Boleh kosong?')).length, 1, 'the ticket entry that points at it is no second row');
     assert.ok(Q.some((x) => x.kind === 'label' && x.label === rc && x.status === 'answered'));
     // Home's "need you": the open items of agt questions that hold work; the owner-queue labels are toReview
     const card = (await getJson(s3.port, '/api/boards')).body.boards.find((x) => x.name === 'tabs');
@@ -434,8 +475,8 @@ test('VIEW: the tabs: tickets as a table with durations, label rows per kind, qu
     fs.appendFileSync(path.join(q.dir, '.agent-tickets', 'log', 'board.jsonl'), `${JSON.stringify({ t: '2026-12-13 10:00:00', event: 'gate-passed', id: ms, words: 'lolos', accepted: [`src.js:7 TechDebt Shortcut ${ms}: tanpa cache.`] })}\n`);
     const L2 = (await getJson(s3.port, '/api/b/tabs/labels')).body.rows.filter((l) => l.debt === 'Shortcut');
     assert.deepEqual(L2.map((l) => [l.at, l.status]), [['src.js:6', 'overdue'], ['src.js:7', 'accepted']]);
-    // §113: once answered, the asked Gap is still one row, answered, under its label id
-    assert.match(q.k('answer', idOf('Nol boleh?'), 'tidak').out, new RegExp(`ANSWERED label ${g}`));
+    // §126: once answered, the asked Gap is still one row, answered, under its label id
+    assert.match(q.k('answer', idOf('Nol boleh?'), 'tidak').out, new RegExp(`ANSWERED question ${g}`));
     const Q2 = (await getJson(s3.port, '/api/b/tabs/questions')).body.rows.filter((x) => x.gap === g || x.label === g);
     assert.deepEqual(Q2.map((x) => [x.kind, x.status, x.where, x.copyId]), [['question', 'answered', 'src.js:1', g]]);
     const gp = (await getJson(s3.port, '/api/b/tabs/questions')).body.rows.find((x) => x.kind === 'gate' && x.milestone === ms);

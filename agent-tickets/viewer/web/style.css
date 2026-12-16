@@ -659,3 +659,5 @@ dialog.qdialog::backdrop { background: rgba(0,0,0,.45) }
 .plot .ref { pointer-events: none }
 .filterbar.wrap { overflow: visible } .filterbar.wrap .segmented { flex-wrap: wrap }
 .cold { color: var(--warn, #b26a00); font-style: normal; font-weight: 600; font-size: 12px }
+
+.qddetail { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line, var(--sunk)) }

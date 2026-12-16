@@ -190,10 +190,11 @@ export function dashboardOf({ now, cards, milestones, logs, agents = [], setting
 export const WAITING_MAX = 3;
 export function ownerPart(rows) {
   const open = rows.filter((r) => r.status === 'open');
-  const holds = open.filter((r) => r.group === 'holds');
+  // §126: a question waiting for an answer is waiting for the owner, those a ticket waits on first.
+  const holds = [...open.filter((r) => r.group === 'holds'), ...open.filter((r) => r.group === 'waiting')];
   return {
     summary: { waiting: holds.length, toReview: open.length - holds.length },
-    waiting: holds.slice(0, WAITING_MAX).map((r) => ({ id: r.copyId || null, kind: r.kind, on: r.on || null, ticket: r.ticket, title: r.title || r.ticket, q: r.q || null })),
+    waiting: holds.slice(0, WAITING_MAX).map((r) => ({ id: r.copyId || null, kind: r.kind, on: r.on || null, ticket: r.ticket, title: r.title || r.ticket || r.item, q: r.q || null })),
   };
 }
 

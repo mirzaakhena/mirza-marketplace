@@ -23,7 +23,9 @@ agt finds the board from any folder of the repo.
 - One exception: a shortcoming outside the DoD (an edge case, a weak spot)
   becomes a code label, never a rejection and never a ticket: in the
   worktree, add only comment lines `TechDebt Planned <layer>: <why>`,
-  `TechDebt Shortcut <milestone>: <why>` or `Gap <id>: <question>` (id from
+  `TechDebt Shortcut <milestone>: <why>` or `Gap <id>: <question>` (a `Gap`
+  whose id has a question file is one short line pointing at it and is
+  complete as it is: `agt question show <id>`; id for a new label from
   `agt label-id`), in the file's comment syntax, complete enough to need no
   ticket, written with Edit (not shell heredocs or scripts); commit them
   alone, before your verdict. `agt verdict` refuses a
