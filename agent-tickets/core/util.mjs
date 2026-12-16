@@ -15,9 +15,22 @@ export const die = (message, code = 1) => {
   throw new AgtError(message, code);
 };
 
+// Where a folder's repository is, asked of git once per folder instead of
+// at every caller (~35 ms each). Only for a command that ends: cli.mjs turns
+// it on, and not for the viewer, which lives on while folders change. A
+// failed answer is not kept (the folder may become a repo, agt init).
+let commonDirs = null;
+export function rememberRepoRoots() {
+  commonDirs = new Map();
+}
+
 export function run(cmd, args, opts = {}) {
+  const key = commonDirs && cmd === 'git' && args.join(' ') === 'rev-parse --path-format=absolute --git-common-dir' ? String(opts.cwd || process.cwd()) : null;
+  if (key && commonDirs.has(key)) return commonDirs.get(key);
   const r = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, ...opts });
-  return { code: r.status ?? 1, out: (r.stdout || '').replace(/\s+$/, ''), err: (r.stderr || '').replace(/\s+$/, '') };
+  const res = { code: r.status ?? 1, out: (r.stdout || '').replace(/\s+$/, ''), err: (r.stderr || '').replace(/\s+$/, '') };
+  if (key && res.code === 0) commonDirs.set(key, res);
+  return res;
 }
 
 export const gitTry = (cwd, ...args) => run('git', args, { cwd });

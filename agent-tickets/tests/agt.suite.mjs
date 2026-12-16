@@ -1,6 +1,13 @@
 // Every test builds a throwaway git repository with a board and drives the
 // real CLI against it. Nothing in this checkout is changed.
-import { test, after } from 'node:test';
+// The suite runs as the shards agt-1.test.mjs .. agt-6.test.mjs, in parallel:
+// each takes every sixth test (SHARD=k/6), so a new test needs no placing.
+// Run by itself, this file holds every test:
+//   node --test --test-name-pattern='LIFE-T27' tests/agt.suite.mjs
+import { test as nodeTest, after } from 'node:test';
+const [SHARD, SHARDS] = (process.env.SHARD || '0/1').split('/').map(Number);
+let seen = 0;
+const test = (...a) => (seen++ % SHARDS === SHARD ? nodeTest(...a) : undefined);
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';

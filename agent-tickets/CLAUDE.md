@@ -29,6 +29,9 @@ ticket in its own git worktree.
   few documentation files as possible.
 - Agent texts and briefs are written in English; ticket content uses the
   project language setting.
+- While working, run only the tests that concern the change
+  (`node --test --test-name-pattern='<pattern>' tests/agt.suite.mjs`); run the
+  full suite (`npm test`, parallel, about 1.5 minutes) once before committing.
 - Nothing is claimed as working that was not run. After a larger change an
   independent reviewer checks it against the spec, and its report goes to the
   owner as it is before anything is fixed.

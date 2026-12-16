@@ -9,7 +9,7 @@ import { next } from './cmd-next.mjs';
 import { workers } from './cmd-workers.mjs';
 import { brief } from './cmd-brief.mjs';
 import { refusal, role, adoptAncestorRole } from './roles.mjs';
-import { AgtError } from './util.mjs';
+import { AgtError, rememberRepoRoots } from './util.mjs';
 
 // who: foreman (no AGT_ROLE; owner-only ones need --words), analyst, worker, reviewer, all.
 const C = {
@@ -83,6 +83,7 @@ export function main(argv) {
     // A hook is Claude Code's call, never an agent's: no ancestor role, no refusal.
     // The viewer only reads: no role is taken and none refuses it.
     const free = cmd === 'view';
+    if (!free) rememberRepoRoots();
     if (!free && !HOOKS.includes(cmd) && !(cmd === 'agent' && rest.includes('--hook'))) adoptAncestorRole();
     const pos = rest.filter((a) => !a.startsWith('--'));
     // AGT-33: a subagent's rights, held by the tool itself.
