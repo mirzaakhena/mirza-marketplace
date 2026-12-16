@@ -75,11 +75,38 @@ describe("a business refusal", () => {
     assert.deepEqual(await call(`${base}/c`), { status: 410, text: JSON.stringify({ kind: "gone", code: "expired" }) });
   });
 
-  it("answers { message } with the status of the map when the application shapes nothing, and is not logged", async () => {
+  it("answers { message } and its code with the status of the map when the application shapes nothing, and is not logged", async () => {
     const { logged, log } = recorder();
     const base = await serve([route({ useCase: async () => Promise.reject(new Refused("not_found", "no_shelf")) })], { log });
-    assert.deepEqual(await call(`${base}/x`), { status: 404, text: JSON.stringify({ message: "refused: no_shelf" }) });
+    assert.deepEqual(await call(`${base}/x`), { status: 404, text: JSON.stringify({ message: "refused: no_shelf", code: "no_shelf" }) });
     assert.deepEqual(logged, []);
+  });
+
+  const carried: Record<string, { own: object; body: object }> = {
+    "code, field and fill, with every kind of value": {
+      own: { code: "units_over_stock", field: "units", fill: { available: 3, unit: "box", partial: false, shelves: ["north"] } },
+      body: { code: "units_over_stock", field: "units", fill: { available: 3, unit: "box", partial: false, shelves: ["north"] } },
+    },
+    "code alone": { own: { code: "already_taken" }, body: { code: "already_taken" } },
+    "fill without field": { own: { code: "too_late", fill: { hours: 72 } }, body: { code: "too_late", fill: { hours: 72 } } },
+    "no other field it holds": { own: { code: "taken", secret: SECRET, gap: "K7M2QX" }, body: { code: "taken" } },
+    "nothing of a code, field or fill of the wrong shape": { own: { code: 3, field: null, fill: "text" }, body: {} },
+    "nothing of a fill that is a list": { own: { fill: ["a"] }, body: {} },
+  };
+  for (const [what, { own, body }] of Object.entries(carried)) {
+    it(`answers by default with ${what}`, async () => {
+      const value = Object.assign(new Error("no"), { kind: "conflict" }, own);
+      const base = await serve([route({ useCase: async () => Promise.reject(value) })]);
+      assert.deepEqual(await call(`${base}/x`), { status: 409, text: JSON.stringify({ message: "no", ...body }) });
+    });
+  }
+
+  it("answers 500 when the default body cannot be read from the refusal", async () => {
+    const { logged, log } = recorder();
+    const value = { kind: "conflict", get code(): string { throw new Error(SECRET); } };
+    const base = await serve([route({ useCase: async () => Promise.reject(value) })], { log });
+    assert.deepEqual(await call(`${base}/x`), { status: 500, text: JSON.stringify({ message: "internal error" }) });
+    assert.equal(logged.length, 1);
   });
 
   it("is not logged when the application shapes it either", async () => {
@@ -127,7 +154,7 @@ describe("an unexpected error", () => {
       const answer = await call(`${base}/hidden`);
       assert.deepEqual(answer, { status: 500, text: JSON.stringify({ message: "internal error" }) });
       assert.deepEqual(logged, [error]);
-      assert.deepEqual(await call(`${base}/refused`), { status: 409, text: JSON.stringify({ message: "refused: taken" }) });
+      assert.deepEqual(await call(`${base}/refused`), { status: 409, text: JSON.stringify({ message: "refused: taken", code: "taken" }) });
     });
   }
 

@@ -33,7 +33,7 @@ Aturan di [docs/konsep/entity.md](docs/konsep/entity.md).
 | ENT-2 | Entity baru hanya dibuat lewat `new<Entity>`, yang memegang aturan pembuatan dan nilai awalnya | Wajib | Reviewer |
 | ENT-3 | Entity yang sudah ada hanya diubah lewat fungsi entity, yang memeriksa invariant-nya | Wajib | Reviewer |
 | ENT-4 | Entity tidak mengimpor apa pun di luar entity | Wajib | Mesin: explorer `check`, error kalau berkas di `entity/` mengimpor apa pun selain berkas `entity/` lewat path relatif, juga impor tipe, library, dan modul bawaan Node (tiket 261208233201) |
-| ENT-5 | Error bisnis dibedakan menurut jenisnya: `validation`, `not_found`, `conflict`, `tech_debt` | Wajib | Reviewer |
+| ENT-5 | Error bisnis dibedakan menurut jenisnya: `validation`, `not_found`, `conflict`, `tech_debt` | Wajib | Reviewer: jenisnya tepat; data untuk kalimat pemanggil ada di `code`, `field`, dan `fill`, tidak di dalam `message`, dan tidak memuat yang tidak boleh dilihat pemanggil |
 | ENT-6 | Keadaan yang bergantung pada waktu diturunkan dari keadaan tersimpan, waktunya, dan waktu sekarang; tidak ada penjadwal yang mengubah keadaan tersimpan | Wajib | Reviewer |
 | ENT-7 | Status turunan tidak pernah disimpan: simpan hasil aksi terakhir dan waktunya, lalu hitung status efektifnya dengan fungsi entity | Wajib | Reviewer |
 | ENT-8 | Tes entity membandingkan objek utuh, bukan field yang dipilih | Wajib | Reviewer |

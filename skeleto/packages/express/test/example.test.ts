@@ -28,13 +28,13 @@ describe("skeleton controller under Skeleto", () => {
   it("answers a validation error raised by the controller with 400", async () => {
     const res = await fetch(`${base}/shelf/get-shelf-count`);
     assert.equal(res.status, 400);
-    assert.deepEqual(await res.json(), { message: "query parameter shelf is required" });
+    assert.deepEqual(await res.json(), { message: "query parameter shelf is required", code: "shelf_required", field: "shelf" });
   });
 
   it("answers a not_found business error with 404 and its message", async () => {
     const res = await fetch(`${base}/shelf/get-shelf-count?shelf=moon`);
     assert.equal(res.status, 404);
-    assert.deepEqual(await res.json(), { message: "no shelf moon" });
+    assert.deepEqual(await res.json(), { message: "no shelf moon", code: "shelf_not_found", field: "shelf", fill: { shelf: "moon" } });
   });
 
   it("answers an unknown path with 404 and no error text", async () => {

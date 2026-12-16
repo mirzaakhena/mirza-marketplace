@@ -31,7 +31,7 @@ export type Answer = { status: number; body: unknown };
 
 /** The application's choices for every answer that is not a success, written once and passed to every `mount` and to `mountFallback`. */
 export type Answers = {
-  /** Shapes a business refusal, given the status its kind has in the status map. Default: that status and `{ message }`. */
+  /** Shapes a business refusal, given the status its kind has in the status map. Default: that status and `{ message }`, plus the refusal's `code`, `field` and `fill` when it has them. */
   refusal?: (refusal: Refusal, status: number) => Answer;
   /** The body of every unexpected error (status 500). It must hold nothing of the error. Default `{ message: "internal error" }`. */
   internal?: unknown;
@@ -110,12 +110,23 @@ function unexpected(res: Response, http: Request, answers: Answers, error: unkno
   send(res, http, answers, 500, answers.internal ?? INTERNAL);
 }
 
+/** The default body of a refusal. Only the named fields are copied, so nothing else the thrown value holds reaches the caller. */
+function refusalBody(error: unknown): unknown {
+  const { code, field, fill } = error as { code?: unknown; field?: unknown; fill?: unknown };
+  return {
+    message: error instanceof Error ? error.message : String(error),
+    ...(typeof code === "string" ? { code } : {}),
+    ...(typeof field === "string" ? { field } : {}),
+    ...(typeof fill === "object" && fill !== null && !Array.isArray(fill) ? { fill } : {}),
+  };
+}
+
 function refuse(res: Response, http: Request, answers: Answers, error: unknown, overrides: StatusMap): void {
   const status = refusalStatus(error, overrides);
   if (status === undefined) return unexpected(res, http, answers, error);
   let answer: Answer;
   try {
-    answer = answers.refusal ? synchronous(answers.refusal(error as Refusal, status), answers, http, "refusal") : { status, body: { message: error instanceof Error ? error.message : String(error) } };
+    answer = answers.refusal ? synchronous(answers.refusal(error as Refusal, status), answers, http, "refusal") : { status, body: refusalBody(error) };
     answer = { status: answer.status, body: answer.body };
   } catch (failure) {
     return unexpected(res, http, answers, failure);
