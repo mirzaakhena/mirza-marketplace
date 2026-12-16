@@ -15,7 +15,7 @@ export function mountShelf(router: Router, getShelfCount: GetShelfCount): void {
     useCase: getShelfCount,
     request: (http) => {
       // The controller checks the shape of the input (CTL-2); whether the shelf exists is the business's question.
-      if (typeof http.query.shelf !== "string" || http.query.shelf === "") throw new BusinessError("validation", "query parameter shelf is required");
+      if (typeof http.query.shelf !== "string" || http.query.shelf === "") throw new BusinessError("validation", "query parameter shelf is required", undefined, "shelf_required", "shelf");
       return { shelf: http.query.shelf };
     },
   });

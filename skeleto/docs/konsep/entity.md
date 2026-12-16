@@ -98,15 +98,31 @@ Batas `tech_debt`:
 export type BusinessErrorKind = "validation" | "not_found" | "conflict" | "tech_debt";
 ```
 
+Jenis saja tidak cukup untuk menyusun kalimat bagi pemakai: dua `conflict` bisa butuh dua kalimat yang berbeda, dan `message` ditulis untuk pengembang. Karena itu penolakan juga boleh membawa tiga data, masing-masing di field tersendiri dan hanya ada bila diisi (keputusan pemilik, 2026-12-16):
+
+| Field | Isi | Contoh |
+| --- | --- | --- |
+| `code` | nama tetap penolakan itu dalam snake_case; pemanggil memilih kalimatnya dari sini, tidak dari `message` | `units_over_stock` |
+| `field` | nama isian input yang ditolak, hanya bila penolakannya tentang satu isian | `units` |
+| `fill` | nilai bertipe yang dibutuhkan kalimatnya: teks, bilangan, boolean, atau daftar teks | `{ available: 3 }` |
+
+Bisnis hanya memberi datanya. Kalimatnya, bahasanya, dan cara bilangannya ditulis milik pemanggil. Ketiganya dimaksudkan sampai ke pemanggil, jadi tidak diisi dengan hal yang tidak boleh dilihat pemanggil. Penolakan yang membawa `code` tanpa berasal dari celah menulis `undefined` di tempat `gap`.
+
 ```ts
 // src/entity/error.ts (excerpt)
-  readonly gap?: string;
+export type BusinessErrorFill = Readonly<Record<string, string | number | boolean | readonly string[]>>;
+```
 
-  constructor(kind: BusinessErrorKind, message: string, gap?: string) {
+```ts
+// src/entity/error.ts (excerpt)
+  constructor(kind: BusinessErrorKind, message: string, gap?: string, code?: string, field?: string, fill?: BusinessErrorFill) {
     super(message);
     this.name = "BusinessError";
     this.kind = kind;
     if (gap !== undefined) this.gap = gap;
+    if (code !== undefined) this.code = code;
+    if (field !== undefined) this.field = field;
+    if (fill !== undefined) this.fill = fill;
   }
 ```
 

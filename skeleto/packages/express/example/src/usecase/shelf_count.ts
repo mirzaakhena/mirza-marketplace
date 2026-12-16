@@ -14,7 +14,7 @@ export type GetShelfCount = ActionHandler<ShelfCountRequest, ShelfCountResponse>
 export function implGetShelfCount(shelfCount: ShelfCount): GetShelfCount {
   return async (ctx, { shelf }) => {
     const books = await shelfCount(ctx, shelf);
-    if (books === undefined) throw new BusinessError("not_found", `no shelf ${shelf}`);
+    if (books === undefined) throw new BusinessError("not_found", `no shelf ${shelf}`, undefined, "shelf_not_found", "shelf", { shelf });
     return { shelf, books };
   };
 }
