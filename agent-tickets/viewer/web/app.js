@@ -1779,7 +1779,10 @@ function agentsTable(all) {
   const hideIdle = S.route.q.get('hideidle') === '1';
   const hideRetired = S.route.q.get('hideretired') === '1';
   const sort = agentSort();
-  const rows = sortAgents(all.filter((a) => (!role || a.role === role) && !(hideIdle && a.status === 'idle') && !(hideRetired && a.status === 'retired')), sort);
+  // "Retired" for this filter: replaced already, or idle and marked RETIRE
+  // (over its limit or cold and large: it is never resumed, AGT-45).
+  const goneAgent = (a) => a.status === 'retired' || (a.status === 'idle' && !!(a.context && a.context.retire));
+  const rows = sortAgents(all.filter((a) => (!role || a.role === role) && !(hideIdle && a.status === 'idle') && !(hideRetired && goneAgent(a))), sort);
   const filter = h('div', { class: 'segmented', role: 'group', 'aria-label': 'Filter agents by role' }, ROLES.map((r) => h('button', {
     'aria-pressed': String(r.id === role), onclick: () => { setParams({ role: r.id }); tabBody(); },
   }, r.id ? h('i', { class: `roledot r-${r.id}`, 'aria-hidden': 'true' }) : null, r.label, ' ', h('span', { class: 'muted' }, r.id ? all.filter((a) => a.role === r.id).length : all.length))));
