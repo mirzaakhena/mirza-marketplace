@@ -1,0 +1,16 @@
+# macOS
+.DS_Store
+
+# Output Playwright MCP (screenshot, snapshot)
+.playwright-mcp/
+
+# Dependensi dan hasil build
+node_modules/
+dist/
+coverage/
+
+# Log dan berkas lokal
+*.log
+.env
+.env.*
+.claude/settings.local.json
