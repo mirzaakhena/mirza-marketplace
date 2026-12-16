@@ -4,6 +4,9 @@ import { checkTests } from "./check/tests.js";
 import { buildViewer } from "./build.js";
 import { printApp } from "./print.js";
 import { readApp } from "./read.js";
+import { writeFileSync } from "node:fs";
+import { answer, QueryError } from "./query.js";
+import { loadSnapshot, staleness, takeSnapshot } from "./snapshot.js";
 
 export type Outcome = { code: number; out: string; err: string };
 
@@ -13,6 +16,9 @@ const USAGE = [
   "  check <dir>           report errors and warnings found in the code of dir; exit code 1 on errors",
   "  build <dir> <out>     write the viewer pages (static HTML, read from the code of dir) into the folder out",
   "  affected <dir> <file>...  print the test files affected by the changed files (area tests plus tests reaching them by imports); the reason to run all goes to stderr",
+  "  snapshot [dir] [-o file]  write everything read from the code of dir (default: src) into one JSON file (default: snapshot.json)",
+  "  query <question> [--dir dir | --from file]  answer a question as text, from the code of dir (default: src) or from a snapshot file",
+  "        overview | find <words...> | usecase <name> | entity <name> | impact <entity or state> | rejections [--actor name] [--usecase name]",
 ].join("\n");
 
 /** Runs one command line. It only returns what to print and the exit code, so tests need no child process for most cases. */
@@ -21,6 +27,8 @@ export function run(args: string[], progress?: (line: string) => void): Outcome 
   if (command === "build") return runBuild(rest, progress);
   if (command === "check") return runCheck(rest);
   if (command === "affected") return runAffected(rest);
+  if (command === "snapshot") return runSnapshot(rest);
+  if (command === "query") return runQuery(rest);
   if (command !== "read") return { code: 2, out: "", err: `${USAGE}\n` };
   const json = rest.includes("--json");
   const rest2 = rest.filter((arg) => arg !== "--json");
@@ -64,5 +72,56 @@ function runAffected(args: string[]): Outcome {
     return { code: 0, out: tests.map((test) => `${test}\n`).join(""), err: reason === undefined ? "" : `skeleto-explorer affected: ${reason}\n` };
   } catch (error) {
     return { code: 1, out: "", err: `skeleto-explorer affected: ${error instanceof Error ? error.message : String(error)}\n` };
+  }
+}
+
+/** Splits the arguments into the values of the flags named and the rest; undefined when a flag is unknown, repeated or has no value. */
+function parseFlags(args: string[], names: string[]): { flags: Map<string, string>; rest: string[] } | undefined {
+  const flags = new Map<string, string>();
+  const rest: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] ?? "";
+    if (!arg.startsWith("-")) rest.push(arg);
+    else {
+      const value = args[++i];
+      if (!names.includes(arg) || flags.has(arg) || value === undefined || value.startsWith("-")) return undefined;
+      flags.set(arg, value);
+    }
+  }
+  return { flags, rest };
+}
+
+function runSnapshot(args: string[]): Outcome {
+  const parsed = parseFlags(args, ["-o"]);
+  if (parsed === undefined || parsed.rest.length > 1) return { code: 2, out: "", err: `${USAGE}\n` };
+  const file = parsed.flags.get("-o") ?? "snapshot.json";
+  try {
+    const text = `${JSON.stringify(takeSnapshot(parsed.rest[0] ?? "src"))}\n`;
+    writeFileSync(file, text);
+    return { code: 0, out: `${file} (${Math.ceil(Buffer.byteLength(text) / 1024)} KB)\n`, err: "" };
+  } catch (error) {
+    return { code: 1, out: "", err: `skeleto-explorer snapshot: ${error instanceof Error ? error.message : String(error)}\n` };
+  }
+}
+
+/** How many names each question takes after it, as [least, most]. */
+const QUESTIONS: Record<string, [number, number]> = { overview: [0, 0], find: [1, Infinity], usecase: [1, 1], entity: [1, 1], impact: [1, 1], rejections: [0, 0] };
+
+function runQuery(args: string[]): Outcome {
+  const parsed = parseFlags(args, ["--dir", "--from", "--actor", "--usecase"]);
+  if (parsed === undefined) return { code: 2, out: "", err: `${USAGE}\n` };
+  const { flags } = parsed;
+  const [command = "", ...names] = parsed.rest;
+  const arity = Object.hasOwn(QUESTIONS, command) ? QUESTIONS[command] : undefined;
+  if (arity === undefined || names.length < arity[0] || names.length > arity[1] || (command !== "rejections" && (flags.has("--actor") || flags.has("--usecase")))) return { code: 2, out: "", err: `${USAGE}\n` };
+  try {
+    const dir = flags.get("--dir") ?? "src";
+    const from = flags.get("--from");
+    const snapshot = from === undefined ? takeSnapshot(dir) : loadSnapshot(from);
+    const stale = from === undefined ? undefined : staleness(snapshot, dir);
+    const err = stale === undefined ? "" : `skeleto-explorer query: warning: ${stale}\n`;
+    return { code: 0, out: answer(snapshot, { command, args: names, actor: flags.get("--actor"), useCase: flags.get("--usecase") }), err };
+  } catch (error) {
+    return { code: 1, out: "", err: `skeleto-explorer query: ${error instanceof QueryError || error instanceof Error ? error.message : String(error)}\n` };
   }
 }

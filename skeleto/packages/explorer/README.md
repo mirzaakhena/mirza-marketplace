@@ -9,6 +9,8 @@ skeleto-explorer read [dir] [--json]   print what is read (default dir: src), as
 skeleto-explorer check <dir>           report errors and warnings; exit code 1 on errors, warnings do not change it
 skeleto-explorer build <dir> <out>     write the viewer pages (static HTML) into out, read from the code of dir
 skeleto-explorer affected <dir> <file>...  print the test files affected by the changed files, one per line (see Affected tests below)
+skeleto-explorer snapshot [dir] [-o file]  write what is read, with the test results, into one JSON file (default: src, snapshot.json)
+skeleto-explorer query <question> [--dir dir | --from file]  answer a question about the application as text (see Snapshot and query below)
 ```
 
 The code labels (`TechDebt`, `Gap`, `Assumption`, `Recommendation`, `Decision`, their ids, `(:<id>)` references and the owner queue) belong to
@@ -67,6 +69,23 @@ Affected tests (`affected.ts`, owner 2026-12-04, ticket 261204091906): `affected
 Entity imports (`check/entity.ts`, ENT-4, ticket 261208233201): a file under `entity/` imports only files under `entity/`, by a relative path. Every form counts (`import`, `import type`, `export from`, `import()`, `require`); a package, a Node built-in, a path alias and a path that is not written as text are errors naming the file, the line and the import.
 
 The warnings and the exit code: `check` exits 1 when there is an error, and 0 with only warnings.
+
+## Snapshot and query
+
+`query` is for an agent (or a person) exploring an application without reading it file by file. Every answer is short text and names the file to open next.
+
+```
+skeleto-explorer query overview                          areas, actors, progress, entities, states
+skeleto-explorer query find <words...>                   search names, titles, descriptions, fields, comment markers; every word must match
+skeleto-explorer query usecase <name>                    actor, status, contract, transitions, dependencies, flow, notes (`impl` may be left out)
+skeleto-explorer query entity <name>                     fields, rules, states, who refers to it, which use cases touch it
+skeleto-explorer query impact <entity or state>          the use cases that touch the entity, or that change the state
+skeleto-explorer query rejections [--actor a] [--usecase u]  the rules that refuse, with their conditions
+```
+
+It reads the code of `--dir` (default `src`) on every call, so the answer is never older than the code. `--from <file>` answers from a snapshot instead, and warns on stderr when the code of `--dir` has changed since the snapshot was taken.
+
+`snapshot` writes one minified JSON file (`src/snapshot.ts`, `schemaVersion` 1) holding what the viewer pages need: what `read` returns, the transition test results, which use cases have a mirrored test, and the commit. One fact is stored once: contracts are type text on their use case, named types are written once in `types`, and whatever can be computed is not stored. It holds no source code, but it does hold the business logic of the application (titles, rules, flows, notes). Contracts lose the line of each field, so a snapshot is not an input for `check`. `test/snapshot.test.ts` keeps the promise that every viewer page built from a snapshot equals the page built from the code.
 
 ## Transition tests (UC-19, UC-22)
 
