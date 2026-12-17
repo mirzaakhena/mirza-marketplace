@@ -259,6 +259,7 @@ table.grid .num { text-align: right; white-space: nowrap; font-variant-numeric: 
 table.grid .c-id { white-space: nowrap; width: 1% }
 table.grid .c-where { min-width: 15em; width: 1% }
 table.grid .c-text { min-width: 16em }
+table.grid .c-doing { width: 11em; min-width: 9em; max-width: 13em; overflow-wrap: anywhere }
 table.grid .nowrap { white-space: nowrap }
 table.grid td.bad { color: var(--bad); font-weight: 650 }
 table.grid td.warn { color: var(--warn); font-weight: 650 }
@@ -276,12 +277,17 @@ table.grid code.path { background: none; border: 0; padding: 0; color: var(--mut
 .ag-working { background: var(--work-bg); border-color: transparent; color: var(--work) }
 .step { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere }
 details.refs summary { cursor: pointer; color: var(--muted); font-size: 12px }
-.ctx { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; justify-content: flex-end; max-width: 9.5em }
+.ctx { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; justify-content: flex-end; width: 220px }
 .ctx b { flex-basis: 100%; text-align: right; font-size: 12px; white-space: nowrap }
-.ctx .meter { width: 56px; height: 6px; border-radius: 3px; background: var(--sunk); overflow: hidden; display: inline-block }
-.ctx .meter i { display: block; height: 100%; background: var(--ok) }
+.ctx .meter { display: block; position: relative; flex-basis: 100%; height: 8px; margin: 4px 0; border-radius: 4px; background: var(--sunk) }
+.ctx .meter s { position: absolute; top: -4px; bottom: -4px; border-left: 1.5px dashed var(--muted) }
+.ctx .meter i { display: block; height: 100%; border-radius: 4px; background: var(--ok) }
 .ctx.over { color: var(--bad); font-weight: 700 }
 .ctx.over .meter i { background: var(--bad) }
+.ctx.gone { color: var(--muted) }
+.ctx.gone .meter i, .wlatest .meter.gone .mf { background: var(--muted) }
+.ctx .overw { color: var(--bad); font-style: normal; font-size: 12px }
+.ag-toretire { border-color: var(--bad); color: var(--bad) }
 .lbls { list-style: none; padding: 0 }
 .lbls li { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; margin: 0 0 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center }
 .lbls li > div { flex-basis: 100% }
@@ -634,7 +640,7 @@ dialog.qdialog::backdrop { background: rgba(0,0,0,.45) }
 .wlatest { display: flex; flex-direction: column; gap: 10px }
 .wlatest .wl1 { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline }
 .wlatest .wl-when { margin-left: auto }
-.wlatest .meter.wl2 { display: grid; grid-template-columns: minmax(0, 1fr) 9em; gap: 10px; align-items: center; font-size: 12.5px }
+.wlatest .meter.wl2 { display: grid; grid-template-columns: minmax(0, 1fr) 13em; gap: 10px; align-items: center; font-size: 12.5px }
 
 /* Dashboard top row: groups of figures */
 .kgroup .kl { text-transform: uppercase; letter-spacing: .06em; font-size: 11.5px }

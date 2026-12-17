@@ -466,6 +466,7 @@ test('VIEW: the tabs: tickets as a table with durations, label rows per kind, qu
     assert.deepEqual([c2.tokens, c2.max, c2.limit, c2.over, c2.cold], [100000, 150000, 15, false, false]);
     assert.ok(c2.idle >= 0 && c2.idle < 5);
     assert.equal(ag('wx2').step.step, 'Run the tests');
+    assert.equal(ag('rx1').context, null); // no transcript, nothing kept
     // files changed of an agent: a landed ticket's from its land event
     const dx = (await getJson(s3.port, '/api/b/tabs/agent/wx1')).body;
     assert.deepEqual(dx.files, [{ path: 'app.txt', tickets: [id], landed: [id] }]);
@@ -1343,4 +1344,12 @@ test('§125: an agent at work is never cold, whatever its transcript mtime says 
   // over its token maximum it still retires after the job
   const big = contextOf(board, 'worker', 155000, wrote, now, true);
   assert.deepEqual([big.cold, big.over, big.retire], [false, true, true]);
+});
+
+test('7QX4MB: a retired agent keeps its context reading and is neither cold nor to be retired', () => {
+  const board = { settings: { context_window: 1000000, worker_context_max: 150000, reviewer_context_max: 150000, analyst_context_max: 150000, cache_safe_idle_minutes: 55, cold_retire_min_tokens: 60000 } };
+  const now = Date.now();
+  const c = contextOf(board, 'worker', 412000, now - 5 * 3600000, now, false, true);
+  assert.deepEqual([c.tokens, c.pct, c.over, c.cold, c.retire, c.retired], [412000, 41.2, true, false, false, true]);
+  assert.equal(contextOf(board, 'worker', 412000, now - 5 * 3600000, now).retire, true);
 });

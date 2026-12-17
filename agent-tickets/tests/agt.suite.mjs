@@ -2297,6 +2297,32 @@ test('AGT-53..57 pause: nothing is sent; each ticket is paused when it stops; re
   assert.doesNotMatch(r.k('next').out, /WAIT/);
 });
 
+test('7QX4MB: subagent-stop keeps the last context size of a worker, reviewer or analyst; context --backfill keeps it for recorded agents', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agt-usage-'));
+  sh(dir, 'git', ['init', '-q']);
+  fs.mkdirSync(path.join(dir, '.agent-tickets', 'log'), { recursive: true });
+  fs.writeFileSync(path.join(dir, '.agent-tickets', 'settings.json'), '{}');
+  const claude = path.join(dir, 'claude');
+  const sub_ = path.join(claude, 'projects', 'p', 's', 'subagents');
+  fs.mkdirSync(sub_, { recursive: true });
+  const env = { AGT_CLAUDE_DIR: claude };
+  const turn = (id, tokens) => fs.writeFileSync(path.join(sub_, `agent-${id}.jsonl`), `${JSON.stringify({ type: 'assistant', message: { model: 'claude-sonnet-5-5', usage: { input_tokens: tokens } } })}\n`);
+  const kept = () => fs.readFileSync(path.join(dir, '.agent-tickets', 'context.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).map((r) => [r.agent, r.tokens]);
+  const stop = (id, role) => sh(dir, AGT, ['subagent-stop'], { env, input: JSON.stringify({ cwd: dir, agent_type: `agent-tickets:${role}`, agent_id: id }) });
+  turn('an1', 1000);
+  assert.equal(stop('an1', 'analyst').out, '');
+  assert.deepEqual(kept(), [['an1', 1000]]);
+  stop('an1', 'analyst');
+  assert.deepEqual(kept(), [['an1', 1000]], 'the same reading is not written twice');
+  turn('rv1', 2000);
+  stop('rv1', 'reviewer');
+  turn('an2', 3000);
+  fs.writeFileSync(path.join(dir, '.agent-tickets', 'log', 'board.jsonl'), ['an1', 'an2', 'gone1'].map((agent) => JSON.stringify({ event: 'agent', role: 'analyst', agent })).join('\n') + '\n');
+  const o = sh(dir, AGT, ['context', '--backfill'], { env });
+  assert.match(o.out, /BACKFILLED 1 of 3 agent\(s\).*; 1 without a reading/);
+  assert.deepEqual(kept(), [['an1', 1000], ['rv1', 2000], ['an2', 3000]]);
+});
+
 test('subagent-stop: a worker that stops before handing over is told once to end its job', () => {
   const r = repo();
   const id = todo(r);

@@ -253,3 +253,40 @@ export function measureForeman(board, who) {
   const level = tokens > st.foreman_context_hard ? 'hard' : tokens > st.foreman_context_soft ? 'soft' : 'ok';
   return { file, tokens, model, growth: level === 'ok' ? null : growth(file), soft: st.foreman_context_soft, hard: st.foreman_context_hard, level, wanted: st.models.foreman, mismatch: !sameModel(model, st.models.foreman) };
 }
+
+// Assumption 7QX4MB: Claude Code deletes old transcripts (cleanupPeriodDays,
+// 30 days unless set), so an agent's last context size is kept on the board
+// in .agent-tickets/context.jsonl, one line a change: written when the agent
+// ends (agt subagent-stop) and for past agents by `agt context --backfill`.
+// The last line of an agent counts. The viewer reads it only when the
+// transcript no longer gives a number; nothing decides a retire from it.
+export const usageFile = (board) => path.join(board.dir, 'context.jsonl');
+export function readUsage(board) {
+  const out = new Map();
+  let text;
+  try {
+    text = fs.readFileSync(usageFile(board), 'utf8');
+  } catch {
+    return out;
+  }
+  for (const line of text.split('\n')) {
+    try {
+      const r = JSON.parse(line);
+      if (r && typeof r.agent === 'string' && Number.isFinite(r.tokens)) out.set(r.agent, r);
+    } catch {}
+  }
+  return out;
+}
+// true when a line was written: a transcript with a measured turn that says
+// something else than the record does.
+export function recordUsage(board, agentId, file = findTranscript(agentId), known = readUsage(board)) {
+  if (!file) return false;
+  const { tokens, model } = lastTurn(file);
+  if (tokens === null) return false;
+  const was = known.get(agentId);
+  if (was && was.tokens === tokens && (was.model || null) === model) return false;
+  const rec = { agent: agentId, tokens, model, at: Math.round(fs.statSync(file).mtimeMs) };
+  fs.appendFileSync(usageFile(board), `${JSON.stringify(rec)}\n`);
+  known.set(agentId, rec);
+  return true;
+}

@@ -1,6 +1,7 @@
 // The data of the board tabs past Board: Question, one tab per label kind,
 // Agents and Tests (the Tickets tab is snapshot.mjs ticketRows). Computed with the code agt uses (labels.mjs,
 // cmd-dod.mjs ownerItems, context.mjs); nothing here writes.
+import { readUsage } from '../core/context.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as B from '../core/board.mjs';
@@ -233,22 +234,24 @@ const statKey = (file) => {
 const MAX_OF = { worker: 'worker_context_max', reviewer: 'reviewer_context_max', analyst: 'analyst_context_max' };
 // Assumption W6K3RB (§125): an agent at work is never cold: a long tool run
 // writes nothing to the transcript, so its mtime says nothing about its cache.
-export function contextOf(board, role, tokens, wrote, now = Date.now(), working = false) {
+export function contextOf(board, role, tokens, wrote, now = Date.now(), working = false, retired = false) {
   if (tokens === null) return null;
   const st = board.settings;
   const window = st.context_window;
   const max = st[MAX_OF[role] || MAX_OF.worker];
   const pct = Math.round((tokens * 1000) / window) / 10;
   const idle = wrote ? Math.max(0, Math.round((now - wrote) / 60000)) : 0;
-  const cold = !working && idle > st.cache_safe_idle_minutes;
+  // a retired agent's reading is only what it used: it is never cold or to be retired
+  const cold = !working && !retired && idle > st.cache_safe_idle_minutes;
   const over = tokens > max;
   return {
     pct, tokens, window, max, limit: Math.round((max * 1000) / window) / 10, idle, cold,
-    over, retire: over || (cold && tokens > st.cold_retire_min_tokens),
+    over, retire: !retired && (over || (cold && tokens > st.cold_retire_min_tokens)), retired,
   };
 }
-// A retired agent is looked at only for its model (its transcript no longer
-// grows, so that is one read of its tail for the life of the server).
+// A retired agent is looked at for its model and its last context size (its
+// transcript no longer grows, so that is one read of its tail for the life of
+// the server); it has no step.
 function lookAt(board, agent, session, since, retired = false) {
   const file = transcriptOf(agent, session);
   const key = `${file}|${file ? statKey(file) : ''}|${since}|${retired}|${board.settings.context_window}`;
@@ -261,7 +264,7 @@ function lookAt(board, agent, session, since, retired = false) {
     wrote = file ? fs.statSync(file).mtimeMs : 0;
   } catch {}
   const v = retired
-    ? { key, tokens: null, wrote, step: null, model: turn.model }
+    ? { key, tokens: turn.tokens, wrote, step: null, model: turn.model }
     : { key, tokens: turn.tokens, wrote, step: lastStep(file, since), model: turn.model };
   measured.set(agent, v);
   return v;
@@ -310,6 +313,7 @@ export function agentRows(p, state, role = null) {
   const { byId, retired } = collect(board, status);
   const titleOf = (id) => (state.tickets.find((t) => t.id === id) || {}).title || null;
   const working = new Map(state.tickets.filter((t) => t.working).map((t) => [t.working.agent, t]));
+  const usage = readUsage(board);
   const analysts = [...byId.values()].filter((a) => a.role === 'analyst').sort((a, b) => b.last - a.last);
   return [...byId.values()].filter((a) => !role || a.role === role).map((a) => {
     const w = working.get(a.agent);
@@ -318,11 +322,13 @@ export function agentRows(p, state, role = null) {
     const since = w ? w.working.since : a.last;
     const look = lookAt(board, a.agent, a.session, w ? w.working.since || 0 : 0, st === 'retired');
     const ticket = w ? w.id : a.ticket;
+    // 7QX4MB: with the transcript gone, what was kept on the board
+    const kept = look.tokens === null ? usage.get(a.agent) : null;
     return {
       agent: a.agent, role: a.role, ticket, ticketTitle: titleOf(ticket),
       tickets: a.tickets, served: a.tickets.map((id) => ({ id, title: titleOf(id), status: status.get(id) || null, first: a.firstAt[id] })),
-      status: st, since, first: a.first, dispatches: a.dispatches, step: look.step, context: contextOf(board, a.role, look.tokens, look.wrote, Date.now(), st === 'working'), session: a.session,
-      model: modelName(look.model), modelId: look.model,
+      status: st, since, first: a.first, dispatches: a.dispatches, step: look.step, context: contextOf(board, a.role, kept ? kept.tokens : look.tokens, kept ? kept.at : look.wrote, Date.now(), st === 'working', st === 'retired'), session: a.session,
+      model: modelName(look.model || kept?.model), modelId: look.model || kept?.model || null,
     };
   }).sort((a, b) => ({ working: 0, idle: 1, retired: 2 }[a.status] - { working: 0, idle: 1, retired: 2 }[b.status]) || b.since - a.since);
 }
@@ -423,7 +429,7 @@ export function agentDetail(p, state, agentId) {
   const a = collect(board, status).byId.get(agentId);
   const file = transcriptOf(agentId, a.session);
   const act = activity(file);
-  const ctx = row.context || (file ? contextOf(board, row.role, lastTokens(file), statMtime(file), Date.now(), row.status === 'working') : null);
+  const ctx = row.context || (file ? contextOf(board, row.role, lastTokens(file), statMtime(file), Date.now(), row.status === 'working', row.status === 'retired') : null);
   const out = { ...row, context: ctx, transcript: file ? { file, size: act?.size ?? null, truncated: !!act?.truncated, cap: act?.cap ?? null } : null, calls: 0, firstAt: null, lastAt: null, files: filesOf(board, a.tickets, status), agt: [], latest: [], perTicket: {} };
   if (!act) return out;
   if (act.model) Object.assign(out, { model: modelName(act.model), modelId: act.model });

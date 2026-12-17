@@ -14,7 +14,7 @@
     ],
     "SubagentStop": [
       {
-        "matcher": "^agent-tickets:(worker|reviewer)$",
+        "matcher": "^agent-tickets:(worker|reviewer|analyst)$",
         "hooks": [
           {
             "type": "command",

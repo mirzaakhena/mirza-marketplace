@@ -236,7 +236,7 @@ export function agentsPart(agents, stats = {}) {
   const workedOn = new Set(workers.flatMap((a) => a.tickets || []));
   const row = (a) => ({
     agent: a.agent, role: a.role, ticket: a.ticket || null, status: a.status, since: a.since || null, n: (a.tickets || []).length, tickets: a.tickets || [],
-    pct: a.context ? a.context.pct : null, ctx: a.context ? { pct: a.context.pct, limit: a.context.limit, max: a.context.max, tokens: a.context.tokens, window: a.context.window, idle: a.context.idle, cold: !!a.context.cold, over: !!a.context.over, retire: !!a.context.retire } : null,
+    pct: a.context ? a.context.pct : null, ctx: a.context ? { pct: a.context.pct, limit: a.context.limit, max: a.context.max, tokens: a.context.tokens, window: a.context.window, idle: a.context.idle, cold: !!a.context.cold, over: !!a.context.over, retire: !!a.context.retire, retired: !!a.context.retired } : null,
     rejected: stats[a.agent]?.rejected || 0, landBacks: stats[a.agent]?.landBacks || 0, rounds: stats[a.agent]?.rounds || 0,
   });
   const bySince = (a, b) => (b.since || 0) - (a.since || 0);

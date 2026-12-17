@@ -1777,7 +1777,13 @@ function labelTable(kind, rows) {
   ], { id: `l-${l.id}` })));
 }
 
-const AGENT_WORDS = { working: 'at work', idle: 'idle', retired: 'retired' };
+const AGENT_WORDS = { working: 'at work', idle: 'idle', toretire: 'to retire', retired: 'retired' };
+// What the Status column says: an idle agent that is not resumed again (AGT-45) is "to retire".
+const agentState = (a) => (a.status === 'idle' && a.context && a.context.retire ? 'toretire' : a.status);
+const statusEl = (a) => {
+  const s = agentState(a);
+  return h('span', { class: `st ag-${s}`, title: s === 'toretire' ? `${a.context.over ? 'Over the context limit' : 'Cold and large'}: a new agent takes its place when it is next needed (AGT-45)` : null }, s === 'working' ? h('i', { class: 'pulse' }) : null, AGENT_WORDS[s]);
+};
 const ROLES = [{ id: null, label: 'All' }, { id: 'analyst', label: 'Analyst' }, { id: 'worker', label: 'Worker' }, { id: 'reviewer', label: 'Reviewer' }];
 // A role reads by its colour: a badge with the role's name (analyst, worker, reviewer).
 const roleBadge = (role) => h('span', { class: `rolebadge r-${role}` }, role);
@@ -1795,7 +1801,7 @@ function agentsTable(all) {
   // "Retired" for this filter: replaced already, or idle and marked RETIRE
   // (over its limit or cold and large: it is never resumed, AGT-45).
   const goneAgent = (a) => a.status === 'retired' || (a.status === 'idle' && !!(a.context && a.context.retire));
-  const rows = sortAgents(all.filter((a) => (!role || a.role === role) && !(hideIdle && a.status === 'idle') && !(hideRetired && goneAgent(a))), sort);
+  const rows = sortAgents(all.filter((a) => (!role || a.role === role) && !(hideIdle && agentState(a) === 'idle') && !(hideRetired && goneAgent(a))), sort);
   const filter = h('div', { class: 'segmented', role: 'group', 'aria-label': 'Filter agents by role' }, ROLES.map((r) => h('button', {
     'aria-pressed': String(r.id === role), onclick: () => { setParams({ role: r.id }); tabBody(); },
   }, r.id ? h('i', { class: `roledot r-${r.id}`, 'aria-hidden': 'true' }) : null, r.label, ' ', h('span', { class: 'muted' }, r.id ? all.filter((a) => a.role === r.id).length : all.length))));
@@ -1804,17 +1810,17 @@ function agentsTable(all) {
   const box = (key, on, label) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: on ? '' : null, onchange: (e) => { setParams({ [key]: e.target.checked ? '1' : null }); tabBody(); } }), label);
   fill($('#toolslot'), h('div', { class: 'agentfilters' }, box('hideidle', hideIdle, 'Hide idle'), box('hideretired', hideRetired, 'Hide retired'), filter));
   const sorter = { ...sort, on: (k) => { setParams(k === sort.key ? { adir: sort.dir === 'asc' ? 'desc' : 'asc' } : { asort: k, adir: AGENT_SORTS[k].dir === 'asc' ? null : 'desc' }); tabBody(); } };
-  return [rows.length ? table([['Role', null, 'role'], ['Agent', 'c-id', 'agent'], ['Model', null, 'model'], ['Tickets served', 'c-text', 'served'], ['Status', null, 'status'], ['Doing now', 'c-text'], ['Since', null, 'since'], ['Context', 'num', 'context']], rows.map((a) => {
+  return [rows.length ? table([['Role', null, 'role'], ['Agent', 'c-id', 'agent'], ['Model', null, 'model'], ['Tickets served', 'c-text', 'served'], ['Status', null, 'status'], ['Doing now', 'c-doing'], ['Since', null, 'since'], ['Context', 'num', 'context']], rows.map((a) => {
     const step = a.status === 'working' ? (S.steps[a.ticket] || a.step) : a.step;
     return tr([
       [roleBadge(a.role)],
       [h('button', { class: 'linkish mono', title: `Show what ${a.agent} did`, onclick: (e) => { e.stopPropagation(); openAgent(a.agent); } }, a.agent.slice(0, 8)), 'c-id'],
       [modelEl(a), 'nowrap'],
       [a.served && a.served.length ? servedLinks(a) : '—', 'c-text'],
-      [h('span', { class: `st ag-${a.status}` }, a.status === 'working' ? h('i', { class: 'pulse' }) : null, AGENT_WORDS[a.status])],
-      [step ? h('span', { class: a.status === 'working' ? 'step' : 'muted small', title: step.step }, a.status === 'working' ? step.step : `last: ${step.step}`) : '—', 'c-text'],
+      [statusEl(a)],
+      [step ? h('span', { class: a.status === 'working' ? 'step' : 'muted small', title: step.step }, a.status === 'working' ? briefStep(step.step) : `last: ${briefStep(step.step)}`) : '—', 'c-doing'],
       [a.since ? (a.status === 'working' ? since(a.since) : ago(a.since)) : '–', 'nowrap'],
-      [ctxEl(a.context, a.status === 'working'), 'num'],
+      [ctxEl(a.context), 'num'],
     ], { class: `clickable${a.status === 'retired' ? ' dim' : ''}${a.agent === open ? ' sel' : ''}`, 'data-agent': a.agent, onclick: () => openAgent(a.agent) });
   }), sorter) : none(role && !all.some((a) => a.role === role) ? `No ${role} recorded on this board.` : 'No agent to show: the filters hide them all (untick Hide idle or Hide retired).')];
 }
@@ -1829,7 +1835,7 @@ const AGENT_SORTS = {
   agent: { dir: 'asc', of: (a) => a.agent || null },
   model: { dir: 'asc', of: (a) => a.model || null },
   served: { dir: 'desc', of: (a) => (a.served ? a.served.length : 0) },
-  status: { dir: 'asc', of: (a) => ({ working: 0, idle: 1, retired: 2 })[a.status] ?? 3 },
+  status: { dir: 'asc', of: (a) => ({ working: 0, idle: 1, toretire: 2, retired: 3 })[agentState(a)] ?? 4 },
   since: { dir: 'desc', of: (a) => toTime(a.since) },
   context: { dir: 'desc', of: (a) => (a.context ? a.context.pct : null) },
 };
@@ -1849,6 +1855,11 @@ function sortAgents(rows, { key, dir }) {
     return sign * c || x.i - y.i;
   }).map((x) => x.a);
 }
+// A step in the Agents table: without its leading export and cd, and short; the whole is the tooltip.
+const briefStep = (s) => {
+  const t = String(s).replace(/^(?:\s*(?:export\s[^;&]*|cd\s[^;&]*)(?:;|&&))+\s*/, '') || String(s);
+  return t.length > 48 ? `${t.slice(0, 47)}…` : t;
+};
 const modelEl = (a) => (a.model ? h('span', { title: a.modelId || a.model }, a.model) : '—');
 // A shortened command: a click shows the whole of it, another click shortens it again.
 // What is open survives the drawer's redraw on a live update.
@@ -1870,8 +1881,19 @@ function expandable(tag, cls, text, full) {
   return el;
 }
 const kTok = (n) => (n < 1000 ? String(n) : n < 10000 ? `${Math.round(n / 100) / 10}k` : `${Math.round(n / 1000)}k`);
-// §125: tokens against the role's own maximum, how long it has been idle, a marker when its cache is cold.
-const ctxEl = (c, working = false) => (c ? h('span', { class: `ctx${c.retire ? ' over' : ''}`, title: `${c.tokens} tokens of ${c.window} (${c.pct}%); limit ${c.max} tokens for its role; idle ${c.idle} min${c.cold ? ' (prompt cache cold: a resume writes its context again)' : ''}` }, h('span', { class: 'meter' }, h('i', { style: `width:${Math.min(100, (c.tokens * 100) / (c.max || c.window))}%` })), `${kTok(c.tokens)}`, ` · idle ${c.idle}m`, c.cold ? h('em', { class: 'cold', title: 'The prompt cache lives one hour from the last request; it is gone, so a resume pays for the whole context again' }, ' cold') : null, c.retire ? h('b', { title: working ? 'Over its limit: it finishes this job, then a new agent takes its place (AGT-47)' : c.over ? 'Over the context limit: a new agent takes its place when it is next needed (AGT-45)' : 'Cold and large: a new agent takes its place when it is next needed (AGT-45)' }, working ? 'retire after this job' : 'RETIRE') : null) : '—');
+// §125: tokens against the window with the role's maximum marked, how long it
+// has been idle, and why it is large or cold; a retired agent shows only what
+// it used. What becomes of the agent is the Status column's to say.
+const ctxEl = (c) => {
+  if (!c) return '—';
+  const bar = h('span', { class: 'meter' }, h('i', { style: `width:${Math.min(100, c.pct)}%` }), h('s', { style: `left:${c.limit}%` }));
+  const size = `${c.tokens} tokens of ${c.window} (${c.pct}%); limit ${c.max} tokens for its role`;
+  if (c.retired) return h('span', { class: 'ctx gone', title: `${size}; its last reading` }, bar, kTok(c.tokens));
+  return h('span', { class: `ctx${c.retire ? ' over' : ''}`, title: `${size}; idle ${c.idle} min${c.cold ? ' (prompt cache cold: a resume writes its context again)' : ''}` },
+    bar, kTok(c.tokens), ` · idle ${c.idle}m`,
+    c.cold ? h('em', { class: 'cold', title: 'The prompt cache lives one hour from the last request; it is gone, so a resume pays for the whole context again' }, ' cold') : null,
+    c.over ? h('em', { class: 'overw' }, ' over limit') : null);
+};
 
 // ----- Tests: runs going now and the latest finished (F28) -----
 const shortCmd = (c) => (String(c).length > 70 ? `${String(c).slice(0, 69)}…` : String(c));
@@ -2154,11 +2176,11 @@ function workersBody(a) {
     const limit = x.ctx ? x.ctx.limit : null;
     return h('div', { class: 'wl' },
       h('div', { class: 'wl1' }, role ? roleBadge(x.role) : null, who(x), ' ', workerState(x), h('span', { class: 'muted small wl-when' }, right(x))),
-      x.ctx ? h('div', { class: 'meter wl2' },
+      x.ctx ? h('div', { class: `meter wl2${x.ctx.retired ? ' gone' : ''}` },
         h('span', { class: 'mt', ...tip(`${kTok(x.ctx.tokens)} tokens, ${x.ctx.pct}% of the context window, idle ${x.ctx.idle}m${x.ctx.cold ? ', cache cold' : ''}`, x.ctx.over ? `over its limit of ${kTok(x.ctx.max)} tokens` : over ? 'cold and large' : `limit ${kTok(x.ctx.max)} tokens`, x.agent) },
           h('span', { class: `mf${over ? ' over' : ''}`, style: `width:${Math.min(100, x.ctx.pct)}%` }),
           limit !== null ? h('span', { class: 'mlim', style: `left:${limit}%` }) : null),
-        h('span', { class: 'mv' }, `${kTok(x.ctx.tokens)} · ${x.ctx.idle}m`, x.ctx.cold ? h('span', { class: 'cold' }, ' cold') : null, over ? h('span', { class: 'overw' }, x.ctx.over ? ' over limit' : ' retire') : null))
+        h('span', { class: 'mv' }, x.ctx.retired ? kTok(x.ctx.tokens) : `${kTok(x.ctx.tokens)} · ${x.ctx.idle}m`, x.ctx.cold ? h('span', { class: 'cold' }, ' cold') : null, over ? h('span', { class: 'overw' }, x.ctx.over ? ' over limit' : ' retire') : null))
         : x.status === 'retired' ? null : h('div', { class: 'muted small wl2' }, 'no context reading'));
   }));
   // a bar a worker, its length the figure against the largest
@@ -2488,7 +2510,7 @@ function agentDrawer(focus = false) {
     return;
   }
   add(head,
-    h('div', { class: 'hrow' }, roleBadge(a.role), h('span', { class: 'id' }, a.agent), h('span', { class: `st ag-${a.status}` }, a.status === 'working' ? h('i', { class: 'pulse' }) : null, AGENT_WORDS[a.status]), close),
+    h('div', { class: 'hrow' }, roleBadge(a.role), h('span', { class: 'id' }, a.agent), statusEl(a), close),
     h('h1', {}, `${a.role[0].toUpperCase()}${a.role.slice(1)} ${a.agent.slice(0, 8)}`),
     h('div', { class: 'chips' },
       a.model ? h('span', { class: 'tag', title: a.modelId || a.model }, a.model) : null,
@@ -2496,7 +2518,7 @@ function agentDrawer(focus = false) {
       h('span', { class: 'tag' }, `${a.dispatches} dispatch${a.dispatches === 1 ? '' : 'es'}`),
       a.firstAt ? h('span', { class: 'state' }, `first ${dayClock(a.firstAt)}`) : null,
       a.lastAt ? h('span', { class: 'state' }, 'last ', ago(a.lastAt)) : null,
-      h('span', { class: 'state' }, 'context ', ctxEl(a.context, a.status === 'working'))),
+      h('span', { class: 'state' }, 'context ', ctxEl(a.context))),
   );
   // One tab per section; the open one is in the address (apane), as the ticket drawer's pane.
   const served = a.served || [];

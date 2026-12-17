@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import * as B from './board.mjs';
 import { stateOf, debtOwed, pausedBoard, pauseTicket } from './state.mjs';
 import { nextLines } from './cmd-next.mjs';
+import { recordUsage } from './context.mjs';
 import { ownerItems, ownerGroups, groupCounts } from './cmd-dod.mjs';
 
 function input() {
@@ -181,9 +182,15 @@ const ENDS = {
 // AGT-55, AGT-56: while the board is paused, a worker or reviewer that ends
 // is let go, and the tickets recorded to it are paused from now.
 export const subagentStop = () => quietly((inp) => {
-  const role = String(inp.agent_type || '').match(/^agent-tickets:(worker|reviewer)$/)?.[1];
+  const role = String(inp.agent_type || '').match(/^agent-tickets:(worker|reviewer|analyst)$/)?.[1];
   if (!role || !inp.agent_id) return;
   const board = B.openBoard({ cwd: inp.cwd || process.cwd() });
+  // 7QX4MB: what it used is kept; a failure here must not let a worker off.
+  try {
+    const own = inp.agent_transcript_path;
+    recordUsage(board, String(inp.agent_id), own && fs.existsSync(own) ? own : undefined);
+  } catch {}
+  if (role === 'analyst') return;
   if (pausedBoard(board)) return pauseEnded(board, role, String(inp.agent_id));
   if (inp.stop_hook_active === true || role !== 'worker') return;
   const owed = owedBy(board, String(inp.agent_id));

@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import * as B from './board.mjs';
 import { stateOf, pausedBoard, pauseTicket, atWork } from './state.mjs';
-import { measure, measureForeman, growthText, findTranscript, tok } from './context.mjs';
+import { measure, measureForeman, growthText, findTranscript, recordUsage, readUsage, tok } from './context.mjs';
 import { guardDecision, ROLE_OF_TYPE } from './roles.mjs';
 import { recordStop } from './cmd-dod.mjs';
 import { die, parseArgs } from './util.mjs';
@@ -101,7 +101,8 @@ export function release(argv) {
 }
 
 export function context(argv) {
-  const { pos, opt } = parseArgs(argv, { values: ['transcript', 'role'] });
+  const { pos, opt } = parseArgs(argv, { values: ['transcript', 'role'], bools: ['backfill'] });
+  if (opt.backfill) return backfill();
   const id = pos[0] || die('usage: agt context <agentId> [--role worker|reviewer|analyst] [--transcript <file>]   |   agt context foreman');
   const board = B.openBoard();
   // §125: the foreman's own context, from its session transcript.
@@ -119,6 +120,20 @@ export function context(argv) {
   const flag = m.retire ? 'RETIRE' : m.cold ? 'COLD' : 'OK';
   console.log(`CONTEXT ${id} ${m.role} ${tok(m.tokens)} tokens (${m.tokens}/${m.window}, ${m.pct}%), max ${tok(m.max)}, idle ${m.idle}m, model ${m.model || '?'} ${flag}${m.mismatch ? ` MODEL-MISMATCH (${m.wanted} was meant)` : ''}${m.retire ? `\nWHY ${m.why}` : ''}\nTRANSCRIPT ${file}`);
   if (m.retire) process.exitCode = 3;
+}
+
+// 7QX4MB: the last context size of every agent the board's logs name, for
+// those whose transcript is still there. Safe to run again.
+function backfill() {
+  const board = B.openBoard();
+  const ids = new Set();
+  for (const log of [B.readBoardLog(board), ...B.listTickets(board).map((t) => B.readLog(board, t.id))]) {
+    for (const e of log) if (e.event === 'agent' && e.agent) ids.add(e.agent);
+  }
+  const known = readUsage(board);
+  let wrote = 0;
+  for (const id of ids) if (recordUsage(board, id, findTranscript(id), known)) wrote++;
+  console.log(`BACKFILLED ${wrote} of ${ids.size} agent(s) into .agent-tickets/context.jsonl; ${[...ids].filter((id) => !known.has(id)).length} without a reading`);
 }
 
 // The PreToolUse hook entry: reads the hook's JSON on stdin, answers on
