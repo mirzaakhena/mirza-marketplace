@@ -74,7 +74,7 @@ const TAIL = 512 * 1024;
 // written). A marker after the last usage record means "unmeasured" until a
 // new assistant turn exists.
 const MARK_WORDS = ['compact_boundary', 'isCompactSummary'];
-const isMarker = (line) => {
+export const isMarker = (line) => {
   if (!MARK_WORDS.some((w) => line.includes(w))) return false;
   try {
     const r = JSON.parse(line);

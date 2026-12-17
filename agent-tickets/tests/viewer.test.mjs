@@ -10,7 +10,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { startServer } from '../viewer/server.mjs';
 import { rowsCount, measureCount, contextOf } from '../viewer/tabs.mjs';
-import { walks } from '../viewer/transcript.mjs';
+import { walks, lastTurn } from '../viewer/transcript.mjs';
 import { stagesOf, dodTime, pauseWins } from '../viewer/dashboard.mjs';
 
 const AGT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'agt');
@@ -1350,6 +1350,32 @@ test('7QX4MB: a retired agent keeps its context reading and is neither cold nor 
   const board = { settings: { context_window: 1000000, worker_context_max: 150000, reviewer_context_max: 150000, analyst_context_max: 150000, cache_safe_idle_minutes: 55, cold_retire_min_tokens: 60000 } };
   const now = Date.now();
   const c = contextOf(board, 'worker', 412000, now - 5 * 3600000, now, false, true);
-  assert.deepEqual([c.tokens, c.pct, c.over, c.cold, c.retire, c.retired], [412000, 41.2, true, false, false, true]);
+  assert.deepEqual([c.tokens, c.pct, c.over, c.cold, c.retire, c.past], [412000, 41.2, true, false, false, true]);
   assert.equal(contextOf(board, 'worker', 412000, now - 5 * 3600000, now).retire, true);
+});
+
+test('7QX4MB: after a compaction the viewer has no current reading, so nothing says to retire', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agt-compact-'));
+  const file = path.join(dir, 'agent-c1.jsonl');
+  const turn = (n) => JSON.stringify({ type: 'assistant', message: { model: 'claude-sonnet-5-5', usage: { input_tokens: n } } });
+  const mark = JSON.stringify({ type: 'system', subtype: 'compact_boundary' });
+  try {
+    fs.writeFileSync(file, `${turn(300000)}\n${mark}\n`);
+    assert.deepEqual(lastTurn(file), { tokens: null, model: 'claude-sonnet-5-5' });
+    fs.appendFileSync(file, `${turn(40000)}\n`);
+    assert.equal(lastTurn(file).tokens, 40000);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the Agents table drops only a plain export or cd from a step, never a command', () => {
+  const src = fs.readFileSync(new URL('../viewer/web/app.js', import.meta.url), 'utf8');
+  const code = src.slice(src.indexOf('const PLAIN = '), src.indexOf('const modelEl = '));
+  const brief = new Function(`${code}; return briefStep;`)();
+  assert.equal(brief('export AGT_ROLE=worker; cd /a/b-4 && npm run typecheck'), 'npm run typecheck');
+  assert.equal(brief('export X=1 rm -rf build; echo ok'), 'export X=1 rm -rf build; echo ok');
+  assert.equal(brief('cd /a rm -rf build; echo ok'), 'cd /a rm -rf build; echo ok');
+  assert.equal(brief('export X=$(rm -rf build); echo ok'), 'export X=$(rm -rf build); echo ok');
+  assert.equal(brief('cd /a || rm -rf b && echo ok'), 'cd /a || rm -rf b && echo ok');
 });

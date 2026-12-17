@@ -8,8 +8,9 @@ import * as T from './ticket.mjs';
 // Assumption PXST04: the board lives in the project repo at `.agent-tickets/`,
 // one folder per status (TKT-15, `cancel` since §112), plus
 // `log/<id>.jsonl` (the ticket log, REC-1), `log/board.jsonl` (milestones,
-// full test runs, landings, question numbers), `lessons.md` (REC-7) and
-// `settings.json` (chapter 10). Worktrees and test output sit in
+// full test runs, landings, question numbers), `lessons.md` (REC-7),
+// `context.jsonl` (each agent's last context size, 7QX4MB; committed with
+// the board) and `settings.json` (chapter 10). Worktrees and test output sit in
 // `worktrees/` and `runs/`, which the board's own .gitignore leaves out.
 export const BOARD_DIR = '.agent-tickets';
 export const STATUSES = ['backlog', 'todo', 'in_progress', 'review', 'done', 'cancel'];

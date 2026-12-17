@@ -1782,7 +1782,9 @@ const AGENT_WORDS = { working: 'at work', idle: 'idle', toretire: 'to retire', r
 const agentState = (a) => (a.status === 'idle' && a.context && a.context.retire ? 'toretire' : a.status);
 const statusEl = (a) => {
   const s = agentState(a);
-  return h('span', { class: `st ag-${s}`, title: s === 'toretire' ? `${a.context.over ? 'Over the context limit' : 'Cold and large'}: a new agent takes its place when it is next needed (AGT-45)` : null }, s === 'working' ? h('i', { class: 'pulse' }) : null, AGENT_WORDS[s]);
+  const pill = h('span', { class: `st ag-${s}`, title: s === 'toretire' ? `${a.context.over ? 'Over the context limit' : 'Cold and large'}: a new agent takes its place when it is next needed (AGT-45)` : null }, s === 'working' ? h('i', { class: 'pulse' }) : null, AGENT_WORDS[s]);
+  if (s !== 'working' || !a.context?.retire) return pill;
+  return h('span', { class: 'stwrap', title: 'Over its limit: it finishes this job, then a new agent takes its place (AGT-47)' }, pill, h('small', {}, 'retire after this job'));
 };
 const ROLES = [{ id: null, label: 'All' }, { id: 'analyst', label: 'Analyst' }, { id: 'worker', label: 'Worker' }, { id: 'reviewer', label: 'Reviewer' }];
 // A role reads by its colour: a badge with the role's name (analyst, worker, reviewer).
@@ -1855,9 +1857,14 @@ function sortAgents(rows, { key, dir }) {
     return sign * c || x.i - y.i;
   }).map((x) => x.a);
 }
-// A step in the Agents table: without its leading export and cd, and short; the whole is the tooltip.
+// A step in the Agents table: without its leading export and cd, and short; the
+// whole is the tooltip. A step comes with its newlines as spaces, so a prefix is
+// dropped only when it is nothing but plain assignments or a cd to a plain path
+// up to its ; or && : anything else could hide a command that ran.
+const PLAIN = String.raw`[^\s;&|<>()$\x60'"\\]`;
+const STEP_PREFIX = new RegExp(String.raw`^(?:\s*(?:export(?:\s+[A-Za-z_]\w*=${PLAIN}*)+|cd\s+${PLAIN}+)\s*(?:;|&&))+\s*`);
 const briefStep = (s) => {
-  const t = String(s).replace(/^(?:\s*(?:export\s[^;&]*|cd\s[^;&]*)(?:;|&&))+\s*/, '') || String(s);
+  const t = String(s).replace(STEP_PREFIX, '') || String(s);
   return t.length > 48 ? `${t.slice(0, 47)}…` : t;
 };
 const modelEl = (a) => (a.model ? h('span', { title: a.modelId || a.model }, a.model) : '—');
@@ -1888,7 +1895,7 @@ const ctxEl = (c) => {
   if (!c) return '—';
   const bar = h('span', { class: 'meter' }, h('i', { style: `width:${Math.min(100, c.pct)}%` }), h('s', { style: `left:${c.limit}%` }));
   const size = `${c.tokens} tokens of ${c.window} (${c.pct}%); limit ${c.max} tokens for its role`;
-  if (c.retired) return h('span', { class: 'ctx gone', title: `${size}; its last reading` }, bar, kTok(c.tokens));
+  if (c.past) return h('span', { class: 'ctx gone', title: `${size}; its last reading` }, bar, kTok(c.tokens));
   return h('span', { class: `ctx${c.retire ? ' over' : ''}`, title: `${size}; idle ${c.idle} min${c.cold ? ' (prompt cache cold: a resume writes its context again)' : ''}` },
     bar, kTok(c.tokens), ` · idle ${c.idle}m`,
     c.cold ? h('em', { class: 'cold', title: 'The prompt cache lives one hour from the last request; it is gone, so a resume pays for the whole context again' }, ' cold') : null,
@@ -2176,11 +2183,11 @@ function workersBody(a) {
     const limit = x.ctx ? x.ctx.limit : null;
     return h('div', { class: 'wl' },
       h('div', { class: 'wl1' }, role ? roleBadge(x.role) : null, who(x), ' ', workerState(x), h('span', { class: 'muted small wl-when' }, right(x))),
-      x.ctx ? h('div', { class: `meter wl2${x.ctx.retired ? ' gone' : ''}` },
-        h('span', { class: 'mt', ...tip(`${kTok(x.ctx.tokens)} tokens, ${x.ctx.pct}% of the context window, idle ${x.ctx.idle}m${x.ctx.cold ? ', cache cold' : ''}`, x.ctx.over ? `over its limit of ${kTok(x.ctx.max)} tokens` : over ? 'cold and large' : `limit ${kTok(x.ctx.max)} tokens`, x.agent) },
+      x.ctx ? h('div', { class: `meter wl2${x.ctx.past ? ' gone' : ''}` },
+        h('span', { class: 'mt', ...tip(`${kTok(x.ctx.tokens)} tokens, ${x.ctx.pct}% of the context window${x.ctx.past ? ', its last reading' : `, idle ${x.ctx.idle}m${x.ctx.cold ? ', cache cold' : ''}`}`, x.ctx.over ? `over its limit of ${kTok(x.ctx.max)} tokens` : over ? 'cold and large' : `limit ${kTok(x.ctx.max)} tokens`, x.agent) },
           h('span', { class: `mf${over ? ' over' : ''}`, style: `width:${Math.min(100, x.ctx.pct)}%` }),
           limit !== null ? h('span', { class: 'mlim', style: `left:${limit}%` }) : null),
-        h('span', { class: 'mv' }, x.ctx.retired ? kTok(x.ctx.tokens) : `${kTok(x.ctx.tokens)} · ${x.ctx.idle}m`, x.ctx.cold ? h('span', { class: 'cold' }, ' cold') : null, over ? h('span', { class: 'overw' }, x.ctx.over ? ' over limit' : ' retire') : null))
+        h('span', { class: 'mv' }, x.ctx.past ? kTok(x.ctx.tokens) : `${kTok(x.ctx.tokens)} · ${x.ctx.idle}m`, x.ctx.cold ? h('span', { class: 'cold' }, ' cold') : null, over ? h('span', { class: 'overw' }, x.ctx.over ? ' over limit' : ' retire') : null))
         : x.status === 'retired' ? null : h('div', { class: 'muted small wl2' }, 'no context reading'));
   }));
   // a bar a worker, its length the figure against the largest

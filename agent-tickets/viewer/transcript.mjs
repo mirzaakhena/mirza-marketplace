@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { isMarker } from '../core/context.mjs';
 
 const TAIL = 256 * 1024;
 const short = (s, n) => {
@@ -99,7 +100,9 @@ export function lastTurn(file) {
     return out;
   }
   const lines = text.split('\n');
-  for (let i = lines.length - 1; i >= 0 && (out.tokens === null || out.model === null); i--) {
+  let compacted = false; // since the last usage record: that one no longer says the size (H2D7MQ)
+  for (let i = lines.length - 1; i >= 0 && ((out.tokens === null && !compacted) || out.model === null); i--) {
+    if (out.tokens === null && isMarker(lines[i])) compacted = true;
     if (!lines[i].includes('"usage"') && !lines[i].includes('"model"')) continue;
     let m;
     try {
@@ -108,7 +111,7 @@ export function lastTurn(file) {
       continue;
     }
     const u = m?.usage;
-    if (out.tokens === null && u) out.tokens = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
+    if (out.tokens === null && !compacted && u) out.tokens = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
     if (out.model === null && modelOk(m?.model)) out.model = m.model;
   }
   return out;
