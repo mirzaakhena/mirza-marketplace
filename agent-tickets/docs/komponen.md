@@ -403,7 +403,8 @@ belajar dari nol.
   di transkrip); ia hanya retire setelah pekerjaannya bila di atas batas token.
 - **AGT-46.** Foreman menghitungnya dari pemakaian token di transkrip agent
   itu: request assistant terakhir (input, cache creation, cache read). Angka
-  terakhir tiap agent juga dicatat di `.agent-tickets/context.jsonl` (saat
+  terakhir tiap agent, beserta peran, model, batasnya saat itu, lama kerja,
+  jumlah panggilan tool, dan waktu pertama serta terakhirnya, juga dicatat di `.agent-tickets/context.jsonl` (saat
   agent selesai, dan lewat `agt context --backfill`; ikut ter-commit bersama
   board), karena Claude Code menghapus transkrip lama. Catatan itu hanya untuk
   ditampilkan viewer; keputusan retire tidak pernah diambil darinya.

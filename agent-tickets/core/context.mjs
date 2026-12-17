@@ -254,12 +254,67 @@ export function measureForeman(board, who) {
   return { file, tokens, model, growth: level === 'ok' ? null : growth(file), soft: st.foreman_context_soft, hard: st.foreman_context_hard, level, wanted: st.models.foreman, mismatch: !sameModel(model, st.models.foreman) };
 }
 
+// Assumption D4W8KN: how long an agent has worked (ms), from its transcript:
+// the time between its consecutive `user` and `assistant` records, except the
+// time before a user record that is no tool result: that is a message that
+// sends or resumes it, and what lies before it is the agent being idle. A file
+// is read on from where the last call stopped; one that shrank, from the start.
+// null when there is no such record.
+const workSeen = new Map(); // file -> { offset, rest, prev, total }
+export const workedMs = (file) => workOf(file)?.worked ?? null;
+// { worked, first, calls }: the time at work, when the first of those records
+// was written, and how many tool calls it made; null without a record.
+export function workOf(file) {
+  if (!file) return null;
+  let s = workSeen.get(file);
+  try {
+    const size = fs.statSync(file).size;
+    if (!s || size < s.offset) s = { offset: 0, rest: Buffer.alloc(0), prev: null, total: 0, first: null, calls: 0 };
+    if (size > s.offset) {
+      const fd = fs.openSync(file, 'r');
+      const buf = Buffer.alloc(size - s.offset);
+      fs.readSync(fd, buf, 0, buf.length, s.offset);
+      fs.closeSync(fd);
+      const all = Buffer.concat([s.rest, buf]);
+      const end = all.lastIndexOf(10) + 1; // a line still being written waits for the next call
+      for (const line of all.subarray(0, end).toString('utf8').split('\n')) {
+        if (!line.includes('"timestamp"')) continue;
+        let r;
+        try {
+          r = JSON.parse(line);
+        } catch {
+          continue;
+        }
+        if (r?.type !== 'assistant' && r?.type !== 'user') continue;
+        const at = Date.parse(r.timestamp);
+        if (!Number.isFinite(at)) continue;
+        const c = r.message?.content;
+        if (s.first === null) s.first = at;
+        if (r.type === 'assistant' && Array.isArray(c)) s.calls += c.filter((x) => x?.type === 'tool_use').length;
+        const sent = r.type === 'user' && !(Array.isArray(c) && c.some((x) => x?.type === 'tool_result'));
+        if (s.prev !== null && !sent) s.total += Math.max(0, at - s.prev);
+        s.prev = at;
+      }
+      s.rest = Buffer.from(all.subarray(end));
+      s.offset = size;
+    }
+  } catch {
+    return null;
+  }
+  workSeen.set(file, s);
+  return s.prev === null ? null : { worked: s.total, first: s.first, calls: s.calls };
+}
+
 // Assumption 7QX4MB: Claude Code deletes old transcripts (cleanupPeriodDays,
-// 30 days unless set), so an agent's last context size is kept on the board
-// in .agent-tickets/context.jsonl, one line a change: written when the agent
-// ends (agt subagent-stop) and for past agents by `agt context --backfill`.
-// The last line of an agent counts. The viewer reads it only when the
-// transcript no longer gives a number; nothing decides a retire from it.
+// 30 days unless set), so what the viewer says of an agent from its transcript
+// is kept on the board in .agent-tickets/context.jsonl, one whole record a
+// line: agent, role, model, tokens with the window and the role's maximum of
+// that moment, time at work and tool calls (D4W8KN), first and last write. No
+// text of the transcript: the file is committed. Written when the agent ends
+// (agt subagent-stop) and for past agents by `agt context --backfill`; a line
+// is added when something changed, and the last line of an agent counts. The
+// viewer reads it only for what the transcript no longer gives; nothing
+// decides a retire from it.
 export const usageFile = (board) => path.join(board.dir, 'context.jsonl');
 export function readUsage(board) {
   const out = new Map();
@@ -272,20 +327,29 @@ export function readUsage(board) {
   for (const line of text.split('\n')) {
     try {
       const r = JSON.parse(line);
-      if (r && typeof r.agent === 'string' && Number.isFinite(r.tokens)) out.set(r.agent, r);
+      if (r && typeof r.agent === 'string') out.set(r.agent, r);
     } catch {}
   }
   return out;
 }
-// true when a line was written: a transcript with a measured turn that says
-// something else than the record does.
-export function recordUsage(board, agentId, file = findTranscript(agentId), known = readUsage(board)) {
+// true when a line was written. A transcript compacted since its last turn has
+// no size to give: the size kept before stays.
+export function recordUsage(board, agentId, file = findTranscript(agentId), known = readUsage(board), role = null) {
   if (!file) return false;
-  const { tokens, model } = lastTurn(file);
-  if (tokens === null) return false;
+  const work = workOf(file);
+  if (!work) return false;
+  const turn = lastTurn(file);
   const was = known.get(agentId);
-  if (was && was.tokens === tokens && (was.model || null) === model) return false;
-  const rec = { agent: agentId, tokens, model, at: Math.round(fs.statSync(file).mtimeMs) };
+  const r = role || metaOf(file).type?.match(/(worker|reviewer|analyst)$/)?.[1] || was?.role || null;
+  const same = turn.tokens === null && was;
+  const rec = {
+    agent: agentId, role: r, model: turn.model ?? was?.model ?? null,
+    tokens: same ? was.tokens ?? null : turn.tokens,
+    window: same ? was.window ?? null : board.settings.context_window,
+    max: same ? was.max ?? null : board.settings[MAX_OF[r] || MAX_OF.worker],
+    ...work, at: Math.round(fs.statSync(file).mtimeMs),
+  };
+  if (was && JSON.stringify(rec) === JSON.stringify(was)) return false;
   fs.appendFileSync(usageFile(board), `${JSON.stringify(rec)}\n`);
   known.set(agentId, rec);
   return true;

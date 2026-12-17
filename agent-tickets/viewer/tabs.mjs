@@ -1,7 +1,7 @@
 // The data of the board tabs past Board: Question, one tab per label kind,
 // Agents and Tests (the Tickets tab is snapshot.mjs ticketRows). Computed with the code agt uses (labels.mjs,
 // cmd-dod.mjs ownerItems, context.mjs); nothing here writes.
-import { readUsage } from '../core/context.mjs';
+import { readUsage, workedMs } from '../core/context.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as B from '../core/board.mjs';
@@ -250,6 +250,8 @@ export function contextOf(board, role, tokens, wrote, now = Date.now(), working 
     over, retire: !past && (over || (cold && tokens > st.cold_retire_min_tokens)), past,
   };
 }
+// A kept reading is shown against the window and the maximum of its own time (7QX4MB).
+const asKept = (board, role, kept) => ({ settings: { ...board.settings, ...(kept.window ? { context_window: kept.window } : {}), ...(kept.max ? { [MAX_OF[role] || MAX_OF.worker]: kept.max } : {}) } });
 // A retired agent is looked at for its model and its last context size (its
 // transcript no longer grows, so that is one read of its tail for the life of
 // the server); it has no step.
@@ -265,8 +267,8 @@ function lookAt(board, agent, session, since, retired = false) {
     wrote = file ? fs.statSync(file).mtimeMs : 0;
   } catch {}
   const v = retired
-    ? { key, tokens: turn.tokens, wrote, step: null, model: turn.model }
-    : { key, tokens: turn.tokens, wrote, step: lastStep(file, since), model: turn.model };
+    ? { key, tokens: turn.tokens, wrote, step: null, model: turn.model, worked: workedMs(file) }
+    : { key, tokens: turn.tokens, wrote, step: lastStep(file, since), model: turn.model, worked: workedMs(file) };
   measured.set(agent, v);
   return v;
 }
@@ -324,11 +326,12 @@ export function agentRows(p, state, role = null) {
     const look = lookAt(board, a.agent, a.session, w ? w.working.since || 0 : 0, st === 'retired');
     const ticket = w ? w.id : a.ticket;
     // 7QX4MB: with the transcript gone, what was kept on the board
-    const kept = look.tokens === null ? usage.get(a.agent) : null;
+    const kept = look.tokens === null && Number.isFinite(usage.get(a.agent)?.tokens) ? usage.get(a.agent) : null;
     return {
       agent: a.agent, role: a.role, ticket, ticketTitle: titleOf(ticket),
       tickets: a.tickets, served: a.tickets.map((id) => ({ id, title: titleOf(id), status: status.get(id) || null, first: a.firstAt[id] })),
-      status: st, since, first: a.first, dispatches: a.dispatches, step: look.step, context: contextOf(board, a.role, kept ? kept.tokens : look.tokens, kept ? kept.at : look.wrote, Date.now(), st === 'working', st === 'retired' || !!kept), session: a.session,
+      status: st, since, first: a.first, dispatches: a.dispatches, step: look.step, context: contextOf(kept ? asKept(board, a.role, kept) : board, a.role, kept ? kept.tokens : look.tokens, kept ? kept.at : look.wrote, Date.now(), st === 'working', st === 'retired' || !!kept), session: a.session,
+      worked: look.worked ?? usage.get(a.agent)?.worked ?? null,
       model: modelName(look.model || kept?.model), modelId: look.model || kept?.model || null,
     };
   }).sort((a, b) => ({ working: 0, idle: 1, retired: 2 }[a.status] - { working: 0, idle: 1, retired: 2 }[b.status]) || b.since - a.since);
@@ -432,7 +435,10 @@ export function agentDetail(p, state, agentId) {
   const act = activity(file);
   const ctx = row.context || (file ? contextOf(board, row.role, lastTokens(file), statMtime(file), Date.now(), row.status === 'working', row.status === 'retired') : null);
   const out = { ...row, context: ctx, transcript: file ? { file, size: act?.size ?? null, truncated: !!act?.truncated, cap: act?.cap ?? null } : null, calls: 0, firstAt: null, lastAt: null, files: filesOf(board, a.tickets, status), agt: [], latest: [], perTicket: {} };
-  if (!act) return out;
+  if (!act) {
+    const kept = readUsage(board).get(agentId);
+    return kept ? { ...out, calls: kept.calls ?? 0, firstAt: kept.first ?? null, lastAt: kept.at ?? null } : out;
+  }
   if (act.model) Object.assign(out, { model: modelName(act.model), modelId: act.model });
   const tag = (c) => ticketOf(c, a.events, a.tickets);
   const per = {};

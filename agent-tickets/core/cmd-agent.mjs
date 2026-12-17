@@ -126,14 +126,14 @@ export function context(argv) {
 // those whose transcript is still there. Safe to run again.
 function backfill() {
   const board = B.openBoard();
-  const ids = new Set();
+  const ids = new Map(); // agent -> role
   for (const log of [B.readBoardLog(board), ...B.listTickets(board).map((t) => B.readLog(board, t.id))]) {
-    for (const e of log) if (e.event === 'agent' && e.agent) ids.add(e.agent);
+    for (const e of log) if (e.event === 'agent' && e.agent) ids.set(e.agent, e.role);
   }
   const known = readUsage(board);
   let wrote = 0;
-  for (const id of ids) if (recordUsage(board, id, findTranscript(id), known)) wrote++;
-  console.log(`BACKFILLED ${wrote} of ${ids.size} agent(s) into .agent-tickets/context.jsonl; ${[...ids].filter((id) => !known.has(id)).length} without a reading`);
+  for (const [id, role] of ids) if (recordUsage(board, id, findTranscript(id), known, role)) wrote++;
+  console.log(`BACKFILLED ${wrote} of ${ids.size} agent(s) into .agent-tickets/context.jsonl; ${[...ids.keys()].filter((id) => !known.has(id)).length} without a reading`);
 }
 
 // The PreToolUse hook entry: reads the hook's JSON on stdin, answers on

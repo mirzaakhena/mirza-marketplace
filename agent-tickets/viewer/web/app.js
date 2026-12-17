@@ -1822,7 +1822,7 @@ function agentsTable(all) {
       [statusEl(a)],
       [step ? h('span', { class: a.status === 'working' ? 'step' : 'muted small', title: step.step }, a.status === 'working' ? briefStep(step.step) : `last: ${briefStep(step.step)}`) : '—', 'c-doing'],
       [a.since ? (a.status === 'working' ? since(a.since) : ago(a.since)) : '–', 'nowrap'],
-      [ctxEl(a.context), 'num'],
+      [ctxEl(a.context, a.worked), 'num'],
     ], { class: `clickable${a.status === 'retired' ? ' dim' : ''}${a.agent === open ? ' sel' : ''}`, 'data-agent': a.agent, onclick: () => openAgent(a.agent) });
   }), sorter) : none(role && !all.some((a) => a.role === role) ? `No ${role} recorded on this board.` : 'No agent to show: the filters hide them all (untick Hide idle or Hide retired).')];
 }
@@ -1891,13 +1891,15 @@ const kTok = (n) => (n < 1000 ? String(n) : n < 10000 ? `${Math.round(n / 100) /
 // §125: tokens against the window with the role's maximum marked, how long it
 // has been idle, and why it is large or cold; a retired agent shows only what
 // it used. What becomes of the agent is the Status column's to say.
-const ctxEl = (c) => {
-  if (!c) return '—';
+const ctxEl = (c, worked = null) => {
+  // how long it has worked, on the left under the bar (D4W8KN)
+  const took = worked === null || worked === undefined ? null : h('span', { class: 'took', title: 'Time at work, all its jobs together; the time it was idle between them is not counted' }, `⏱ ${worked < 60000 ? '<1m' : span(worked)}`);
+  if (!c) return took || '—';
   const bar = h('span', { class: 'meter' }, h('i', { style: `width:${Math.min(100, c.pct)}%` }), h('s', { style: `left:${c.limit}%` }));
   const size = `${c.tokens} tokens of ${c.window} (${c.pct}%); limit ${c.max} tokens for its role`;
-  if (c.past) return h('span', { class: 'ctx gone', title: `${size}; its last reading` }, bar, kTok(c.tokens));
+  if (c.past) return h('span', { class: 'ctx gone', title: `${size}; its last reading` }, bar, took, kTok(c.tokens));
   return h('span', { class: `ctx${c.retire ? ' over' : ''}`, title: `${size}; idle ${c.idle} min${c.cold ? ' (prompt cache cold: a resume writes its context again)' : ''}` },
-    bar, kTok(c.tokens), ` · idle ${c.idle}m`,
+    bar, took, `${kTok(c.tokens)} · idle ${c.idle}m`,
     c.cold ? h('em', { class: 'cold', title: 'The prompt cache lives one hour from the last request; it is gone, so a resume pays for the whole context again' }, ' cold') : null,
     c.over ? h('em', { class: 'overw' }, ' over limit') : null);
 };
@@ -2525,7 +2527,7 @@ function agentDrawer(focus = false) {
       h('span', { class: 'tag' }, `${a.dispatches} dispatch${a.dispatches === 1 ? '' : 'es'}`),
       a.firstAt ? h('span', { class: 'state' }, `first ${dayClock(a.firstAt)}`) : null,
       a.lastAt ? h('span', { class: 'state' }, 'last ', ago(a.lastAt)) : null,
-      h('span', { class: 'state' }, 'context ', ctxEl(a.context))),
+      h('span', { class: 'state' }, 'context ', ctxEl(a.context, a.worked))),
   );
   // One tab per section; the open one is in the address (apane), as the ticket drawer's pane.
   const served = a.served || [];

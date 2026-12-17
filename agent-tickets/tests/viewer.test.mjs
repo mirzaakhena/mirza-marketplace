@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { startServer } from '../viewer/server.mjs';
 import { rowsCount, measureCount, contextOf } from '../viewer/tabs.mjs';
 import { walks, lastTurn } from '../viewer/transcript.mjs';
+import { workedMs } from '../core/context.mjs';
 import { stagesOf, dodTime, pauseWins } from '../viewer/dashboard.mjs';
 
 const AGT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'agt');
@@ -1378,4 +1379,22 @@ test('the Agents table drops only a plain export or cd from a step, never a comm
   assert.equal(brief('cd /a rm -rf build; echo ok'), 'cd /a rm -rf build; echo ok');
   assert.equal(brief('export X=$(rm -rf build); echo ok'), 'export X=$(rm -rf build); echo ok');
   assert.equal(brief('cd /a || rm -rf b && echo ok'), 'cd /a || rm -rf b && echo ok');
+});
+
+test('D4W8KN: time at work counts the gaps inside a job, not the idle time before a resume', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agt-worked-'));
+  const file = path.join(dir, 'agent-t1.jsonl');
+  const at = (min, type, content) => `${JSON.stringify({ type, timestamp: new Date(Date.UTC(2026, 11, 17, 0, min)).toISOString(), message: { content } })}\n`;
+  const result = [{ type: 'tool_result' }];
+  try {
+    fs.writeFileSync(file, at(0, 'user', 'Ticket 1') + at(2, 'assistant', []) + at(17, 'user', result) + at(20, 'assistant', []));
+    assert.equal(workedMs(file), 20 * 60000);
+    const resumed = at(200, 'user', 'again') + at(201, 'attachment', null) + at(205, 'assistant', []);
+    fs.appendFileSync(file, resumed.slice(0, 40)); // a line still being written
+    assert.equal(workedMs(file), 20 * 60000);
+    fs.appendFileSync(file, resumed.slice(40));
+    assert.equal(workedMs(file), 25 * 60000);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -188,7 +188,7 @@ export const subagentStop = () => quietly((inp) => {
   // 7QX4MB: what it used is kept; a failure here must not let a worker off.
   try {
     const own = inp.agent_transcript_path;
-    recordUsage(board, String(inp.agent_id), own && fs.existsSync(own) ? own : undefined);
+    recordUsage(board, String(inp.agent_id), own && fs.existsSync(own) ? own : undefined, undefined, role);
   } catch {}
   if (role === 'analyst') return;
   if (pausedBoard(board)) return pauseEnded(board, role, String(inp.agent_id));

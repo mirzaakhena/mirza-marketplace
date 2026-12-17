@@ -2306,7 +2306,7 @@ test('7QX4MB: subagent-stop keeps the last context size of a worker, reviewer or
   const sub_ = path.join(claude, 'projects', 'p', 's', 'subagents');
   fs.mkdirSync(sub_, { recursive: true });
   const env = { AGT_CLAUDE_DIR: claude };
-  const turn = (id, tokens) => fs.writeFileSync(path.join(sub_, `agent-${id}.jsonl`), `${JSON.stringify({ type: 'assistant', message: { model: 'claude-sonnet-5-5', usage: { input_tokens: tokens } } })}\n`);
+  const turn = (id, tokens) => fs.writeFileSync(path.join(sub_, `agent-${id}.jsonl`), `${JSON.stringify({ type: 'assistant', timestamp: '2026-12-17T01:00:00.000Z', message: { model: 'claude-sonnet-5-5', content: [{ type: 'tool_use', name: 'Bash' }], usage: { input_tokens: tokens } } })}\n`);
   const kept = () => fs.readFileSync(path.join(dir, '.agent-tickets', 'context.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).map((r) => [r.agent, r.tokens]);
   const stop = (id, role) => sh(dir, AGT, ['subagent-stop'], { env, input: JSON.stringify({ cwd: dir, agent_type: `agent-tickets:${role}`, agent_id: id }) });
   turn('an1', 1000);
@@ -2321,6 +2321,13 @@ test('7QX4MB: subagent-stop keeps the last context size of a worker, reviewer or
   const o = sh(dir, AGT, ['context', '--backfill'], { env });
   assert.match(o.out, /BACKFILLED 1 of 3 agent\(s\).*; 1 without a reading/);
   assert.deepEqual(kept(), [['an1', 1000], ['rv1', 2000], ['an2', 3000]]);
+  const { at, ...whole } = JSON.parse(fs.readFileSync(path.join(dir, '.agent-tickets', 'context.jsonl'), 'utf8').split('\n')[1]);
+  assert.ok(at > 0);
+  assert.deepEqual(whole, { agent: 'rv1', role: 'reviewer', model: 'claude-sonnet-5-5', tokens: 2000, window: 1000000, max: 150000, worked: 0, first: Date.parse('2026-12-17T01:00:00.000Z'), calls: 1 });
+  // compacted since its last turn: the size kept before stays
+  fs.appendFileSync(path.join(sub_, 'agent-rv1.jsonl'), `${JSON.stringify({ type: 'system', subtype: 'compact_boundary' })}\n`);
+  stop('rv1', 'reviewer');
+  assert.deepEqual(kept().filter(([a]) => a === 'rv1').at(-1), ['rv1', 2000]);
 });
 
 test('subagent-stop: a worker that stops before handing over is told once to end its job', () => {

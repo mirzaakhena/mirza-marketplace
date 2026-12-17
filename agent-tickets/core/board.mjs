@@ -9,7 +9,7 @@ import * as T from './ticket.mjs';
 // one folder per status (TKT-15, `cancel` since §112), plus
 // `log/<id>.jsonl` (the ticket log, REC-1), `log/board.jsonl` (milestones,
 // full test runs, landings, question numbers), `lessons.md` (REC-7),
-// `context.jsonl` (each agent's last context size, 7QX4MB; committed with
+// `context.jsonl` (each agent's context size, model and time at work, 7QX4MB; committed with
 // the board) and `settings.json` (chapter 10). Worktrees and test output sit in
 // `worktrees/` and `runs/`, which the board's own .gitignore leaves out.
 export const BOARD_DIR = '.agent-tickets';
