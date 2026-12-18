@@ -23,7 +23,15 @@ export function ticketTag(t) {
 // Every worker recorded on any ticket, newest activity first:
 // { agent, tickets: [ticket, newest first], last, busyOn, retired, m }.
 // measure(agent) is the caller's (memoised) measure.
-export function workerIndex(board, measureOf = (a, role, working) => measure(board, a, undefined, role, Date.now(), working)) {
+// Assumption 2PQ7ZB: Claude Code can resume a subagent only inside the foreman session
+// that started it; after /clear (a handoff) the new session finds "No transcript found
+// for agent ID". An agent whose record carries another session id than the current one
+// is therefore not resumable. A record without a session id (older boards) or an
+// unknown current session keeps the old behaviour.
+export const foreignSession = (recorded, current) => !!(recorded && current && recorded !== current);
+export const currentSession = (who = {}) => who.session || process.env.CLAUDE_CODE_SESSION_ID || process.env.CLAUDE_SESSION_ID || null;
+
+export function workerIndex(board, measureOf = (a, role, working) => measure(board, a, undefined, role, Date.now(), working), session = null) {
   const all = B.loadAll(board);
   const byId = new Map(all.map((t) => [t.id, t]));
   const ws = new Map();
@@ -32,10 +40,10 @@ export function workerIndex(board, measureOf = (a, role, working) => measure(boa
     B.readLog(board, t.id).forEach((e, i) => {
       if (e.event !== 'agent' || e.role !== 'worker') return;
       if (e.retired) retired.add(e.retired);
-      const w = ws.get(e.agent) || { agent: e.agent, at: new Map(), last: '' };
+      const w = ws.get(e.agent) || { agent: e.agent, at: new Map(), last: '', session: null };
       const at = `${e.t || ''}#${String(i).padStart(6, '0')}`;
       w.at.set(t.id, at);
-      if (at > w.last) w.last = at;
+      if (at > w.last) { w.last = at; w.session = e.session || null; }
       ws.set(e.agent, w);
     });
   }
@@ -52,21 +60,23 @@ export function workerIndex(board, measureOf = (a, role, working) => measure(boa
       last: w.last,
       busyOn: busy.get(w.agent) || null,
       retired: retired.has(w.agent) || !!m?.retire,
+      // Assumption 2PQ7ZB: an agent recorded under another foreman session cannot be resumed.
+      foreign: foreignSession(w.session, session),
       m,
     };
   }).sort((a, b) => b.last.localeCompare(a.last) || a.agent.localeCompare(b.agent));
 }
 
 export const ctxOf = (w) => (w.m ? tok(w.m.tokens) : '?');
-export const isFree = (w) => !w.busyOn && !w.retired;
+export const isFree = (w) => !w.busyOn && !w.retired && !w.foreign;
 
 // `agt workers`: one line per worker, nothing else.
 export function workers() {
   const board = B.openBoard();
-  const list = workerIndex(board);
+  const list = workerIndex(board, undefined, currentSession());
   if (!list.length) return console.log('NO-WORKERS no worker is recorded on this board');
   for (const w of list) {
-    const how = w.busyOn ? `busy on ${w.busyOn}` : w.retired ? 'retired' : 'idle';
+    const how = w.busyOn ? `busy on ${w.busyOn}` : w.retired ? 'retired' : w.foreign ? 'from an earlier foreman session (cannot be resumed)' : 'idle';
     console.log(`WORKER ${w.agent} ${how} ctx ${ctxOf(w)}${w.m && !w.busyOn ? `, idle ${w.m.idle}m${w.m.cold ? ' (cold)' : ''}` : ''} tickets: ${w.tickets.map(ticketTag).join(', ')}`);
   }
 }

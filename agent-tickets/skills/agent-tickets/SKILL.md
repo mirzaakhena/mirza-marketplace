@@ -129,7 +129,7 @@ side within `max_parallel`.
 - An agent that can no longer be resumed (the session that made it ended)
   is replaced by a new one, recorded like a retired one (`--retire` for a
   reviewer).
-  <!-- Assumption M37GQW: OPEN-13. A worker or reviewer that cannot be resumed any more (its session ended) is replaced by a new agent the way a retired one is; for a reviewer, agt agent --retire. -->
+  <!-- Assumption M37GQW: AGT-45 (was OPEN-13). A worker or reviewer that cannot be resumed any more (its session ended) is replaced by a new agent the way a retired one is; for a reviewer, agt agent --retire. -->
 - Never send a job to an agent that a `WAIT` line shows at work.
 - **Context limits** (tokens, per role; settings `worker_context_max`,
   `reviewer_context_max`, `analyst_context_max`, defaults 150000):
@@ -153,8 +153,9 @@ side within `max_parallel`.
   then END YOUR TURN right after `agt handoff` prints its line: a job in tmux clears this pane and starts the
   new session, which runs `agt handoff read`. The old conversation is gone,
   so the message holds: what you know that the board does not say (the
-  owner's wishes in this conversation, decisions, worries), what is in
-  flight, what to do first. The board (`agt status`, `agt next`,
+  owner's wishes in this conversation, decisions, worries), what is
+  done, in flight and next, never agent ids (the fresh foreman dispatches new
+  agents; `agt next` says `new` for agents of an earlier session). The board (`agt status`, `agt next`,
   `agt questions`) is the rest.
 
   ```

@@ -380,7 +380,11 @@ belajar dari nol.
 
 - **AGT-45.** Setiap subagent (worker, reviewer, analyst) yang konteksnya di
   atas context limit perannya saat akan dipakai lagi retire dan diganti agent
-  baru.
+  baru. Subagent tidak pernah dipakai lagi lintas sesi foreman (transkripnya
+  tidak bisa dilanjutkan sesi lain): board menegakkannya. Untuk agent yang
+  tercatat di sesi foreman lain, `agt next` dan setiap saran memakai lagi
+  menyebut `new` beserta alasan singkat, dan catatan lamanya tetap retire;
+  catatan lama tanpa id sesi tidak berubah.
 - **AGT-45a.** Foreman memantau konteksnya sendiri: `agt next` mengukurnya
   dari transkrip sesi foreman. Di atas batas lunak ia tidak mengambil tiket
   baru, menunggu agent yang bekerja selesai dan menangani laporannya, lalu
@@ -437,8 +441,10 @@ belajar dari nol.
 
   **Alasan.** Satu pane menghindari sesi kedua yang harus disiapkan dan dijaga
   hidup, dua foreman aktif yang berebut, dan identitas subagent yang harus
-  dibagi. Subagent tidak pernah dipakai lagi lintas sesi foreman: foreman baru
-  mengirim agent baru dari board. Gagasan "ping-pong" dua sesi dari owner
+  dibagi. Subagent tidak pernah dipakai lagi lintas sesi foreman (AGT-45):
+  pesan handoff menyebut yang sudah selesai, yang sedang berjalan, dan
+  langkah berikutnya, tidak pernah id agent; foreman baru mengirim agent baru
+  dari board. Gagasan "ping-pong" dua sesi dari owner
   disederhanakan menjadi satu pane (2026-12-18).
 - **AGT-45d.** Setelah semua penolakan lewat dan sebelum `pending.md` ditulis,
   `agt handoff` mencadangkan transkrip sesi yang akan ditinggalkan (sesi yang
@@ -1349,7 +1355,7 @@ Hal berikut belum diputuskan. Spesifikasi ini tidak menetapkannya.
 | OPEN-10 | Bentuk ready | Folder status sendiri, atau tanda di `todo` (TKT-17) |
 | OPEN-11 | Tempat worker membaca kode di DoD stage | Dari mana, dan apakah butuh worktree |
 | OPEN-12 | Subagent meringkas dirinya sendiri saat konteks penuh | Belum dibuktikan dengan mencoba |
-| OPEN-13 | Worker reuse setelah sesi foreman berakhir | Belum dibuktikan dengan mencoba |
+| OPEN-13 | Worker reuse setelah sesi foreman berakhir | Dijawab 2026-12-18 (uji coba agt-coba): tidak ada reuse lintas sesi foreman; `resume` gagal dengan "No transcript found for agent ID" (AGT-45) |
 | OPEN-14 | Worker berkonsultasi langsung dengan analyst | Ditunda owner |
 | OPEN-15 | Handoff antar analyst | Ditunda owner; analyst tidak bergantung pada sesi (Alasan di bagian 2.2) |
 

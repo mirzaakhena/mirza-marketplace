@@ -31,6 +31,68 @@ parallel work), and commits it on the main branch. After that each land
 commits the board with its merge, and Claude runs `agt commit-board` once per
 batch for the rest. Then talk to Claude about what you want built.
 
+## Run the foreman in tmux (`agt foreman`)
+
+The foreman's context grows as it works. Over `foreman_context_soft` (150,000
+tokens by default) it hands its work to a fresh session by itself, with no
+second session for you to prepare. That only happens in a session you start
+on purpose with `agt foreman`; a Claude session you start any other way is
+never reset behind your back, and its foreman just gives you the handoff
+message.
+
+Needs tmux (3.2 or later) and `claude` on PATH. Run it from a plain terminal
+(not from inside Claude Code), in your project's git repo:
+
+```
+agt foreman [--session <name>] [-- <claude flags>]
+```
+
+`agt` is on PATH only inside a Claude session, so in a plain terminal give
+the full path of the plugin's `bin/agt` (or make an alias for it), for
+example `/path/to/mirza-marketplace/agent-tickets/bin/agt foreman`.
+
+What it does:
+
+- Opens a tmux session (default name `foreman`) in the repo root, runs
+  `claude` in it with `AGT_HANDOFF=1`, and attaches you. Everything after
+  `--` goes to `claude` as flags, for example `-- --model sonnet`. Do not
+  put a prompt there.
+- If the session already exists it starts no second claude: it attaches
+  you (inside tmux it prints the `tmux switch-client` command instead).
+- A new project: `git init -b main`, then `agt foreman`. With no board yet
+  it prints a `NOBOARD` line, and the foreman sets the board up with you
+  (`agt init`). Outside a git repository it refuses and never runs `git
+  init` for you.
+
+When the foreman's context passes the soft limit, `agt next` tells it to
+hand off. It waits for every agent at work to finish, then runs `agt
+handoff` with a message (what is done, what is in flight, what is next; no
+agent ids) and ends its turn. A job started in tmux then:
+
+1. saves the old session's transcript to `transcripts/` (through the `mir`
+   plugin's `transcript.py`, when it is installed; add `transcripts/` to
+   `.gitignore` if you do not want it committed),
+2. waits until the pane is idle and types `/clear` into it,
+3. waits for the fresh session to start, then types one fixed line that
+   makes it read the handoff (`agt handoff read`) and continue. It
+   dispatches new agents from the board; agents of the old session are not
+   reused.
+
+The whole switch takes a few seconds. Limits and recovery:
+
+- `agt handoff` refuses without `AGT_HANDOFF=1`, outside tmux, with an agent
+  still at work, with a handoff already pending, and after 3 handoffs in an
+  hour (`--force` overrides only that one).
+- The job log is `.agent-tickets/handoff/job.log`. If a job fails it types
+  nothing (or, after `/clear`, leaves a blank session) and sends a macOS
+  notification; `agt handoff read` picks the handoff up in that session,
+  and `agt handoff discard` throws it away so a new one can be made.
+- Keep `foreman_context_soft` at 80,000 or more: a fresh session already
+  measures about 40k to 56k tokens, and a lower limit makes it hand off
+  again and again until the 3-per-hour limit stops it.
+- It works only in tmux. A session in another terminal manager (for example
+  herdr) is not reset; its foreman hands the message to you instead.
+
 ## Watch the board
 
 ```

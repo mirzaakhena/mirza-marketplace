@@ -4,7 +4,7 @@ import * as B from './board.mjs';
 import { refOf } from './questions.mjs';
 import { stateOf, pausedBoard, active, landQueue, blockers, cancelledBlockers, debtOwed, reviewStage, workMode, nextOrder } from './state.mjs';
 import { measure, measureForeman, growthText, ctxText, tok } from './context.mjs';
-import { workerIndex, ticketTag, ctxOf, isFree } from './cmd-workers.mjs';
+import { workerIndex, ticketTag, ctxOf, isFree, foreignSession, currentSession } from './cmd-workers.mjs';
 import { lessonLines, sinceGreen } from './cmd-board.mjs';
 import { reexamineText } from './cmd-dod.mjs';
 
@@ -43,8 +43,16 @@ export function nextLines(board, who = {}) {
   // suggested for two tickets at once (§119).
   const suggested = new Map();
   // AGT-45, AGT-47: an agent about to be used again is measured first.
+  const session = currentSession(who);
+  const sessionOfAgent = (agent, role) => {
+    let found = null;
+    for (const s of st.values()) if (s[role] === agent) found = s.agentSession[role];
+    return found;
+  };
   const assign = (agent, role, id) => {
     if (!agent) return `new${modelFor(role)}`;
+    // Assumption 2PQ7ZB: an agent of an earlier foreman session cannot be resumed.
+    if (foreignSession(sessionOfAgent(agent, role), session)) return `new (previous ${role} ${agent} is from an earlier foreman session and cannot be resumed; record the new one with --retire)${modelFor(role)}`;
     const m = measureOf(agent, role);
     if (m?.retire) {
       lines.push(`RETIRE ${role} ${agent}: ${m.why}; send a new agent`);
@@ -68,7 +76,7 @@ export function nextLines(board, who = {}) {
   let index = null;
   const related = (t) => new Set(B.loadAll(board).filter((o) => o.id !== t.id && (t.fm.related.includes(o.id) || o.fm.related.includes(t.id))).map((o) => o.id));
   const newWorker = (t, how) => {
-    if (!index) index = workerIndex(board, measureOf);
+    if (!index) index = workerIndex(board, measureOf, session);
     const rel = related(t);
     const others = index.filter((w) => !w.tickets.some((x) => x.id === t.id));
     const relWorkers = others.filter((w) => w.tickets.some((x) => rel.has(x.id)));
@@ -102,7 +110,7 @@ export function nextLines(board, who = {}) {
   // given a plain resume: the line names where the worker is, and the
   // foreman waits for it or sends a new one.
   const busyOn = (agent) => {
-    if (!index) index = workerIndex(board, measureOf);
+    if (!index) index = workerIndex(board, measureOf, session);
     return index.find((w) => w.agent === agent)?.busyOn || null;
   };
   const sorted = [...tickets].sort(nextOrder(tickets));
@@ -228,8 +236,8 @@ export function nextLines(board, who = {}) {
     // The handoff goes to the foreman's own tmux pane (agt handoff), only in a session the owner started with AGT_HANDOFF=1; otherwise the owner gets the message.
     const opted = process.env.TMUX_PANE && process.env.AGT_HANDOFF === '1';
     const send = opted
-      ? 'write the handoff message (what you know, what is in flight, what to do next; `agt status` and `agt next` are on disk for the new session) and run `agt handoff` with it (a heredoc), then end your turn at once: a job clears this session and the new one reads the message'
-      : 'write the handoff message (what you know, what is in flight, what to do next) and hand it to the owner for a fresh session: agt handoff is not available here (it needs AGT_HANDOFF=1 and a tmux pane)';
+      ? 'write the handoff message (what you know, what is in flight, what to do next; never name agent ids as reusable: agents of this session cannot be resumed after the clear, the new session dispatches fresh ones from the board; `agt status` and `agt next` are on disk for the new session) and run `agt handoff` with it (a heredoc), then end your turn at once: a job clears this session and the new one reads the message'
+      : 'write the handoff message (what you know, what is in flight, what to do next; never name agent ids as reusable: agents of this session cannot be resumed in a fresh one, it dispatches new ones from the board) and hand it to the owner for a fresh session: agt handoff is not available here (it needs AGT_HANDOFF=1 and a tmux pane)';
     const how = `start nothing new (no START, DOD, WORK or REVIEW dispatch); let the agents at work finish and handle their reports; when no WAIT line is left, ${send}`;
     const gt = growthText(fm);
     head.push(fm.level === 'hard'

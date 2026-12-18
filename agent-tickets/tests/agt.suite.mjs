@@ -1375,6 +1375,8 @@ test('§125: next tells the foreman to hand over past foreman_context_soft and _
   assert.equal(o.split('\n')[0].startsWith('HANDOFF-SOON'), true);
   // the wording depends on the owner's opt-in (AGT_HANDOFF=1) and a tmux pane
   assert.match(next({ AGT_HANDOFF: '1', TMUX_PANE: '%1' }), /when no WAIT line is left, write the handoff message \(.*\) and run `agt handoff` with it \(a heredoc\), then end your turn at once: a job clears this session and the new one reads the message$/m);
+  assert.match(next({ AGT_HANDOFF: '1', TMUX_PANE: '%1' }), /never name agent ids as reusable: agents of this session cannot be resumed after the clear, the new session dispatches fresh ones from the board/);
+  assert.match(next(), /never name agent ids as reusable: agents of this session cannot be resumed in a fresh one, it dispatches new ones from the board\) and hand it/);
   for (const env of [{ TMUX_PANE: '%1' }, { AGT_HANDOFF: '1' }]) assert.match(next(env), /hand it to the owner for a fresh session: agt handoff is not available here/m);
   fs.writeFileSync(f, turn(260000, 'claude-opus-5-5') + '\n');
   o = next();
@@ -2803,4 +2805,41 @@ test('SYD7AK: a foreman_context_soft below 80000 gets a NOTE, and is kept', () =
   const o = r.k('next').out;
   assert.match(o, /^NOTE settings\.json: foreman_context_soft is 50000, below 80000\. A fresh session after \/clear already measures about 56k tokens, so a lower soft limit makes the foreman hand off again and again until the circuit breaker stops it\. The value is kept; 80000 or more is advised\.$/m);
   assert.doesNotMatch(repo().k('next').out, /foreman_context_soft is/);
+});
+
+test('2PQ7ZB: an agent recorded under another foreman session is new, not resume; same session and records without a session are unchanged', () => {
+  const r = repo();
+  const id = todo(r, 'Satu');
+  const rec = (ticket, role, agent, session) => assert.equal(r.k('agent', ticket, role, agent, ...(session ? ['--session', session] : [])).code, 0);
+  const next = (session) => r.k('next', { env: session ? { CLAUDE_CODE_SESSION_ID: session } : {} }).out;
+  // the agent asked the owner and was answered: it is its turn again (DOD line)
+  const again = (ticket, agent) => {
+    assert.equal(r.k('ask', ticket, 'Warna?', { role: 'worker', agent }).code, 0);
+    assert.equal(r.k('answer', ticket, 'Q1', 'biru').code, 0);
+  };
+  rec(id, 'worker', 'wsess1', 'S1');
+  again(id, 'wsess1');
+  assert.match(next('S1'), new RegExp(`^DOD ${id} resume wsess1`, 'm')); // same session
+  assert.match(next('S2'), new RegExp(`^DOD ${id} new \\(previous worker wsess1 is from an earlier foreman session and cannot be resumed; record the new one with --retire\\) model=sonnet`, 'm'));
+  assert.match(next(), new RegExp(`^DOD ${id} resume wsess1`, 'm')); // current session unknown: as before
+  assert.match(r.k('workers', { env: { CLAUDE_CODE_SESSION_ID: 'S2' } }).out, /WORKER wsess1 from an earlier foreman session \(cannot be resumed\)/);
+  // a record with no session id (an older board) is resumed as before
+  const id2 = todo(r, 'Dua');
+  rec(id2, 'worker', 'wold');
+  again(id2, 'wold');
+  assert.match(next('S2'), new RegExp(`^DOD ${id2} resume wold`, 'm'));
+  // a foreign worker is not offered for a related ticket either
+  const id3 = todo(r, 'Tiga', ['--related', id]);
+  const o = next('S2');
+  assert.doesNotMatch(o.split('\n').find((l) => l.startsWith(`DOD ${id3}`)) || '', /reuse wsess1|idle: wsess1/);
+  // a reviewer of an earlier session
+  const t = todo(r, 'Rev');
+  rec(t, 'worker', 'wrev', 'S1');
+  rec(t, 'reviewer', 'rvsess1', 'S1');
+  assert.equal(r.k('propose', t, '--done-when', '- [ ] x ada', '--out-of-scope', 'y', { role: 'worker', agent: 'wrev' }).code, 0);
+  assert.match(next('S1'), new RegExp(`^REVIEW ${t} dod resume rvsess1`, 'm'));
+  assert.match(next('S2'), new RegExp(`^REVIEW ${t} dod new \\(previous reviewer rvsess1 is from an earlier foreman session and cannot be resumed; record the new one with --retire\\) model=opus`, 'm'));
+  // and the new reviewer is recorded the way the existing flow does
+  assert.equal(r.k('agent', t, 'reviewer', 'rvnew', '--session', 'S2', '--retire').code, 0);
+  assert.match(next('S2'), new RegExp(`^WAIT ${t} reviewer rvnew`, 'm'));
 });

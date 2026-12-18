@@ -13,7 +13,7 @@ import { isRunning, landFullRun } from './testrun.mjs';
 
 export function stateOf(board, t, log = B.readLog(board, t.id)) {
   const s = {
-    need: -1, pausedAt: -1, agentAt: { worker: -1, reviewer: -1 }, worker: null, reviewer: null,
+    need: -1, pausedAt: -1, agentAt: { worker: -1, reviewer: -1 }, agentSession: { worker: null, reviewer: null }, worker: null, reviewer: null,
     dodReturns: 0, proposed: false, rejections: 0, owner: null, stop: null,
     seal: null, sealAt: -1, amendAt: -1, raised: false, everRaised: false, removed: false,
     passedAt: null, judged: null, submitted: null, redproofAt: -1, startAt: -1,
@@ -96,6 +96,7 @@ export function stateOf(board, t, log = B.readLog(board, t.id)) {
           if (e.role === 'worker' && s.worker !== e.agent) s.fails = [];
           s.agentAt[e.role] = i;
           s[e.role] = e.agent;
+          s.agentSession[e.role] = e.session || null;
         }
         break;
       case 'start':
