@@ -1,0 +1,11 @@
+{"t":"2026-11-12 22:31:06","event":"created","status":"backlog","session":"21b47727-ed99-426b-8ee4-786eb16fba35"}
+{"t":"2026-11-12 22:56:10","event":"question","key":"Q1","blocking":true,"session":"21b47727-ed99-426b-8ee4-786eb16fba35","by":"planner:a5ead24f1f9bf7433"}
+{"t":"2026-11-12 22:56:10","event":"question","key":"Q2","blocking":true,"session":"21b47727-ed99-426b-8ee4-786eb16fba35","by":"planner:a5ead24f1f9bf7433"}
+{"t":"2026-11-12 22:56:10","event":"question","key":"Q3","blocking":true,"session":"21b47727-ed99-426b-8ee4-786eb16fba35","by":"planner:a5ead24f1f9bf7433"}
+{"t":"2026-11-12 22:56:11","event":"assumption","key":"A1","session":"21b47727-ed99-426b-8ee4-786eb16fba35","by":"planner:a5ead24f1f9bf7433"}
+{"t":"2026-11-12 22:56:11","event":"assumption","key":"A2","session":"21b47727-ed99-426b-8ee4-786eb16fba35","by":"planner:a5ead24f1f9bf7433"}
+{"t":"2026-11-12 22:56:20","event":"question","key":"Q4","blocking":true,"session":"21b47727-ed99-426b-8ee4-786eb16fba35","by":"planner:a5ead24f1f9bf7433"}
+{"t":"2026-11-12 23:02:59","event":"answer","key":"Q4","session":"21b47727-ed99-426b-8ee4-786eb16fba35","by":"planner:a5ead24f1f9bf7433"}
+{"t":"2026-11-12 23:02:59","event":"answer","key":"Q1","session":"21b47727-ed99-426b-8ee4-786eb16fba35","by":"planner:a5ead24f1f9bf7433"}
+{"t":"2026-11-12 23:03:00","event":"answer","key":"Q2","session":"21b47727-ed99-426b-8ee4-786eb16fba35","by":"planner:a5ead24f1f9bf7433"}
+{"t":"2026-11-12 23:03:00","event":"answer","key":"Q3","session":"21b47727-ed99-426b-8ee4-786eb16fba35","by":"planner:a5ead24f1f9bf7433"}

@@ -1,7 +1,7 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "mirza-marketplace",
-  "description": "Claude Code plugins by mirzaakhena: agent-tickets and skeleto.",
+  "description": "Claude Code plugins by mirzaakhena: agent-tickets, skeleto, mir and bot-squad.",
   "owner": {
     "name": "mirzaakhena",
     "url": "https://github.com/mirzaakhena"
@@ -20,6 +20,20 @@
       "source": "./skeleto",
       "category": "development",
       "license": "MIT"
+    },
+    {
+      "name": "mir",
+      "description": "Mirza's everyday tools: /mir:silent (silent mode), /mir:transcript (save the session transcript, zero tokens) and /mir:context (context and quota from the status line) and /mir:statusline-install (progress-bar status line).",
+      "source": "./mir",
+      "category": "productivity",
+      "license": "MIT"
+    },
+    {
+      "name": "bot-squad",
+      "description": "Telegram channel for Claude Code bots run by bot-squad: a messaging bridge with an owner-managed allowlist, forked from the official Telegram plugin. The whole system (master-bot, scripts, docs) lives in this folder; the plugin is bot-squad/plugin.",
+      "source": "./bot-squad/plugin",
+      "category": "messaging",
+      "license": "Apache-2.0"
     }
   ]
 }

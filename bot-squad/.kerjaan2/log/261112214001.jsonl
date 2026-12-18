@@ -1,0 +1,35 @@
+{"t":"2026-11-12 21:40:19","event":"created","status":"backlog","session":"21b47727-ed99-426b-8ee4-786eb16fba35"}
+{"t":"2026-11-12 21:53:03","event":"question","key":"Q1","blocking":true,"session":"21b47727-ed99-426b-8ee4-786eb16fba35","by":"planner:a39333ac7431bdcfb"}
+{"t":"2026-11-12 21:53:03","event":"question","key":"Q2","blocking":true,"session":"21b47727-ed99-426b-8ee4-786eb16fba35","by":"planner:a39333ac7431bdcfb"}
+{"t":"2026-11-12 21:53:03","event":"question","key":"Q3","blocking":true,"session":"21b47727-ed99-426b-8ee4-786eb16fba35","by":"planner:a39333ac7431bdcfb"}
+{"t":"2026-11-12 21:53:03","event":"question","key":"Q4","blocking":true,"session":"21b47727-ed99-426b-8ee4-786eb16fba35","by":"planner:a39333ac7431bdcfb"}
+{"t":"2026-11-12 21:53:03","event":"question","key":"Q5","blocking":true,"session":"21b47727-ed99-426b-8ee4-786eb16fba35","by":"planner:a39333ac7431bdcfb"}
+{"t":"2026-11-12 21:53:03","event":"question","key":"Q6","blocking":true,"session":"21b47727-ed99-426b-8ee4-786eb16fba35","by":"planner:a39333ac7431bdcfb"}
+{"t":"2026-11-12 21:53:03","event":"assumption","key":"A1","session":"21b47727-ed99-426b-8ee4-786eb16fba35","by":"planner:a39333ac7431bdcfb"}
+{"t":"2026-11-12 21:53:04","event":"assumption","key":"A2","session":"21b47727-ed99-426b-8ee4-786eb16fba35","by":"planner:a39333ac7431bdcfb"}
+{"t":"2026-11-12 22:06:00","event":"answer","key":"Q1","session":"21b47727-ed99-426b-8ee4-786eb16fba35","by":"planner:a39333ac7431bdcfb"}
+{"t":"2026-11-12 22:06:00","event":"answer","key":"Q2","session":"21b47727-ed99-426b-8ee4-786eb16fba35","by":"planner:a39333ac7431bdcfb"}
+{"t":"2026-11-12 22:06:00","event":"answer","key":"Q3","session":"21b47727-ed99-426b-8ee4-786eb16fba35","by":"planner:a39333ac7431bdcfb"}
+{"t":"2026-11-12 22:06:00","event":"answer","key":"Q4","session":"21b47727-ed99-426b-8ee4-786eb16fba35","by":"planner:a39333ac7431bdcfb"}
+{"t":"2026-11-12 22:06:00","event":"answer","key":"Q5","session":"21b47727-ed99-426b-8ee4-786eb16fba35","by":"planner:a39333ac7431bdcfb"}
+{"t":"2026-11-12 22:06:00","event":"answer","key":"Q6","session":"21b47727-ed99-426b-8ee4-786eb16fba35","by":"planner:a39333ac7431bdcfb"}
+{"t":"2026-11-12 22:06:53","event":"moved","to":"todo","session":"21b47727-ed99-426b-8ee4-786eb16fba35","by":"planner:a39333ac7431bdcfb"}
+{"t":"2026-11-12 22:07:26","event":"started","branch":"k2/261112214001-laporan-penyalaan-bot-hilang","base":"ddcbd26","contract":"e0207c74ae26","session":"21b47727-ed99-426b-8ee4-786eb16fba35"}
+{"t":"2026-11-12 22:07:36","event":"agent","role":"worker","agent":"abdf02cfb90429a09","step":"first:1:0:0","session":"21b47727-ed99-426b-8ee4-786eb16fba35"}
+{"t":"2026-11-12 22:13:20","event":"test","by":"worker:abdf02cfb90429a09","exit":0,"seconds":1,"fingerprint":"a9e0936e0d9503e46f49aa14933d08a56d48b1da","command":"bun test --pass-with-no-tests","session":"21b47727-ed99-426b-8ee4-786eb16fba35"}
+{"t":"2026-11-12 22:13:29","event":"check","n":1,"evidence":"Tes otomatis report-retry.test.ts dengan Telegram tiruan: error jaringan 3 kali lalu pulih (jeda 2, 4, 8 detik, laporan aktif sampai), 502 dua kali lalu pulih (laporan gagal sampai), 429 menunggu retry_after 5 detik; urutan jeda 2, 4, 8, 16, 32, lalu 60 detik dengan total sekitar 10 menit. Semua lulus.","session":"21b47727-ed99-426b-8ee4-786eb16fba35","by":"worker:abdf02cfb90429a09"}
+{"t":"2026-11-12 22:13:29","event":"check","n":2,"evidence":"Tes 400 dan 403 lewat Telegram tiruan, juga 401/404 di tingkat fungsi: satu percobaan saja, tanpa jeda, log langsung mencatat laporan tidak terkirim beserta kode error.","session":"21b47727-ed99-426b-8ee4-786eb16fba35","by":"worker:abdf02cfb90429a09"}
+{"t":"2026-11-12 22:13:29","event":"check","n":3,"evidence":"Tes percobaan habis (error jaringan terus) dan tes master-bot dihentikan saat menunggu jeda (selesai kurang dari 2 detik, satu percobaan) serta sebelum laporan siap: log menyebut laporan 'bot-01' tidak terkirim beserta alasannya; tidak ada token di log. Signal berhenti master-bot diteruskan dari main.ts.","session":"21b47727-ed99-426b-8ee4-786eb16fba35","by":"worker:abdf02cfb90429a09"}
+{"t":"2026-11-12 22:13:30","event":"check","n":4,"evidence":"Tes dengan penulisan registry yang dibuat gagal: laporan gagal tidak memuat 'Status tercatat' tetapi memuat kalimat pengganti, laporan aktif juga memuatnya; kalau pencatatan berhasil, 'Status tercatat failed' tetap muncul.","session":"21b47727-ed99-426b-8ee4-786eb16fba35","by":"worker:abdf02cfb90429a09"}
+{"t":"2026-11-12 22:13:30","event":"check","n":5,"evidence":"CLAUDE.md bagian Menjalankan master-bot mencatat jeda sekitar 114 detik pada uji-03 (dari transkrip sesi), penyebab belum diketahui, apa yang sudah diperiksa (plugin, sesi Claude, pmset), dugaan, dan cara merekam buktinya lain kali.","session":"21b47727-ed99-426b-8ee4-786eb16fba35","by":"worker:abdf02cfb90429a09"}
+{"t":"2026-11-12 22:13:43","event":"manual","key":"M1","n":6,"session":"21b47727-ed99-426b-8ee4-786eb16fba35","by":"worker:abdf02cfb90429a09"}
+{"t":"2026-11-12 22:13:54","event":"assumption","key":"A3","session":"21b47727-ed99-426b-8ee4-786eb16fba35","by":"worker:abdf02cfb90429a09"}
+{"t":"2026-11-12 22:13:55","event":"submitted","commit":"d8ab920","lane":"standard","to":"review","files":5,"fingerprint":"a9e0936e0d9503e46f49aa14933d08a56d48b1da","session":"21b47727-ed99-426b-8ee4-786eb16fba35","by":"worker:abdf02cfb90429a09"}
+{"t":"2026-11-12 22:14:11","event":"agent","role":"reviewer","agent":"a49d82163b49909c1","step":"review:1:0:0","session":"21b47727-ed99-426b-8ee4-786eb16fba35"}
+{"t":"2026-11-12 22:15:42","event":"verdict","result":"pass","round":1,"commit":"d8ab920","session":"21b47727-ed99-426b-8ee4-786eb16fba35","by":"reviewer:a49d82163b49909c1"}
+{"t":"2026-11-12 22:15:59","event":"test","by":"land","exit":0,"seconds":2,"fingerprint":"0c220ecf8a1ef011d2d07678e7840749a0c28426","command":"bun test --pass-with-no-tests","session":"21b47727-ed99-426b-8ee4-786eb16fba35"}
+{"t":"2026-11-12 22:16:00","event":"landed","branch":"k2/261112214001-laporan-penyalaan-bot-hilang","files":["CLAUDE.md","master/src/bot.ts","master/src/main.ts","master/src/retry.ts","master/test/report-retry.test.ts"],"session":"21b47727-ed99-426b-8ee4-786eb16fba35"}
+{"t":"2026-11-12 22:30:45","event":"manual-ok","key":"M1","session":"21b47727-ed99-426b-8ee4-786eb16fba35"}
+{"t":"2026-11-12 22:30:46","event":"assumption-confirmed","key":"A1","session":"21b47727-ed99-426b-8ee4-786eb16fba35"}
+{"t":"2026-11-12 22:30:46","event":"assumption-confirmed","key":"A2","session":"21b47727-ed99-426b-8ee4-786eb16fba35"}
+{"t":"2026-11-12 22:30:46","event":"assumption-confirmed","key":"A3","session":"21b47727-ed99-426b-8ee4-786eb16fba35"}

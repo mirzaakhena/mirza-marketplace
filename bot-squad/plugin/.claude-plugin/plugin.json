@@ -1,0 +1,12 @@
+{
+  "name": "bot-squad",
+  "description": "bot-squad channel for Claude Code — Telegram messaging bridge with built-in access control, forked from the official Telegram plugin. Access is an allowlist managed by the owner in master-bot (/allow, /revoke, /access).",
+  "version": "0.0.7",
+  "keywords": [
+    "bot-squad",
+    "telegram",
+    "messaging",
+    "channel",
+    "mcp"
+  ]
+}
