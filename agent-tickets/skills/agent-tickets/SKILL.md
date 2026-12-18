@@ -31,6 +31,11 @@ the owner.
 
 ## Setting up
 
+New project: `git init -b main`, then `agt foreman` (tmux session; a `NOBOARD`
+line means no board yet), then, in that session, set it up with the owner
+with `agt init`. `agt foreman` refuses outside a git repo and never runs
+`git init`. Handoff needs the board, so it works only after `agt init`.
+
 In a git repo with at least one commit:
 `agt init --language "<human language>" --fast "<fast test command>" --full "<full test command>" --main <branch>`.
 `--language` is the human language the owner writes in (e.g. Indonesian):

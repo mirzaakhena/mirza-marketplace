@@ -32,12 +32,21 @@ test('foreman: creates the session once with AGT_HANDOFF=1, drops CLAUDE_CODE_*,
     sh('git', ['init', '-q', '-b', 'main']);
     fs.writeFileSync(path.join(proj, 'a'), 'x');
     sh('git', ['add', '-A']); sh('git', ['commit', '-qm', 'i']);
-    // no board yet: refused
-    assert.notEqual(sh(AGT, ['foreman']).status, 0);
+    // a git repo without a board: starts, with the NOBOARD line
+    let r = sh(AGT, ['foreman', '--session', 'nob', '--', '--x']);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^NOBOARD no \.agent-tickets board here yet: the foreman will set it up with you \(agt init\)\nSTARTED tmux session nob in /);
+    for (let i = 0; i < 100 && !fs.existsSync(`${rec}/0.env`); i++) await new Promise((x) => setTimeout(x, 100));
+    assert.match(fs.readFileSync(`${rec}/0.env`, 'utf8'), /^AGT_HANDOFF=1$/m);
+    assert.equal(fs.readFileSync(`${rec}/0.pwd`, 'utf8').trim(), proj);
+    assert.match(sh(AGT, ['foreman', '--session', 'nob']).stdout, /^NOBOARD .*\nEXISTS tmux session nob/); // also when it already exists
+    spawnSync('tmux', ['-S', sock, 'kill-session', '-t', 'nob']);
+    for (const f of fs.readdirSync(rec)) fs.rmSync(path.join(rec, f));
     assert.equal(sh(AGT, ['init']).status, 0);
     assert.notEqual(sh(AGT, ['foreman', '--session', 'a b']).status, 0);
-    let r = sh(AGT, ['foreman', '--', '--model', 'sonnet']);
+    r = sh(AGT, ['foreman', '--', '--model', 'sonnet']);
     assert.equal(r.status, 0, r.stderr);
+    assert.doesNotMatch(r.stdout, /NOBOARD/);
     assert.match(r.stdout, /^STARTED tmux session foreman in .*attach with: tmux -S .* attach -t =foreman/);
     const up = async () => { for (let i = 0; i < 100 && fs.readdirSync(rec).length < 3; i++) await new Promise((x) => setTimeout(x, 100)); };
     await up();
@@ -55,6 +64,22 @@ test('foreman: creates the session once with AGT_HANDOFF=1, drops CLAUDE_CODE_*,
     assert.equal(fs.readdirSync(rec).filter((f) => f.endsWith('.env')).length, 1, 'only one claude was started');
     // another name is another session
     assert.equal(sh(AGT, ['foreman', '--session', 'second']).status, 0);
+  } finally {
+    spawnSync('tmux', ['-S', sock, 'kill-server']);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('foreman: outside a git repository it refuses with one line naming git init, starts nothing, runs no git init', { skip: !hasTmux && 'tmux is not installed' }, () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'agt-fm2-')));
+  const sock = path.join(dir, 's');
+  try {
+    const r = spawnSync(AGT, ['foreman'], { cwd: dir, encoding: 'utf8', env: { ...process.env, AGT_TMUX_SOCKET: sock, GIT_CEILING_DIRECTORIES: path.dirname(dir) } });
+    assert.notEqual(r.status, 0);
+    assert.equal(r.stderr.trim(), 'agt: this folder is not a git repository: agent-tickets works on git branches. Run git init -b main here first (agt never does it for you), then agt foreman again');
+    assert.equal(r.stdout, '');
+    assert.ok(!fs.existsSync(path.join(dir, '.git')), 'no git init was run');
+    assert.ok(!fs.existsSync(sock) || spawnSync('tmux', ['-S', sock, 'ls']).status !== 0, 'no tmux session');
   } finally {
     spawnSync('tmux', ['-S', sock, 'kill-server']);
     fs.rmSync(dir, { recursive: true, force: true });

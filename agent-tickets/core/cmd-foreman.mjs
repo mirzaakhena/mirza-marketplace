@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import * as B from './board.mjs';
 import { die, parseArgs, shellQuote } from './util.mjs';
 
+export const NOBOARD = 'NOBOARD no .agent-tickets board here yet: the foreman will set it up with you (agt init)';
 export const DEFAULT_SESSION = 'foreman';
 export const validSession = (n) => /^[A-Za-z0-9_-]+$/.test(String(n || ''));
 
@@ -32,13 +33,22 @@ export function foreman(argv) {
   const { pos, opt } = parseArgs(argv, { values: ['session'] });
   const name = opt.session ?? DEFAULT_SESSION;
   if (!validSession(name)) die(`the session name "${name}" may hold only letters, digits, - and _`);
-  const board = B.openBoard();
+  // No board is needed, but a git repo is: agent-tickets works on git branches. agt never runs git init.
+  let root;
+  try {
+    root = B.findRoot();
+  } catch {
+    die('this folder is not a git repository: agent-tickets works on git branches. Run git init -b main here first (agt never does it for you), then agt foreman again');
+  }
+  const hasBoard = fs.existsSync(path.join(root, B.BOARD_DIR, 'settings.json'));
+  const board = { root };
   const sock = process.env.AGT_TMUX_SOCKET;
   const tmux = (...a) => spawnSync('tmux', [...(sock ? ['-S', sock] : []), ...a], { encoding: 'utf8' });
   if (spawnSync('tmux', ['-V'], { encoding: 'utf8' }).status !== 0) die('tmux is not installed (or not on PATH): agt foreman runs claude inside tmux');
   const inside = !!process.env.TMUX;
   const interactive = !inside && process.stdout.isTTY && process.stdin.isTTY;
   const enter = (created) => {
+    if (!hasBoard) console.log(NOBOARD);
     if (interactive) {
       const r = spawnSync('tmux', [...(sock ? ['-S', sock] : []), 'attach-session', '-t', `=${name}`], { stdio: 'inherit' });
       process.exitCode = r.status ?? 1;
