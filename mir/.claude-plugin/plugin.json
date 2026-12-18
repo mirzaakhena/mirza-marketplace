@@ -1,0 +1,17 @@
+{
+  "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
+  "name": "mir",
+  "description": "Mirza's everyday tools: /mir:silent, /mir:transcript, /mir:context and /mir:statusline-install.",
+  "version": "0.1.0",
+  "author": {
+    "name": "mirzaakhena"
+  },
+  "license": "MIT",
+  "keywords": [
+    "tools",
+    "transcript",
+    "silent",
+    "statusline",
+    "context"
+  ]
+}
