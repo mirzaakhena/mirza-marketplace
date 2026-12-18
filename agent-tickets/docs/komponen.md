@@ -177,7 +177,7 @@ ticket log, pemeriksaan label).
 | AGT-F16 | Banyak tiket masuk main sejak full tests terakhir yang hijau | Menawarkan full tests ke owner, dengan menyebut jumlahnya | TEST-9 |
 | AGT-F17 | Error di full tests | Meminta analyst menulis tiket bug | TEST-10 |
 | AGT-F18 | Akan memakai lagi seorang subagent | Memeriksa konteksnya dan jeda sejak request terakhirnya; di atas context limit, atau dingin dan besar, subagent itu retire | AGT-45, AGT-45b |
-| AGT-F24 | `agt next` menyebut konteks foreman sendiri di atas batas lunak atau keras | Tidak mengambil tiket baru, menunggu agent yang bekerja selesai, menulis handoff, mengirimnya ke sesi lain, lalu berhenti | AGT-45a |
+| AGT-F24 | `agt next` menyebut konteks foreman sendiri di atas batas lunak atau keras | Tidak mengambil tiket baru, menunggu agent yang bekerja selesai, menulis handoff, menjalankan `agt handoff` (sesi baru di pane yang sama; hanya bila sesi dimulai owner dengan `AGT_HANDOFF=1`, mis. `agt foreman`; selain itu pesan diberikan ke owner), lalu mengakhiri turn | AGT-45a, AGT-45c sampai AGT-45f |
 | AGT-F19 | Worker berputar di kegagalan yang sama dua atau tiga kali | Mengutus worker baru, kecuali setelah dua penolakan atau dua timeout tes, yang diputuskan owner | AGT-44, TEST-15 |
 | AGT-F20 | Ada pertanyaan yang belum dijawab owner | Menutup setiap pesan dengan reminder satu baris yang menyebut id butir yang menahan pekerjaan | OWN-14, OWN-20 |
 | AGT-F22 | Analyst menulis tiket ke `backlog` dari permintaan owner yang tidak menyebut milestone | Menawarkan milestone ke owner sekali per permintaan, dengan sarannya (permintaan besar: rencana milestone-nya), juga bila owner berkata "langsung kerjakan saja"; owner memilih: meminta analyst memasukkan tiketnya ke `todo`; owner belum tahu atau tidak menjawab: tiket tetap di `backlog` | MIL-8, LIFE-T2 |
@@ -384,8 +384,8 @@ belajar dari nol.
 - **AGT-45a.** Foreman memantau konteksnya sendiri: `agt next` mengukurnya
   dari transkrip sesi foreman. Di atas batas lunak ia tidak mengambil tiket
   baru, menunggu agent yang bekerja selesai dan menangani laporannya, lalu
-  menulis handoff dan mengirimnya ke sesi lain yang disiapkan owner; di atas
-  batas keras peringatannya mendesak. Agent yang sedang bekerja tidak pernah
+  menulis handoff dan menyerahkannya ke dirinya sendiri lewat `agt handoff`
+  (AGT-45c); di atas batas keras peringatannya mendesak. Agent yang sedang bekerja tidak pernah
   dihentikan paksa. Setelah batas lunak terlewati, barisnya juga menyebut
   laju pertumbuhan konteks per turn (rata-rata 20 turn terakhir di transkrip)
   dan perkiraan sisa turn sampai `foreman_context_hard`; tanpa perkiraan bila
@@ -401,6 +401,75 @@ belajar dari nol.
   dingin bila jedanya karena koneksi terputus. Agent yang sedang bekerja
   tidak pernah dianggap dingin (tool yang berjalan lama tidak menulis apa pun
   di transkrip); ia hanya retire setelah pekerjaannya bila di atas batas token.
+- **AGT-45c.** `agt handoff` (hanya foreman, di dalam tmux; syarat tambahan
+  AGT-45e) memindahkan pekerjaan foreman ke sesi barunya sendiri di pane yang
+  sama, tanpa sesi yang disiapkan owner. Foreman yang tidak punya agent
+  bekerja menulis pesan handoff, menjalankan `agt handoff` (pesan sebagai
+  argumen, atau lewat stdin untuk teks panjang; `-` membaca stdin, `-- read`
+  mengirim pesan "read"), lalu mengakhiri turn-nya saat itu juga. Alat
+  menyimpan pesan di `.agent-tickets/handoff/pending.md` dan menjadwalkan job
+  terlepas di tmux (`tmux run-shell -b`). Job menunggu pane foreman diam (turn
+  berakhir, input kosong), mengetik `/clear` di pane itu dengan `tmux
+  send-keys` (sesi tidak bisa me-`/clear` dirinya sendiri; dari luar bisa),
+  menunggu hook SessionStart (source `clear`) menulis penanda siap, lalu
+  mengetik satu baris tetap yang menyuruh sesi baru memuat skill dan
+  menjalankan `agt handoff read` (jeda ketik 0,5 detik dan 250 ms hanya detail
+  implementasi). Isi handoff tidak pernah lewat keyboard. Sesi baru menjalankan
+  `agt handoff read`: alat mencetak handoff dan memindahkannya ke
+  `.agent-tickets/handoff/done/` (tanda diterima, sekaligus sumber hitungan
+  AGT-45d). Percakapan sesi lama tidak ikut, jadi semua yang dibutuhkan
+  foreman baru ada di pesan atau di board (`agt status`, `agt next`).
+  Job menyerah bila pane tidak diam dalam 10 menit atau penanda siap tidak
+  muncul dalam 20 detik, dan menolak mengetik kecuali perintah pane saat itu
+  `claude` (atau `node`/`bun`/nomor versi). Gagal sebelum `/clear`: job tidak
+  mengetik apa-apa, `pending.md` tetap, dan kegagalan dicatat di
+  `.agent-tickets/handoff/job.log` (di macOS owner juga mendapat notifikasi
+  macOS; di tempat lain hanya log). Gagal sesudah `/clear`: sesi tinggal
+  kosong; job mencatat dan memberi tahu owner dengan cara yang sama ("sesi
+  sudah di-clear; jalankan `agt handoff read` di pane itu"), `pending.md`
+  tetap, dan hook SessionStart mencetak baris penunjuk ke `agt handoff read`
+  (konteks tambahan, baru dijalankan setelah owner menulis). Job yang mati
+  karena sinyal meninggalkan `pending.md` tanpa baris log; pulihkan dengan
+  `agt handoff discard` atau `read`. Job berhenti diam-diam (tanpa
+  notifikasi) bila handoffnya sudah dibaca, dibuang, atau diganti.
+  `.agent-tickets/handoff/` adalah state runtime yang diabaikan git
+  (`pending.md`, `done/`, `failed/`, `job.log`, penanda).
+
+  **Alasan.** Satu pane menghindari sesi kedua yang harus disiapkan dan dijaga
+  hidup, dua foreman aktif yang berebut, dan identitas subagent yang harus
+  dibagi. Subagent tidak pernah dipakai lagi lintas sesi foreman: foreman baru
+  mengirim agent baru dari board. Gagasan "ping-pong" dua sesi dari owner
+  disederhanakan menjadi satu pane (2026-12-18).
+- **AGT-45d.** Setelah semua penolakan lewat dan sebelum `pending.md` ditulis,
+  `agt handoff` mencadangkan transkrip sesi yang akan ditinggalkan (sesi yang
+  akan di-`/clear`) dengan menjalankan `transcript.py` milik plugin `mir` untuk
+  id sesi saat ini; sebisanya: skrip tidak ada atau gagal hanya mencetak
+  peringatan. Alat menolak bila di luar tmux (`$TMUX_PANE`; foreman lalu
+  memberikan pesannya kepada owner), pesan kosong atau lebih dari 32 KB (32768
+  byte, pesan yang sudah di-trim), masih ada agent bekerja, handoff sudah
+  menunggu (handoff yang menunggu menolak semua `agt handoff` baru), atau sudah
+  ada 3 handoff dalam satu jam terakhir, sehingga yang ke-4 ditolak (pemutus
+  sirkuit terhadap putaran handoff tanpa henti; dihitung dari waktu `created`
+  handoff di `done/`; yang di `failed/` tidak dihitung; `--force` hanya
+  melewati yang ini). Jalan keluar bila job gagal (lihat `job.log`): `agt
+  handoff discard` (hanya foreman) memindahkan `pending.md` ke
+  `handoff/failed/<id>.md` dan menghapus penanda; bila sesi baru tidak pernah
+  membacanya: `agt handoff read`. `read` dan `discard` tidak dikunci AGT-45e.
+  `handoff_to` di settings lama diabaikan tanpa suara.
+- **AGT-45e.** `agt handoff` (memulai handoff) hanya jalan di sesi yang owner
+  mulai dengan `AGT_HANDOFF=1`. Tanpa itu ia ditolak dengan `REFUSED agt
+  handoff works only in a session the owner started with AGT_HANDOFF=1 ...`
+  tanpa mengubah apa pun, dan foreman memberikan pesannya kepada owner untuk
+  sesi baru.
+
+  **Alasan.** Handoff me-reset sesi; sesi yang tidak owner mulai dengan cara
+  ini tidak boleh di-reset tanpa disangka, misalnya di tengah percakapan
+  biasa dengan owner.
+- **AGT-45f.** `agt foreman [--session <nama>] [-- <flag claude>]`, dari repo
+  yang punya board, memulai atau menyambung sesi tmux (bawaan `foreman`) yang
+  menjalankan claude dengan `AGT_HANDOFF=1` dan tanpa variabel `CLAUDE_CODE_*`
+  shell peluncurnya. Sesi yang sudah ada disambung, tidak pernah claude kedua.
+  Perlu tmux dan claude di PATH.
 - **AGT-46.** Foreman menghitungnya dari pemakaian token di transkrip agent
   itu: request assistant terakhir (input, cache creation, cache read). Angka
   terakhir tiap agent, beserta peran, model, batasnya saat itu, lama kerja,
@@ -1248,7 +1317,7 @@ nilai itu disebut di aturannya.
 
 | Id | Setting | Bawaan | Dipakai di | Sebutan |
 |---|---|---|---|---|
-| SET-1 | Context limit per peran, dalam token (`foreman_context_soft/_hard`, `worker_/reviewer_/analyst_context_max`), `cache_safe_idle_minutes`, `cold_retire_min_tokens`, `handoff_to` | 150.000 / 250.000 / 150.000 ×3 / 55 / 60.000 / kosong | AGT-45 sampai AGT-48 | "project settings, bawaan 60%"; diubah owner menjadi 80% dan jendela 1 juta (§114), lalu 50% (§120), lalu token per peran (token economy, 2026-12-16) |
+| SET-1 | Context limit per peran, dalam token (`foreman_context_soft/_hard`, `worker_/reviewer_/analyst_context_max`), `cache_safe_idle_minutes`, `cold_retire_min_tokens` | 150.000 / 250.000 / 150.000 ×3 / 55 / 60.000 | AGT-45 sampai AGT-48 | "project settings, bawaan 60%"; diubah owner menjadi 80% dan jendela 1 juta (§114), lalu 50% (§120), lalu token per peran (token economy, 2026-12-16); foreman yang baru di-`/clear` sudah terukur sekitar 56k token dengan plugin termuat, jadi `foreman_context_soft` di bawah sekitar 80k membuatnya handoff berulang sampai pemutus sirkuit menghentikannya (kode memberi NOTE); `handoff_to` dihapus (keputusan owner 2026-12-18: gagasan "ping-pong" disederhanakan menjadi satu pane, AGT-45c) |
 | SET-2 | Batas jumlah lessons di `lessons.md` | belum ditetapkan | REC-8 | "batas jumlah (project settings)" |
 | SET-3 | Bahasa proyek (isi tiket, ticket record, code labels) | belum ditetapkan | OWN-17 | "ditetapkan sebagai project settings" |
 | SET-4 | Sensitive paths | belum ditetapkan; contoh jenisnya: uang, login, hak akses, data yang tidak bisa dipulihkan | REV-17, REV-18, DOD-29 | Disebut "ditetapkan proyek", tidak disebut "project settings" |

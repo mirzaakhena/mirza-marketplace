@@ -10,6 +10,7 @@ import * as B from './board.mjs';
 import { stateOf, debtOwed, pausedBoard, pauseTicket } from './state.mjs';
 import { nextLines } from './cmd-next.mjs';
 import { recordUsage } from './context.mjs';
+import { hookReady, pendingLine } from './cmd-handoff.mjs';
 import { ownerItems, ownerGroups, groupCounts } from './cmd-dod.mjs';
 
 function input() {
@@ -117,6 +118,7 @@ export const sessionStart = () => quietly(async (inp) => {
     if (/settings\.json/.test(m) && !/^no board here/.test(m)) say(`agent-tickets: the board here cannot be read. ${m}`);
     return;
   }
+  hookReady(board, inp);
   const live = nextLines(board, { session: inp.session_id, transcript: inp.transcript_path }).filter((l) => !/^(START|OWNER|BUSY|IDLE|OFFER-FULLTESTS|LESSONS-FULL)\b/.test(l));
   // NOTE, MODEL-MISMATCH and HANDOFF lines are warnings, not work in flight: alone they do not make the hook speak.
   const inFlight = live.filter((l) => !/^(NOTE|MODEL-MISMATCH|HANDOFF-SOON|HANDOFF-NOW)\b/.test(l));
@@ -128,7 +130,12 @@ export const sessionStart = () => quietly(async (inp) => {
     owner = items.length;
     split = ` (${groupCounts(g)})`;
   } catch {}
-  if (!inFlight.length && !owner) return;
+  if (!inFlight.length && !owner) {
+    // A fresh session (cleared, started or resumed) must learn of a pending handoff even on a quiet board.
+    const note = inp.source !== 'compact' ? pendingLine(board) : null;
+    if (note) say(note);
+    return;
+  }
   let viewer = null;
   try {
     viewer = await ensureViewer(board);
@@ -137,6 +144,7 @@ export const sessionStart = () => quietly(async (inp) => {
     `agent-tickets board at ${board.dir}: work is in flight or waits for the owner. You are the foreman (skill agent-tickets).`,
     ...(live.length ? ['What to do next, from the board itself (agt next):', ...live] : []),
     ...(owner ? [`${owner} item(s) wait for the owner: run \`agt questions\` and put them to the owner by the ids it gives, those that hold work first${split}.`] : []),
+    ...(pendingLine(board) ? [pendingLine(board)] : []),
     'Run `agt status` for the full picture before starting anything new.',
     ...(viewer ? [viewer] : []),
   ].join('\n'));

@@ -86,7 +86,7 @@ memory.
 | `START <id>` | `agt start <id>`; `next` then says `WORK` |
 | `DOD <id> <how>` | Dispatch a worker for the DoD stage. `reuse X from T (ctx 87k, idle 12m)`: send the job to X, an idle worker of the related ticket T, under its token maximum. `related worker X is busy` (or `goes to <id> now`): wait for X, or a new worker if speed matters more (the ticket blocks others, or the owner waits for it). `new model=<m> \| idle: X [<id> <part>, ...] 51k, ...`: no related worker is free (`51k` is its context in tokens; `51k cold` means idle past `cache_safe_idle_minutes`, its prompt cache is gone and a resume writes the context again); you choose: reuse X when it served the same business part (the rule-code prefix or title shows it), else a new worker. `agt workers` lists every worker, what it served and its context |
 | `RETIRE <role> <agent>` | That agent is over its role's token maximum (`worker_context_max`, ...), or its prompt cache is cold (idle past `cache_safe_idle_minutes`) and it holds more than `cold_retire_min_tokens`: its line says `new`; for a reviewer record with `--retire` |
-| `HANDOFF-SOON` / `HANDOFF-NOW` | Your own context is past `foreman_context_soft` / `foreman_context_hard` (first lines of `agt next`). Start nothing new, wait for the agents at work, then hand over (below). Never stop an agent at work |
+| `HANDOFF-SOON` / `HANDOFF-NOW` | Your own context is past `foreman_context_soft` / `foreman_context_hard` (first lines of `agt next`). Start nothing new, wait for the agents at work, then hand over (below): `agt handoff` only with `AGT_HANDOFF=1` and `$TMUX_PANE`, else give the message to the owner for a fresh session. Never stop an agent at work |
 | `MODEL-MISMATCH <role> <agent>` | The agent (named by a line of the output) ran on another model than was meant (the model named at its launch, else `models.<role>`); for `foreman`, the owner's session runs on another model than `models.foreman`: say so to the owner, only they change it |
 | `NOTE ...` | A settings.json remark (an old key); tell the owner once |
 | `FULLTESTS <ms>` | The landing that reached `<ms>` could not run its full tests (no `full_test_command`, a run cut short): fix the setting if needed, then `agt fulltest <ms>` (in the background; it is long) |
@@ -143,12 +143,33 @@ side within `max_parallel`.
   tool step, not an owner turn) and the turns left to
   `foreman_context_hard`: plan the handoff by it. After `/compact` nothing is
   said until a new assistant turn exists. `HANDOFF-SOON`: start nothing new; let the agents at work finish and
-  handle their reports. With no `WAIT` line left, write the handoff and
-  send it to the session `handoff_to` names (or to the one the owner
-  names), then stop. The handoff holds: what you know that the board does
-  not say (the owner's wishes in this conversation, decisions, worries),
-  what is in flight, what to do first. The board itself (`agt status`,
-  `agt next`, `agt questions`) is the rest; the new session starts there.
+  handle their reports. With no `WAIT` line left, write the handoff message
+  and run `agt handoff` (message as the argument, or on stdin for long text),
+  then END YOUR TURN right after `agt handoff` prints its line: a job in tmux clears this pane and starts the
+  new session, which runs `agt handoff read`. The old conversation is gone,
+  so the message holds: what you know that the board does not say (the
+  owner's wishes in this conversation, decisions, worries), what is in
+  flight, what to do first. The board (`agt status`, `agt next`,
+  `agt questions`) is the rest.
+
+  ```
+  agt handoff <<'EOF'
+  Owner wants X before Y. Decided Z because ... In flight: ... First: ...
+  EOF
+  ```
+
+  `agt handoff` works only in a session the owner started with
+  `AGT_HANDOFF=1` (`agt foreman` starts one in tmux) and with `$TMUX_PANE`;
+  otherwise it prints `REFUSED` and changes nothing: give the message to the
+  owner for a fresh session. It also refuses with agents still at work, with a
+  handoff already pending, with an empty or too large message, and after
+  3 handoffs already in the last hour (`--force` overrides only that). `-` reads the
+  message from stdin; `-- read` sends the message "read". If the job failed (see
+  `.agent-tickets/handoff/job.log`), `agt handoff discard` clears the pending
+  handoff (kept in `handoff/failed/`); if the pane was cleared but the new
+  session never read it, run `agt handoff read` there (`read` and `discard`
+  need no `AGT_HANDOFF`). The message is capped at 32 KB. In a fresh session started by it, run
+  `agt handoff read` and carry on from the message and the board.
 - **One analyst per session**: dispatch it once, resume it for every later
   request.
 

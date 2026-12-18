@@ -30,7 +30,7 @@ const CLAUDE = tmpdir('agt-claude-'); // no real transcripts are read
 
 function sh(cwd, cmd, args, { input, env = {} } = {}) {
   const e = { ...process.env, AGT_VIEWER_PORT: 'off', AGT_CLAUDE_DIR: CLAUDE, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t', ...env };
-  for (const k of ['AGT_ROLE', 'AGT_AGENT', 'CLAUDE_SESSION_ID', 'CLAUDE_CODE_SESSION_ID', 'NODE_TEST_CONTEXT']) if (!(k in env)) delete e[k];
+  for (const k of ['AGT_HANDOFF', 'TMUX', 'TMUX_PANE', 'AGT_ROLE', 'AGT_AGENT', 'CLAUDE_SESSION_ID', 'CLAUDE_CODE_SESSION_ID', 'NODE_TEST_CONTEXT']) if (!(k in env)) delete e[k];
   const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', input, env: e });
   return { code: r.status, out: (r.stdout || '') + (r.stderr || '') };
 }
@@ -1359,7 +1359,7 @@ test('§125: a cold agent (idle past cache_safe_idle_minutes) is retired only ab
 });
 
 test('§125: next tells the foreman to hand over past foreman_context_soft and _hard, measured from its own transcript', () => {
-  const r = repo({ handoff_to: 'improve-agent-tickets-0132' });
+  const r = repo();
   const dir = path.join(CLAUDE, 'projects', '-x-fore');
   fs.mkdirSync(dir, { recursive: true });
   const turn = (n, model) => JSON.stringify({ type: 'assistant', message: { role: 'assistant', model, usage: { input_tokens: 10, cache_read_input_tokens: n, output_tokens: 1 } } });
@@ -1371,8 +1371,11 @@ test('§125: next tells the foreman to hand over past foreman_context_soft and _
   assert.doesNotMatch(next(), /HANDOFF|MODEL-MISMATCH/);
   fs.writeFileSync(f, turn(160000, 'claude-sonnet-5-5') + '\n');
   let o = next();
-  assert.match(o, /^HANDOFF-SOON foreman context 160k tokens is over foreman_context_soft 150k \(hard 250k\): start nothing new .* send it to the session "improve-agent-tickets-0132", and stop$/m);
+  assert.match(o, /^HANDOFF-SOON foreman context 160k tokens is over foreman_context_soft 150k \(hard 250k\): start nothing new .* hand it to the owner for a fresh session: agt handoff is not available here \(it needs AGT_HANDOFF=1 and a tmux pane\)$/m);
   assert.equal(o.split('\n')[0].startsWith('HANDOFF-SOON'), true);
+  // the wording depends on the owner's opt-in (AGT_HANDOFF=1) and a tmux pane
+  assert.match(next({ AGT_HANDOFF: '1', TMUX_PANE: '%1' }), /when no WAIT line is left, write the handoff message \(.*\) and run `agt handoff` with it \(a heredoc\), then end your turn at once: a job clears this session and the new one reads the message$/m);
+  for (const env of [{ TMUX_PANE: '%1' }, { AGT_HANDOFF: '1' }]) assert.match(next(env), /hand it to the owner for a fresh session: agt handoff is not available here/m);
   fs.writeFileSync(f, turn(260000, 'claude-opus-5-5') + '\n');
   o = next();
   assert.match(o, /^HANDOFF-NOW foreman context 260k tokens is over foreman_context_hard 250k: overdue/m);
@@ -1385,7 +1388,7 @@ test('§125: next tells the foreman to hand over past foreman_context_soft and _
 });
 
 test('§125: HANDOFF lines and agt context foreman state the growth per turn and the turns left, from the foreman\'s transcript', () => {
-  const r = repo({ handoff_to: 'improve-agent-tickets-0132' });
+  const r = repo();
   const dir = path.join(CLAUDE, 'projects', '-x-fore');
   fs.mkdirSync(dir, { recursive: true });
   const f = path.join(dir, 'sess-growth-1.jsonl');
@@ -1423,7 +1426,7 @@ test('§125: HANDOFF lines and agt context foreman state the growth per turn and
 });
 
 test('§125: session-start measures the foreman from the hook\'s session_id / transcript_path and is silent about it when no transcript is found', () => {
-  const r = repo({ handoff_to: 'improve-agent-tickets-0132' });
+  const r = repo();
   const dir = path.join(CLAUDE, 'projects', '-x-fore2');
   fs.mkdirSync(dir, { recursive: true });
   const f = path.join(dir, 'sess-hook-1.jsonl');
@@ -1484,7 +1487,7 @@ test('§125: next says MODEL-MISMATCH only for an agent a line names, once; reti
 });
 
 test('§125: after /compact the foreman is unmeasured until a new assistant turn; growth counts only the turns after the last marker', () => {
-  const r = repo({ handoff_to: 'x' });
+  const r = repo();
   const dir = path.join(CLAUDE, 'projects', '-x-compact');
   fs.mkdirSync(dir, { recursive: true });
   const f = path.join(dir, 'sess-compact-1.jsonl');
@@ -2792,4 +2795,12 @@ test('F91: session-start starts the viewer in the background when work is in fli
   } finally {
     if (pid) try { process.kill(pid); } catch {}
   }
+});
+
+test('SYD7AK: a foreman_context_soft below 80000 gets a NOTE, and is kept', () => {
+  const r = repo({ foreman_context_soft: 50000 });
+  r.k('agent', todo(r), 'worker', 'wsoft');
+  const o = r.k('next').out;
+  assert.match(o, /^NOTE settings\.json: foreman_context_soft is 50000, below 80000\. A fresh session after \/clear already measures about 56k tokens, so a lower soft limit makes the foreman hand off again and again until the circuit breaker stops it\. The value is kept; 80000 or more is advised\.$/m);
+  assert.doesNotMatch(repo().k('next').out, /foreman_context_soft is/);
 });

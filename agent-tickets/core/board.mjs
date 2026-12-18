@@ -41,7 +41,6 @@ export const DEFAULTS = {
   analyst_context_max: 150000,
   cache_safe_idle_minutes: 55,
   cold_retire_min_tokens: 60000,
-  handoff_to: '',
   models: { foreman: 'sonnet', worker: 'sonnet', worker_escalated: 'opus', reviewer: 'opus', analyst: 'opus' },
   lessons_limit: 30,
   fast_test_command: '',
@@ -74,6 +73,8 @@ const MODEL_ALIASES = ['sonnet', 'opus', 'haiku', 'fable'];
 const MODEL_ROLES = Object.keys(DEFAULTS.models);
 const TOKEN_KEYS = ['context_window', 'foreman_context_soft', 'foreman_context_hard', 'worker_context_max', 'reviewer_context_max', 'analyst_context_max', 'cold_retire_min_tokens'];
 
+export const FOREMAN_SOFT_NOTE_BELOW = 80000;
+
 export function readSettings(board) {
   let raw;
   try {
@@ -87,6 +88,8 @@ export function readSettings(board) {
   for (const [k, v] of Object.entries(raw)) {
     // §125: the one percentage is gone; boards made before it still carry it.
     if (k === 'context_limit') notes.push('settings.json: context_limit (a percentage) is no longer used and is ignored; the limits are token counts now (foreman_context_soft, foreman_context_hard, worker_context_max, reviewer_context_max, analyst_context_max). Delete the line.');
+    // The handoff goes to the foreman's own pane now (agt handoff); boards made before it still carry handoff_to, which is ignored.
+    else if (k === 'handoff_to') continue;
     else if (k === 'models') {
       if (!v || typeof v !== 'object' || Array.isArray(v)) bad.push('models must be an object');
       else {
@@ -106,6 +109,9 @@ export function readSettings(board) {
   if (!Number.isFinite(s.cache_safe_idle_minutes) || s.cache_safe_idle_minutes <= 0) bad.push('cache_safe_idle_minutes must be above 0');
   if (s.foreman_context_soft > s.foreman_context_hard) bad.push('foreman_context_soft must not be above foreman_context_hard');
   if (bad.length) die(`${board.dir}/settings.json: ${bad.join('; ')}`);
+  // Assumption SYD7AK: a fresh session after /clear already measures about 56k tokens
+  // (system prompt, tools, skills), so a soft limit under 80000 keeps handing off.
+  if (s.foreman_context_soft < FOREMAN_SOFT_NOTE_BELOW) notes.push(`settings.json: foreman_context_soft is ${s.foreman_context_soft}, below ${FOREMAN_SOFT_NOTE_BELOW}. A fresh session after /clear already measures about 56k tokens, so a lower soft limit makes the foreman hand off again and again until the circuit breaker stops it. The value is kept; ${FOREMAN_SOFT_NOTE_BELOW} or more is advised.`);
   Object.defineProperty(s, 'notes', { value: notes, enumerable: false });
   // The viewer still shows one percentage (until it learns the roles): the worker's.
   Object.defineProperty(s, 'context_limit', { value: Math.round((s.worker_context_max * 1000) / s.context_window) / 10, enumerable: false });

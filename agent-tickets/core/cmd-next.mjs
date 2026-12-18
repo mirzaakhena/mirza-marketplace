@@ -225,8 +225,12 @@ export function nextLines(board, who = {}) {
   const head = [];
   const fm = process.env.AGT_ROLE ? null : measureForeman(board, who);
   if (fm && fm.level !== 'ok') {
-    const to = board.settings.handoff_to ? `send it to the session "${board.settings.handoff_to}"` : 'send it to a fresh session of the owner (ask the owner which)';
-    const how = `start nothing new (no START, DOD, WORK or REVIEW dispatch); let the agents at work finish and handle their reports; when no WAIT line is left write the handoff (what you know, what is in flight, what to do next; \`agt status\` and \`agt next\` are on disk for the new session), ${to}, and stop`;
+    // The handoff goes to the foreman's own tmux pane (agt handoff), only in a session the owner started with AGT_HANDOFF=1; otherwise the owner gets the message.
+    const opted = process.env.TMUX_PANE && process.env.AGT_HANDOFF === '1';
+    const send = opted
+      ? 'write the handoff message (what you know, what is in flight, what to do next; `agt status` and `agt next` are on disk for the new session) and run `agt handoff` with it (a heredoc), then end your turn at once: a job clears this session and the new one reads the message'
+      : 'write the handoff message (what you know, what is in flight, what to do next) and hand it to the owner for a fresh session: agt handoff is not available here (it needs AGT_HANDOFF=1 and a tmux pane)';
+    const how = `start nothing new (no START, DOD, WORK or REVIEW dispatch); let the agents at work finish and handle their reports; when no WAIT line is left, ${send}`;
     const gt = growthText(fm);
     head.push(fm.level === 'hard'
       ? `HANDOFF-NOW foreman context ${tok(fm.tokens)} tokens is over foreman_context_hard ${tok(fm.hard)}${gt ? ` (${gt})` : ''}: overdue. ${how}. Never stop an agent at work`

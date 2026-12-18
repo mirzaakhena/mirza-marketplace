@@ -27,7 +27,7 @@ export function init(argv) {
     fs.mkdirSync(path.join(board.dir, s), { recursive: true });
     if (s !== 'log') fs.writeFileSync(path.join(board.dir, s, '.gitkeep'), '');
   }
-  fs.writeFileSync(path.join(board.dir, '.gitignore'), 'worktrees/\nruns/\n.*.lock/\n');
+  fs.writeFileSync(path.join(board.dir, '.gitignore'), 'worktrees/\nruns/\nhandoff/\n.*.lock/\n');
   if (!fs.existsSync(path.join(board.dir, 'lessons.md'))) fs.writeFileSync(path.join(board.dir, 'lessons.md'), '# Lessons\n\n');
   if (fresh) {
     const cur = gitTry(board.root, 'symbolic-ref', '--short', 'HEAD').out;
