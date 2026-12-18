@@ -1,0 +1,116 @@
+❯ Saya masih ingin kita membahas dulu. coba kita listing, apa saja komponen pada agent-tickets yang menyimpan informasi?
+  -Yang pasti ticket itu sendiri, didalamnya ada question kan ya? ada apalagi?
+  -kemudian ada yang didalam kode dalam bentuk label, apa saja ya?
+  -kemudian dalam bentuk milestone? ini saya baru menyadari. bisa kamu jelaskan dimana disimpannya?
+  -ada informasi didalam notes/ sejauh ini bagian ini sudah dipakai buat apa saja ya? catatan handoff? catatan lain-lain apa saja? coba cek.
+  -ada juga lessons.md tapi sejauh ini, ini adalah tempat untuk menampung informasi seputar teknis ya supaya agent tidak mengulangi kesalahan yang sama. Saya baru ingat untuk perlu melakukan audit bagian ini. Apakah dipakai dengan efektif dan efisien? misal ada rule kalau ada agent yang mengalami kesulitan, dia berusaha menyelesaikan, mungkin dengan parameter tertentu misal waktu atau menyentuh env tertentu untuk trouble shooting maka dia perlu menuliskannya di lessons.md tentunya harus ada semacam tag. saya membayangkan lessons.md ini seperti internal blog bagi para agent tentang pengalaman berharga mereka terkait project ini yang mungkin berguna bagi agent lain nantinya.
+  -ada lagi media lain untuk menyimpan informasi?
+
+  Read 1 file, ran 3 shell commands
+
+Ada lagi, dan ternyata cukup banyak. Saya cek langsung di spec dan di board nukitu.
+
+1. Tiket (satu file .md per tiket)
+
+┌─────────────────────────┬────────────────────────────────────────────────────────────┬──────────────────────────────────────────────────┐
+│         Bagian          │                           Isinya                           │                      Contoh                      │
+├─────────────────────────┼────────────────────────────────────────────────────────────┼──────────────────────────────────────────────────┤
+│ Frontmatter             │ type, milestone, related, blocked_by, light, created       │ milestone: MS-261214132203                       │
+├─────────────────────────┼────────────────────────────────────────────────────────────┼──────────────────────────────────────────────────┤
+│ Background, Request     │ latar dan permintaan (+ How to reproduce untuk bug)        │ "Sekarang di settings.ts: PNG-01 ..."            │
+├─────────────────────────┼────────────────────────────────────────────────────────────┼──────────────────────────────────────────────────┤
+│ Done when, Out of scope │ syarat selesai dan batas kerja                             │ "Layar tidak berubah ..."                        │
+├─────────────────────────┼────────────────────────────────────────────────────────────┼──────────────────────────────────────────────────┤
+│ Questions               │ ya, pertanyaan untuk tiket itu                             │                                                  │
+├─────────────────────────┼────────────────────────────────────────────────────────────┼──────────────────────────────────────────────────┤
+│ Manual checks           │ yang perlu dicek manual                                    │                                                  │
+├─────────────────────────┼────────────────────────────────────────────────────────────┼──────────────────────────────────────────────────┤
+│ Handoff                 │ catatan worker: apa yang dibuat, apa yang perlu ditanyakan │ "Assumption P2RYBS ... perlu ditanyakan foreman" │
+├─────────────────────────┼────────────────────────────────────────────────────────────┼──────────────────────────────────────────────────┤
+│ Review                  │ putusan reviewer per ronde, beserta buktinya               │ "Round 1 at d61d510: passed"                     │
+└─────────────────────────┴────────────────────────────────────────────────────────────┴──────────────────────────────────────────────────┘
+
+2. Label di dalam kode (ada 5)
+
+┌────────────────┬────────────────────────────────────────────────────────────┬────────────────────────────────┐
+│     Label      │                          Artinya                           │         Menunggu kamu?         │
+├────────────────┼────────────────────────────────────────────────────────────┼────────────────────────────────┤
+│ Gap            │ bisnis belum memutuskan                                    │ ya                             │
+├────────────────┼────────────────────────────────────────────────────────────┼────────────────────────────────┤
+│ Assumption     │ agent sudah memilih sendiri, kode sudah bergantung padanya │ ya                             │
+├────────────────┼────────────────────────────────────────────────────────────┼────────────────────────────────┤
+│ Recommendation │ usulan agent, kode belum bergantung padanya                │ ya                             │
+├────────────────┼────────────────────────────────────────────────────────────┼────────────────────────────────┤
+│ Decision       │ jawabanmu atas tiga di atas                                │ tidak, sudah dijawab           │
+├────────────────┼────────────────────────────────────────────────────────────┼────────────────────────────────┤
+│ TechDebt       │ utang teknis: Planned atau Shortcut                        │ tidak masuk antrean pertanyaan │
+└────────────────┴────────────────────────────────────────────────────────────┴────────────────────────────────┘
+
+3. Milestone
+
+Milestone tidak punya file sendiri. Ia tersimpan di dua tempat:
+- Keanggotaannya di frontmatter tiap tiket: milestone: MS-...
+- Keberadaan, judul, dan gerbangnya di .agent-tickets/log/board.jsonl, sebagai event milestone dan gate-passed. Event gate-passed juga menyimpan kata-katamu saat meloloskannya.
+
+4. notes/
+
+Di nukitu ada 4 file, dan tidak satu pun catatan handoff sesi:
+
+┌─────────────────────────────┬─────────────────────────────────────────────────────────────────────────────────────────────────┐
+│            File             │                                          Dipakai untuk                                          │
+├─────────────────────────────┼─────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ layar-dari-aplikasi-lama.md │ konteks bersama sekelompok tiket: kata-katamu, tujuan, pola kerja, rencana milestone            │
+├─────────────────────────────┼─────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ pemindahan-aturan.md        │ konteks bersama: rencana yang kamu setujui, keputusan teknis foreman, pertanyaan bisnis terbuka │
+├─────────────────────────────┼─────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ pintu-admin-asinkron.md     │ konteks bersama: kata-katamu, keadaan kode, pola per tiket                                      │
+├─────────────────────────────┼─────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ sisa-sebelum-backend.md     │ daftar sisa pekerjaan dan keputusan bisnis, belum ada tiketnya                                  │
+└─────────────────────────────┴─────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+Tiga yang pertama sesuai fungsinya: tiket cukup menulis Context: notes/.... Yang keempat beda jenis. Itu praktis backlog ditambah daftar pertanyaan, yang mendarat di notes karena tidak ada tempat lain. Di sinilah soal "pertanyaan bisnis berdiri sendiri" tadi muncul.
+
+5. lessons.md
+
+Bayanganmu soal "internal blog para agent" dekat dengan niat spec (REC-5 sampai REC-8). Keadaannya sekarang:
+- Isinya 9 lesson dari sekitar 116 tiket, dengan batas 30. Semuanya teknis (cara tes JSX, trik Playwright, proses yang terpotong).
+- Tidak ada tag. Satu baris polos per lesson, dan worker disuruh membaca semuanya.
+- Pemicunya hanya kalimat "kalau kamu terjebak lalu menemukan jalan keluar". Tidak ada parameter seperti waktu atau jumlah percobaan, dan tidak ada yang memeriksa apakah worker yang terjebak benar-benar menulis.
+- Hanya worker yang boleh menambah. Reviewer ditolak oleh alat, padahal reviewer juga menjalankan banyak hal dan bisa terjebak.
+- Kita belum tahu apakah efektif, yaitu apakah agent berikutnya terhindar dari masalah yang sama. Itu perlu audit transkrip.
+
+6. Media lain
+
+┌───────────────────┬───────────────────────────────────────────────────────────────────┐
+│       Media       │                              Isinya                               │
+├───────────────────┼───────────────────────────────────────────────────────────────────┤
+│ log/<tiket>.jsonl │ riwayat mesin per tiket: agent siapa, tes, verdict, jawaban, land │
+├───────────────────┼───────────────────────────────────────────────────────────────────┤
+│ log/board.jsonl   │ riwayat tingkat board: milestone, gate, pause                     │
+├───────────────────┼───────────────────────────────────────────────────────────────────┤
+│ runs/             │ output lengkap tes (tidak masuk git)                              │
+├───────────────────┼───────────────────────────────────────────────────────────────────┤
+│ settings.json     │ pengaturan proyek: perintah tes, sensitive paths, bahasa          │
+├───────────────────┼───────────────────────────────────────────────────────────────────┤
+│ riwayat git       │ apa yang berubah dan dari tiket mana                              │
+├───────────────────┼───────────────────────────────────────────────────────────────────┤
+│ CLAUDE.md proyek  │ aturan proyek; agent mengusulkan, kamu memutuskan                 │
+├───────────────────┼───────────────────────────────────────────────────────────────────┤
+│ docs/ proyek      │ dokumen buatan tiket, misalnya docs/aturan/*.md di nukitu         │
+├───────────────────┼───────────────────────────────────────────────────────────────────┤
+│ di luar board     │ memory Claude Code dan transkrip sesi; per mesin, tidak ikut repo │
+└───────────────────┴───────────────────────────────────────────────────────────────────┘
+
+Cara saya melihatnya
+
+Semua itu jatuh ke empat pertanyaan:
+1. Apa yang harus dikerjakan? tiket, milestone
+2. Apa yang terjadi? log, runs, git
+3. Apa yang sudah kita tahu? label Decision, lessons, notes, CLAUDE.md, docs
+4. Apa yang belum kita tahu? Questions di tiket, label Gap/Assumption/Recommendation
+
+Nomor 4 yang bolong. Pertanyaan hanya bisa hidup kalau menempel ke tiket atau ke baris kode. Contohnya "perlukah Admin bisa membuat akun Admin baru?": belum ada tiketnya dan belum ada kodenya, jadi ia tidak punya rumah dan tidak muncul di Control.
+
+Audit lessons.md menurut saya topik terpisah yang layak, dan bisa kita kerjakan sesudah ini. Saya belum mengubah apa pun.
+
+Untuk melanjutkan, satu pertanyaan dulu: ketika pertanyaan seperti "perlukah Admin bisa membuat akun Admin baru?" muncul di tengah obrolanmu dengan foreman, dan kamu jawab "nanti dulu, saya pikirkan", seminggu kemudian kamu berharap bertemu dia lagi dengan cara apa? Kamu sendiri yang membuka Control dan melihatnya di sana, atau foreman yang mengangkatnya lagi saat waktunya relevan (misalnya saat mau mulai backend), atau dua-duanya?

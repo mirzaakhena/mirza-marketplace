@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alur development dari prototipe sampai produksi</title>
+<meta name="claude:search" content="Catatan alur development aplikasi dengan agent-tickets dan Skeleto: prototipe frontend, pemodelan, explorer, pilot integrasi, implementasi dua jalur, pengujian, security, dan REVISIT. Berisi diagram alur, aturan kerja, dan tempat-tempat yang rawan.">
+<style>
+/* layout: satu kolom baca; diagram sebagai stasiun vertikal dengan satu percabangan dua jalur */
+:root{
+  --paper:#f4f6f5; --ink:#1c2624; --muted:#5b6a66; --line:#cdd6d3;
+  --box:#ffffff; --a:#0f6e66; --b:#8a5a0b; --warn:#a33a2b;
+  --display:"Bricolage Grotesque", "Avenir Next", sans-serif;
+  --body:"Source Sans 3", "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  color-scheme:dark;
+  --paper:#111615; --ink:#e3eae8; --muted:#97a7a2; --line:#313c39;
+  --box:#1a2120; --a:#5cc4b9; --b:#dba64e; --warn:#ef8a7b;
+}}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --paper:#111615; --ink:#e3eae8; --muted:#97a7a2; --line:#313c39;
+  --box:#1a2120; --a:#5cc4b9; --b:#dba64e; --warn:#ef8a7b;
+}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.6 var(--body)}
+main{max-width:780px;margin:0 auto;padding:40px 20px 80px}
+h1,h2,h3{font-family:var(--display);line-height:1.2;text-wrap:balance}
+h1{font-size:32px;margin:0 0 8px}
+h2{font-size:23px;margin:48px 0 10px;padding-top:18px;border-top:1px solid var(--line)}
+h3{font-size:18px;margin:26px 0 4px}
+p,li{max-width:68ch}
+.lead{color:var(--muted);margin:0}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:520px;font-size:16px}
+th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--line)}
+th{font-family:var(--display);font-size:14px;color:var(--muted)}
+.flow{display:flex;flex-direction:column;gap:0;margin:22px 0}
+.step{background:var(--box);border:1.5px solid var(--line);border-radius:8px;padding:10px 14px}
+.step b{display:block;font-family:var(--display)}
+.step span{color:var(--muted);font-size:15px}
+.arrow{align-self:center;width:1.5px;height:22px;background:var(--muted)}
+.lanes{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.lane{border:1.5px solid var(--a);border-radius:8px;padding:12px;background:var(--box)}
+.lane.b{border-color:var(--b)}
+.lane b{font-family:var(--display);color:var(--a)}
+.lane.b b{color:var(--b)}
+.lane ol{margin:6px 0 0;padding-left:20px;font-size:15px}
+.gate{border-style:dashed;border-color:var(--ink)}
+.rule{border-left:3px solid var(--a);padding:2px 0 2px 14px;margin:16px 0}
+.rule.w{border-color:var(--warn)}
+@media (max-width:540px){.lanes{grid-template-columns:1fr}}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Source+Sans+3:wght@400;600&display=swap">
+</head>
+<body>
+<main>
+<h1>Alur development dari prototipe sampai produksi</h1>
+<p class="lead">Disusun 16 Desember 2026 dari paparan pemilik agent-tickets dan diskusi dengan Claude, dengan Nukitu sebagai studi kasus. Ini catatan alur yang dituju. Belum semuanya sudah ditegakkan oleh agent-tickets atau Skeleto.</p>
+
+<h2>Kenapa alur ini ada</h2>
+<p>Pada development pertama Nukitu, beberapa hal ditunda karena dikira mudah dikerjakan belakangan:</p>
+<ul>
+<li>Login, register, dan OTP tidak ikut dibangun di prototipe.</li>
+<li>Tampilan, logic, dan data di frontend tidak dipisah, padahal pemisahan itulah yang dibutuhkan saat integrasi.</li>
+<li>Backend dimulai dengan database in-memory, dengan anggapan gampang diganti, lalu diganti ke PostgreSQL di tengah jalan.</li>
+</ul>
+<p>Semuanya jatuh tempo bersamaan: frontend belum selesai, pemisahannya kacau, data terbelah antara memori dan PostgreSQL, dan tes berjalan sangat lama. Setiap ada yang rusak, tersangkanya lebih dari satu. Alur di bawah disusun supaya pada setiap saat hanya satu hal besar yang belum pasti.</p>
+
+<h2>Diagram alur</h2>
+<div class="flow">
+<div class="step"><b>1. Prototipe frontend</b><span>Lengkap termasuk login, register, OTP. Tampilan, logic, dan data terpisah. Dipakai untuk demo, pitching, dan menyepakati flow dengan client.</span></div>
+<div class="arrow"></div>
+<div class="step"><b>2. Pemodelan dengan Skeleto modeler</b><span>Dari prototipe menjadi entity, use case (kerangka), dan controller. Ini pondasi backend.</span></div>
+<div class="arrow"></div>
+<div class="step gate"><b>3. Tinjau di explorer</b><span>Pemilik memeriksa entity, state, sequence, dan area. Kalau bentuknya salah, kembali ke langkah 2.</span></div>
+<div class="arrow"></div>
+<div class="step"><b>4. Pilot integrasi</b><span>Satu irisan tipis, dikerjakan sendirian, dari layar sampai PostgreSQL. Pola bootstrap, gateway, tes, dan pemanggilan API diputuskan di sini.</span></div>
+<div class="arrow"></div>
+<div class="step"><b>5. Implementasi per area, dua jalur</b><span>Bentuk Request dan Response area itu disepakati dulu. Jalur A didahulukan.</span>
+<div class="lanes" style="margin-top:10px">
+<div class="lane"><b>A. Frontend + controller</b><ol><li>Pisahkan jalur tampilan ke logic dan data</li><li>Lengkapi controller</li><li>Sambungkan layar ke API</li><li>Area pindah ke API secara utuh</li></ol></div>
+<div class="lane b"><b>B. Implementasi use case</b><ol><li>Logic bisnis di entity</li><li>Orkestrasi entity dan gateway di use case</li><li>Gateway langsung ke PostgreSQL</li><li>Tes untuk setiap implementasi</li></ol></div>
+</div></div>
+<div class="arrow"></div>
+<div class="step"><b>6. Tes parsial, terus-menerus</b><span>Setiap implementasi selesai, hanya tes yang terdampak yang dijalankan.</span></div>
+<div class="arrow"></div>
+<div class="step gate"><b>7. Tes menyeluruh di gerbang milestone</b><span>Seluruh tes dijalankan sekali per milestone. Utang yang jatuh tempo ditagih di sini.</span></div>
+<div class="arrow"></div>
+<div class="step"><b>8. REVISIT</b><span>Setelah sebagian besar sudah jalan walau belum sempurna: kembali ke implementasi awal, optimasi dan lengkapi secara bertahap.</span></div>
+</div>
+
+<h2>Rincian tiap langkah</h2>
+<h3>1. Prototipe frontend</h3>
+<p>Selesai ketika setiap layar dan setiap aksinya sudah disepakati, termasuk bagian yang terasa remeh seperti login. Pemisahan tampilan, logic, dan data dijaga sejak awal. Logic dan data prototipe menjadi bahan belajar bagi modeler dan bahan menyusun logic backend.</p>
+<h3>2. Pemodelan</h3>
+<p>Modeler membaca tampilan, logic, dan data untuk menyimpulkan entity, field, hubungan, flow, dan aksi. Hal yang terjadi karena waktu (kedaluwarsa, batal otomatis, pembayaran otomatis) tidak punya tombol di layar, jadi harus dicari secara sengaja. Pertanyaan bisnis yang belum dijawab ditandai <code>Gap</code>, tidak dikarang.</p>
+<h3>3. Explorer</h3>
+<p>Explorer digenerate dari <code>src/</code> tanpa LLM. Memperbaiki model berarti meminta modeler mengubah <code>src/</code>, lalu explorer mengikuti. Dokumentasi tinggal di kode: file area, JSDoc, dan label <code>Decision</code>, <code>Gap</code>, <code>Assumption</code>, <code>TechDebt</code>.</p>
+<h3>4. Pilot integrasi</h3>
+<p>Pilih use case yang menguji pipanya, bukan bisnisnya:</p>
+<ul>
+<li>menyentuh semua lapisan, dari layar sampai database</li>
+<li>punya baca dan tulis</li>
+<li>butuh tahu siapa yang login dan butuh cek kepemilikan data</li>
+<li>aturan bisnisnya sederhana dan tidak menunggu keputusan</li>
+<li>tidak menyentuh uang, layanan luar, atau timer</li>
+<li>hasilnya bisa dicoba sendiri di layar</li>
+</ul>
+<p>Pilot dinyatakan selesai ketika use case berikutnya bisa dikerjakan agent lain hanya dengan meniru yang sudah ada. Baru sesudah itu pekerjaan diparalelkan.</p>
+<h3>5A. Frontend + controller</h3>
+<p>Pekerjaan terbesarnya di frontend. Satu area pindah ke API seluruhnya atau tidak sama sekali. Begitu area sudah di API, backend menjadi satu-satunya yang benar untuk aturan area itu. Logic frontend yang lama turun pangkat menjadi milik mode demo, atau dihapus kalau mode demo area itu tidak diperlukan lagi (riwayatnya ada di git).</p>
+<h3>5B. Implementasi use case</h3>
+<ul>
+<li>Mulai dari konfigurasi database dan bootstrap, lalu logic bisnis di entity, lalu orkestrasi di use case.</li>
+<li>Kontrak gateway boleh ditulis duluan. <strong>Use case belum selesai sebelum gateway-nya berjalan di PostgreSQL.</strong> Tidak ada fase in-memory. Implementasi palsu hanya untuk layanan luar seperti payment gateway, email, dan peta.</li>
+<li>Periksa gateway yang sudah ada sebelum membuat yang baru. Kalau dua worktree paralel melahirkan gateway yang sama, saat merge dipilih satu yang terbaik.</li>
+<li>Setiap implementasi disertai tesnya.</li>
+</ul>
+<h3>6 dan 7. Pengujian</h3>
+<p>Tes menyeluruh tidak dijalankan setiap kali satu implementasi selesai, karena waktunya tumbuh terus. Per implementasi: tes yang terdampak. Per milestone: seluruh tes. Inilah salah satu alasan agent-tickets dibuat.</p>
+<h3>8. REVISIT</h3>
+<p>Optimasi dan handling yang ditunda dikerjakan belakangan, juga secara bertahap. Tidak ada usaha membuat sempurna dalam satu putaran.</p>
+
+<h2>Aturan kerja untuk agent</h2>
+<ul>
+<li>Tahap awal ditulis secara naif. Premature optimization dilarang keras. Kode boleh belum optimal secara performa.</li>
+<li>Kalau satu implementasi membuka sepuluh handling, buat prioritas. Yang benar-benar diperlukan dikerjakan, sisanya dicatat sebagai <code>TechDebt</code>.</li>
+<li>Asumsi boleh dibuat hanya untuk keputusan bisnis yang memang bisa ditunda, dan dicatat sebagai <code>Assumption</code>.</li>
+<li>Setiap penundaan punya pemicu: milestone tertentu atau kondisi ("sebelum ada user asli", "kalau daftar lewat 1.000 baris").</li>
+</ul>
+
+<h2>Lima tempat yang rawan menggigit</h2>
+<div class="scroll"><table>
+<thead><tr><th>Risiko</th><th>Usulan Claude</th><th>Jawaban pemilik</th></tr></thead>
+<tbody>
+<tr><td>1. Dua jalur paralel bertemu di Request dan Response. Kalau jalur B mengubah bentuk yang sudah disambungkan jalur A, jalur A kerja dua kali.</td><td>Sepakati bentuknya per area sebelum dua jalur dilepas.</td><td>Paham. Jalur A diselesaikan duluan. Boleh paralel, tetapi tetap jalur A dulu.</td></tr>
+<tr><td>2. Setelah backend jadi, ada dua salinan aturan bisnis yang pelan-pelan berbeda.</td><td>Begitu area pindah ke API, logic frontend area itu hanya milik mode demo.</td><td>Setuju. Logic itu juga boleh diarsipkan atau dihapus karena tercatat di git.</td></tr>
+<tr><td>3. "Tes parsial" dibaca sebagai tes dari file yang diedit, padahal perubahan entity bisa merusak use case di area lain. Atau tes cepat diam-diam tetap seluruh tes.</td><td>Pakai tes terdampak (<code>skeleto-explorer affected</code>). Ubah tes cepat di board sebelum milestone backend pertama.</td><td>Minta diingatkan. Paling kuat dijadikan tiket pertama milestone backend, dengan tiket lain <code>blocked_by</code> ke situ.</td></tr>
+<tr><td>4. "Naif" diperluas sampai ke hal yang tidak bisa diperbaiki belakangan.</td><td>Naif untuk performa saja. Transaksi pada perpindahan uang, pembayaran yang tidak boleh tercatat dua kali, dan cek kepemilikan data tidak boleh menjadi TechDebt.</td><td>Setuju.</td></tr>
+<tr><td>5. REVISIT yang hanya berbunyi "nanti" tidak pernah dikerjakan.</td><td>Setiap penundaan punya pemicu. Gerbang milestone menagih utang yang jatuh tempo.</td><td>Setuju.</td></tr>
+</tbody></table></div>
+
+<h2>Kapan security dikerjakan</h2>
+<p>Tidak sebagai satu tahap di akhir. Pertanyaan pemilahnya: kalau ini salah, bisakah diperbaiki belakangan?</p>
+<div class="scroll"><table>
+<thead><tr><th>Kapan</th><th>Apa</th><th>Contoh</th></tr></thead>
+<tbody>
+<tr><td>Di pilot</td><td>Yang membentuk pola dan akan ditiru semua use case</td><td>Hash kata sandi, sesi, identitas pemanggil dari sesi, cek kepemilikan, cek peran, query berparameter</td></tr>
+<tr><td>Bersama use case-nya</td><td>Yang melekat pada satu fitur, bagian dari definisi selesai</td><td>Berkas pribadi tidak bisa dibuka orang lain, webhook diverifikasi, refund tidak bisa dobel</td></tr>
+<tr><td>REVISIT, sebelum ada user asli</td><td>Pengerasan yang tidak mengubah bentuk kode</td><td>Batas percobaan login, rate limit OTP, masa berlaku sesi, security header, audit log, pentest ringan. Server staging yang terbuka ke internet sudah termasuk pemicu ini</td></tr>
+<tr><td>Saat sudah hidup</td><td>Operasional</td><td>Rotasi secret, update dependency, backup yang pernah dicoba di-restore, monitoring</td></tr>
+</tbody></table></div>
+<div class="rule w">Saat agent ragu apakah suatu handling boleh ditunda: uang, akses ke data orang lain, dan data pribadi dikerjakan sekarang. Data pribadi seperti NIK dan foto KTP juga tunduk pada UU PDP (UU 27/2022), dan tidak pernah dipakai asli di staging.</div>
+
+<h2>Usulan untuk agent-tickets dan Skeleto</h2>
+<p>Hal yang muncul dari diskusi ini dan belum tentu sudah didukung alatnya:</p>
+<ul>
+<li>Tes cepat per tiket yang memilih tes terdampak, bukan seluruh suite.</li>
+<li>Pertanyaan bisnis yang berdiri sendiri, tanpa tiket dan tanpa label kode, sebagai objek di board dan tampil di tab Control.</li>
+<li>Modeler memperingatkan atau meminta wawancara ketika draft wawancara tidak ada. Tanpa draft, ia menebak pembagian area dan melewatkan use case yang dipicu waktu.</li>
+<li>Skeleto belum punya aturan kapan satu area harus dipecah. Di Nukitu hasil pertamanya satu area Core berisi 47 use case, yang menurut pemilik lebih jelas sebagai enam area.</li>
+</ul>
+</main>
+</body>
+</html>
