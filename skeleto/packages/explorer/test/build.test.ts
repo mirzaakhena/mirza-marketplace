@@ -589,6 +589,19 @@ test("a small made-up model: the searched order has the fewest bridges, and the 
   assert.equal(bridges(facts, found), best);
 });
 
+test("references that loop do not push the layers apart: no empty column, every layer holds a box", () => {
+  // Message -> Run -> Session -> Message and Run -> Schedule -> Item -> Message are loops; User is referred to by all
+  const box = (name: string) => ({ name, title: name, fields: [] });
+  const diagram = ["Message", "Run", "Session", "Schedule", "Item", "User"].map(box);
+  const rel = (from: string, to: string) => ({ from, to, field: `${to.toLowerCase()}Id` });
+  const relations = [rel("Message", "Run"), rel("Run", "Session"), rel("Session", "Message"), rel("Run", "Schedule"), rel("Schedule", "Item"), rel("Item", "Message"), ...["Message", "Run", "Session", "Schedule", "Item"].map((n) => rel(n, "User"))];
+  const { colOf, columns } = layersOf(diagram, relations);
+  assert.ok(columns <= diagram.length, `${columns} columns for ${diagram.length} boxes`);
+  const used = new Set(diagram.map((e) => colOf(e.name)));
+  assert.equal(used.size, columns, "every column holds a box");
+  assert.equal(colOf("User"), columns - 1);
+});
+
 test("assertFrame still refuses a fixed width in a script outside the drawing code", () => {
   const { files, cleanup } = buildTo(example);
   try {

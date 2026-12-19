@@ -157,6 +157,8 @@ function scriptOf(facts: Facts, order: string[], folded: string[]): string {
   next.addEventListener("click", () => go(sections[sections.findIndex((s) => s.id === current) + 1]?.id));
   window.addEventListener("hashchange", () => { if (sections.some((s) => s.id === wanted())) { current = wanted(); show(); window.scrollTo(0, 0); } });
   show();
+  // the address names a card, which now sits under the diagram: the browser would scroll to it and hide the diagram, so the page opens at the top
+  window.addEventListener("load", () => setTimeout(() => window.scrollTo(0, 0)));
 })();`;
 }
 
@@ -169,6 +171,7 @@ const entityCss = `
 .entmenu{display:flex;flex-direction:column;gap:.3em;position:sticky;top:3.4em;max-height:calc(100vh - 4em);overflow-y:auto}.entmenu .gl{margin:.6em .3em 0;color:var(--muted);font-size:.85em}.entmenu .gl:first-child{margin-top:0}
 .entmenu a{display:block;padding:.35em .7em;border:1px solid var(--line);border-radius:.5em;background:var(--node);color:var(--fg);text-decoration:none}.entmenu a:hover{border-color:var(--accent)}.entmenu a[aria-current=page]{background:var(--fg);color:var(--bg)}
 @media (max-width:46em){.entbody{grid-template-columns:minmax(0,1fr)}.entmenu{position:static;max-height:16em}}
+main{max-width:none;padding:1.5em 2em}.pagehead .tools{margin:0 0 0 auto}#diagram{margin-bottom:1em}
 section[hidden]{display:none}section.ent{margin-top:1em}h2 .id{font-size:.7em;font-weight:400}abbr{text-decoration:underline dotted;cursor:help}
 `;
 
@@ -196,10 +199,12 @@ export const entityView: View = {
     const folded = facts.diagram.filter((e) => e.fields.length > FOLD_ABOVE).map((e) => e.name);
     const svg = drawEntities(facts.diagram, facts.relations, folded, order).svg;
     const side = groupsOf(app).map(({ group, items }) => `<span class="gl">${esc(group)}</span>${items.map((e) => `<a href="#${esc(e.name)}" data-id="${esc(e.name)}">${esc(e.title || e.name)}</a>`).join("")}`).join("");
-    const body = `${pageHead("Entity", `<p>${app.entities.length} entities and the relations between them, read from the code. A wire leaves the row of a field marked <code>@Ref</code> and ends at the entity it points at.</p><p>Click a title to fold or open a box, click its fields to open its card. Drag to pan; +, - or pinch to zoom.</p>`)}
+    const tools = `<p class="tools"><button data-all="open">Open all</button><button data-all="fold">Fold all</button></p>`;
+    // the fold buttons sit at the right end of the title row: put in before the row's closing tag
+    const head = pageHead("Entity", `<p>${app.entities.length} entities and the relations between them, read from the code. A wire leaves the row of a field marked <code>@Ref</code> and ends at the entity it points at.</p><p>Click a title to fold or open a box, click its fields to open its card. Drag to pan; +, - or pinch to zoom.</p>`).replace(/<\/div>$/, `${tools}</div>`);
+    const body = `${head}
+<div class="canvas" id="diagram" data-maxh="1000"><div class="stage">${svg}</div></div>
 <div class="entbody"><nav class="entmenu" aria-label="Entities">${side}</nav><div class="entmain">
-<p class="tools"><button data-all="open">Open all</button><button data-all="fold">Fold all</button></p>
-<div class="canvas" id="diagram" data-maxh="900"><div class="stage">${svg}</div></div>
 <div class="filters"><button id="prev" title="Previous entity">←</button><button id="next" title="Next entity">→</button></div>
 ${app.entities.map((e) => card(app, e, facts, links)).join("")}</div></div>`;
     return [{ key: "entities", file: FILE, label: "Entity", title: "Entity", body, css: `${panZoomCss}${wireCss}${entityCss}`, script: `${focusScript}${panZoomScript}${scriptOf(facts, order, folded)}` }];

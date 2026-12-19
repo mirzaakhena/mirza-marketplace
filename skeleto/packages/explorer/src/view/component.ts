@@ -166,15 +166,16 @@ export function drawBoard(app: App, board: Board, alsoIn: Map<string, string[]> 
 
 const componentCss = `
 :root{--bad:#c62828}${dark("--bad:#ff8a80")}
-.layout{display:flex;flex-wrap:wrap;gap:1em;align-items:flex-start}.layout>.canvas{flex:1 1 32em}.layout>.rank{flex:1 1 16em}
+.layout{display:flex;flex-direction:column;gap:1em}.layout>.canvas{flex:none}
 .rank{border:1px solid var(--line);border-radius:.8em;background:var(--node);padding:.2em 1em .8em}.rank h3{margin:.9em 0 .2em}
-.rank ol{list-style:none;margin:0;padding:0}.rank button{display:flex;justify-content:space-between;gap:.6em;width:100%;font:inherit;font-size:.9em;text-align:left;color:var(--fg);background:none;border:0;border-bottom:1px solid var(--line);padding:.25em .2em;cursor:pointer}
+.rank{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(18em,100%),1fr));column-gap:2em}.rank ol{list-style:none;margin:0;padding:0}.rank button{display:flex;justify-content:space-between;gap:.6em;width:100%;font:inherit;font-size:.9em;text-align:left;color:var(--fg);background:none;border:0;border-bottom:1px solid var(--line);padding:.25em .2em;cursor:pointer}
 .rank button:hover,.rank button[aria-pressed=true]{background:var(--line)}.rank .n{color:var(--muted)}
 .board .snode{cursor:pointer}.board .wire{marker-end:none}
 .board .field,.board .type{font-size:11px}.board .type{fill:var(--muted)}.board .label{font-size:10.5px;fill:var(--k-timed);font-weight:700}.board .sep{stroke:var(--fg);stroke-width:1}
 .board .pin{fill:var(--fg)}.board .shield{fill:none;stroke:var(--k-main);stroke-width:2.4;stroke-dasharray:7 3}
 .board .e.g-read .wire{stroke-width:1.1}.board .e.g-write .wire{stroke-width:3.6}.board .e.g-effect .wire{stroke-dasharray:6 4}
 .board .e.bad .wire,.board .bad{stroke:var(--bad)}.board text.bad{fill:var(--bad);stroke:none}
+main{max-width:none;padding:1.5em 2em}
 svg.pinned .e{opacity:.1}svg.pinned .e.lit{opacity:1}svg.pinned .e.lit .wire{stroke-width:2.8}svg.pinned .snode{opacity:.3}svg.pinned .snode.lit{opacity:1}
 `;
 
@@ -215,7 +216,7 @@ const componentScript = `
 
 function ranking(app: App, board: Board): string {
   const row = (key: string, text: string, n: number | string): string => `<li><button type="button" data-key="${esc(key)}" aria-pressed="false"><span>${esc(text)}</span><span class="n">${esc(n)}</span></button></li>`;
-  const list = (title: string, rows: string[], none: string): string => `<h3>${esc(title)}</h3>${rows.length === 0 ? `<p class="muted">${esc(none)}</p>` : `<ol>${rows.join("")}</ol>`}`;
+  const list = (title: string, rows: string[], none: string): string => `<div><h3>${esc(title)}</h3>${rows.length === 0 ? `<p class="muted">${esc(none)}</p>` : `<ol>${rows.join("")}</ol>`}</div>`;
   const count = (name: string): number => board.usedBy.get(name)?.length ?? 0;
   const gateways = byUse(app, board);
   const useCases = byLegs(board);
@@ -269,7 +270,7 @@ export const componentView: View = {
         return others.length === 0 ? [] : [[g.name, others] as const];
       }));
       const inner = tab.useCases.length + mine.gateways.length === 0 ? `<p class="muted">No use cases yet, assumed to exist.</p>`
-        : `<div class="layout"><div class="canvas board" data-maxh="1100"${links.has("sequence") ? ' data-sequence="1"' : ""}><div class="stage">${drawBoard(mine, board, alsoIn, tab.id).svg}</div></div>${ranking(mine, board)}</div>`;
+        : `<div class="layout"><div class="canvas board" data-maxh="1600"${links.has("sequence") ? ' data-sequence="1"' : ""}><div class="stage">${drawBoard(mine, board, alsoIn, tab.id).svg}</div></div>${ranking(mine, board)}</div>`;
       return `<section data-tab="${esc(tab.id)}" id="${esc(tab.anchor)}"><h2>${esc(tab.label)}${tab.loose ? "" : ` <span class="muted id">${esc(tab.anchor)}</span>`}</h2>${inner}</section>`;
     };
     const groups = [...new Set(tabs.map((t) => t.group))];

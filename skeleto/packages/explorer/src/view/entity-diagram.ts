@@ -12,12 +12,27 @@ export type Relation = { from: string; to: string; field: string };
 
 const W = 220, ROW = 22, HEAD = 46;
 
-/** The layer of each entity: one that refers to nothing is the last layer, one that refers to others sits one layer before the deepest of them. */
+/**
+ * The layer of each entity: one that refers to nothing is the last layer, one that refers to others sits one layer before the deepest of them.
+ * References that close a loop (found walking the entities in their order, depth first) are left out of the count, so a loop never pushes the layers apart:
+ * without this every pass round a loop added a layer, and a model with loops got empty columns that left its boxes far apart. Those wires still draw, backwards.
+ */
 export function layersOf(entities: DiagramEntity[], relations: Relation[]): { colOf: (name: string) => number; columns: number } {
-  const rank = new Map(entities.map((e) => [e.name, 0]));
-  for (let pass = 0; pass < entities.length; pass++) {
-    for (const r of relations) if (r.from !== r.to && rank.has(r.to)) rank.set(r.from, Math.max(rank.get(r.from) ?? 0, (rank.get(r.to) ?? 0) + 1));
-  }
+  const names = new Set(entities.map((e) => e.name));
+  const out = new Map(entities.map((e) => [e.name, [] as string[]]));
+  for (const r of relations) if (r.from !== r.to && names.has(r.from) && names.has(r.to)) out.get(r.from)?.push(r.to);
+  const rank = new Map<string, number>(), onPath = new Set<string>();
+  const visit = (name: string): number => {
+    const known = rank.get(name);
+    if (known !== undefined) return known;
+    onPath.add(name);
+    let deepest = -1;
+    for (const to of out.get(name) ?? []) if (!onPath.has(to)) deepest = Math.max(deepest, visit(to));
+    onPath.delete(name);
+    rank.set(name, deepest + 1);
+    return deepest + 1;
+  };
+  for (const e of entities) visit(e.name);
   const last = Math.max(0, ...rank.values());
   return { colOf: (name) => last - Math.min(rank.get(name) ?? 0, last), columns: last + 1 };
 }
