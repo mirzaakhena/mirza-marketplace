@@ -1,6 +1,6 @@
 {
   "name": "skeleto-explorer",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Reads a Skeleto application from its code and comments (JSDoc markers) into plain data",
   "license": "MIT",
