@@ -24,9 +24,9 @@ export function nextLines(board, who = {}) {
   const measured = new Map();
   // Assumption W6K3RB (§125): an agent at work (a WAIT line) is never cold.
   const atWork = new Set([...st.values()].filter((s) => s.working && s[s.actor]).map((s) => s[s.actor]));
-  const measureOf = (agent, role = null) => {
-    const key = `${role || ''}:${agent}`;
-    if (!measured.has(key)) measured.set(key, measure(board, agent, undefined, role, Date.now(), atWork.has(agent)));
+  const measureOf = (agent, role = null, sameTicket = false) => {
+    const key = `${role || ''}:${agent}:${sameTicket ? 's' : ''}`;
+    if (!measured.has(key)) measured.set(key, measure(board, agent, undefined, role, Date.now(), atWork.has(agent), sameTicket));
     return measured.get(key);
   };
   // §125: the model a new agent of the role is dispatched with (settings
@@ -53,7 +53,8 @@ export function nextLines(board, who = {}) {
     if (!agent) return `new${modelFor(role)}`;
     // Assumption 2PQ7ZB: an agent of an earlier foreman session cannot be resumed.
     if (foreignSession(sessionOfAgent(agent, role), session)) return `new (previous ${role} ${agent} is from an earlier foreman session and cannot be resumed; record the new one with --retire)${modelFor(role)}`;
-    const m = measureOf(agent, role);
+    // Assumption T4L9WE: the agent recorded on a ticket comes back to that ticket (worker, reviewer): cold alone does not retire it.
+    const m = measureOf(agent, role, role !== 'analyst');
     if (m?.retire) {
       lines.push(`RETIRE ${role} ${agent}: ${m.why}; send a new agent`);
       return `new (retired ${agent})${modelFor(role)}`;

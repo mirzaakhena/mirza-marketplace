@@ -132,13 +132,16 @@ side within `max_parallel`.
   <!-- Assumption M37GQW: AGT-45 (was OPEN-13). A worker or reviewer that cannot be resumed any more (its session ended) is replaced by a new agent the way a retired one is; for a reviewer, agt agent --retire. -->
 - Never send a job to an agent that a `WAIT` line shows at work.
 - **Context limits** (tokens, per role; settings `worker_context_max`,
-  `reviewer_context_max`, `analyst_context_max`, defaults 150000):
+  `reviewer_context_max`, `analyst_context_max`, defaults 130000, 90000, 100000):
   `agt next` measures every agent it suggests resuming and prints `RETIRE`
   above the maximum, or when its cache is cold (idle over
-  `cache_safe_idle_minutes`, 55) and it holds more than
+  `cache_safe_idle_minutes`, 5: a subagent's prompt cache lives 5 minutes) and it holds more than
   `cold_retire_min_tokens` (60000); a small cold agent is resumed, its line
   says the cache is cold. If you know the gap came from a lost connection
-  and not from waiting, a cold agent may still be resumed. Before resuming
+  and not from waiting, a cold agent may still be resumed. A worker coming
+  back to its own ticket (pause, answer, rejection, land sent back) and a
+  reviewer are never retired for being cold, only for the maximum (their
+  line says the cache is cold: the resume writes the context once). Before resuming
   the analyst, run `agt context <agentId>`; `RETIRE`: dispatch a new
   analyst. Check only between jobs; an agent at work finishes first (its
   `WAIT` line shows its size).
@@ -147,7 +150,14 @@ side within `max_parallel`.
   The line also gives the context growth per turn (one API request, every
   tool step, not an owner turn) and the turns left to
   `foreman_context_hard`: plan the handoff by it. After `/compact` nothing is
-  said until a new assistant turn exists. `HANDOFF-SOON`: start nothing new; let the agents at work finish and
+  said until a new assistant turn exists. A handoff ends your hold on every
+  agent (a new session cannot resume them), so decide about a worker that was
+  paused mid-work before it: with more than about 40k tokens left to
+  `foreman_context_hard`, resume it, let it finish, then hand off (what it
+  adds to your context is a message and a report, 1-3k); close to the hard
+  limit, or when the worker has hardly started (under about 60k), hand off
+  first and let the new foreman send a new worker from `agt brief` and the
+  worktree. `HANDOFF-SOON`: start nothing new; let the agents at work finish and
   handle their reports. With no `WAIT` line left, write the handoff message
   and run `agt handoff` (message as the argument, or on stdin for long text),
   then END YOUR TURN right after `agt handoff` prints its line: a job in tmux clears this pane and starts the

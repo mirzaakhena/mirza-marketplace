@@ -24,7 +24,18 @@ export const PLUGIN_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.u
 // of context_window tokens): foreman_context_soft/hard, worker_/reviewer_/
 // analyst_context_max; context_window (1,000,000: the window of the current
 // Claude models) is only the base of the percentages shown. models names the
-// model each role runs on (SET-6). SET-2 lessons_limit counts lines;
+// model each role runs on (SET-6). Assumption R5M0K2: the subagent defaults are
+// measured, not guessed (2026-12-21, 641 subagent transcripts of nukitu,
+// chatbot-ai, agt-coba): a subagent's prompt cache lives 5 minutes (every
+// cache write was the 5-minute kind; 94-100% of requests after a longer gap
+// read nothing), so cache_safe_idle_minutes is 5; the foreman's lives 1 hour.
+// A fresh worker starts at 17k tokens and needs 42-73k more to orient (R); a
+// reviewer 7k + 30-51k; an analyst 8k + 24-42k. With growth per turn of
+// 1.9k / 1.4k / 1.2k the cost-optimal maximum is 110-155k / 75-105k /
+// 63-88k: worker 130k, reviewer 90k, analyst 100k (thin sample). A cold
+// resume costs one rewrite of the context, so replacing is cheaper above
+// about S0+R: 60k for cold_retire_min_tokens fits the worker and is a little
+// high for reviewer and analyst (a few cents). SET-2 lessons_limit counts lines;
 // SET-3 language; SET-4 sensitive_paths are .gitignore-style globs; SET-5
 // fast_test_threshold_seconds. light_max_files answers OPEN-17 and
 // max_parallel OPEN-16. main_branch, worktree_setup and test_timeout_minutes
@@ -36,10 +47,10 @@ export const DEFAULTS = {
   context_window: 1000000,
   foreman_context_soft: 150000,
   foreman_context_hard: 250000,
-  worker_context_max: 150000,
-  reviewer_context_max: 150000,
-  analyst_context_max: 150000,
-  cache_safe_idle_minutes: 55,
+  worker_context_max: 130000,
+  reviewer_context_max: 90000,
+  analyst_context_max: 100000,
+  cache_safe_idle_minutes: 5,
   cold_retire_min_tokens: 60000,
   models: { foreman: 'sonnet', worker: 'sonnet', worker_escalated: 'opus', reviewer: 'opus', analyst: 'opus' },
   lessons_limit: 30,

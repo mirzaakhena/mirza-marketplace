@@ -234,7 +234,7 @@ const statKey = (file) => {
 const MAX_OF = { worker: 'worker_context_max', reviewer: 'reviewer_context_max', analyst: 'analyst_context_max' };
 // Assumption W6K3RB (§125): an agent at work is never cold: a long tool run
 // writes nothing to the transcript, so its mtime says nothing about its cache.
-export function contextOf(board, role, tokens, wrote, now = Date.now(), working = false, past = false) {
+export function contextOf(board, role, tokens, wrote, now = Date.now(), working = false, past = false, sameTicket = false) {
   if (tokens === null) return null;
   const st = board.settings;
   const window = st.context_window;
@@ -247,7 +247,7 @@ export function contextOf(board, role, tokens, wrote, now = Date.now(), working 
   const over = tokens > max;
   return {
     pct, tokens, window, max, limit: Math.round((max * 1000) / window) / 10, idle, cold,
-    over, retire: !past && (over || (cold && tokens > st.cold_retire_min_tokens)), past,
+    over, retire: !past && (over || (cold && !sameTicket && tokens > st.cold_retire_min_tokens)), past,
   };
 }
 // A kept reading is shown against the window and the maximum of its own time (7QX4MB).
@@ -330,7 +330,7 @@ export function agentRows(p, state, role = null) {
     return {
       agent: a.agent, role: a.role, ticket, ticketTitle: titleOf(ticket),
       tickets: a.tickets, served: a.tickets.map((id) => ({ id, title: titleOf(id), status: status.get(id) || null, first: a.firstAt[id] })),
-      status: st, since, first: a.first, dispatches: a.dispatches, step: look.step, context: contextOf(kept ? asKept(board, a.role, kept) : board, a.role, kept ? kept.tokens : look.tokens, kept ? kept.at : look.wrote, Date.now(), st === 'working', st === 'retired' || !!kept), session: a.session,
+      status: st, since, first: a.first, dispatches: a.dispatches, step: look.step, context: contextOf(kept ? asKept(board, a.role, kept) : board, a.role, kept ? kept.tokens : look.tokens, kept ? kept.at : look.wrote, Date.now(), st === 'working', st === 'retired' || !!kept, a.role === 'reviewer' || (a.role === 'worker' && !B.CLOSED.includes(status.get(ticket)))), session: a.session,
       worked: look.worked ?? usage.get(a.agent)?.worked ?? null,
       model: modelName(look.model || kept?.model), modelId: look.model || kept?.model || null,
     };

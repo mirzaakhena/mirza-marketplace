@@ -464,7 +464,7 @@ test('VIEW: the tabs: tickets as a table with durations, label rows per kind, qu
     assert.equal(ag('wx2').context.retire, false);
     // §125: tokens against the role's own maximum, idle minutes and the cold marker
     const c2 = ag('wx2').context;
-    assert.deepEqual([c2.tokens, c2.max, c2.limit, c2.over, c2.cold], [100000, 150000, 15, false, false]);
+    assert.deepEqual([c2.tokens, c2.max, c2.limit, c2.over, c2.cold], [100000, 130000, 13, false, false]);
     assert.ok(c2.idle >= 0 && c2.idle < 5);
     assert.equal(ag('wx2').step.step, 'Run the tests');
     assert.equal(ag('rx1').context, null); // no transcript, nothing kept

@@ -399,12 +399,20 @@ belajar dari nol.
   sampai ada turn assistant baru, dan perkiraan hanya menghitung turn
   sesudah penanda compaction terakhir.
 - **AGT-45b.** Subagent yang jeda sejak request terakhirnya melewati
-  `cache_safe_idle_minutes` (cache prompt satu jam sudah habis) retire bila
+  `cache_safe_idle_minutes` (cache prompt subagent hidup 5 menit, terukur
+  2026-12-21; cache foreman satu jam) retire bila
   konteksnya di atas `cold_retire_min_tokens`; yang lebih kecil dipakai lagi
   dan barisnya menyebut cache-nya dingin. Foreman boleh memakai lagi agent
   dingin bila jedanya karena koneksi terputus. Agent yang sedang bekerja
   tidak pernah dianggap dingin (tool yang berjalan lama tidak menulis apa pun
   di transkrip); ia hanya retire setelah pekerjaannya bila di atas batas token.
+  Retire karena dingin hanya berlaku bagi agent yang akan melayani tiket lain
+  (worker terkait, analyst). Worker yang kembali ke tiketnya sendiri (jeda,
+  jawaban owner, penolakan, land dikembalikan) dan reviewer (satu tiket
+  seumur hidupnya) hanya tunduk pada batas perannya: konteksnya adalah yang
+  harus dibangun ulang agent pengganti (42-73k token dan keadaan pekerjaan),
+  dan satu kali tulis ulang paling banyak sebesar batas perannya lebih murah.
+  Barisnya tetap menyebut cache-nya dingin.
 - **AGT-45c.** `agt handoff` (hanya foreman, di dalam tmux; syarat tambahan
   AGT-45e) memindahkan pekerjaan foreman ke sesi barunya sendiri di pane yang
   sama, tanpa sesi yang disiapkan owner. Foreman yang tidak punya agent
@@ -493,8 +501,9 @@ belajar dari nol.
   melewati batasnya, baru sesudah itu ia retire.
 - **AGT-48.** Angka context limit adalah project settings dalam jumlah token:
   `foreman_context_soft` 150.000, `foreman_context_hard` 250.000,
-  `worker_context_max`, `reviewer_context_max`, `analyst_context_max` masing-masing
-  150.000, `cache_safe_idle_minutes` 55, `cold_retire_min_tokens` 60.000
+  `worker_context_max` 130.000, `reviewer_context_max` 90.000,
+  `analyst_context_max` 100.000, `cache_safe_idle_minutes` 5,
+  `cold_retire_min_tokens` 60.000
   (SET-1). `context_window` (1.000.000) hanya dasar persentase yang
   ditampilkan.
 - **AGT-48a.** Model tiap peran adalah project settings `models` (SET-6):
@@ -1328,7 +1337,7 @@ nilai itu disebut di aturannya.
 
 | Id | Setting | Bawaan | Dipakai di | Sebutan |
 |---|---|---|---|---|
-| SET-1 | Context limit per peran, dalam token (`foreman_context_soft/_hard`, `worker_/reviewer_/analyst_context_max`), `cache_safe_idle_minutes`, `cold_retire_min_tokens` | 150.000 / 250.000 / 150.000 ×3 / 55 / 60.000 | AGT-45 sampai AGT-48 | "project settings, bawaan 60%"; diubah owner menjadi 80% dan jendela 1 juta (§114), lalu 50% (§120), lalu token per peran (token economy, 2026-12-16); foreman yang baru di-`/clear` sudah terukur sekitar 56k token dengan plugin termuat, jadi `foreman_context_soft` di bawah sekitar 80k membuatnya handoff berulang sampai pemutus sirkuit menghentikannya (kode memberi NOTE); `handoff_to` dihapus (keputusan owner 2026-12-18: gagasan "ping-pong" disederhanakan menjadi satu pane, AGT-45c) |
+| SET-1 | Context limit per peran, dalam token (`foreman_context_soft/_hard`, `worker_/reviewer_/analyst_context_max`), `cache_safe_idle_minutes`, `cold_retire_min_tokens` | 150.000 / 250.000 / 130.000 / 90.000 / 100.000 / 5 / 60.000 | AGT-45 sampai AGT-48 | "project settings, bawaan 60%"; diubah owner menjadi 80% dan jendela 1 juta (§114), lalu 50% (§120), lalu token per peran (token economy, 2026-12-16); foreman yang baru di-`/clear` sudah terukur sekitar 56k token dengan plugin termuat, jadi `foreman_context_soft` di bawah sekitar 80k membuatnya handoff berulang sampai pemutus sirkuit menghentikannya (kode memberi NOTE); `handoff_to` dihapus (keputusan owner 2026-12-18: gagasan "ping-pong" disederhanakan menjadi satu pane, AGT-45c); angka subagent diukur 2026-12-21 dari 641 transkrip (nukitu, chatbot-ai, agt-coba): cache subagent hidup 5 menit (bukan satu jam, jadi `cache_safe_idle_minutes` 55 menjadi 5), agent baru mulai di 17k (worker) / 7k (reviewer) / 8k (analyst) dan butuh tambahan 42-73k / 30-51k / 24-42k untuk mengenali pekerjaan, pertumbuhan 1,9k / 1,4k / 1,2k per turn, sehingga batas optimal biaya 110-155k / 75-105k / 63-88k (analyst: sampel tipis); worker 150k menjadi 130k, reviewer 150k menjadi 90k, analyst 150k menjadi 100k |
 | SET-2 | Batas jumlah lessons di `lessons.md` | belum ditetapkan | REC-8 | "batas jumlah (project settings)" |
 | SET-3 | Bahasa proyek (isi tiket, ticket record, code labels) | belum ditetapkan | OWN-17 | "ditetapkan sebagai project settings" |
 | SET-4 | Sensitive paths | belum ditetapkan; contoh jenisnya: uang, login, hak akses, data yang tidak bisa dipulihkan | REV-17, REV-18, DOD-29 | Disebut "ditetapkan proyek", tidak disebut "project settings" |

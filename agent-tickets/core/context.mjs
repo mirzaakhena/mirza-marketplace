@@ -197,13 +197,19 @@ const MAX_OF = { worker: 'worker_context_max', reviewer: 'reviewer_context_max',
 // token maximum; or cold (idle past cache_safe_idle_minutes, the prompt cache
 // gone: a resume writes the whole context again) with more than
 // cold_retire_min_tokens, a small cold agent is cheaper resumed than replaced.
+// Assumption T4L9WE: sameTicket (the agent comes back to the ticket it holds
+// the knowledge of: a worker's own ticket, a reviewer's) is never cold-retired:
+// its context is what a replacement would have to rebuild (42-73k tokens, and
+// the state of the work), and one rewrite of at most the role's maximum costs
+// less. Only the maximum applies; the cold marker still shows. Cold retire
+// stays for an agent about to serve another ticket (a related worker, an analyst).
 // A model that differs from the one asked for (the agent's record) or, when
 // none was asked, from settings models.<role>, is `mismatch`.
 // working: the agent is at work now (agt next WAITs on it): a long tool run
 // writes nothing to its transcript, so its idle time says nothing about its
 // cache and it is never cold (Assumption W6K3RB); it can still be over the
 // token maximum (retired after the job).
-export function measure(board, agentId, file = findTranscript(agentId), role = null, now = Date.now(), working = false) {
+export function measure(board, agentId, file = findTranscript(agentId), role = null, now = Date.now(), working = false, sameTicket = false) {
   if (!file) return null;
   const { tokens, model } = lastTurn(file);
   if (tokens === null) return null;
@@ -218,7 +224,7 @@ export function measure(board, agentId, file = findTranscript(agentId), role = n
   } catch {}
   const cold = !working && idle > st.cache_safe_idle_minutes;
   const over = tokens > max;
-  const coldRetire = cold && tokens > st.cold_retire_min_tokens;
+  const coldRetire = cold && !sameTicket && tokens > st.cold_retire_min_tokens;
   const wanted = meta.model || st.models[r];
   return {
     agentId, file, role: r, tokens, window, pct: Math.round((tokens * 1000) / window) / 10, max, idle, cold, model, wanted,

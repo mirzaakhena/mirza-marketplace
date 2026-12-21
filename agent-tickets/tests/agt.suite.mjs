@@ -1269,21 +1269,21 @@ test('AGT-48 (§125): the default limits are token counts per role, and models n
   const r = repo();
   const set = JSON.parse(fs.readFileSync(path.join(r.dir, '.agent-tickets', 'settings.json'), 'utf8'));
   assert.equal(set.context_limit, undefined);
-  assert.deepEqual([set.foreman_context_soft, set.foreman_context_hard, set.worker_context_max, set.reviewer_context_max, set.analyst_context_max, set.cache_safe_idle_minutes, set.cold_retire_min_tokens], [150000, 250000, 150000, 150000, 150000, 55, 60000]);
+  assert.deepEqual([set.foreman_context_soft, set.foreman_context_hard, set.worker_context_max, set.reviewer_context_max, set.analyst_context_max, set.cache_safe_idle_minutes, set.cold_retire_min_tokens], [150000, 250000, 130000, 90000, 100000, 5, 60000]);
   assert.deepEqual(set.models, { foreman: 'sonnet', worker: 'sonnet', worker_escalated: 'opus', reviewer: 'opus', analyst: 'opus' });
   const dir = path.join(CLAUDE, 'projects', '-x-def', 'sess1', 'subagents');
   fs.mkdirSync(dir, { recursive: true });
   const turn = (n) => JSON.stringify({ type: 'assistant', message: { role: 'assistant', usage: { input_tokens: n, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, output_tokens: 1 } } });
-  fs.writeFileSync(path.join(dir, 'agent-wdef49.jsonl'), turn(149000) + '\n');
-  fs.writeFileSync(path.join(dir, 'agent-wdef55.jsonl'), turn(155000) + '\n');
-  assert.match(r.k('context', 'wdef49').out, /^CONTEXT wdef49 worker 149k tokens \(149000\/1000000, 14.9%\), max 150k, idle \d+m, model \? OK/);
+  fs.writeFileSync(path.join(dir, 'agent-wdef49.jsonl'), turn(129000) + '\n');
+  fs.writeFileSync(path.join(dir, 'agent-wdef55.jsonl'), turn(135000) + '\n');
+  assert.match(r.k('context', 'wdef49').out, /^CONTEXT wdef49 worker 129k tokens \(129000\/1000000, 12.9%\), max 130k, idle \d+m, model \? OK/);
   const o = r.k('context', 'wdef55');
   assert.equal(o.code, 3);
-  assert.match(o.out, /CONTEXT wdef55 worker 155k .* RETIRE\nWHY context 155k tokens is over worker_context_max 150k/);
+  assert.match(o.out, /CONTEXT wdef55 worker 135k .* RETIRE\nWHY context 135k tokens is over worker_context_max 130k/);
   // a reviewer has its own maximum
-  fs.writeFileSync(path.join(dir, 'agent-rdef.jsonl'), turn(155000) + '\n');
+  fs.writeFileSync(path.join(dir, 'agent-rdef.jsonl'), turn(95000) + '\n');
   fs.writeFileSync(path.join(dir, 'agent-rdef.meta.json'), JSON.stringify({ agentType: 'agent-tickets:reviewer' }));
-  assert.match(r.k('context', 'rdef').out, /^CONTEXT rdef reviewer 155k tokens .* max 150k, .* RETIRE/);
+  assert.match(r.k('context', 'rdef').out, /^CONTEXT rdef reviewer 95k tokens .* max 90k, .* RETIRE/);
 });
 
 test('§125: settings.json is checked: an old context_limit is ignored with a note; bad token counts and models are refused', () => {
@@ -1355,8 +1355,19 @@ test('§125: a cold agent (idle past cache_safe_idle_minutes) is retired only ab
   o = r.k('next').out;
   assert.match(o, new RegExp(`DOD ${id} resume wcoldsmall \\(ctx 30k, idle 7\\dm, cache cold: the resume writes its context again\\)`));
   fs.writeFileSync(path.join(dir, 'agent-wopus.meta.json'), JSON.stringify({ agentType: 'agent-tickets:worker', model: 'opus' }));
-  assert.doesNotMatch(r.k('context', 'wopus').out, /MODEL-MISMATCH/); // opus was asked for (an escalated worker)
+  assert.doesNotMatch(r.k('context', 'wopus').out, /MODEL-MISMATCH/); // opus was asked for (an escalated worker)  // T4L9WE: coming back to its own ticket, a big cold worker is not retired for being cold, only over its maximum
+  o = r.k('context', 'wcoldbig', '--same-ticket');
+  assert.equal(o.code, 0);
+  assert.match(o.out, /^CONTEXT wcoldbig worker 90k .* COLD\n/);
+  const id2 = todo(r);
+  r.k('agent', id2, 'worker', 'wcoldbig');
+  r.k('ask', id2, 'apa?', { role: 'worker', agent: 'wcoldbig' });
+  r.k('answer', id2, 'Q1', 'itu');
+  o = r.k('next').out;
+  assert.match(o, new RegExp(`DOD ${id2} resume wcoldbig \\(ctx 90k, idle 7\\dm, cache cold: the resume writes its context again\\)`));
+  assert.doesNotMatch(o, /RETIRE worker wcoldbig/);
 });
+
 
 test('§125: next tells the foreman to hand over past foreman_context_soft and _hard, measured from its own transcript', () => {
   const r = repo();
@@ -2328,7 +2339,7 @@ test('7QX4MB: subagent-stop keeps the last context size of a worker, reviewer or
   assert.deepEqual(kept(), [['an1', 1000], ['rv1', 2000], ['an2', 3000]]);
   const { at, ...whole } = JSON.parse(fs.readFileSync(path.join(dir, '.agent-tickets', 'context.jsonl'), 'utf8').split('\n')[1]);
   assert.ok(at > 0);
-  assert.deepEqual(whole, { agent: 'rv1', role: 'reviewer', model: 'claude-sonnet-5-5', tokens: 2000, window: 1000000, max: 150000, worked: 0, first: Date.parse('2026-12-17T01:00:00.000Z'), calls: 1 });
+  assert.deepEqual(whole, { agent: 'rv1', role: 'reviewer', model: 'claude-sonnet-5-5', tokens: 2000, window: 1000000, max: 90000, worked: 0, first: Date.parse('2026-12-17T01:00:00.000Z'), calls: 1 });
   // compacted since its last turn: the size kept before stays
   fs.appendFileSync(path.join(sub_, 'agent-rv1.jsonl'), `${JSON.stringify({ type: 'system', subtype: 'compact_boundary' })}\n`);
   stop('rv1', 'reviewer');

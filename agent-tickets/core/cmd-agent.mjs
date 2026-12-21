@@ -101,9 +101,9 @@ export function release(argv) {
 }
 
 export function context(argv) {
-  const { pos, opt } = parseArgs(argv, { values: ['transcript', 'role'], bools: ['backfill'] });
+  const { pos, opt } = parseArgs(argv, { values: ['transcript', 'role'], bools: ['backfill', 'same-ticket'] });
   if (opt.backfill) return backfill();
-  const id = pos[0] || die('usage: agt context <agentId> [--role worker|reviewer|analyst] [--transcript <file>]   |   agt context foreman');
+  const id = pos[0] || die('usage: agt context <agentId> [--role worker|reviewer|analyst] [--transcript <file>] [--same-ticket]   |   agt context foreman');
   const board = B.openBoard();
   // §125: the foreman's own context, from its session transcript.
   if (id === 'foreman') {
@@ -116,7 +116,7 @@ export function context(argv) {
   if (opt.role && !['worker', 'reviewer', 'analyst'].includes(opt.role)) die('--role is worker, reviewer or analyst');
   const file = opt.transcript || findTranscript(id);
   if (!file || !fs.existsSync(file)) die(`no transcript found for agent ${id} (looked under ${process.env.AGT_CLAUDE_DIR || '~/.claude'}/projects)`, 2);
-  const m = measure(board, id, file, opt.role || null) || die(`the transcript ${file} has no token use yet`, 2);
+  const m = measure(board, id, file, opt.role || null, Date.now(), false, !!opt['same-ticket']) || die(`the transcript ${file} has no token use yet`, 2);
   const flag = m.retire ? 'RETIRE' : m.cold ? 'COLD' : 'OK';
   console.log(`CONTEXT ${id} ${m.role} ${tok(m.tokens)} tokens (${m.tokens}/${m.window}, ${m.pct}%), max ${tok(m.max)}, idle ${m.idle}m, model ${m.model || '?'} ${flag}${m.mismatch ? ` MODEL-MISMATCH (${m.wanted} was meant)` : ''}${m.retire ? `\nWHY ${m.why}` : ''}\nTRANSCRIPT ${file}`);
   if (m.retire) process.exitCode = 3;
