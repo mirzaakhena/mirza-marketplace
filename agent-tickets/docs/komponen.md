@@ -480,9 +480,13 @@ belajar dari nol.
   ini tidak boleh di-reset tanpa disangka, misalnya di tengah percakapan
   biasa dengan owner.
 - **AGT-45f.** `agt foreman [--session <nama>] [-- <flag claude>]` memulai
-  atau menyambung sesi tmux (bawaan `foreman`) yang menjalankan claude dengan
+  atau menyambung sesi tmux (bawaan: nama folder repo) yang menjalankan claude dengan
   `AGT_HANDOFF=1` dan tanpa variabel `CLAUDE_CODE_*` shell peluncurnya, di akar
-  repo. Sesi yang sudah ada disambung, tidak pernah claude kedua. Perlu tmux
+  repo. Sesi yang sudah ada disambung, tidak pernah claude kedua. Nama bawaan
+  membuat tiap repo punya sesinya sendiri (keputusan owner): karakter selain
+  huruf, angka, `-`, `_` menjadi `-`; bila nama itu dipakai folder lain,
+  ditambah angka (`-2`); sesi lama `foreman` yang dimulai di repo ini tetap
+  disambung. Perlu tmux
   dan claude di PATH. Di repo git tanpa board ia tetap jalan dan mencetak satu
   baris `NOBOARD ...`: belum ada board, foreman menyiapkannya bersama owner
   lewat `agt init`. Di luar repo git ia menolak dalam satu baris yang menyebut

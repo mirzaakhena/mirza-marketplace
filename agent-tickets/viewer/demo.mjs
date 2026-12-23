@@ -551,7 +551,7 @@ function cardOf(b, x) {
   const land = x.log.filter((e) => e.event === 'land').at(-1);
   return {
     id: s.id, status: s.status, type: s.type, title: s.title, milestone: s.milestone, light: s.light,
-    created: x.log[0].t.slice(0, 10), phase: d.phase, phaseText: d.phaseText, phaseTip: d.phase.startsWith('rejected:') ? rejectTip(x.log) : null,
+    blockedBy: s.blocked_by, created: x.log[0].t.slice(0, 10), phase: d.phase, phaseText: d.phaseText, phaseTip: d.phase.startsWith('rejected:') ? rejectTip(x.log) : null,
     checks: Array.from({ length: lines }, (_, i) => met && !unmet.includes(i + 1)), met,
     questions: d.questions, ownerWait: d.ownerWait, paused: false, working: workingOf(x),
     lamp: s.status !== 'review' ? null : passed ? 'land' : d.ownerWait ? 'owner' : 'review',

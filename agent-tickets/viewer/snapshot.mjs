@@ -156,7 +156,7 @@ export function ticketCard(board, t, log = B.readLog(board, t.id)) {
   const phaseText = `${paused ? 'paused · ' : ''}${ph === 'blocked' ? waitsFor(blockers(board, t)) : phaseWords(ph)}`;
   return {
     id: t.id, status: t.status, type: t.fm.type || 'task', title: t.title, milestone: t.fm.milestone || null, light: !!t.fm.light,
-    created: t.fm.created || null, phase: ph, phaseText, phaseTip: ph.startsWith('rejected:') ? rejectTip(log) : null,
+    blockedBy: t.fm.blocked_by || [], created: t.fm.created || null, phase: ph, phaseText, phaseTip: ph.startsWith('rejected:') ? rejectTip(log) : null,
     checks, met, questions: closed ? 0 : s.openQuestions.length, ownerWait: closed ? null : s.ownerWait,
     paused, working: working(board, t, s, log), lamp: lampOf(t, s), landed: land ? ms(land.t) : null,
     last: log.length ? ms(log.at(-1).t) : null,

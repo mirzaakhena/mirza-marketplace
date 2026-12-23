@@ -53,10 +53,13 @@ example `/path/to/mirza-marketplace/agent-tickets/bin/agt foreman`.
 
 What it does:
 
-- Opens a tmux session (default name `foreman`) in the repo root, runs
+- Opens a tmux session named after the repo folder in the repo root, so each
+  project has its own foreman, runs
   `claude` in it with `AGT_HANDOFF=1`, and attaches you. Everything after
   `--` goes to `claude` as flags, for example `-- --model sonnet`. Do not
   put a prompt there.
+- A character other than letters, digits, `-` and `_` becomes `-`; when
+  another folder already uses the name, a number is added (`app-2`).
 - If the session already exists it starts no second claude: it attaches
   you (inside tmux it prints the `tmux switch-client` command instead).
 - A new project: `git init -b main`, then `agt foreman`. With no board yet
@@ -104,6 +107,9 @@ the folder (by default the folder your repo sits in), each as a kanban that
 updates live, with a drawer per ticket (contract, record, timeline), what
 an agent at work is doing now, which tickets have tests running, and tabs
 Tickets, Control, Agents and Tests. It only reads; Ctrl-C stops it.
+The Dependencies tab draws which ticket in Todo,
+In progress or Review waits for which (`blocked_by`).
+
 `agt view --demo` shows two made-up boards with every ticket state, and a
 Demo settings panel to set each ticket's state yourself.
 

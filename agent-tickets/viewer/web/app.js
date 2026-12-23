@@ -14,6 +14,7 @@
 // tab=tickets shows every ticket as a table, st=<status> keeping one status
 // tab=flow shows the ticket lifecycle diagram, with id=<ticket> that
 // ticket's journey on it (the drawer's Show flow opens it);
+// tab=deps shows which open ticket waits for which (web/deps.js);
 // (an old tab=history address is turned into tab=tickets).
 'use strict';
 
@@ -28,12 +29,12 @@ const KINDS = ['TechDebt', 'Gap', 'Decision', 'Assumption', 'Recommendation'];
 const CONTROL_LABEL = 'Control';
 const SUB_TABS = [{ id: 'question', label: 'Question' }, ...KINDS.map((k) => ({ id: k.toLowerCase(), label: k, kind: k }))];
 // Dashboard sits before Board, but Board stays the tab a board opens on.
-const BOARD_TABS = [{ id: 'dashboard', label: 'Dashboard' }, { id: 'board', label: 'Board' }, { id: 'tickets', label: 'Tickets' }, { id: 'control', label: CONTROL_LABEL }, { id: 'agents', label: 'Agents' }, { id: 'tests', label: 'Tests' }, { id: 'flow', label: 'Flow' }];
+const BOARD_TABS = [{ id: 'dashboard', label: 'Dashboard' }, { id: 'board', label: 'Board' }, { id: 'tickets', label: 'Tickets' }, { id: 'control', label: CONTROL_LABEL }, { id: 'agents', label: 'Agents' }, { id: 'tests', label: 'Tests' }, { id: 'flow', label: 'Flow' }, { id: 'deps', label: 'Dependencies' }];
 const VIEWS = [...BOARD_TABS, ...SUB_TABS];
 // The view open: board, tickets, agents, tests, or the sub-tab of Control.
 const tabOf = () => {
   const tab = S.route.q.get('tab');
-  if (tab === 'tickets' || tab === 'agents' || tab === 'tests' || tab === 'dashboard' || tab === 'flow') return tab;
+  if (tab === 'tickets' || tab === 'agents' || tab === 'tests' || tab === 'dashboard' || tab === 'flow' || tab === 'deps') return tab;
   if (tab !== 'control') return 'board';
   const sub = S.route.q.get('sub');
   return SUB_TABS.some((t) => t.id === sub) ? sub : 'question';
@@ -355,7 +356,7 @@ function boardPage() {
   if (tab !== 'flow') flowStop();
   if (tab !== 'board') {
     closeReplay(false);
-    return tab === 'flow' ? flowPage() : tabPage(tab);
+    return tab === 'flow' ? flowPage() : tab === 'deps' ? depsPage() : tabPage(tab);
   }
   view.className = 'fill';
   if (!S.board) return fill(view, h('p', { class: 'note' }, S.error ? '' : 'Loading…'));
@@ -1206,6 +1207,102 @@ function flowPaint(animate, scroll = false) {
   }
 }
 
+// ----- the Dependencies tab -----
+// Which ticket in Todo, In progress or Review waits for which (web/deps.js), drawn like the Flow tab's
+// diagram: the same stylesheet (docs/alur-tiket.html through /api/flow), the
+// same boxes, arrows and grid. Hover or focus a box to keep only its chain
+// lit; a click opens the ticket.
+function depsPage(force = false) {
+  const view = $('#view');
+  view.className = '';
+  if (!FL.doc && !FL.docErr) loadFlowDoc().then(() => { if (tabOf() === 'deps') depsPage(true); });
+  const note = (text, err) => fill(view, h('div', { class: 'tabpage depspage' }, h('p', { class: err ? 'note err' : 'note' }, text)));
+  if (FL.docErr) return note(FL.docErr, true);
+  if (!FL.doc || !S.board) return note(S.error ? '' : 'Loading…');
+  // Drawn again only when what it shows changed, so scrolling and hovering
+  // are not lost to every board update.
+  const key = JSON.stringify([S.route.name, S.board.tickets.map((t) => [t.id, t.status, t.title, t.phaseText, t.blockedBy])]);
+  const old = $('.depspage', view);
+  if (!force && old?.dataset.key === key) return;
+  const keep = $('#d-canvas', view);
+  const at = keep && old.dataset.board === S.route.name ? keep.scrollLeft : null;
+
+  let css = $('#flowcss');
+  if (!css) document.head.append(css = h('style', { id: 'flowcss' }));
+  if (css.textContent !== FL.doc.css) css.textContent = FL.doc.css;
+
+  // In the order agt next takes them: its rank.
+  const all = [...S.board.tickets].sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || a.id.localeCompare(b.id));
+  const byId = new Map(all.map((t) => [t.id, t]));
+  const g = AgtDeps.layout(all);
+  const waits = (n) => n.outside.map((id) => `${id} (${LABEL[byId.get(id).status]})`).join(', ');
+  const free = (n) => !n.from.length && !n.outside.length;
+  const lead = h('p', { class: 'lead' }, 'Which ticket in Todo, In progress or Review waits for which (blocked_by). An arrow goes from the ticket to finish first to the ticket that waits for it. Hover a box to see its whole chain; click it to open the ticket.');
+  const legend = h('div', { class: 'legend' },
+    ['todo', 'in_progress', 'review'].map((s) => h('span', { class: 'spill', style: `--c:var(--${s})` }, LABEL[s])),
+    h('span', {}, h('i', { class: 'k-main' }), 'waits for'),
+    h('span', {}, h('i', { class: 'dimplied' }), 'waits for, also said by a longer chain'),
+    h('span', {}, h('i', { class: 'dfree' }), 'waits for no unfinished ticket'),
+    h('span', {}, h('i', { class: 'dout' }), 'also waits for a ticket in Backlog or Cancel'));
+
+  let canvas = null;
+  if (g.boxes.length) {
+    const root = sv2('svg', { viewBox: `0 0 ${g.width} ${g.height}`, width: g.width, height: g.height, role: 'group', 'aria-label': 'Dependencies of the open tickets' });
+    const marker = sv2('marker', { id: 'dep-main', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto' });
+    marker.append(sv2('path', { d: 'M0,0 L10,5 L0,10 z', class: 'm-main' }));
+    const defs = sv2('defs', {});
+    defs.append(marker);
+    root.append(defs);
+    const wires = g.wires.map((w) => {
+      const el = sv2('g', { class: `e k-main${w.implied ? ' implied' : ''}` });
+      el.append(sv2('title', {}, `${w.to} waits for ${w.from}${w.implied ? ' (a longer chain says it too)' : ''}`), sv2('path', { d: w.d, class: 'ins', fill: 'none' }), sv2('path', { d: w.d, class: 'wire', 'marker-end': 'url(#dep-main)' }));
+      root.append(el);
+      return { ...w, el };
+    });
+    const boxes = new Map();
+    const light = (id) => {
+      root.classList.toggle('focus', !!id);
+      const c = id ? AgtDeps.chainOf(g.boxes, id) : null;
+      const on = (x) => !!c && (x === id || c.before.has(x) || c.after.has(x));
+      for (const [x, el] of boxes) el.classList.toggle('on', on(x));
+      // Only the arrows on the chain: into the ticket's blockers, or out of
+      // what waits for it.
+      for (const w of wires) w.el.classList.toggle('on', !!c && ((c.before.has(w.from) && (w.to === id || c.before.has(w.to))) || (c.after.has(w.to) && (w.from === id || c.after.has(w.from)))));
+    };
+    for (const n of g.boxes) {
+      const t = byId.get(n.id);
+      const el = sv2('g', { class: `snode${free(n) ? ' free' : ''}${n.outside.length ? ' out' : ''}`, style: `--c:var(--${t.status})`, 'data-id': n.id, tabindex: 0, role: 'button', 'aria-label': `${n.id} ${t.title}, ${LABEL[t.status]}` });
+      el.append(
+        sv2('title', {}, [`${n.id} ${t.title}`, `${LABEL[t.status]} · ${t.phaseText}`, n.from.length ? `Waits for: ${n.from.join(', ')}` : null, n.outside.length ? `Not open yet or cancelled: ${waits(n)}` : null].filter(Boolean).join('\n')),
+        sv2('rect', { x: n.x + 3, y: n.y + 4, width: n.w, height: n.h, rx: 10, class: 'shadow' }),
+        sv2('rect', { x: n.x, y: n.y, width: n.w, height: n.h, rx: 10, class: 'box' }),
+        sv2('rect', { x: n.x + 10, y: n.y + 9, width: LABEL[t.status].length * 7.2 + 16, height: 18, rx: 9, class: 'dstate' }),
+        sv2('text', { x: n.x + 18, y: n.y + 22, class: 'dstatetx' }, LABEL[t.status]),
+        ...AgtDeps.wrap(t.title, 30, 2).map((line, i) => sv2('text', { x: n.x + 12, y: n.y + 45 + i * 16, class: 'nm' }, line)),
+        sv2('text', { x: n.x + 12, y: n.y + 81, class: 'sb' }, AgtDeps.wrap(`${n.id} · ${t.phase === 'blocked' ? 'blocked' : t.phaseText}`, 35, 1)[0]));
+      if (n.outside.length) {
+        const first = byId.get(n.outside[0]);
+        el.append(sv2('text', { x: n.x + 12, y: n.y + 98, class: 'sb dwait' }, n.outside.length > 1 ? `+ ${n.outside.length} in Backlog or Cancel` : `+ ${first.id} · ${LABEL[first.status]}`));
+      }
+      el.addEventListener('pointerenter', () => light(n.id));
+      el.addEventListener('pointerleave', () => light(null));
+      el.addEventListener('focus', () => light(n.id));
+      el.addEventListener('blur', () => light(null));
+      el.addEventListener('click', () => openTicket(n.id));
+      el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openTicket(n.id); } });
+      boxes.set(n.id, el);
+      root.append(el);
+    }
+    canvas = h('div', { class: 'canvas', id: 'd-canvas' }, root);
+  }
+  const empty = !g.total ? 'No ticket is in Todo, In progress or Review.' : !g.wires.length ? 'No open ticket waits for another one.' : null;
+  fill(view, h('div', { class: 'tabpage depspage', 'data-key': key, 'data-board': S.route.name }, lead,
+    empty ? h('p', { class: 'note' }, empty) : null,
+    canvas ? h('div', { class: 'flowdoc deps' }, legend, canvas) : null));
+  // A wide graph opens at its left, where the largest group stands.
+  if (canvas) canvas.scrollLeft = at ?? 0;
+}
+
 // ----- the ticket drawer -----
 function openTicket(id) {
   S.lastFocus = id;
@@ -1479,7 +1576,7 @@ function ownerCountEl() {
 const DATA_OF = { tickets: 'tickets', question: 'questions', agents: 'agents', tests: 'tests', dashboard: 'dashboard' };
 const dataOf = (tab) => DATA_OF[tab] || 'labels';
 function tabCount(t) {
-  if (t.id === 'board' || t.id === 'dashboard' || t.id === 'flow') return null;
+  if (t.id === 'board' || t.id === 'dashboard' || t.id === 'flow' || t.id === 'deps') return null;
   if (t.id === 'control') return tabCount(SUB_TABS[0]); // what waits for the owner
   if (t.id === 'tickets') return S.board ? S.board.tickets.length : null;
   if (t.id === 'question') return ownerCounts()?.holds ?? null;

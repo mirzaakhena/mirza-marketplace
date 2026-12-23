@@ -183,6 +183,7 @@ test('VIEW: todo in agt next order, a blocked ticket names its blocker, cancelle
     assert.ok(by[w].rank > by[x].rank && by[w].rank > by[z].rank, 'the earlier milestone leads');
     assert.ok(lines.findIndex((l) => l.startsWith(`DOD ${x} `)) < lines.findIndex((l) => l.startsWith(`DOD ${w} `)), next);
     assert.equal(by[z].phaseText, `waits for ${y}`);
+    assert.deepEqual([by[z].blockedBy, by[y].blockedBy], [[y], []]);
     assert.equal(by[gone].status, 'cancel');
     assert.equal(by[gone].rank, null);
     assert.equal(by[gone].phaseText, 'cancelled');
@@ -1397,4 +1398,24 @@ test('D4W8KN: time at work counts the gaps inside a job, not the idle time befor
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('VIEW Dependencies tab: only open tickets (Todo, In progress, Review) are boxes, arrows run from blocker to waiting ticket, blockers in Backlog or Cancel are named, a ring ends', async () => {
+  await import('../viewer/web/deps.js');
+  const { layout, chainOf, wrap } = globalThis.AgtDeps;
+  const t = (id, blockedBy = [], status = 'todo') => ({ id, status, blockedBy });
+  const g = layout([t('a'), t('b', ['a'], 'in_progress'), t('c', ['a', 'b', 'w', 'd'], 'review'), t('w', [], 'backlog'), t('d', [], 'done'), t('e', ['w']), t('f', [], 'review')]);
+  assert.deepEqual(g.wires.map((w) => `${w.from}>${w.to}`).sort(), ['a>b', 'a>c', 'b>c']);
+  const by = Object.fromEntries(g.boxes.map((b) => [b.id, b]));
+  assert.deepEqual(Object.keys(by).sort(), ['a', 'b', 'c', 'e', 'f']);
+  // every ticket waiting for no open ticket stands in the top row
+  assert.deepEqual([by.e.y, by.f.y], [by.a.y, by.a.y]);
+  assert.ok(by.a.y < by.b.y && by.b.y < by.c.y);
+  assert.deepEqual(g.wires.filter((w) => w.implied).map((w) => `${w.from}>${w.to}`), ['a>c']);
+  assert.deepEqual(by.c.outside, ['w']);
+  assert.deepEqual([by.e.outside, by.f.outside], [['w'], []]);
+  assert.deepEqual([...chainOf(g.boxes, 'b').before, ...chainOf(g.boxes, 'b').after], ['a', 'c']);
+  assert.equal(layout([t('a', ['b']), t('b', ['a'])]).boxes.length, 2);
+  assert.ok(wrap('satu dua tiga empat lima enam tujuh delapan', 10, 2).every((l) => l.length <= 10));
+  assert.equal((await ask(srv.port, '/assets/deps.js')).code, 200);
 });

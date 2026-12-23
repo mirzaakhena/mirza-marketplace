@@ -670,3 +670,22 @@ dialog.qdialog::backdrop { background: rgba(0,0,0,.45) }
 .cold { color: var(--warn, #b26a00); font-style: normal; font-weight: 600; font-size: 12px }
 
 .qddetail { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line, var(--sunk)) }
+
+/* ----- the Dependencies tab: boxes and arrows as the Flow tab draws them ----- */
+.flowdoc.deps .canvas svg { margin: 0 auto; user-select: none }
+.flowdoc.deps .legend .k-main { color: var(--k-main) }
+.flowdoc.deps .legend .dimplied { color: var(--k-main); opacity: .4 }
+.flowdoc.deps .e.implied { opacity: .35 }
+.flowdoc.deps .e.implied .wire { stroke-width: 1.4 }
+.flowdoc.deps .legend .dfree, .flowdoc.deps .legend .dout { height: .9em; inline-size: 1.1em; border: 2px solid var(--k-main); border-radius: 3px }
+.flowdoc.deps .legend .dout { border-color: var(--bad); border-style: dashed }
+.flowdoc.deps .snode { cursor: pointer; outline: none }
+.flowdoc.deps .snode.free .box { stroke: var(--k-main); stroke-width: 2.6 }
+.flowdoc.deps .snode.out .box { stroke: var(--bad); stroke-dasharray: 6 4 }
+.flowdoc.deps .snode:focus-visible .box, .flowdoc.deps .snode:hover .box { stroke: var(--accent); stroke-width: 3.2 }
+.flowdoc.deps svg text.dwait { fill: var(--bad) }
+.flowdoc.deps .snode .dstate { fill: var(--c) }
+.flowdoc.deps svg text.dstatetx { fill: var(--panel); font-size: 11px; font-weight: 700 }
+.flowdoc.deps svg.focus .snode:not(.on), .flowdoc.deps svg.focus .e:not(.on) { opacity: .2 }
+.flowdoc.deps svg.focus .e.on { opacity: 1 }
+.flowdoc.deps .e.on .wire { stroke-width: 3.5 }
