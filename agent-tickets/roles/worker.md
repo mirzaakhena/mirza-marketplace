@@ -66,7 +66,13 @@ Check, in this order:
    are yours, never a question.
 4. **Too big** (several outcomes that could land separately):
    `agt stop {id} --split "<why, and where it divides>"`.
-5. **All clear**: write the DoD and hand it over:
+5. **All clear**: write the DoD. Before you hand it over, weigh the size
+   again, now that the lines show the whole work: a Request that reads as one
+   outcome often is not. Group the `Done when` lines by what someone gets
+   from them. Two or more groups that could each land on main alone, leaving
+   it usable and safe, are a split (check 4), not one DoD. What would leave
+   a hole in main if it landed alone (access, data, money) stays in one part.
+   Then hand it over:
    `agt propose {id} --done-when "<lines>" --out-of-scope "<text>"`
    - `Done when`: `- [ ] ` lines, each checkable and provable by an agent,
      each with its **depth of proof** (e.g. "rejects each of: empty, too
@@ -184,6 +190,12 @@ that). A light ticket is sealed at once: build and submit.
 **Amended DoD agreed**: the amended `Done when` and `Out of scope` are sealed.
 Build what changed, as deep as each changed line says, and submit as in the
 steps above.
+
+@@ dod:returned
+Returned as **too big** (its note starts `too big:`): do not trim lines to fit. Ask for the split,
+`agt stop {id} --split "<why, and where it divides>"`, report `SPLIT` and
+end. If the parts cannot land separately, say why in the `Out of scope` of
+your next proposal.
 
 @@ dod:returned, work:returned
 When the reviewer returns the DoD, its reasons are the last entry under

@@ -76,6 +76,18 @@ export function serialize(t) {
 
 export const section = (t, name) => (t.sections[name] || '').trim();
 
+// DOD-34: a Done when this long is pointed out to the DoD reviewer.
+// Assumption K6P2CC: the spec names no size; 4000 characters is taken from one
+// real board of 139 tickets (9 were longer; they changed a median of 35 files,
+// all tickets 10). Characters, not lines: 46 of them had 8 lines or more. It
+// only asks for a second look; no ticket is refused for its size.
+export const DONE_WHEN_LONG = 4000;
+export function sizeNote(t) {
+  const s = section(t, 'Done when');
+  if (s.length <= DONE_WHEN_LONG) return null;
+  return `LONG DONE WHEN: ${s.split('\n').filter((l) => /^\s*[-*] \[[ xX]\]/.test(l)).length} lines, ${s.length} characters (over ${DONE_WHEN_LONG}): weigh first whether this is more than one ticket`;
+}
+
 // The seal's fingerprint (DOD-21, DOD-22): sha256 of the sealed sections,
 // with spacing, blank lines and checkbox ticks left out, so ticking a line
 // or re-wrapping it does not count as a change.

@@ -125,6 +125,7 @@ export function brief(argv) {
     if (stage === 'work' && rs.since) mode = 'later-round';
     since = rs.since ? String(rs.since).slice(0, 12) : null;
     extra.push(`Round ${rs.round}`);
+    if (stage === 'dod' && T.sizeNote(t)) extra.push(T.sizeNote(t));
     const ex = `-- . ':(exclude)${B.BOARD_DIR}'`;
     if (wt && since) extra.push(`The change to judge: git -C ${wt} log -p${stage === 'land-back' ? ' --cc' : ''} ${since}..HEAD ${ex}`);
     else if (wt && stage !== 'dod-amended') extra.push(`The change to judge: git -C ${wt} diff ${st.main_branch}...HEAD ${ex}`);

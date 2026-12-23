@@ -327,7 +327,7 @@ seluruh alur.
 
 | Id | Keadaan | Reaksi | Aturan |
 |---|---|---|---|
-| AGT-RD1 | DoD diajukan worker | Menilai Done when dan Out of scope terhadap Request: terlalu kosong atau terlalu penuh | DOD-13 |
+| AGT-RD1 | DoD diajukan worker | Menilai Done when dan Out of scope terhadap Request: terlalu kosong atau terlalu penuh; juga apakah tiketnya terlalu besar | DOD-13, DOD-34 |
 | AGT-RD2 | DoD terlalu kosong atau terlalu penuh | Mengembalikannya ke worker yang sama; paling banyak dua kali bolak-balik, lalu manusia | DOD-32 |
 | AGT-RD3 | DoD sudah tepat | Menyepakatinya; ticket contract di-seal dan tiket ready | DOD-14, DOD-21 |
 
@@ -837,7 +837,10 @@ Di DoD stage worker memeriksa:
 - **DOD-10.** Apakah Request cukup jelas; yang belum diputuskan bisnis menjadi
   pertanyaan di tiket.
 - **DOD-11.** Apakah tiket terlalu besar; bila ya, worker meminta analyst
-  memecahnya.
+  memecahnya. Ini ditimbang lagi sesudah Done when ditulis, sebelum diajukan.
+  Terlalu besar berarti isinya dua bagian atau lebih yang masing-masing bisa
+  land sendiri dan meninggalkan main tetap terpakai dan aman; yang bila land
+  sendirian membuka celah (akses, data, uang) tetap satu bagian.
 - **DOD-12.** Kemudian worker menulis Done when, Out of scope, dan kedalaman
   pembuktiannya, lalu mengajukannya ke reviewer; untuk light ticket, ticket
   contract langsung di-seal (DOD-27).
@@ -846,6 +849,11 @@ Penilaian reviewer:
 
 - **DOD-13.** Reviewer menilai Done when dan Out of scope terhadap Request:
   terlalu kosong atau terlalu penuh.
+- **DOD-34.** Reviewer juga menilai ukurannya dengan ukuran DOD-11, dan
+  mengembalikan DoD yang terlalu besar beserta letak pemecahannya (terhitung
+  dalam dua bolak-balik DOD-32); worker lalu meminta tiketnya dipecah. Untuk
+  Done when yang panjang, brief reviewer menyebutnya; alat tidak menolak tiket
+  karena ukurannya.
 - **DOD-31.** Request tidak menjadi penentu tafsir Done when di work stage,
   karena tafsir Done when sudah disepakati sebelum coding.
 - **DOD-32.** DoD yang terlalu kosong atau terlalu penuh dikembalikan ke worker

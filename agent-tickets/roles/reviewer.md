@@ -71,10 +71,19 @@ result against that DoD (`--grounds dod` is no longer accepted).
 - **Too full**: lines beyond the Request; depth beyond what the Request
   needs; work that belongs in another ticket.
 
+@@ stage:dod
+- **Too big**: group the lines by what someone gets from them. Two or more
+  groups that could each land on main alone, leaving it usable and safe, are
+  separate tickets, even when one Request sentence covers them all and every
+  line is needed. Return it, the note starting `too big:`, naming each part
+  by its line numbers and which part goes first. What would leave a hole in
+  main if it landed alone (access, data, money) stays in one part; a ticket
+  that cannot be divided that way is not too big, however long.
+
 @@ stage:dod, stage:dod-amended
 `agt dod-verdict {id} agree --note "<why it fits>"` seals the contract and
-makes the ticket ready. `agt dod-verdict {id} return --note "<what is too
-empty or too full, and where>"` sends it back to the same worker; after two
+makes the ticket ready. `agt dod-verdict {id} return --note "<what is
+wrong with it, and where>"` sends it back to the same worker; after two
 returns the owner decides.
 
 @@ stage:work, stage:changed-after-pass, stage:changed-after-accept, stage:raised

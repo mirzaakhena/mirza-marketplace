@@ -296,6 +296,18 @@ test('LIFE-T5: a prerequisite stop needs file:line, shows PREREQ, and blocked_by
   assert.match(r.k('next').out.split('\n')[0], new RegExp(`DOD ${pre}`));
 });
 
+test('DOD-34: a long Done when is pointed out to the DoD reviewer; a returned ticket can still be split', () => {
+  const r = repo();
+  const id = todo(r, 'Besar');
+  r.k('agent', id, 'worker', 'w1');
+  r.k('propose', id, '--done-when', `- [ ] ${'panjang sekali '.repeat(300)}`, '--out-of-scope', 'lain', W);
+  r.k('agent', id, 'reviewer', 'r1');
+  assert.match(r.k('brief', id, '--role', 'reviewer', R).out, /LONG DONE WHEN: 1 lines, \d+ characters/);
+  r.k('dod-verdict', id, 'return', '--note', 'too big: dua bagian', R);
+  assert.match(r.k('brief', id, '--role', 'worker', W).out, /Returned as \*\*too big\*\*/);
+  assert.match(r.k('stop', id, '--split', 'dua bagian', W).out, /STOPPED/);
+});
+
 test('LIFE-T6: a split request; the analyst splits into todo tickets in the same milestone', () => {
   const r = repo();
   const id = todo(r);

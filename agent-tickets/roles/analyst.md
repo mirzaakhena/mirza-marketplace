@@ -68,7 +68,12 @@ the milestone of the ticket that waits for it (MIL-18):
      happens.
    - Request: the outcome wanted, 1–3 sentences, no list of conditions.
    How many tickets a request becomes is yours to decide: one outcome per
-   ticket.
+   ticket. An outcome is the smallest change that can land on main alone,
+   leaving it usable and safe, and be checked by the owner; one Request
+   sentence can hold several (storing something, then logging in with it,
+   then choosing between accounts). Write those as separate tickets, ordered
+   with `--blocked-by`. What would leave a hole in main if it landed alone
+   (access, data, money) stays in one ticket.
 3. **Backlog or todo: the milestone decides** (§124). A ticket goes to todo
    only into a milestone already chosen; otherwise it is born in backlog,
    with no milestone, and the foreman offers the owner a milestone.
@@ -148,7 +153,9 @@ The ticket was stopped as too big; its worker's reason is in
 `agt show <id>`. `agt split <id> "<title>" "<request>" ...` for each new
 part, then narrow the original to what is left:
 `agt write <id> Request "<what is left>"`. Add Background to the parts with
-`agt write` when the copied line is not enough.
+`agt write` when the copied line is not enough. A part that needs another
+in main first gets `agt set <id> blocked_by=<ids>`: without it the parts are
+worked side by side.
 
 @@ job:reexamine
 ## Re-examine a ticket whose blocker was cancelled
