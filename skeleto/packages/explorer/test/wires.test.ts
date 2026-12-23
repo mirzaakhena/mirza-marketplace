@@ -161,3 +161,59 @@ test("a gutter with many wires is laid out in seconds: moving a lane is priced f
   assert.ok(drawing.wires.length > 100);
   assert.ok(took < 5000, `took ${took} ms`);
 });
+
+/** Boxes A to D in four columns and a tall pile in a fifth; `back` are wires that go to the left over a column. */
+function withTallColumn(pile: number, back: [string, string][]): WireModel {
+  const nodes = ["A", "B", "C", "D"].map((key, col) => ({ key, title: key, sub: key, col, badges: [] }));
+  for (let i = 0; i < pile; i++) nodes.push({ key: `L${i}`, title: "L", sub: "", col: 4, badges: [] });
+  const pairs: [string, string][] = [["A", "B"], ["B", "C"], ["C", "D"], ...back];
+  return { nodes, edges: pairs.map(([from, to]) => ({ from, to, kind: "use" as WireKind, labels: [] })), columns: Array.from({ length: 5 }, () => ({ title: "" })) };
+}
+const lowest = (pts: Pt[]): number => Math.max(...pts.map((p) => p[1]));
+
+test("a wire that goes back runs just below the columns it passes, not below the tallest column of the diagram", () => {
+  const short = drawWires(withTallColumn(0, [["D", "A"]])), tall = drawWires(withTallColumn(20, [["D", "A"]]));
+  const run = (d: Drawing): number => lowest((d.wires.find((w) => w.from === "D") as Drawing["wires"][number]).pts);
+  assert.equal(run(tall), run(short));
+  const passed = Math.max(...["B", "C"].map((key) => { const b = tall.boxes.get(key) as { y: number; h: number }; return b.y + b.h; }));
+  assert.ok(run(tall) > passed && run(tall) <= passed + 60, `run at ${run(tall)}, the boxes it passes end at ${passed}`);
+  assert.ok(short.height > run(short), "the drawing is tall enough for the run");
+  assertClean(tall, "tall column");
+});
+
+test("wires that go back over the same columns each keep a height of their own", () => {
+  const d = drawWires(withTallColumn(20, [["D", "A"], ["D", "B"], ["C", "A"]]));
+  const runs = d.wires.filter((w) => w.pts.length === 6).map((w) => (w.pts[2] as Pt)[1]);
+  assert.equal(runs.length, 3);
+  assert.equal(new Set(runs).size, 3);
+  assertClean(d, "nested back runs");
+});
+
+test("a wire that goes back never runs through a box nor on top of another wire, whatever the heights of the columns", () => {
+  let seed = 7;
+  const random = (n: number): number => (seed = (seed * 48271) % 2147483647) % n;
+  let backRuns = 0;
+  for (let round = 0; round < 300; round++) {
+    const nodes = Array.from({ length: 4 + random(12) }, (_, i) => ({ key: `n${i}`, title: "X", sub: "", col: random(5), badges: [], h: 40 + random(200), body: "" }));
+    const edges = Array.from({ length: 3 + random(14) }, () => ({ from: `n${random(nodes.length)}`, to: `n${random(nodes.length)}`, kind: "use" as WireKind, labels: [] }))
+      .filter((e) => e.from !== e.to).map((e) => (random(2) === 0 ? { ...e, outDy: 10 + random(180) } : e));
+    const d = drawWires({ nodes, edges, columns: Array.from({ length: 5 }, () => ({ title: "" })) });
+    for (const wire of d.wires) {
+      const [from, to] = [wire.from, wire.to].map((key) => (nodes.find((n) => n.key === key) as { col: number }).col) as [number, number];
+      if (to >= from - 1) continue;
+      backRuns++;
+      const run = segsOf(wire.pts)[2] as Seg;
+      const [x0, x1, y] = [Math.min(run.a[0], run.b[0]), Math.max(run.a[0], run.b[0]), run.a[1]];
+      for (const box of d.boxes.values()) assert.ok(!(x1 > box.x && x0 < box.x + box.w && y > box.y && y < box.y + box.h), `round ${round}: a run through a box`);
+      for (const other of d.wires) {
+        if (other === wire) continue;
+        for (const s of segsOf(other.pts).filter(horizontal)) {
+          const shared = Math.min(x1, Math.max(s.a[0], s.b[0])) - Math.max(x0, Math.min(s.a[0], s.b[0]));
+          assert.ok(!(Math.abs(s.a[1] - y) < 1 && shared > 1), `round ${round}: ${wire.from}>${wire.to} runs on top of ${other.from}>${other.to}`);
+        }
+      }
+      assert.ok(y < d.height, `round ${round}: a run below the drawing`);
+    }
+  }
+  assert.ok(backRuns > 300);
+});

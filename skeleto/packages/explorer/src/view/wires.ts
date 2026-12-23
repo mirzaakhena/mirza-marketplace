@@ -96,22 +96,24 @@ export function drawWires(model: WireModel): Drawing {
   const colX = (i: number): number => must(colXs[i], "column");
   const gutter = (g: number): [number, number] => (g < 0 ? [MARGIN, LEFT] : [colX(g) + COL_W, colX(g) + COL_W + wide(g)]); // the free strip right of column g
 
-  // Wires that skip a column run above the boxes, wires that go back run below them; one lane each, shorter runs nearer the boxes, so that runs nest instead of crossing.
-  const runLanes = (route: Route): number => {
-    const lanes: { lo: number; hi: number }[][] = [];
-    const runs = edges.filter((e) => e.route === route).map((e) => {
-      [e.ga, e.gb] = route === "far" ? [colOf(e.from), colOf(e.to) - 1] : [colOf(e.from) - 1, colOf(e.to)];
-      return { e, lo: Math.min(gutter(e.ga)[0], gutter(e.gb)[0]), hi: Math.max(gutter(e.ga)[1], gutter(e.gb)[1]) };
-    });
-    for (const run of runs.sort((p, q) => p.hi - p.lo - (q.hi - q.lo))) {
-      let lane = lanes.findIndex((taken) => taken.every((t) => run.hi < t.lo - 8 || run.lo > t.hi + 8));
+  // Wires that skip a column run above the boxes, wires that go back run below the boxes they pass; shorter runs nearer the boxes, so that runs nest instead of crossing.
+  type Run = { e: Laid; lo: number; hi: number };
+  const runsOf = (route: Route): Run[] => edges.filter((e) => e.route === route).map((e) => {
+    [e.ga, e.gb] = route === "far" ? [colOf(e.from), colOf(e.to) - 1] : [colOf(e.from) - 1, colOf(e.to)];
+    return { e, lo: Math.min(gutter(e.ga)[0], gutter(e.gb)[0]), hi: Math.max(gutter(e.ga)[1], gutter(e.gb)[1]) };
+  }).sort((p, q) => p.hi - p.lo - (q.hi - q.lo));
+  const apart = (p: Run, q: Run): boolean => p.hi < q.lo - 8 || p.lo > q.hi + 8;
+  const farLanes = (): number => {
+    const lanes: Run[][] = [];
+    for (const run of runsOf("far")) {
+      let lane = lanes.findIndex((taken) => taken.every((t) => apart(run, t)));
       if (lane < 0) { lane = lanes.length; lanes.push([]); }
       must(lanes[lane], "lane").push(run);
       run.e.lane = lane;
     }
     return lanes.length;
   };
-  const topLanes = runLanes("far"), bottomLanes = runLanes("back");
+  const topLanes = farLanes(), backRuns = runsOf("back");
   const top = HEAD + (showHeads ? 20 : 24) + topLanes * 15;
 
   // A box is tall enough for its title and for every wire on its busiest side to have room of its own.
@@ -142,7 +144,6 @@ export function drawWires(model: WireModel): Drawing {
   const bottom = Math.max(...colY);
   for (const e of edges) {
     if (e.route === "far") e.y = top - 20 - e.lane * 15;
-    if (e.route === "back") e.y = bottom + 10 + e.lane * 15;
   }
 
   // Ports: wires spread along a side, ordered by where they head; wires for the upper run leave highest, for the lower run lowest.
@@ -170,6 +171,20 @@ export function drawWires(model: WireModel): Drawing {
     if (e.outDy === undefined) continue;
     const r = box(e.from);
     e.out = [SIDES[e.route][0] === "r" ? r.x + r.w : r.x, r.y + Math.min(e.outDy, r.h - 6)];
+  }
+
+  // A run that goes back lies under the columns it passes (gb+1 to ga), however tall the columns elsewhere are; below every shorter run it shares a stretch with,
+  // and never at the height of a pin of a column it reaches, where it would run on top of that pin's wire.
+  const pins = edges.flatMap((e) => [{ col: colOf(e.from), y: e.out[1] }, { col: colOf(e.to), y: e.into[1] }]);
+  const placed: Run[] = [];
+  for (const run of backRuns) {
+    const { ga, gb } = run.e;
+    let y = Math.max(...colY.slice(gb + 1, ga + 1)) + 10;
+    for (const other of placed) if (!apart(run, other)) y = Math.max(y, other.e.y + 15);
+    const near = pins.filter((p) => p.col >= gb && p.col <= ga + 1).map((p) => p.y).sort((p, q) => p - q);
+    for (const pin of near) if (Math.abs(pin - y) < NEAR) y = pin + NEAR;
+    run.e.y = y;
+    placed.push(run);
   }
 
   // Each gutter holds vertical stretches, one lane each. A stretch meets the gutter's edges in stubs: on the left (L) or right (R) side, at a height.
@@ -331,7 +346,7 @@ export function drawWires(model: WireModel): Drawing {
     out += `<g class="snode" data-key="${esc(n.key)}"${actorsAttr(n.actors)}><rect x="${p.x + 3}" y="${p.y + 4}" width="${p.w}" height="${p.h}" rx="10" class="shadow"/><rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="10" class="box"/>`
       + `${title}<text x="${p.x + 12}" y="${p.y + 38 + (lines.length - 1) * 15}" class="sb">${esc(n.sub)}</text>${must(noteLines.get(n.key), "note").map((line, i) => `<text x="${p.x + 12}" y="${p.y + 51 + (lines.length - 1) * 15 + i * 13}" class="sb">${esc(line)}</text>`).join("")}${badges}</g>`;
   }
-  const width = colX(columns.length - 1) + COL_W + wide(columns.length - 1), height = bottom + 40 + bottomLanes * 15;
+  const width = colX(columns.length - 1) + COL_W + wide(columns.length - 1), height = Math.max(bottom + 40, ...placed.map((run) => run.e.y + 45));
   return {
     svg: `<svg viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="Diagram">${out}</svg>`,
     width,
