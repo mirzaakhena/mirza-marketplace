@@ -213,11 +213,13 @@ Perpindahan yang dilakukan use case ditulis di datanya: `"transitions": [{"state
 
 Tidak ada penugasan status di kode (ENT-7), jadi perpindahan tidak bisa dibaca dari badan fungsi. Tanpa transisi tertulis, diagram keadaan tidak punya tepi dan keadaan yatim atau buntu tidak terlihat.
 
-### UC-19. Use case berisiko punya tes perpindahan; yang lain cukup dibaca reviewer
+### UC-19. Setiap use case yang mengubah keadaan punya tes perpindahan
 
-Use case yang menyentuh uang, saldo, pembayaran, atau pembatalan wajib punya tes yang membuktikan perpindahan keadaan dan nilainya: keadaan sebelum, apa yang boleh dan ditolak, dan nasib uangnya, dengan objek utuh (ENT-8) dan fake yang menetapkan nilai tak terduga (UC-14). Penjagaan transisi bertahap (keputusan pemilik, 2026-12-01): pemeriksaan statis di explorer lebih dulu; tes perpindahan untuk use case berisiko; sisanya reviewer. Penanda transisi tidak bisa dicek statis sepenuhnya karena tidak ada penugasan status di kode, dan itulah yang ditutup tes ini.
+Keputusan pemilik (2026-12-24). Setiap use case yang menulis `transitions` (UC-18) punya tes yang membuktikan setiap perpindahannya: keadaan sebelum, apa yang boleh dan ditolak, dan keadaan sesudah, dengan objek utuh (ENT-8) dan fake yang menetapkan nilai tak terduga (UC-14). Use case berisiko (UC-22) juga membuktikan nilai uangnya. Bentuk tesnya di UC-23. Kerangka `Planned` (UTG-5) belum wajib; tesnya masih `test.todo`.
 
-Transisi yang salah ditulis tidak terlihat oleh `check`, dan di use case berisiko akibatnya uang.
+`check` di explorer melaporkan sebagai error use case yang sudah dibangun dan punya `transitions` tetapi berkas tes cerminnya tidak ada atau tidak memanggil `assertTransition`. Ia tidak memeriksa apakah setiap transisi punya kasusnya; itu dijaga reviewer (UC-23).
+
+Transisi yang salah ditulis tidak terlihat dari kodenya, karena tidak ada penugasan status; hanya tes yang menutupnya.
 
 ### UC-20. Langkah bisnis di dalam use case dijelaskan dengan `// Step: <kata-kata>`, tepat di atas pernyataannya
 
@@ -249,9 +251,9 @@ Kontrak yang membawa entity atau `Date` hanya bisa dipakai pemanggil yang memaka
 
 ### UC-22. Use case berisiko ditandai `"risk": true`, dan tes perpindahannya memakai pembantu tes explorer
 
-Use case yang termasuk UC-19 (uang, saldo, pembayaran, pembatalan) menulis `"risk": true` di datanya: `@UseCase {"actor": "Anggota", "risk": true, "transitions": [...]}` (keputusan pemilik, 2026-12-02). Nilainya `true` atau `false`; nilai lain salah. Tidak ada penanda baru dan tidak ada daftar di tempat lain, jadi `check` bisa menghitung use case berisiko. Tes perpindahannya memanggil `assertTransition` dari `skeleto-explorer/transition`: pembantu itu membaca keadaan sebelum, menjalankan use case pada gateway di memori yang disiapkan tesnya (UC-13, UC-14), membaca keadaan sesudah, dan menegaskan bahwa perpindahannya adalah salah satu yang ditulis `transitions`, termasuk keadaan turunan lewat `derivedFrom` (ENT-13). Setiap transisi di penanda perlu sedikitnya satu kasus yang lolos. Hasilnya ditulis ke berkas terstruktur yang dibaca `build`; tes dijalankan sebelum `build`, dan `build` menandai use case berisiko yang tidak punya hasil lolos di halaman Not proven. `check` hanya memeriksa kuncinya dan tidak membaca hasil tes.
+Use case berisiko, yaitu yang menyentuh uang, saldo, pembayaran, atau pembatalan, menulis `"risk": true` di datanya: `@UseCase {"actor": "Anggota", "risk": true, "transitions": [...]}` (keputusan pemilik, 2026-12-02). Nilainya `true` atau `false`; nilai lain salah. Tidak ada penanda baru dan tidak ada daftar di tempat lain, jadi `check` bisa menghitung use case berisiko. Tes perpindahannya memanggil `assertTransition` dari `skeleto-explorer/transition`: pembantu itu membaca keadaan sebelum, menjalankan use case pada fake yang disiapkan tesnya (UC-13, UC-14), membaca keadaan sesudah, dan menegaskan bahwa perpindahannya adalah salah satu yang ditulis `transitions`, termasuk keadaan turunan lewat `derivedFrom` (ENT-13). Setiap transisi di penanda perlu sedikitnya satu kasus yang lolos. Hasilnya ditulis ke berkas terstruktur yang dibaca `build`; tes dijalankan sebelum `build`, dan `build` menandai use case berisiko yang tidak punya hasil lolos di halaman Not proven. `check` hanya memeriksa kuncinya dan tidak membaca hasil tes.
 
-Use case berisiko yang tidak ditandai lolos dari UC-19 tanpa terlihat, dan penanda transisi yang berbohong di use case berisiko berakibat uang.
+Use case berisiko yang tidak ditandai tidak muncul di halaman Not proven walaupun tesnya belum lolos, dan penanda transisi yang berbohong di use case berisiko berakibat uang.
 
 ### UC-23. Sebelum kode use case ditulis, tiap transisinya punya satu `test.todo` di berkas tes yang mencerminkannya; saat use case dibangun, `test.todo` diganti tes `assertTransition`
 
@@ -297,5 +299,7 @@ Tanpa kerangka, transisi yang tidak punya tes tidak terlihat sampai tinjauan, da
 | Penolakan use case yang bergantung pada use case, saat startup | terealisasi, dijaga Skeleto |
 | Penanda JSON dan `Step` (UC-17, UC-18, UC-20) | dibaca dan diperiksa explorer lewat `check`; Skeleto hanya memeriksa bahwa datanya satu objek JSON |
 | Kontrak murni (UC-21) | diperiksa explorer lewat `check` |
+| Tes perpindahan ada untuk use case yang punya `transitions` (UC-19) | terealisasi, error `check` di explorer |
+| Impor implementasi (UC-9) serta jam dan angka acak yang dibaca langsung (UC-10) | terealisasi sebagai peringatan `check` |
 | Kunci `risk` dan tes perpindahan (UC-22) | `check` memeriksa kuncinya; pembantu tes explorer menjalankan dan mencatat tesnya, dan `build` menandai yang belum lolos |
 | Aturan lain di dokumen ini | dijaga reviewer |

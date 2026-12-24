@@ -154,4 +154,8 @@ export type App = {
   /** Request and Response types of the use cases, in the order of the use cases. */
   contracts: Contract[];
   entityImports: EntityImport[];
+  /** The imports of the files of `usecase/` and `controller/`, for the direction between layers (UC-9, CTL-1). */
+  layerImports: EntityImport[];
+  /** Readings of the clock or of randomness written in `entity/` and `usecase/`, which must come from a gateway (UC-10). */
+  unpredictable: { file: string; line: number; text: string }[];
 };

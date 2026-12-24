@@ -218,7 +218,7 @@ Skeleto menolak pelanggaran ini saat startup, sebelum berkas aplikasi diimpor.
 
 ### GW-16. Gateway menyatakan sistem luar yang dijangkaunya, dengan `@Gateway {"system": "..."}`
 
-Data `@Gateway` adalah satu objek JSON, dan `system` adalah nama sistem di luar proses yang dijangkau gateway itu, dengan kata-kata bisnis atau nama sistemnya (misalnya "Penyimpanan gudang" atau "Pengirim notifikasi"). Gateway dummy (GW-14) menyebut sistem yang digantikannya. Nama yang sama dipakai untuk sistem yang sama di semua gateway.
+Data `@Gateway` adalah satu objek JSON, dan `system` adalah nama sistem di luar proses yang dijangkau gateway itu, dengan kata-kata bisnis atau nama sistemnya (misalnya "Penyimpanan gudang" atau "Pengirim notifikasi"). Gateway pengganti (GW-14) menyebut sistem yang digantikannya. Nama yang sama dipakai untuk sistem yang sama di semua gateway.
 
 Gambaran sistem luar yang disentuh aplikasi, dan use case mana yang menyentuhnya, dibaca dari penanda ini. Tanpanya, pembaca harus membuka setiap implementasi untuk tahu ke mana gateway itu pergi.
 
@@ -255,6 +255,16 @@ Implementasi pertama gateway itu kosong: ia mengembalikan hasil kontraknya tanpa
 
 Gateway `effect` membuat use case pemicunya ditandai `@Transaction` (UC-16) dan efeknya berjalan setelah commit (GW-9) sejak implementasi kosongnya, jadi tidak ada aturan yang berubah saat implementasi diganti.
 
+### GW-19. Gateway yang mengunci atau menjaga keunikan dites pada database sebenarnya, dengan dua transaksi bersamaan
+
+Keputusan pemilik (2026-12-24). Kunci (GW-6, GW-7) dan keunikan (GW-8) hanya berlaku sebagaimana dijalankan databasenya, jadi tesnya membuka dua transaksi bersamaan pada database yang dipakai aplikasi: transaksi kedua menunggu atau ditolak, lalu melihat hasil yang pertama. Fake, memori, dan database pengganti (GW-14) tidak membuktikannya. Selama database sebenarnya belum tersedia, tes ini ditulis sebagai `test.todo`.
+
+### GW-14. Selama sistem di belakangnya belum siap, gateway boleh berupa pengganti sementara di balik kontrak yang sama; untuk penyimpanan, penggantinya SQLite
+
+Pengganti sementara adalah komponen sungguhan: ia berpenanda gateway, mengembalikan tipe kontraknya, dan dinyalakan Skeleto seperti yang lain. Untuk penyimpanan, ia memakai SQLite, bukan data di memori buatan sendiri atau nilai hardcode, supaya transaksi, batasan unik, dan query sudah diuji sejak awal. Untuk layanan di luar penyimpanan (pembayaran, pengirim pesan) ia boleh dummy yang menjawab sesuai kontraknya. Ia diganti implementasi asli ketika sistem di belakangnya siap, tanpa mengubah use case mana pun. Fake di tes use case (UC-13) adalah hal lain: ditulis tangan di dalam tes dan tidak pernah dinyalakan Skeleto.
+
+Pengembangan Core lebih dulu (lihat [pengembangan.md](../proses/pengembangan.md)) membangun use case sebelum sebagian layanan yang dibutuhkannya ada. Pengganti di balik kontrak final membuat aplikasi bisa menyala sekarang. Pengganti yang menunggu lapis berikutnya adalah utang terencana dan diberi penanda (lihat [utang-teknis.md](../proses/utang-teknis.md)).
+
 ## Aturan opsional
 
 ### GW-13. Pembaruan atomik atau optimisasi yang memindahkan aturan bisnis ke penyimpanan hanya boleh dengan alasan tertulis
@@ -265,14 +275,6 @@ Satu pembaruan bersyarat, misalnya "ambil 6 unit dari `north` hanya kalau isinya
 - logika benar lebih dulu; optimisasi belakangan, tidak dini;
 - AI boleh **menunjukkan** kandidat optimisasi beserta alasannya, tetapi tidak mengoptimasi tanpa keputusan pemilik;
 - optimisasi yang diputuskan menuliskan alasannya di samping kodenya, dan aturan bisnis yang ikut terbawa ke penyimpanan tetap dipertahankan di entity dan dites di sana.
-
-### GW-14. Selama pengembangan, gateway boleh berupa dummy, di memori atau hardcode, di balik kontrak yang sama dengan yang asli
-
-Gateway dummy adalah komponen sungguhan: ia berpenanda gateway, mengembalikan tipe kontraknya, dan dinyalakan Skeleto seperti yang lain. Ia menyimpan datanya di memori atau hardcode, dan diganti implementasi asli ketika lapis di belakangnya dibangun. Fake di tes use case (UC-13) adalah hal lain: ditulis tangan di dalam tes dan tidak pernah dinyalakan Skeleto.
-
-Pengembangan Core lebih dulu (lihat [pengembangan.md](../proses/pengembangan.md)) membangun use case sebelum penyimpanan dan layanan yang dibutuhkannya. Dummy di balik kontrak final membuat aplikasi bisa menyala dan berjalan sekarang, use case ditulis terhadap kontrak yang akan dipertahankannya, dan mengganti dummy tidak mengubah use case mana pun. Tanpa dummy, Core harus menunggu lapis yang justru bergantung padanya. Dummy yang menggantikan lapis yang akan dibangun kemudian adalah utang terencana dan diberi penanda (lihat [utang-teknis.md](../proses/utang-teknis.md)).
-
-Gateway memori tidak otomatis menjadi satu-satunya bentuk: pemilik ditanya sekali per aplikasi apakah ingin database sebenarnya atau memori, dan bila database, gateway teknologinya dibangun di samping gateway memori dengan kontrak yang sama (DEV-23).
 
 ### GW-15. Gateway untuk menyisipkan, menyimpan, mencari satu, dan mencari banyak memakai bentuk standar
 

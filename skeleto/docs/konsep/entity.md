@@ -142,7 +142,7 @@ Status tersimpan yang sebenarnya bisa dihitung adalah salinan kedua dari kebenar
 
 - Contoh: simpan bahwa pemindahan dikirim dan kapan; jangan simpan field "status: terlambat".
 - Status yang tidak bisa dihasilkan dari fakta tersimpan, misalnya yang dipilih seseorang, bukan status turunan dan boleh disimpan.
-- Query yang harus menyaring menurut status turunan meminta fakta tersimpan yang dibutuhkan (misalnya waktu pengiriman) dari gateway, lalu menerapkan fungsi entity pada baris yang didapat.
+- Query yang harus menyaring menurut status turunan menghitung batas faktanya dengan fungsi entity di use case (misalnya "dikirim sebelum kapan berarti terlambat pada `now`"), lalu meminta gateway menyaring fakta tersimpan dengan batas itu. Dengan begitu batas jumlah hasil (GW-15) berlaku pada baris yang sudah tersaring, dan gateway tetap hanya membandingkan fakta, tidak memegang aturannya (GW-4). Tesnya memastikan batas itu sejalan dengan fungsi status.
 
 - Query itu tidak menambah kolom status supaya lebih cepat. Pengecualiannya hanya optimisasi yang diputuskan pemilik (GW-13 di [gateway.md](gateway.md)): optimisasi dipimpin manusia, tidak dilakukan AI sendiri.
 

@@ -1,6 +1,6 @@
 import { affectedTests } from "./affected.js";
 import { checkApp, printFindings } from "./check.js";
-import { checkTests } from "./check/tests.js";
+import { checkTests, checkTransitionTests } from "./check/tests.js";
 import { buildViewer } from "./build.js";
 import { printApp } from "./print.js";
 import { readApp } from "./read.js";
@@ -46,7 +46,7 @@ function runCheck(args: string[]): Outcome {
   if (args.length !== 1 || args[0]?.startsWith("-")) return { code: 2, out: "", err: `${USAGE}\n` };
   try {
     const app = readApp(args[0] ?? "");
-    const findings = [...checkApp(app), ...checkTests(args[0] ?? "")];
+    const findings = [...checkApp(app), ...checkTests(args[0] ?? ""), ...checkTransitionTests(app, args[0] ?? "")];
     return { code: findings.some((finding) => finding.severity === "error") ? 1 : 0, out: printFindings(findings), err: "" };
   } catch (error) {
     return { code: 1, out: "", err: `skeleto-explorer check: ${error instanceof Error ? error.message : String(error)}\n` };

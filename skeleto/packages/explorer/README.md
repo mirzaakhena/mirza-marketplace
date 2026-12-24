@@ -17,6 +17,8 @@ The code labels (`TechDebt`, `Gap`, `Assumption`, `Recommendation`, `Decision`, 
 agent-tickets: its spec, chapter "Code labels" (rules LBL-...), and its tool `agt labels`, which checks them and makes their ids. The explorer
 still reads label comments as data (for skeletons, complexity and the views), but it neither checks them nor lists them as a queue.
 
+`check` also warns about a use case importing a gateway implementation, the configs or a controller (UC-9), a controller importing a gateway (CTL-1), a use case or entity reading the clock or randomness (UC-10), and a `@Ref` to an entity that does not exist (ENT-14). It reports an error for a built use case with `transitions` whose mirrored test file does not call `assertTransition` (UC-19).
+
 ## The reader
 
 `src/read.ts` and `src/flow.ts` are the only files that import `ts-morph`; everything else takes the plain data they return (`src/type.ts`).

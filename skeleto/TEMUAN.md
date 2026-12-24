@@ -638,3 +638,10 @@ Keputusan pemilik 2026-12-08 membalik keputusan 2026-12-02 yang menambahkan tes 
 - **Dicabut:** UTG-3, UTG-4, UTG-6, UTG-7, UTG-8, dan UTG-9. UTG-1 kini hanya meminta label agent-tickets di tempat yang bersangkutan. Nomor yang dicabut tidak dipakai ulang; penyebutannya di catatan yang lebih lama adalah riwayat.
 - **Tetap milik Skeleto:** UTG-2 (penolakan `tech_debt` yang membawa id celah), UTG-5 (kerangka `Planned` dan pemeriksaannya di explorer `check`), Entity, UseCase, Gateway, explorer `read` dan `build`.
 - **Explorer:** pemeriksaan bentuk, id, rujukan, dan nomor tiket di label (`check/id.ts`, `check/ticket.ts`), hitungan antrean di keluaran `check` (`check/queue.ts`), perintah `skeleto-explorer id`, dan halaman Queue dihapus. Daftar use case berisiko yang belum terbukti, yang dulu satu tab halaman Queue, kini halaman sendiri, `unproven.html` (Not proven).
+
+## Keputusan pemilik 2026-12-24 (penilaian rules)
+
+- Gateway memori tidak lagi diwajibkan: gateway langsung ke database sebenarnya, pengganti sementaranya SQLite (DEV-23, GW-14). Karena itu nama SQLite boleh disebut di `docs/`.
+- Semua use case yang mengubah keadaan punya tes perpindahan, tidak hanya yang berisiko (UC-19).
+- Identitas pelaku diatur sekarang (CTL-9).
+- Tidak boleh ada aturan yang saling bertentangan: penyaringan status turunan (ENT-7), aturan frontend (docs/README.md), nama use case (DEV-16, KOM-7).

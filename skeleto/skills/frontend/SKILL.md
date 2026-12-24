@@ -18,11 +18,13 @@ Screen logic    loading/empty/failed, form state, date and money formatting, cod
   |  facts and codes
 Backend contract  one interface per actor per business area      <- this is what the modeler reads
   |
-  +-- mock adapter   (prototype, demo, tests)
+  +-- mock adapter   (prototype only; deleted after integration)
   +-- HTTP adapter   (production; the only place that knows URLs, headers, status codes)
 ```
 
 The test of the separation: if the real backend answered raw data tomorrow, how many view files would have to change? The right answer is none.
+
+Screen tests use their own fakes of the contract, not the mock adapter, and the finished application has no demo mode: a demo is run from a git tag. The backend rules in the Skeleto `docs/` win over this skill if they differ.
 
 ## The rules
 
@@ -50,7 +52,7 @@ Two different cases, both stated:
 - **After someone else's command**, or a system operation: the contract exposes a change subscription. The HTTP adapter will implement it with polling or push; screens do not know which.
 
 ### FE-8. Every method says who may call it, and how the backend knows
-The allowed actors per method, including view-as, preview and read-only sessions. What identifies the caller (role, own id, read-only mode) comes from the session and is named in the contract as session input; it is never a screen argument. Someone else's id is an explicit argument. A refusal that depends on the kind of session (such as `read_only`) is only declared together with the session input that lets a backend decide it. Effects a production backend must also have (a message to another person, an audit row, once-only semantics) are stated on the method, not left as something only the mock does.
+The one actor of each method (the actor of its contract, FE-1), and which kinds of session may use it: view-as, preview, read-only. What identifies the caller (role, own id, read-only mode) comes from the session and is named in the contract as session input; it is never a screen argument. Someone else's id is an explicit argument. A refusal that depends on the kind of session (such as `read_only`) is only declared together with the session input that lets a backend decide it. Effects a production backend must also have (a message to another person, an audit row, once-only semantics) are stated on the method, not left as something only the mock does.
 
 ## Mode A: building a new frontend
 

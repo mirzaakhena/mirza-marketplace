@@ -3752,5 +3752,394 @@
       "specifier": "./loan.js",
       "target": "entity/loan.js"
     }
-  ]
+  ],
+  "layerImports": [
+    {
+      "file": "controller/fine.ts",
+      "line": 1,
+      "specifier": "express"
+    },
+    {
+      "file": "controller/fine.ts",
+      "line": 2,
+      "specifier": "skeleto-express"
+    },
+    {
+      "file": "controller/fine.ts",
+      "line": 3,
+      "specifier": "../entity/error.js",
+      "target": "entity/error.js"
+    },
+    {
+      "file": "controller/fine.ts",
+      "line": 4,
+      "specifier": "../usecase/fine/get_fine_for_member.js",
+      "target": "usecase/fine/get_fine_for_member.js"
+    },
+    {
+      "file": "controller/fine.ts",
+      "line": 5,
+      "specifier": "../usecase/fine/pay_fine.js",
+      "target": "usecase/fine/pay_fine.js"
+    },
+    {
+      "file": "controller/loan.ts",
+      "line": 1,
+      "specifier": "express"
+    },
+    {
+      "file": "controller/loan.ts",
+      "line": 2,
+      "specifier": "skeleto-express"
+    },
+    {
+      "file": "controller/loan.ts",
+      "line": 3,
+      "specifier": "../entity/error.js",
+      "target": "entity/error.js"
+    },
+    {
+      "file": "controller/loan.ts",
+      "line": 4,
+      "specifier": "../usecase/loan/approve_loan.js",
+      "target": "usecase/loan/approve_loan.js"
+    },
+    {
+      "file": "controller/loan.ts",
+      "line": 5,
+      "specifier": "../usecase/loan/extend_loan.js",
+      "target": "usecase/loan/extend_loan.js"
+    },
+    {
+      "file": "controller/loan.ts",
+      "line": 6,
+      "specifier": "../usecase/loan/request_loan.js",
+      "target": "usecase/loan/request_loan.js"
+    },
+    {
+      "file": "controller/reservation.ts",
+      "line": 1,
+      "specifier": "express"
+    },
+    {
+      "file": "controller/reservation.ts",
+      "line": 2,
+      "specifier": "skeleto-express"
+    },
+    {
+      "file": "controller/reservation.ts",
+      "line": 3,
+      "specifier": "../usecase/reservation/reserve_book.js",
+      "target": "usecase/reservation/reserve_book.js"
+    },
+    {
+      "file": "usecase/fine/assess_fine.ts",
+      "line": 1,
+      "specifier": "skeleto"
+    },
+    {
+      "file": "usecase/fine/assess_fine.ts",
+      "line": 2,
+      "specifier": "../../entity/fine.js",
+      "target": "entity/fine.js"
+    },
+    {
+      "file": "usecase/fine/assess_fine.ts",
+      "line": 3,
+      "specifier": "../../gateway/loan.js",
+      "target": "gateway/loan.js"
+    },
+    {
+      "file": "usecase/fine/assess_fine.ts",
+      "line": 4,
+      "specifier": "../../gateway/fine.js",
+      "target": "gateway/fine.js"
+    },
+    {
+      "file": "usecase/fine/assess_overdue_fines.ts",
+      "line": 1,
+      "specifier": "skeleto"
+    },
+    {
+      "file": "usecase/fine/assess_overdue_fines.ts",
+      "line": 2,
+      "specifier": "../../gateway/loan.js",
+      "target": "gateway/loan.js"
+    },
+    {
+      "file": "usecase/fine/assess_overdue_fines.ts",
+      "line": 3,
+      "specifier": "../../gateway/fine.js",
+      "target": "gateway/fine.js"
+    },
+    {
+      "file": "usecase/fine/get_fine_for_member.ts",
+      "line": 1,
+      "specifier": "skeleto"
+    },
+    {
+      "file": "usecase/fine/get_fine_for_member.ts",
+      "line": 2,
+      "specifier": "../../entity/fine.js",
+      "target": "entity/fine.js"
+    },
+    {
+      "file": "usecase/fine/get_fine_for_member.ts",
+      "line": 3,
+      "specifier": "../../gateway/fine.js",
+      "target": "gateway/fine.js"
+    },
+    {
+      "file": "usecase/fine/pay_fine.ts",
+      "line": 1,
+      "specifier": "skeleto"
+    },
+    {
+      "file": "usecase/fine/pay_fine.ts",
+      "line": 2,
+      "specifier": "../../entity/fine.js",
+      "target": "entity/fine.js"
+    },
+    {
+      "file": "usecase/fine/pay_fine.ts",
+      "line": 3,
+      "specifier": "../../gateway/fine.js",
+      "target": "gateway/fine.js"
+    },
+    {
+      "file": "usecase/fine/waive_fine.ts",
+      "line": 1,
+      "specifier": "skeleto"
+    },
+    {
+      "file": "usecase/fine/waive_fine.ts",
+      "line": 2,
+      "specifier": "../../entity/fine.js",
+      "target": "entity/fine.js"
+    },
+    {
+      "file": "usecase/fine/waive_fine.ts",
+      "line": 3,
+      "specifier": "../../gateway/fine.js",
+      "target": "gateway/fine.js"
+    },
+    {
+      "file": "usecase/loan/approve_loan.ts",
+      "line": 1,
+      "specifier": "skeleto"
+    },
+    {
+      "file": "usecase/loan/approve_loan.ts",
+      "line": 2,
+      "specifier": "../../entity/loan.js",
+      "target": "entity/loan.js"
+    },
+    {
+      "file": "usecase/loan/approve_loan.ts",
+      "line": 3,
+      "specifier": "../../gateway/loan.js",
+      "target": "gateway/loan.js"
+    },
+    {
+      "file": "usecase/loan/approve_loan.ts",
+      "line": 4,
+      "specifier": "../../gateway/reminder.js",
+      "target": "gateway/reminder.js"
+    },
+    {
+      "file": "usecase/loan/extend_loan.ts",
+      "line": 1,
+      "specifier": "skeleto"
+    },
+    {
+      "file": "usecase/loan/extend_loan.ts",
+      "line": 2,
+      "specifier": "../../entity/error.js",
+      "target": "entity/error.js"
+    },
+    {
+      "file": "usecase/loan/get_loan_advice.ts",
+      "line": 1,
+      "specifier": "skeleto"
+    },
+    {
+      "file": "usecase/loan/get_loan_advice.ts",
+      "line": 2,
+      "specifier": "../../entity/loan.js",
+      "target": "entity/loan.js"
+    },
+    {
+      "file": "usecase/loan/get_loan_advice.ts",
+      "line": 3,
+      "specifier": "../../gateway/loan.js",
+      "target": "gateway/loan.js"
+    },
+    {
+      "file": "usecase/loan/get_loan_for_librarian.ts",
+      "line": 1,
+      "specifier": "skeleto"
+    },
+    {
+      "file": "usecase/loan/get_loan_for_librarian.ts",
+      "line": 2,
+      "specifier": "../../entity/loan.js",
+      "target": "entity/loan.js"
+    },
+    {
+      "file": "usecase/loan/get_loan_for_librarian.ts",
+      "line": 3,
+      "specifier": "../../gateway/loan.js",
+      "target": "gateway/loan.js"
+    },
+    {
+      "file": "usecase/loan/get_loan_for_member.ts",
+      "line": 1,
+      "specifier": "skeleto"
+    },
+    {
+      "file": "usecase/loan/get_loan_for_member.ts",
+      "line": 2,
+      "specifier": "../../entity/loan.js",
+      "target": "entity/loan.js"
+    },
+    {
+      "file": "usecase/loan/get_loan_for_member.ts",
+      "line": 3,
+      "specifier": "../../gateway/loan.js",
+      "target": "gateway/loan.js"
+    },
+    {
+      "file": "usecase/loan/request_loan.ts",
+      "line": 1,
+      "specifier": "skeleto"
+    },
+    {
+      "file": "usecase/loan/request_loan.ts",
+      "line": 2,
+      "specifier": "../../entity/loan.js",
+      "target": "entity/loan.js"
+    },
+    {
+      "file": "usecase/loan/request_loan.ts",
+      "line": 3,
+      "specifier": "../../entity/book.js",
+      "target": "entity/book.js"
+    },
+    {
+      "file": "usecase/loan/request_loan.ts",
+      "line": 4,
+      "specifier": "../../gateway/book.js",
+      "target": "gateway/book.js"
+    },
+    {
+      "file": "usecase/loan/request_loan.ts",
+      "line": 5,
+      "specifier": "../../gateway/loan.js",
+      "target": "gateway/loan.js"
+    },
+    {
+      "file": "usecase/loan/return_book.ts",
+      "line": 1,
+      "specifier": "skeleto"
+    },
+    {
+      "file": "usecase/loan/return_book.ts",
+      "line": 2,
+      "specifier": "../../entity/loan.js",
+      "target": "entity/loan.js"
+    },
+    {
+      "file": "usecase/loan/return_book.ts",
+      "line": 3,
+      "specifier": "../../gateway/loan.js",
+      "target": "gateway/loan.js"
+    },
+    {
+      "file": "usecase/reservation/cancel_reservation.ts",
+      "line": 1,
+      "specifier": "skeleto"
+    },
+    {
+      "file": "usecase/reservation/cancel_reservation.ts",
+      "line": 2,
+      "specifier": "../../entity/reservation.js",
+      "target": "entity/reservation.js"
+    },
+    {
+      "file": "usecase/reservation/cancel_reservation.ts",
+      "line": 3,
+      "specifier": "../../gateway/reservation.js",
+      "target": "gateway/reservation.js"
+    },
+    {
+      "file": "usecase/reservation/mark_reservation_ready.ts",
+      "line": 1,
+      "specifier": "skeleto"
+    },
+    {
+      "file": "usecase/reservation/mark_reservation_ready.ts",
+      "line": 2,
+      "specifier": "../../entity/reservation.js",
+      "target": "entity/reservation.js"
+    },
+    {
+      "file": "usecase/reservation/mark_reservation_ready.ts",
+      "line": 3,
+      "specifier": "../../gateway/reservation.js",
+      "target": "gateway/reservation.js"
+    },
+    {
+      "file": "usecase/reservation/pick_up_reservation.ts",
+      "line": 1,
+      "specifier": "skeleto"
+    },
+    {
+      "file": "usecase/reservation/pick_up_reservation.ts",
+      "line": 2,
+      "specifier": "../../entity/reservation.js",
+      "target": "entity/reservation.js"
+    },
+    {
+      "file": "usecase/reservation/pick_up_reservation.ts",
+      "line": 3,
+      "specifier": "../../gateway/reservation.js",
+      "target": "gateway/reservation.js"
+    },
+    {
+      "file": "usecase/reservation/reserve_book.ts",
+      "line": 1,
+      "specifier": "skeleto"
+    },
+    {
+      "file": "usecase/reservation/reserve_book.ts",
+      "line": 2,
+      "specifier": "../../entity/book.js",
+      "target": "entity/book.js"
+    },
+    {
+      "file": "usecase/reservation/reserve_book.ts",
+      "line": 3,
+      "specifier": "../../entity/reservation.js",
+      "target": "entity/reservation.js"
+    },
+    {
+      "file": "usecase/reservation/reserve_book.ts",
+      "line": 4,
+      "specifier": "../../gateway/book.js",
+      "target": "gateway/book.js"
+    },
+    {
+      "file": "usecase/reservation/reserve_book.ts",
+      "line": 5,
+      "specifier": "../../gateway/loan.js",
+      "target": "gateway/loan.js"
+    },
+    {
+      "file": "usecase/reservation/reserve_book.ts",
+      "line": 6,
+      "specifier": "../../gateway/reservation.js",
+      "target": "gateway/reservation.js"
+    }
+  ],
+  "unpredictable": []
 }

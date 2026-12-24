@@ -116,7 +116,7 @@ export function staleness(snapshot: Snapshot, dir: string): string | undefined {
   return changed ? `the code has changed since the snapshot was taken (${source.commit})` : undefined;
 }
 
-/** The data the views and their helpers take, back from a snapshot. `contracts` stays empty: they live on the use cases as text. */
+/** The data the views and their helpers take, back from a snapshot. `contracts` stays empty: they live on the use cases as text. So do `layerImports` and `unpredictable`, which only `check` reads. */
 export function fromSnapshot(snapshot: Snapshot): { app: App; results: Map<string, TransitionResult>; mirrored: Set<string> } {
   const results = new Map<string, TransitionResult>();
   const mirrored = new Set<string>();
@@ -127,5 +127,5 @@ export function fromSnapshot(snapshot: Snapshot): { app: App; results: Map<strin
     return useCase;
   });
   const { areas, gateways, entities, states, valueTypes, markers, references, entityImports } = snapshot;
-  return { app: { areas, useCases, gateways, entities, states, valueTypes, domainFunctions: snapshot.functions, markers, references, contracts: [], entityImports }, results, mirrored };
+  return { app: { areas, useCases, gateways, entities, states, valueTypes, domainFunctions: snapshot.functions, markers, references, contracts: [], entityImports, layerImports: [], unpredictable: [] }, results, mirrored };
 }

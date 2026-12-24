@@ -95,6 +95,16 @@ Keputusan pemilik (2026-12-07). Proses bisnis, yaitu aturan, perhitungan yang ha
 
 Aturan bisnis yang hanya ada di frontend tidak berlaku bagi pemanggil lain (job, sistem lain, frontend kedua), dan aturan yang ditulis di keduanya pasti berbeda suatu saat. Satu tempat untuk proses bisnis membuatnya bisa dites tanpa layar, dan sama bagi setiap pemanggil.
 
+### CTL-9. Identitas pelaku diambil dari sesi oleh controller, dan kepemilikan diperiksa di backend
+
+Keputusan pemilik (2026-12-24). Siapa yang memanggil (id pelaku dan perannya) diambil controller dari sesi yang sudah diperiksa, tidak pernah dari body, query, atau path. Controller menolak sesi yang tidak ada atau yang perannya bukan aktor use case itu (UC-17; `anyone` terbuka), lalu memasukkan id pelaku ke Request. Id pelaku bukan bagian dari yang dikirim frontend, jadi Request di backend boleh memuat satu field lebih daripada Request di kontrak frontend (DEV-16). Id milik orang lain, misalnya penerima, tetap argumen biasa.
+
+Apakah data yang diminta milik pelaku adalah aturan bisnis: fungsi entity yang memutuskan, dipanggil use case. Data orang lain dijawab `not_found`, supaya keberadaannya tidak bocor. Aktor sistem (penjadwal) tidak punya sesi: controllernya adalah penjadwal itu sendiri.
+
+Cara login dan bentuk sesinya di luar Skeleto. Selama belum ada, ditulis sebagai `Gap` di route yang bersangkutan (DEV-17), dan id pelaku tidak diambil dari permintaan sebagai gantinya tanpa label `TechDebt Planned`.
+
+Id yang dipercaya dari permintaan berarti siapa pun bisa bertindak atas nama siapa pun.
+
 ## Aturan opsional
 
 ### CTL-6. Tampilan yang butuh data yang dikumpulkan untuk satu screen dilayani di sisi controller, atau oleh use case query tersendiri, bukan dengan mengubah use case yang sudah ada
@@ -116,4 +126,4 @@ Membengkokkan use case yang sudah ada supaya memberi satu screen data yang diing
 
 ## Status implementasi
 
-Controller tidak terpengaruh jenis bawaan `@UseCase` dan `@Gateway`. Semua aturan di sini dijaga reviewer.
+Controller tidak terpengaruh jenis bawaan `@UseCase` dan `@Gateway`. Impor gateway oleh controller (CTL-1) diperingatkan `check` di explorer; selebihnya dijaga reviewer.

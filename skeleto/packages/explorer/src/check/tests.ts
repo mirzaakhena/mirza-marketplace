@@ -1,6 +1,7 @@
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import type { Finding } from "../check.js";
+import type { App } from "../type.js";
 
 /** The `*.test.ts` files under `folder`, as paths relative to it with `/` as the separator, in path order; `node_modules` and links are not entered. */
 export function listTests(folder: string): string[] {
@@ -40,4 +41,21 @@ export function checkTests(directory: string): Finding[] {
     }
   }
   return findings;
+}
+
+/**
+ * UC-19: a built use case with `transitions` has a transition test at the mirrored path. Only the call of `assertTransition` is looked for; that every transition has its case is
+ * for the reviewer (UC-23). A skeleton is exempt, and so is a directory that is not named `src`.
+ */
+export function checkTransitionTests(app: App, directory: string): Finding[] {
+  const root = resolve(directory);
+  if (basename(root) !== "src") return [];
+  return app.useCases.flatMap((useCase) => {
+    const transitions = useCase.data.transitions;
+    if (useCase.skeleton || !Array.isArray(transitions) || transitions.length === 0) return [];
+    const test = `${useCase.file.slice(0, -".ts".length)}.test.ts`;
+    const path = join(dirname(root), "test", test);
+    if (existsSync(path) && /\bassertTransition\s*\(/.test(readFileSync(path, "utf8"))) return [];
+    return [{ severity: "error" as const, file: useCase.file, message: `${useCase.name} has transitions but test/${test} does not call assertTransition (UC-19)` }];
+  });
 }

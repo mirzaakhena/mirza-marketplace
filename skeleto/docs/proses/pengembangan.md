@@ -40,7 +40,7 @@ Kode adalah satu-satunya sumber kebenaran (keputusan pemilik, 2026-12-01), jadi 
 | Kerangka kode | entity dan kerangka use case dengan dokumentasi inline | DEV-19 |
 | Arsip draft | berkas area di kode, `docs/GLOSSARY.md`, `docs/arsip/` | DEV-5, DEV-6, DEV-9, DEV-20 |
 | Kode, Core lebih dulu | kode, tes, penanda utang | DEV-7, DEV-11, DEV-13, DEV-14 |
-| Urutan use case dan bentuk gateway | urutan pengerjaan menurut fase, query lalu command; bentuk implementasi gateway ditanyakan sekali | DEV-22, DEV-23 |
+| Urutan use case dan bentuk gateway | urutan pengerjaan menurut fase, query lalu command; gateway langsung ke database sebenarnya | DEV-22, DEV-23 |
 
 Celah (DEV-10) dan penanda utang ([utang-teknis.md](utang-teknis.md)) tidak diatur ulang oleh alur ini.
 
@@ -93,7 +93,7 @@ Kode yang ditulis sebelum kesepakatan ditulis berdasarkan tebakan, dan harus dib
 Keputusan pemilik (2026-11-22, diperbarui 2026-12-07). Untuk setiap use case di area yang sedang dikerjakan:
 1. **Use case:** kontraknya (Request, Response, kontrak gateway yang dibutuhkan) dan alurnya, dari kerangka (DEV-19) dan hasil penyimpulan dari prototipe.
 2. **Entity:** fungsi entity yang ditemukan dari alur itu, beserta tesnya.
-3. **Gateway dummy** (GW-14) di balik kontrak gateway yang belum punya implementasi asli.
+3. **Gateway** (DEV-23), atau penggantinya (GW-14), di balik kontrak gateway yang belum punya implementasi asli.
 4. **`impl` use case** beserta tesnya dengan fake.
 
 Lalu use case berikutnya di area yang sama, dengan putaran yang sama. Setelah area punya beberapa use case: config dan wrapper yang dibutuhkan, awal aplikasi (`main.ts`) dan satu tes integrasi (KOM-11), dan penanda utang untuk setiap celah dan stub ([utang-teknis.md](utang-teknis.md)).
@@ -116,7 +116,7 @@ Ada dua tingkat (keputusan pemilik, 2026-11-22).
 - setiap langkah jalur utama dan setiap cabang use case Core punya tes yang terbukti bisa gagal (KOM-17);
 - setiap celah punya label `Gap` di use case yang bersangkutan, atau sudah dijawab dan menjadi `Decision` di tempat yang sama (UTG-1).
 
-Apakah gateway-nya sudah asli bukan bagian dari syarat ini: selama pengembangan, gateway boleh tetap dummy di memori. Dummy yang menggantikan lapis berikutnya adalah utang Planned dan diberi penanda. Dummy yang hanya ada supaya Core bisa dikembangkan dan dites tidak diberi penanda.
+Apakah gateway-nya sudah asli bukan bagian dari syarat ini: selama pengembangan, gateway boleh tetap pengganti sementara (GW-14). Dummy yang menggantikan lapis berikutnya adalah utang Planned dan diberi penanda. Dummy yang hanya ada supaya Core bisa dikembangkan dan dites tidak diberi penanda.
 
 "Selesai" harus bisa diperiksa reviewer terhadap berkas. Tes untuk setiap cabang menunjukkan alurnya berjalan, dan penanda atau keputusan untuk setiap celah menunjukkan setiap pertanyaan terbuka sudah dibiarkan sebagai utang yang terlihat atau sudah dijawab. Mensyaratkan gateway asli akan menghentikan Core pada lapis yang justru dibangun setelahnya.
 
@@ -153,15 +153,15 @@ Bagian yang butuh data atau layanan yang belum diputuskan atau belum ada (alamat
 
 Why: urutan menurut abjad mengerjakan bagian yang tidak penting lebih dulu dan menyembunyikan bagian bisnis yang harus ada. Query lebih dulu memberi sesuatu yang bisa dilihat dan dites dengan cepat, dan command yang mengikuti peta keadaan dibangun dalam urutan yang sama dengan hidup datanya, sehingga setiap command bertumpu pada yang sudah teruji.
 
-### DEV-23. Bentuk implementasi gateway ditanyakan sekali kepada pemilik
+### DEV-23. Gateway dibangun langsung ke database sebenarnya
 
-Keputusan pemilik (2026-12-04). **Sebelum gateway pertama dibangun**, agent menanyakan kepada pemilik, sekali per aplikasi, bentuk implementasi gateway: database sebenarnya atau memori. Jawabannya berlaku untuk semua entity; pemilik boleh menyebut pengecualian untuk entity tertentu, dan agent mencatatnya. Pertanyaan itu ditulis dulu sebagai celah `// Gap <id>: Gateway implementation: real database or memory?` di `src/config.ts`, dan setelah pemilik menjawab menjadi `// Decision <id> (Gap): Gateway implementation: real database or memory? => <jawaban>` (label agent-tickets, UTG-1); agent membacanya sebelum membangun gateway dan hanya bertanya bila belum ada.
+Keputusan pemilik (2026-12-24). Gateway ke penyimpanan langsung diimplementasikan ke database sebenarnya, di `src/gateway/<teknologi>/<entity snake>.ts` (KOM-8). Gateway di memori tidak diwajibkan dan tidak dibangun sebagai lapis antara: tes use case berjalan di atas fake yang ditulis tangan di dalam tesnya (UC-13), bukan di atas gateway.
 
-Yang dibangun:
-- **Gateway memori selalu dibangun** di `src/gateway/memory/<entity snake>.ts` (KOM-8), karena tes use case berjalan di atasnya.
-- **Bila jawabannya database sebenarnya**, dibangun juga gateway di `src/gateway/<teknologi>/<entity snake>.ts` dengan kontrak yang sama (GW-14), dan `main.ts` memakai yang itu.
+Database yang dipakai ditanyakan kepada pemilik sekali per aplikasi, sebelum gateway penyimpanan pertama dibangun. Pertanyaan itu ditulis dulu sebagai celah `// Gap <id>: Which database?` di `src/config.ts`, dan setelah pemilik menjawab menjadi `// Decision <id> (Gap): Which database? => <jawaban>` (label agent-tickets, UTG-1); agent membacanya sebelum membangun gateway dan hanya bertanya bila belum ada. Selama belum dijawab atau database itu belum bisa dipakai, penggantinya SQLite (GW-14).
 
-Why: bentuk implementasi menentukan apa yang dibangun, dan hanya pemilik yang tahu apakah database sungguhan sudah dibutuhkan; menanyakannya sekali dan mencatatnya di kode mencegah pertanyaan berulang.
+Contoh di README dan aplikasi contoh explorer menyimpan datanya di memori hanya supaya bisa dijalankan tanpa database; itu bukan bentuk yang ditiru aplikasi.
+
+Why: lapis memori adalah implementasi kedua yang harus dirawat, dan tidak membuktikan kunci, keunikan, atau transaksi yang dipakai aplikasi sebenarnya.
 
 ### DEV-24. Aturan yang hanya berlaku untuk satu aplikasi ditulis di `CLAUDE.md` aplikasi itu, bukan di rangkaian aturan Skeleto
 
@@ -193,4 +193,4 @@ Sebagian besar proses ini disepakati di percakapan dan tidak terlihat di repo. Y
 - field atau entity yang artinya sama tidak ada dua kali di bawah dua nama, dan perubahan pada hal bersama datang dari sesi pemiliknya atau berupa `// Recommendation` (DEV-32);
 - syarat Core selesai (DEV-14), dan aturan utang di [utang-teknis.md](utang-teknis.md): id 6 karakter yang unik, rujukan yang menunjuk id yang ada, celah yang dijawab menjadi keputusan di tempatnya, tidak ada kode usang, dan setiap kerangka use case bertanda `Planned`.
 
-Aturan lainnya diperiksa bersama pemilik, bukan di kode: penanganan kebutuhan Core, urutan kerja termasuk urutan lapisnya (DEV-11, DEV-22), urutan use case menurut fase (DEV-22), bentuk implementasi gateway (DEV-23), dan satu area satu sesi AI (DEV-13). Yang bisa dilihat reviewer: kerangka use case yang mengubah data bertanda `@Transaction` dengan bukti prototipe (DEV-19, DEV-22), dan celah atau keputusan bentuk implementasi gateway di `src/config.ts` (DEV-23).
+Aturan lainnya diperiksa bersama pemilik, bukan di kode: penanganan kebutuhan Core, urutan kerja termasuk urutan lapisnya (DEV-11, DEV-22), urutan use case menurut fase (DEV-22), pilihan database (DEV-23), dan satu area satu sesi AI (DEV-13). Yang bisa dilihat reviewer: kerangka use case yang mengubah data bertanda `@Transaction` dengan bukti prototipe (DEV-19, DEV-22), dan celah atau keputusan bentuk implementasi gateway di `src/config.ts` (DEV-23).

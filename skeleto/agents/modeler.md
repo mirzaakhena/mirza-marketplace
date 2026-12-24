@@ -30,7 +30,7 @@ If the prototype location does not exist or holds no readable code, stop and rep
 
 ### 1. Start from the repository layer (DEV-16)
 
-A prototype that meets the DEV-16 constraints gets its data from one repository interface with a dummy implementation: **one repository method equals one use case**. Find that interface first (names such as `Repository`, `Gateway`, `DataSource`, `Service`; the language decides its form: `interface`, `abstract class`, `protocol`, `trait`, a class with the same methods). From there:
+A prototype that meets the DEV-16 constraints gets its data from one repository interface with a dummy implementation: **one repository method equals one use case**. Find that interface first (names such as `Repository`, `Gateway`, `DataSource`, `Service`; the language decides its form: `interface`, `abstract class`, `protocol`, `trait`, a class with the same methods). From there: Name each use case by KOM-7 (`<Area><Verb>`), not after the method, and record in the report which method became which use case.
 
 - **Use case**: every method is one candidate use case. Its name comes from the method name (the same as its Request and Response types, DEV-16), written in Skeleto style (KOM-3, KOM-5).
 - **Request and Response**: from the method's parameter and result types, shaped by the business operation, not by the screen (UC-6). Two methods with the same types are read as two operations when their meaning differs; note the doubt.
@@ -83,6 +83,7 @@ The HTTP boundary between frontend and backend is written as REST controller ske
 
 - The function receives the router and its use cases (use case aliases, CTL-5), and mounts routes with `mount`: GET for queries, POST for commands (the `@Transaction` marker), path `/<area>/<use case kebab>`; a path the prototype already calls wins.
 - The Request is built from the request body with a shape check (CTL-2) when its shape can be read from the prototype. Simple validation on the prototype's screens (CTL-7) is the material: every check on screen is checked again in the controller, because the backend does not trust the frontend; what is a business rule is noted for the entity, not the controller. If it is not certain yet, the body is passed on as it is and the route gets `// TechDebt Planned Controller: <reason>`; because a `Planned` use case throws `tech_debt`, the route answers 501 until the use case is built.
+- The id and role of the caller come from the session, never from the body, query or path (CTL-9): put the caller id in the Request from the session; where the prototype has no login, write the gap label on the route. Data owned by someone is a business rule of the entity, not of the controller.
 - HTTP boundary questions the prototype does not answer (body shape and error status codes, authentication and ownership, idempotency of money actions, file upload, paging, screen wording) are written as gap labels on the route concerned, with ids from `agt label-id` (UTG-1). You do not write a `Decision`.
 - A controller only calls use cases, never gateways (CTL-1), and holds no business rules.
 

@@ -91,7 +91,7 @@ export function readApp(directory: string): App {
   }
   const domainNames = domainFunctions.map((fn) => fn.name);
 
-  const app: App = { areas: readAreas(files.map(({ path }) => path), (path) => files.find((f) => f.path === path)?.file.getFullText() ?? ""), useCases: [], gateways: [], entities: [], states: [], valueTypes: [], domainFunctions, markers: [], references: [], contracts: [], entityImports: [] };
+  const app: App = { areas: readAreas(files.map(({ path }) => path), (path) => files.find((f) => f.path === path)?.file.getFullText() ?? ""), useCases: [], gateways: [], entities: [], states: [], valueTypes: [], domainFunctions, markers: [], references: [], contracts: [], entityImports: [], layerImports: [], unpredictable: [] };
   const aliases = new Map(files.flatMap(({ file }) => file.getTypeAliases().map((alias) => [alias.getName(), alias] as const)));
   for (const { path, file } of files) {
     for (const alias of file.getTypeAliases()) readAlias(alias, path, app);
@@ -104,6 +104,8 @@ export function readApp(directory: string): App {
     app.markers.push(...readMarkers(file, path));
     app.references.push(...readReferences(file, path));
     if (path.startsWith("entity/")) app.entityImports.push(...readImports(file, path, root));
+    if (path.startsWith("usecase/") || path.startsWith("controller/")) app.layerImports.push(...readImports(file, path, root));
+    if (path.startsWith("entity/") || path.startsWith("usecase/")) app.unpredictable.push(...readUnpredictable(file, path));
   }
   for (const gateway of app.gateways) {
     const alias = aliases.get(gateway.returns);
@@ -311,6 +313,16 @@ function readImports(file: SourceFile, path: string, root: string): EntityImport
     const target = text !== undefined && /^\.\.?(\/|$)/.test(text) ? relative(root, resolve(root, dirname(path), text)).replaceAll("\\", "/") : undefined;
     return [{ file: path, line: node.getStartLineNumber(), specifier: text ?? module.getText(), ...(target === undefined ? {} : { target }) }];
   });
+}
+
+/** `new Date()` without an argument, `Date.now()`, `Math.random()` and `randomUUID()`: values a test cannot fix. Read from the calls, so a comment or a string does not count. */
+function readUnpredictable(file: SourceFile, path: string): App["unpredictable"] {
+  const found = file.getDescendants().flatMap((node) => {
+    const now = Node.isNewExpression(node) && node.getExpression().getText() === "Date" && node.getArguments().length === 0;
+    const call = Node.isCallExpression(node) && /^(Date\.now|Math\.random|performance\.now|(crypto\.)?randomUUID)$/.test(node.getExpression().getText());
+    return now || call ? [{ file: path, line: node.getStartLineNumber(), text: node.getText() }] : [];
+  });
+  return found;
 }
 
 /** TypeScript text as JavaScript, by the compiler `ts-morph` carries: the one place the viewer needs it, to put a module of its own inside a page. Kept here because only the reader modules import `ts-morph`. */

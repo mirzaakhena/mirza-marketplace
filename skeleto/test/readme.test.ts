@@ -472,7 +472,7 @@ test("docs/ is stated as the only rule set, and the README links it on one line"
 
 test("docs/ names no product or framework, no application", () => {
   for (const [document, text] of Object.entries(docs)) {
-    for (const product of [/\bSQL\b/, /postgres/i, /mysql/i, /sqlite/i, /oracle/i, /mongo/i, /redis/i, /kafka/i, /rabbit/i, /dynamo/i, /\bExpress\b/, /express\.?js/i, /fastify/i, /nestjs/i, /\bkoa\b/i, /\bhono\b/i, /FOR UPDATE/, /\bReact\b/, /\bVue\b/, /\bAngular\b/, /svelte/i, /next\.?js/i, /\bNuxt\b/, /\bRemix\b/, /\bastro\b/i, /jquery/i, /\bjest\b/i]) {
+    for (const product of [/\bSQL\b/, /postgres/i, /mysql/i, /oracle/i, /mongo/i, /redis/i, /kafka/i, /rabbit/i, /dynamo/i, /\bExpress\b/, /express\.?js/i, /fastify/i, /nestjs/i, /\bkoa\b/i, /\bhono\b/i, /FOR UPDATE/, /\bReact\b/, /\bVue\b/, /\bAngular\b/, /svelte/i, /next\.?js/i, /\bNuxt\b/, /\bRemix\b/, /\bastro\b/i, /jquery/i, /\bjest\b/i]) {
       assert.doesNotMatch(text, product, `${document} names a product or framework: ${product}`);
     }
   }
@@ -670,7 +670,7 @@ test("REVIEW_CHECKLIST.md lists every rule of docs/ exactly once, with its headi
   // A machine checks what Skeleto at startup checks and what the explorer `check` reports (entity imports, markers, states, titles, values, ids, steps); everything else is left to the reviewer, or, for the process, to the owner.
   assert.deepEqual(
     rows.filter(({ checker }) => checker === "Mesin").map(({ number }) => number),
-    ["ENT-4", "ENT-11", "ENT-12", "ENT-13", "ENT-15", "UC-1", "UC-4", "UC-16", "UC-17", "UC-18", "UC-20", "UC-21", "UC-22", "GW-1", "GW-12", "GW-17", "KOM-13", "KOM-14", "ACT-4", "WRP-5", "UTG-5"],
+    ["ENT-4", "ENT-11", "ENT-12", "ENT-13", "ENT-15", "UC-1", "UC-4", "UC-16", "UC-17", "UC-18", "UC-19", "UC-20", "UC-21", "UC-22", "GW-1", "GW-12", "GW-17", "KOM-13", "KOM-14", "ACT-4", "WRP-5", "UTG-5"],
   );
   // A Mesin row that the explorer guards says which check does it; a row of Skeleto itself says so.
   for (const { number } of rows.filter(({ checker }) => checker === "Mesin")) {
