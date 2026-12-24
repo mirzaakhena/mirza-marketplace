@@ -2,7 +2,7 @@
   "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
   "name": "agent-tickets",
   "description": "Software built by agents working tickets: a foreman, an analyst, workers and reviewers, each ticket in its own git worktree, bounded by a Definition of Done agreed before code.",
-  "version": "0.4.5",
+  "version": "0.4.6",
   "author": { "name": "mirzaakhena" },
   "license": "MIT",
   "keywords": ["tickets", "agents", "worktree", "definition-of-done"]

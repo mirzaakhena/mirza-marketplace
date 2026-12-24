@@ -1168,6 +1168,16 @@ test('guard: subagents get their role in Bash, and are denied git surgery and ed
     assert.equal(ok.permissionDecision, undefined, c);
     assert.equal(ok.updatedInput.command, pre + c, c);
   }
+  // the guard's own line sent back (auto mode asks for it) is left unchanged,
+  // and what follows the prefix is checked as ever; any other prefix is refused
+  const again = (command) => g({ ...worker, tool_name: 'Bash', tool_input: { command } });
+  assert.equal(again(`${pre}agt submit ${id}`), null);
+  assert.equal(again(`${pre}git push`).permissionDecision, 'deny');
+  assert.equal(again(`${pre}rm -rf y`).permissionDecision, 'deny');
+  assert.match(again(`${pre}export AGT_ROLE=analyst; agt ls`).permissionDecisionReason, /AGT-33/);
+  for (const other of [pre.replace('=worker', '=analyst'), pre.replace('=w1', '=w2'), pre.replace(mark, '0'.repeat(12))]) {
+    assert.match(again(`${other}agt ls`).permissionDecisionReason, /AGT-33/, other);
+  }
   // a write into the main tree is still denied, agt or not
   assert.equal(g({ ...worker, tool_name: 'Bash', tool_input: { command: `agt submit ${id} && rm -rf y` } })?.permissionDecision, 'deny');
   const edit = (p, who = worker) => g({ ...who, tool_name: 'Edit', tool_input: { file_path: p } });
@@ -1196,6 +1206,8 @@ test('guard: subagents get their role in Bash, and are denied git surgery and ed
     assert.equal(o.permissionDecision, undefined);
     assert.equal(o.updatedInput.command, `export AGT_ROLE=worker AGT_AGENT=w1; cd ${r.dir} && agt submit 1`);
     assert.equal(JSON.parse(out(cwd, { tool_name: 'Bash', tool_input: { command: 'git push' } })).hookSpecificOutput.permissionDecision, 'deny');
+    assert.equal(out(cwd, { tool_name: 'Bash', tool_input: { command: o.updatedInput.command } }), '');
+    assert.equal(JSON.parse(out(cwd, { tool_name: 'Bash', tool_input: { command: 'export AGT_ROLE=worker AGT_AGENT=w1; git push' } })).hookSpecificOutput.permissionDecision, 'deny');
     assert.equal(out(cwd, { tool_name: 'Edit', tool_input: { file_path: path.join(cwd, 'a.js') } }), '');
   }
   // and agt, reached that way, knows the caller: a worker may not land

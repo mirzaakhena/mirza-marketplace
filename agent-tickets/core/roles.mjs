@@ -248,6 +248,17 @@ export function guardDecision(inp) {
     const hang = hangReason(ti.command);
     if (hang) return { deny: hangMessage(hang) };
   }
+  // In auto mode Claude Code may refuse a rewritten call ("a hook changed
+  // this call's input") and tell the agent to send the rewritten line itself.
+  // A line that already starts with exactly the prefix the guard would write
+  // (same role, agent and board) is checked without it and left unchanged;
+  // any other change to AGT_ROLE or AGT_AGENT is still refused.
+  const prefixed = (pre, check) => {
+    const done = ti.command.startsWith(pre);
+    const why = check(done ? ti.command.slice(pre.length) : ti.command);
+    if (why) return { deny: why };
+    return done ? null : { updatedInput: { ...ti, command: pre + ti.command } };
+  };
   const cwd = inp.cwd || process.cwd();
   const rr = run('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd });
   const root = rr.code === 0 ? real(path.dirname(rr.out)) : null;
@@ -261,9 +272,10 @@ export function guardDecision(inp) {
   // session's folder has one.
   if (!boardDir || !fs.existsSync(path.join(boardDir, 'settings.json'))) {
     if (inp.tool_name !== 'Bash' || typeof ti.command !== 'string' || !ti.command.trim()) return null;
-    const bad = gitRefusal(ti.command);
-    if (bad) return { deny: `agent-tickets: ${bad} is not the ${r}'s to do (AGT-30). Land and the board do that; say what you need in your report.` };
-    return { updatedInput: { ...ti, command: `export AGT_ROLE=${r} AGT_AGENT=${agent}; ${ti.command}` } };
+    return prefixed(`export AGT_ROLE=${r} AGT_AGENT=${agent}; `, (command) => {
+      const bad = gitRefusal(command);
+      return bad && `agent-tickets: ${bad} is not the ${r}'s to do (AGT-30). Land and the board do that; say what you need in your report.`;
+    });
   }
   const wtRoot = path.join(boardDir, 'worktrees');
   if (inp.tool_name === 'Bash') {
@@ -282,8 +294,6 @@ export function guardDecision(inp) {
         return own;
       },
     };
-    const why = bashRefusal(ctx, ti.command);
-    if (why) return { deny: why };
     // Assumption 65VFRV: OPEN-4. As kerjaan2's guard did, every Bash call
     // of the agent that is not denied gets the prefix (export
     // AGT_ROLE=<role> AGT_AGENT=<id> AGT_BOARD=<board>;) as updatedInput,
@@ -291,7 +301,7 @@ export function guardDecision(inp) {
     // their allow, ask and deny rules) applies to it as to any call, and agt
     // started anywhere inside it (a script, npm, bash -c, after a cd) knows
     // its caller.
-    return { updatedInput: { ...ti, command: `export AGT_ROLE=${r} AGT_AGENT=${agent} AGT_BOARD=${boardMark(root)}; ${ti.command}` } };
+    return prefixed(`export AGT_ROLE=${r} AGT_AGENT=${agent} AGT_BOARD=${boardMark(root)}; `, (command) => bashRefusal(ctx, command));
   }
   const file = ti.file_path || ti.notebook_path;
   if (!['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(inp.tool_name) || !file) return null;
