@@ -168,3 +168,12 @@ test("a Decision is read as id, origin, the question and the decision; a bare (<
     assert.deepEqual(app.references.map((reference) => reference.colon), [true, false]);
   });
 });
+
+test("the label forms of agent-tickets are read, and the older TechDebt forms still are", () => {
+  withFixture({ "u.ts": `// Gap QPFBCV: asked?\n// TechDebt K7M2QX: old form?\n// TechDebt Shortcut MS-261203212101: flat rate\n// TechDebt Shortcut: no deadline\nexport const x = 1;\n` }, (directory) => {
+    assert.deepEqual(
+      readApp(directory).markers.map((m) => [m.kind, m.id ?? m.milestone, m.text]),
+      [["Gap", "QPFBCV", "asked?"], ["Gap", "K7M2QX", "old form?"], ["Shortcut", "MS-261203212101", "flat rate"], ["Shortcut", undefined, "no deadline"]],
+    );
+  });
+});

@@ -22,7 +22,7 @@ export const KINDS: { kind: Kind; label: string; what: string }[] = [
   { kind: "gateway", label: "Gateway calls", what: "each call on a gateway the use case depends on" },
   { kind: "domain", label: "Domain calls", what: "each call of a domain function" },
   { kind: "rejection", label: "Rejections", what: "each `throw`" },
-  { kind: "open", label: "Open notes", what: "each `Assumption` and each `TechDebt` (gap, planned, shortcut) written inside the use case" },
+  { kind: "open", label: "Open notes", what: "each `Assumption`, `Gap` and `TechDebt` (planned, shortcut) written inside the use case" },
 ];
 
 /** The score at or above which a use case is marked complex, until the reader changes it on the page. */

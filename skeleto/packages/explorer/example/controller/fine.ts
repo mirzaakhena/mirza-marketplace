@@ -28,7 +28,7 @@ export function mountFine(router: Router, getFineForMember: GetFineForMember, pa
     path: "/fine/pay-fine",
     useCase: payFine,
     request: (http) => {
-      // TechDebt 3Q3BFE: Paying a fine moves money. What happens when the same request is sent twice, for instance after a timeout: refused, or answered again as paid?
+      // Gap 3Q3BFE: Paying a fine moves money. What happens when the same request is sent twice, for instance after a timeout: refused, or answered again as paid?
       if (typeof http.body?.fineId !== "string" || typeof http.body?.now !== "string") throw new BusinessError("validation", "fineId and now are required");
       return { fineId: http.body.fineId, now: http.body.now };
     },

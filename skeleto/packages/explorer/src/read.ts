@@ -232,11 +232,12 @@ function contractMentions(alias: TypeAliasDeclaration): string[] {
   return [...names];
 }
 
-const COMMENT = /^\s*\/\/\s*(?:(Assumption|Recommendation|Decision|TechDebt)\s+|(Step):\s*)(.*)$/;
+const COMMENT = /^\s*\/\/\s*(?:(Assumption|Recommendation|Decision|Gap|TechDebt)\s+|(Step):\s*)(.*)$/;
 
 /**
- * The comment markers: `// Assumption|Recommendation <id>: text`, `// Decision <id> (<origin>): question => decision`, `// Step: words`, and the debts `// TechDebt <id>: question`,
- * `// TechDebt Planned <layer>: reason`, `// TechDebt Shortcut: reason`. Only the first line of a comment is read; a marker is one line.
+ * The comment markers: `// Gap <id>: question`, `// Assumption|Recommendation <id>: text`, `// Decision <id> (<origin>): question => decision`, `// Step: words`, and the debts
+ * `// TechDebt Planned <layer>: reason`, `// TechDebt Shortcut <milestone>: reason`. The older `// TechDebt <id>: question` and `// TechDebt Shortcut: reason` are still read.
+ * Only the first line of a comment is read; a marker is one line.
  */
 function readMarkers(file: SourceFile, path: string): CommentMarker[] {
   const markers: CommentMarker[] = [];
@@ -254,10 +255,10 @@ function readMarkers(file: SourceFile, path: string): CommentMarker[] {
       markers.push({ kind: "Step", text: rest, ...where });
     } else if (kind === "TechDebt") {
       const planned = /^Planned\s+(\S+?):\s*(.*)$/.exec(rest);
-      const shortcut = /^Shortcut:\s*(.*)$/.exec(rest);
+      const shortcut = /^Shortcut(?:\s+(MS-\d+))?:\s*(.*)$/.exec(rest);
       const gap = /^(\S+?):\s*(.*)$/.exec(rest);
       if (planned) markers.push({ kind: "Planned", layer: planned[1], text: planned[2] ?? "", ...where });
-      else if (shortcut) markers.push({ kind: "Shortcut", text: shortcut[1] ?? "", ...where });
+      else if (shortcut) markers.push({ kind: "Shortcut", ...(shortcut[1] === undefined ? {} : { milestone: shortcut[1] }), text: shortcut[2] ?? "", ...where });
       else if (gap) markers.push({ kind: "Gap", id: gap[1], text: gap[2] ?? "", ...where });
       else markers.push({ kind: "Malformed", text: `TechDebt ${rest}`, ...where });
     } else if (kind === "Decision") {
@@ -272,7 +273,7 @@ function readMarkers(file: SourceFile, path: string): CommentMarker[] {
       markers.push({ kind: "Decision", id: parsed[1], origin: parsed[2] ?? "", text, ...(arrow < 0 ? {} : { decision: body.slice(arrow + 2).trim() }), ...where });
     } else {
       const parsed = /^(\S+?):\s*(.*)$/.exec(rest);
-      if (parsed) markers.push({ kind: kind as "Assumption" | "Recommendation", id: parsed[1], text: parsed[2] ?? "", ...where });
+      if (parsed) markers.push({ kind: kind as "Gap" | "Assumption" | "Recommendation", id: parsed[1], text: parsed[2] ?? "", ...where });
       else markers.push({ kind: "Malformed", text: `${kind} ${rest}`, ...where });
     }
   });

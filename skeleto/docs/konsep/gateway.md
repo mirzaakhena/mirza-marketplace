@@ -43,7 +43,7 @@ Implementasi, satu berkas per teknologi:
 /**
  * Locks and reads warehouses in the store
  *
- * @Gateway {"kind": "read"}
+ * @Gateway {"system": "Warehouse store", "kind": "write"}
  */
 export function implLockWarehouses(database: Database): LockWarehouses {
 ```

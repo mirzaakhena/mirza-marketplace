@@ -13,7 +13,7 @@ export function mountReservation(router: Router, reserveBook: ReserveBook): void
     method: "post",
     path: "/reservation/reserve-book",
     useCase: reserveBook,
-    // TechDebt QY9YCD: What does the body of an error answer look like for the screens: only a message, or also a code the screen can word itself?
+    // Gap QY9YCD: What does the body of an error answer look like for the screens: only a message, or also a code the screen can word itself?
     request: (http) => http.body,
   });
 }

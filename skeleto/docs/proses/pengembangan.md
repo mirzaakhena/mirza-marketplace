@@ -114,7 +114,7 @@ Ada dua tingkat (keputusan pemilik, 2026-11-22).
 
 **Core selesai** ketika tujuan utama aplikasi tercapai, yaitu ketika keduanya terpenuhi:
 - setiap langkah jalur utama dan setiap cabang use case Core punya tes yang terbukti bisa gagal (KOM-17);
-- setiap celah punya penanda `TechDebt` di use case yang bersangkutan, atau sudah dijawab dan menjadi `Decision` di tempat yang sama (UTG-1).
+- setiap celah punya label `Gap` di use case yang bersangkutan, atau sudah dijawab dan menjadi `Decision` di tempat yang sama (UTG-1).
 
 Apakah gateway-nya sudah asli bukan bagian dari syarat ini: selama pengembangan, gateway boleh tetap dummy di memori. Dummy yang menggantikan lapis berikutnya adalah utang Planned dan diberi penanda. Dummy yang hanya ada supaya Core bisa dikembangkan dan dites tidak diberi penanda.
 
@@ -149,13 +149,13 @@ Kelas area dibaca dari berkas area di kode (DEV-5). Kelas mendahului jenis: selu
 - **Command Core: menurut peta keadaan** (`@State`, ENT-11, dan `transitions`, UC-18), dalam tiga kelompok berurutan: (a) **kelahiran**, yaitu transisi dari `null`; (b) **jalur utama**, yaitu transisi yang bertanda `main: true`, menurut urutan anggota `@State` yang dituju; (c) **cabang**, yaitu transisi lain; lalu command yang tidak punya `transitions`. Use case yang sama-sama berada di satu kelompok diurutkan menurut area, lalu nama. Command Supporting dan Generic memakai aturan yang sama.
 - **Skor kompleksitas tidak dipakai untuk urutan.** Skor baru ada setelah kode terhubung ke gateway dan entity, jadi ia hanya informasi (halaman Complexity di viewer), bukan penentu urutan.
 
-Bagian yang butuh data atau layanan yang belum diputuskan atau belum ada (alamat peta, payment gateway) boleh dibuat **dummy** yang bertanda `TechDebt` (utang-teknis.md), dan urutan jalan terus. Sebagian utang Core selesai di fase Supporting, sebagian boleh tersisa sampai Generic selesai.
+Bagian yang butuh data atau layanan yang belum diputuskan atau belum ada (alamat peta, payment gateway) boleh dibuat **dummy** yang bertanda `TechDebt Planned <layer>` (utang-teknis.md), dan urutan jalan terus. Sebagian utang Core selesai di fase Supporting, sebagian boleh tersisa sampai Generic selesai.
 
 Why: urutan menurut abjad mengerjakan bagian yang tidak penting lebih dulu dan menyembunyikan bagian bisnis yang harus ada. Query lebih dulu memberi sesuatu yang bisa dilihat dan dites dengan cepat, dan command yang mengikuti peta keadaan dibangun dalam urutan yang sama dengan hidup datanya, sehingga setiap command bertumpu pada yang sudah teruji.
 
 ### DEV-23. Bentuk implementasi gateway ditanyakan sekali kepada pemilik
 
-Keputusan pemilik (2026-12-04). **Sebelum gateway pertama dibangun**, agent menanyakan kepada pemilik, sekali per aplikasi, bentuk implementasi gateway: database sebenarnya atau memori. Jawabannya berlaku untuk semua entity; pemilik boleh menyebut pengecualian untuk entity tertentu, dan agent mencatatnya. Pertanyaan itu ditulis dulu sebagai celah `// TechDebt <id>: Gateway implementation: real database or memory?` di `src/config.ts`, dan setelah pemilik menjawab menjadi `// Decision <id> (TechDebt): Gateway implementation: real database or memory? => <jawaban>` (label agent-tickets, UTG-1); agent membacanya sebelum membangun gateway dan hanya bertanya bila belum ada.
+Keputusan pemilik (2026-12-04). **Sebelum gateway pertama dibangun**, agent menanyakan kepada pemilik, sekali per aplikasi, bentuk implementasi gateway: database sebenarnya atau memori. Jawabannya berlaku untuk semua entity; pemilik boleh menyebut pengecualian untuk entity tertentu, dan agent mencatatnya. Pertanyaan itu ditulis dulu sebagai celah `// Gap <id>: Gateway implementation: real database or memory?` di `src/config.ts`, dan setelah pemilik menjawab menjadi `// Decision <id> (Gap): Gateway implementation: real database or memory? => <jawaban>` (label agent-tickets, UTG-1); agent membacanya sebelum membangun gateway dan hanya bertanya bila belum ada.
 
 Yang dibangun:
 - **Gateway memori selalu dibangun** di `src/gateway/memory/<entity snake>.ts` (KOM-8), karena tes use case berjalan di atasnya.

@@ -97,8 +97,11 @@ test("installing into a fresh application gives a working skeleto-explorer comma
     writeFileSync(`${app}/src/pay.ts`, PAY);
     mkdirSync(`${app}/test`);
     writeFileSync(`${app}/test/pay.test.ts`, PAY_TEST);
+    // The guard tests of KOM-8 (main.test.ts, gaps.test.ts) sit at the project root, not under test/.
+    writeFileSync(`${app}/gaps.test.ts`, `import { test } from "node:test";\n\ntest("the root guard ran", () => {});\n`);
     const tested = spawnSync("npm", ["test"], { cwd: app, encoding: "utf8", env });
     assert.equal(tested.status, 0, tested.stdout + tested.stderr);
+    assert.match(tested.stdout, /the root guard ran/, "a test at the project root runs");
     assert.match(tested.stdout, /127\.0\.0\.1:\d+/, "the live viewer address is printed");
     const results = JSON.parse(readFileSync(`${app}/.skeleto/transitions/implPay.json`, "utf8")) as { cases: { name: string; passed: boolean }[] };
     assert.deepEqual(results.cases.map((c) => [c.name, c.passed]), [["a transition", true]]);

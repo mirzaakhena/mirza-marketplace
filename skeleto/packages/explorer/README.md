@@ -27,7 +27,7 @@ still reads label comments as data (for skeletons, complexity and the views), bu
 - Titles: the first line of a JSDoc description is the title, the rest is the explanation.
 - Output: use cases (actor, transitions, title, flow), gateways (system), entities (fields, types, `@Ref`, invariants), states (members, phases, timed, derived), value types
   (a union of string literals without `@State`), domain functions (top-level functions that are not components), and comment markers
-  (`TechDebt`: `<id>: question` / `Planned <layer>: reason` / `Shortcut: reason`; `Assumption`, `Recommendation`: `<id>: text`; `Decision`: `<id> (<origin>): question => decision`; `// Step: words`).
+  (`Gap`, `Assumption`, `Recommendation`: `<id>: text`; `TechDebt`: `Planned <layer>: reason` / `Shortcut <milestone>: reason`, and the older `TechDebt <id>: question`, read as a `Gap`; `Decision`: `<id> (<origin>): question => decision`; `// Step: words`).
 - Keys are kept as written. The data of a marker is `data`; what could not be read (invalid JSON, data that is not an object) is `problems` of that component. Nothing is judged here.
 
 `example/` is a library-loan application, copied from the prototype (skeleto-lab, commit `ede93f5`). It is only ever read, never started, and it is the input of the tests;

@@ -19,7 +19,7 @@ export function implMarkReservationReady(findReservation: FindReservation, saveR
     const now = new Date(nowText);
     const reservation = await findReservation(ctx, reservationId);
     if (reservation === undefined || reservationStageOf(reservation, now) !== "Waiting") throw new Error(`reservation ${reservationId} is not waiting`);
-    // TechDebt YJ0W9V: Berapa lama reservasi yang siap boleh ditahan? Sekarang dua hari tanpa keputusan pemilik.
+    // Gap YJ0W9V: Berapa lama reservasi yang siap boleh ditahan? Sekarang dua hari tanpa keputusan pemilik.
     const ready = { ...reservation, readyAt: now };
     await saveReservation(ctx, ready);
     return { reservationId, stage: reservationStageOf(ready, now) };

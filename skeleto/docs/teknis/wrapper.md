@@ -96,13 +96,19 @@ Action ber-`@Transaction` yang dipanggil action lain di dalam transaksinya harus
         delete ctx.data.afterCommit;
       }
       // Effects run only once the change is stored; on a rollback they are dropped with the rest of the context.
-      for (const effect of afterCommit) await effect();
+      for (const effect of afterCommit) {
+        try {
+          await effect();
+        } catch (error) {
+          logger(`effect failed: ${error}`);
+        }
+      }
       return result;
 ```
 
 Keluaran contoh di README menunjukkannya: `stock changed: north 7, south 3` muncul setelah `commit`, dan pemindahan yang di-rollback tidak melaporkan apa pun.
 
-Gateway mengantrekan efeknya di `ctx.data.afterCommit` (GW-10 di [gateway.md](../konsep/gateway.md)). Efek yang dikirim sebelum commit tidak bisa ditarik kembali ketika transaksinya kemudian di-rollback. Bentuk ini bisa kehilangan efek; untuk efek yang tidak boleh hilang, pakai outbox.
+Gateway mengantrekan efeknya di `ctx.data.afterCommit` (GW-10 di [gateway.md](../konsep/gateway.md)). Efek yang dikirim sebelum commit tidak bisa ditarik kembali ketika transaksinya kemudian di-rollback. Efek yang gagal setelah commit dicatat dan tidak menggagalkan panggilan: datanya sudah tersimpan, jadi error ke pemanggil membuatnya mengira aksinya gagal dan mengulanginya; efek berikutnya tetap jalan. Bentuk ini bisa kehilangan efek; untuk efek yang tidak boleh hilang, pakai outbox.
 
 ### WRP-5. Urutan lapisan wrapper adalah urutan penulisannya
 

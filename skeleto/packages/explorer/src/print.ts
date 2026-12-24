@@ -73,8 +73,8 @@ export function printApp(app: App): string {
 
   section("Comment markers", app.markers.length);
   for (const marker of app.markers) {
-    const what = marker.kind === "Gap" ? "TechDebt" : marker.kind === "Planned" || marker.kind === "Shortcut" ? `TechDebt ${marker.kind}` : marker.kind;
-    lines.push(`  ${what}${marker.id === undefined ? "" : ` ${marker.id}`}${marker.layer === undefined ? "" : ` ${marker.layer}`}${marker.origin === undefined ? "" : ` (${marker.origin})`}: ${marker.text}${marker.decision === undefined ? "" : ` => ${marker.decision}`}  (${marker.file}:${marker.line}${marker.owner === undefined ? "" : ` ${marker.owner}`})`);
+    const what = marker.kind === "Planned" || marker.kind === "Shortcut" ? `TechDebt ${marker.kind}` : marker.kind;
+    lines.push(`  ${what}${marker.id === undefined ? "" : ` ${marker.id}`}${marker.layer === undefined ? "" : ` ${marker.layer}`}${marker.milestone === undefined ? "" : ` ${marker.milestone}`}${marker.origin === undefined ? "" : ` (${marker.origin})`}: ${marker.text}${marker.decision === undefined ? "" : ` => ${marker.decision}`}  (${marker.file}:${marker.line}${marker.owner === undefined ? "" : ` ${marker.owner}`})`);
   }
   return `${lines.join("\n")}\n`;
 }

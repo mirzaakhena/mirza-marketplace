@@ -47,7 +47,7 @@ export type ${name} = ActionHandler<${name}Request, ${name}Response>;
  * @UseCase {"actor": "${actor}"${transitions ? `, "transitions": [${transitions}]` : ""}}
  */
 export function impl${name}(): ${name} {
-${gap ? `  // TechDebt ${gap.id}: ${gap.question}\n` : ""}  // TechDebt Planned ${layer}: not built yet.
+${gap ? `  // Gap ${gap.id}: ${gap.question}\n` : ""}  // TechDebt Planned ${layer}: not built yet.
   return async () => {
     throw new BusinessError("tech_debt", "${title} is not built yet");
   };
@@ -65,7 +65,7 @@ function controller(areaName: string, routes: { name: string; method: "get" | "p
     method: "${method}",
     path: "/${areaName}/${kebab(name)}",
     useCase: ${camel(name)},
-${gap ? `    // TechDebt ${gap.id}: ${gap.question}\n` : ""}    request: (http) => http.body,
+${gap ? `    // Gap ${gap.id}: ${gap.question}\n` : ""}    request: (http) => http.body,
   });`);
   return `import type { Router } from "express";
 import { mount } from "skeleto-express";

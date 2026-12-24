@@ -156,7 +156,7 @@ Batas HTTP antara frontend dan backend tidak ditulis sebagai dokumen, tetapi seb
 
 Kontrak use case (Request dan Response) tetap hasil penyimpulan use case (DEV-16); controller menerjemahkan antara permintaan HTTP dan kontrak itu. Frontend adalah pengguna backend, jadi route yang diperlukan prototipe wajib ada.
 
-Prototipe hanya menunjukkan jalur bahagia. Pertanyaan terbuka batas HTTP (bentuk isi dan kode status error, autentikasi dan kepemilikan, idempotensi aksi uang, unggah berkas, paging, kalimat layar) ditulis sebagai `TechDebt <id>` di route yang bersangkutan, dan sebagai `Decision` setelah pemilik menjawab (UTG-1), sehingga masuk antrean pemilik yang ditampilkan `agt labels`. Tidak ada dokumen kontrak API.
+Prototipe hanya menunjukkan jalur bahagia. Pertanyaan terbuka batas HTTP (bentuk isi dan kode status error, autentikasi dan kepemilikan, idempotensi aksi uang, unggah berkas, paging, kalimat layar) ditulis sebagai `Gap <id>` di route yang bersangkutan, dan sebagai `Decision` setelah pemilik menjawab (UTG-1), sehingga masuk antrean pemilik yang ditampilkan `agt labels`. Tidak ada dokumen kontrak API.
 
 Dokumen kontrak yang terpisah dari kode pasti basi, dan pertanyaannya tidak terhitung di antrean. Kerangka yang sudah memanggil use case-nya membuat batas HTTP terlihat dan terhitung sejak awal, dan menjadi controller jadi tanpa ditulis ulang.
 

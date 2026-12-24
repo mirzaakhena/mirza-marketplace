@@ -30,7 +30,7 @@ The proposal consists of three things, and only those (see the section "Yang dis
 
 - **code skeletons** for entities and use cases: JSON markers, `Planned` on use cases not built yet, and label ids from `agt label-id` (agent-tickets);
 - **an area file** for every area, `src/usecase/<area>/<area>.ts`, comments only: classification, its reason, and the owner's decisions (DEV-5);
-- **a REST controller skeleton** for every area that has use cases, `src/controller/<area>.ts`, which already calls its use cases; the open questions of the HTTP boundary sit there as `TechDebt` (DEV-17).
+- **a REST controller skeleton** for every area that has use cases, `src/controller/<area>.ts`, which already calls its use cases; the open questions of the HTTP boundary sit there as `Gap` labels (DEV-17).
 
 The area files and controllers are in the code, so nothing is archived. The working draft is not handed over.
 

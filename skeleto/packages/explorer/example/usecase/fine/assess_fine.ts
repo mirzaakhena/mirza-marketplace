@@ -25,7 +25,7 @@ export function implAssessFine(findLoan: FindLoan, saveFine: SaveFine): AssessFi
     const lateDays = Math.ceil((loan.returnedAt.getTime() - loan.dueAt.getTime()) / (24 * 3600 * 1000));
     // Step: Yang dikembalikan tepat waktu tidak didenda
     if (lateDays <= 0) throw new Error(`loan ${loanId} was returned on time`);
-    // TechDebt Shortcut: tarif denda tetap Rp1.000 per hari untuk semua buku.
+    // TechDebt Shortcut MS-261204000001: tarif denda tetap Rp1.000 per hari untuk semua buku.
     const fine = { id: fineId, loanId, memberId: loan.memberId, amount: lateDays * 1000, issuedAt: now };
     // Step: Simpan denda
     await saveFine(ctx, fine);

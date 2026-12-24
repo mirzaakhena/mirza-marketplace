@@ -84,11 +84,13 @@ export type ValueType = Titled & { name: string; file: string; members: Member[]
 /** A top-level function that is not a component: logic a use case may call. `module` is the title of the entity in its file, or the file name. */
 export type DomainFunction = Titled & { name: string; file: string; module: string; isEntity: boolean };
 
-/** A comment marker. A `Decision` is `<id> (<origin>): <question> => <decision>`. A `TechDebt` is a `Gap` (`<id>: question`), `Planned` (`Planned <layer>: reason`) or `Shortcut` (`Shortcut: reason`). */
+/** A comment marker. A `Decision` is `<id> (<origin>): <question> => <decision>`. A `Gap` is `<id>: question`; a `TechDebt` is `Planned` (`Planned <layer>: reason`) or `Shortcut` (`Shortcut <milestone>: reason`). */
 export type CommentMarker = {
   kind: "Gap" | "Planned" | "Shortcut" | "Decision" | "Assumption" | "Recommendation" | "Step" | "Malformed";
   id?: string;
   layer?: string;
+  /** Of a `Shortcut`: the milestone it is due at. */
+  milestone?: string;
   /** Of a `Decision`: what it came from (`TechDebt`, `Assumption` or `Recommendation`, as written); `text` is then that question or statement. */
   origin?: string;
   /** Of a `Decision`: the answer after `=>`; absent when the comment has no `=>`. */

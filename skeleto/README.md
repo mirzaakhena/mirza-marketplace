@@ -225,7 +225,7 @@ import type { LockWarehouses, SaveWarehouses } from "../warehouse.js";
 /**
  * Locks and reads warehouses in the store
  *
- * @Gateway {"kind": "read"}
+ * @Gateway {"system": "Warehouse store", "kind": "write"}
  */
 export function implLockWarehouses(database: Database): LockWarehouses {
   return async (ctx, ids) => {
@@ -244,7 +244,7 @@ export function implLockWarehouses(database: Database): LockWarehouses {
 /**
  * Writes warehouses to the store
  *
- * @Gateway {"kind": "write"}
+ * @Gateway {"system": "Warehouse store", "kind": "write"}
  */
 export function implSaveWarehouses(database: Database): SaveWarehouses {
   return async (ctx, warehouses) => {
@@ -265,7 +265,7 @@ import type { NotifyWarehouses } from "../warehouse.js";
 /**
  * Reports changed warehouses on the log
  *
- * @Gateway {"kind": "effect"}
+ * @Gateway {"system": "Notification log", "kind": "effect"}
  */
 export function implNotifyWarehouses(logger: Logger): NotifyWarehouses {
   return async (ctx, warehouses) => {
@@ -361,7 +361,13 @@ export function implTransactionWrapper(connection: Connection, logger: Logger): 
         delete ctx.data.afterCommit;
       }
       // Effects run only once the change is stored; on a rollback they are dropped with the rest of the context.
-      for (const effect of afterCommit) await effect();
+      for (const effect of afterCommit) {
+        try {
+          await effect();
+        } catch (error) {
+          logger(`effect failed: ${error}`);
+        }
+      }
       return result;
     };
   };

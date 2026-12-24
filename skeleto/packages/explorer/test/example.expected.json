@@ -2430,6 +2430,7 @@
     },
     {
       "kind": "Shortcut",
+      "milestone": "MS-261204000001",
       "text": "tarif denda tetap Rp1.000 per hari untuk semua buku.",
       "file": "usecase/fine/assess_fine.ts",
       "line": 28,
@@ -2576,7 +2577,7 @@
     {
       "kind": "Decision",
       "id": "N7FR0Z",
-      "origin": "TechDebt",
+      "origin": "Gap",
       "text": "Bolehkah buku yang sedang dipinjam diajukan peminjamannya?",
       "decision": "Tidak bisa diajukan; anggota menunggu sampai buku dikembalikan. Diputuskan pemilik 2026-12-01.",
       "file": "usecase/loan/request_loan.ts",

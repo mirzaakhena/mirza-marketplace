@@ -22,7 +22,7 @@ export function implRequestLoan(findBook: FindBook, loansOfBook: LoansOfBook, sa
     const book = await findBook(ctx, bookId);
     // Step: Buku harus terdaftar
     if (book === undefined) throw new Error(`book ${bookId} does not exist`);
-    // Decision N7FR0Z (TechDebt): Bolehkah buku yang sedang dipinjam diajukan peminjamannya? => Tidak bisa diajukan; anggota menunggu sampai buku dikembalikan. Diputuskan pemilik 2026-12-01.
+    // Decision N7FR0Z (Gap): Bolehkah buku yang sedang dipinjam diajukan peminjamannya? => Tidak bisa diajukan; anggota menunggu sampai buku dikembalikan. Diputuskan pemilik 2026-12-01.
     // Step: Buku yang sedang dipinjam tidak bisa diajukan
     if (bookAvailabilityOf(book, await loansOfBook(ctx, bookId)) === "OnLoan") throw new Error(`book ${bookId} is on loan`);
     // Assumption 6DFXYT: Waktu pengajuan diambil dari isi permintaan (Request), bukan dari konteks, karena use case hanya meneruskan konteks dan tidak membacanya (aturan UC-11). Mohon pemilik mengonfirmasi bahwa pemanggil memang boleh menentukan waktu pengajuan.

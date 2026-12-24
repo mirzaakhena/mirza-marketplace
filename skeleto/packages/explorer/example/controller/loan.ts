@@ -31,7 +31,7 @@ export function mountLoan(router: Router, requestLoan: RequestLoan, approveLoan:
     path: "/loan/approve-loan",
     useCase: approveLoan,
     request: (http) => {
-      // TechDebt 19GEX1: Which user may approve a loan, and how does the controller learn who is calling? The prototype has no login.
+      // Gap 19GEX1: Which user may approve a loan, and how does the controller learn who is calling? The prototype has no login.
       if (typeof http.body?.loanId !== "string" || typeof http.body?.now !== "string") throw new BusinessError("validation", "loanId and now are required");
       return { loanId: http.body.loanId, now: http.body.now };
     },

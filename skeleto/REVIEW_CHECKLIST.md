@@ -159,7 +159,7 @@ Aturan di [docs/teknis/wrapper.md](docs/teknis/wrapper.md).
 | WRP-1 | Satu wrapper per penanda yang dibacanya, dinamai menurut penanda itu, dan langkah pertamanya mengembalikan handler apa adanya kalau penandanya tidak ada | Wajib | Reviewer |
 | WRP-2 | Wrapper transaksi membuka transaksi dan menyimpannya di context | Wajib | Reviewer |
 | WRP-3 | Transaksi yang sudah ada di context diikuti, tidak pernah digandakan | Wajib | Reviewer |
-| WRP-4 | Wrapper transaksi menjalankan efek yang diantrekan hanya setelah commit berhasil | Wajib | Reviewer |
+| WRP-4 | Wrapper transaksi menjalankan efek yang diantrekan hanya setelah commit berhasil | Wajib | Reviewer: efek yang gagal dicatat, tidak menggagalkan panggilan, dan tidak menghentikan efek berikutnya |
 | WRP-5 | Urutan lapisan wrapper adalah urutan penulisannya | Wajib | Mesin: Skeleto, saat startup |
 | WRP-7 | Wrapper yang urutannya penting ditulis di satu berkas | Wajib | Reviewer |
 
@@ -186,7 +186,7 @@ Aturan di [docs/proses/tahap-depan.md](docs/proses/tahap-depan.md).
 | DEV-5 | Tulis klasifikasi area di berkas area, di kode | Wajib | Reviewer: setiap folder area di `src/usecase/` punya berkas area bernama sama dengan foldernya, berisi judul, alasan, dan `@Area` berkelas Core, Supporting, atau Generic (explorer `check` menjaga bentuknya) |
 | DEV-6 | Catat di `docs/GLOSSARY.md` hanya arti bisnis istilah yang tidak jelas dari kode | Wajib | Reviewer: `docs/GLOSSARY.md` ada, dan tidak mendaftar nama entity, use case, gateway, atau area |
 | DEV-16 | Prototipe di luar Skeleto, dengan batasan minimal agar entity dan use case bisa disimpulkan | Wajib | Reviewer: selama prototipe menjadi sumber penyimpulan entity dan use case, ia ada di repo aplikasi, bukan di `docs/arsip/`, dengan lapis repository dan satu metode satu use case; prototipe yang dijawab dibuang boleh sudah dihapus setelah pemilik memutuskan kerangkanya; kalau diteruskan, repository dummy dan repository API adalah dua implementasi satu antarmuka sampai integrasi selesai, dan sesudahnya dummy tidak ada lagi |
-| DEV-17 | Batas HTTP ditulis sebagai kerangka controller, bukan dokumen kontrak API | Wajib | Reviewer: setiap area yang punya use case punya `src/controller/<area>.ts` yang memanggil use case-nya, pertanyaan terbuka batas HTTP ada di sana sebagai `TechDebt` atau `Decision`, dan tidak ada dokumen kontrak API |
+| DEV-17 | Batas HTTP ditulis sebagai kerangka controller, bukan dokumen kontrak API | Wajib | Reviewer: setiap area yang punya use case punya `src/controller/<area>.ts` yang memanggil use case-nya, pertanyaan terbuka batas HTTP ada di sana sebagai `Gap` atau `Decision`, dan tidak ada dokumen kontrak API |
 | DEV-18 | Titik jenuh: setiap layar dan setiap aksinya disepakati | Wajib | Proses |
 | DEV-25 | Di awal prototipe, pemilik memutuskan apakah kodenya diteruskan menjadi aplikasi, dan jawabannya ditulis di `CLAUDE.md` aplikasi | Wajib | Reviewer: `CLAUDE.md` di akar repo aplikasi menyatakan apakah kode prototipe diteruskan, dengan pemilik dan tanggalnya; tanpa kalimat itu, prototipe dianggap belum diputuskan dan itu temuan. Kalau jawabannya dibuang, DEV-26 sampai DEV-31 tidak diperiksa |
 | DEV-26 | Prototipe yang diteruskan terbagi empat tempat: layar, kontrak, dummy, dan API | Wajib | Reviewer: setiap berkas prototipe berada di layar, kontrak, dummy, atau API, selain titik perakitan dan tes penjaga impor; data contoh dan logika tiruan hanya ada di satu folder dummy; tidak ada tipe, formatter, kalimat layar, atau pembantu layar yang masih dipakai di luar dummy tetapi tinggal di folder dummy |
@@ -205,14 +205,14 @@ Aturan di [docs/proses/pengembangan.md](docs/proses/pengembangan.md).
 | DEV-7 | Rancang hanya area Core lebih dulu: use case-nya, entity dasarnya, dan alurnya | Wajib | Proses |
 | DEV-8 | Kebutuhan Core dari area lain ditangani dengan salah satu dari tiga cara, dan setiap cara dicatat | Wajib | Proses |
 | DEV-9 | Rancangan Core hidup di kode, bukan di dokumen | Wajib | Reviewer: tidak ada dokumen yang mendaftar use case, entity, gateway, stub, anggapan, atau penyederhanaan |
-| DEV-10 | Kondisi yang belum dijawab pemilik ditulis sebagai celah di kode, bukan dikarang sebagai cabang | Wajib | Reviewer: tidak ada berkas peta atau daftar celah di luar kode, dan setiap kondisi yang hanya diduga ada sebagai penanda `TechDebt` |
+| DEV-10 | Kondisi yang belum dijawab pemilik ditulis sebagai celah di kode, bukan dikarang sebagai cabang | Wajib | Reviewer: tidak ada berkas peta atau daftar celah di luar kode, dan setiap kondisi yang hanya diduga ada sebagai label `Gap` |
 | DEV-11 | Tulis kode hanya setelah titik jenuh, dan tulis Core lebih dulu, sampai tuntas, sebelum lapis lain | Wajib | Proses |
 | DEV-13 | Di dalam satu area, kerja berputar satu use case setiap kali, dan satu area dikerjakan satu sesi AI pada satu waktu | Wajib | Proses |
-| DEV-14 | Kerangka Core dan Core selesai | Wajib | Reviewer: setiap celah punya penanda `TechDebt` atau sudah menjadi `Decision` di kode, dan setiap cabang punya tes |
+| DEV-14 | Kerangka Core dan Core selesai | Wajib | Reviewer: setiap celah punya label `Gap` atau sudah menjadi `Decision` di kode, dan setiap cabang punya tes |
 | DEV-19 | Kerangka kode ditulis dengan dokumentasi inline, walaupun isinya masih kosong | Wajib | Reviewer: explorer `check` menolak kerangka use case tanpa `Planned` (UTG-5); reviewer memeriksa bahwa setiap kerangka use case punya JSDoc dan bertanda `Planned` |
 | DEV-20 | Hasil wawancara dan klasifikasi ditulis dulu sebagai draft plaintext, yang diarsipkan ke `docs/arsip/` setelah isinya yang tidak punya rumah dipindahkan | Wajib | Reviewer: draft plaintext hasil wawancara dan klasifikasi ada di `docs/arsip/`, dan isinya yang tidak punya rumah di kode ada di berkas area atau `docs/GLOSSARY.md` |
 | DEV-22 | Use case dikerjakan menurut fase: Core query, Core command, Supporting query, Supporting command, lalu Generic query dan Generic command | Wajib | Proses; reviewer: kerangka use case yang mengubah data bertanda `@Transaction` dengan bukti prototipe; mesin: `check` memberi peringatan untuk `@Transaction` pada use case yang hanya memanggil gateway `read` |
-| DEV-23 | Bentuk implementasi gateway ditanyakan sekali kepada pemilik | Wajib | Reviewer: celah `// TechDebt` bentuk implementasi, atau `// Decision <id> (TechDebt)` setelah dijawab, ada di `src/config.ts` |
+| DEV-23 | Bentuk implementasi gateway ditanyakan sekali kepada pemilik | Wajib | Reviewer: celah `// Gap` bentuk implementasi, atau `// Decision <id> (Gap)` setelah dijawab, ada di `src/config.ts` |
 | DEV-24 | Aturan yang hanya berlaku untuk satu aplikasi ditulis di `CLAUDE.md` aplikasi itu, bukan di rangkaian aturan Skeleto | Wajib | Reviewer: aturan khusus aplikasi yang dipakai di tinjauan atau di catatan perubahan ada di `CLAUDE.md` di akar repo aplikasi |
 | DEV-32 | Hal yang dipakai bersama oleh beberapa area punya satu pemilik pada satu waktu | Wajib | Reviewer: tidak ada field atau entity berarti sama dengan nama berbeda (cari di kode dan `docs/GLOSSARY.md`), dan perubahan pada hal bersama dibuat oleh sesi area asalnya atau ditulis sebagai `// Recommendation <id>` |
 
