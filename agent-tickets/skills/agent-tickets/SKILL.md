@@ -91,7 +91,7 @@ memory.
 | `START <id>` | `agt start <id>`; `next` then says `WORK` |
 | `DOD <id> <how>` | Dispatch a worker for the DoD stage. `reuse X from T (ctx 87k, idle 12m)`: send the job to X, an idle worker of the related ticket T, under its token maximum. `related worker X is busy` (or `goes to <id> now`): wait for X, or a new worker if speed matters more (the ticket blocks others, or the owner waits for it). `new model=<m> \| idle: X [<id> <part>, ...] 51k, ...`: no related worker is free (`51k` is its context in tokens; `51k cold` means idle past `cache_safe_idle_minutes`, its prompt cache is gone and a resume writes the context again); you choose: reuse X when it served the same business part (the rule-code prefix or title shows it), else a new worker. `agt workers` lists every worker, what it served and its context |
 | `RETIRE <role> <agent>` | That agent is over its role's token maximum (`worker_context_max`, ...), or its prompt cache is cold (idle past `cache_safe_idle_minutes`) and it holds more than `cold_retire_min_tokens`: its line says `new`; for a reviewer record with `--retire` |
-| `HANDOFF-SOON` / `HANDOFF-NOW` | Your own context is past `foreman_context_soft` / `foreman_context_hard` (first lines of `agt next`). Start nothing new, wait for the agents at work, then hand over (below): `agt handoff` only with `AGT_HANDOFF=1` and `$TMUX_PANE`, else give the message to the owner for a fresh session. Never stop an agent at work |
+| `HANDOFF-SOON` / `HANDOFF-NOW` | Your own context is past `foreman_context_soft` / `foreman_context_hard` (first lines of `agt next`). Dispatch only what `next` still lists (below), wait for the agents at work, then hand over: `agt handoff` only with `AGT_HANDOFF=1` and `$TMUX_PANE`, else give the message to the owner for a fresh session. Never stop an agent at work |
 | `MODEL-MISMATCH <role> <agent>` | The agent (named by a line of the output) ran on another model than was meant (the model named at its launch, else `models.<role>`); for `foreman`, the owner's session runs on another model than `models.foreman`: say so to the owner, only they change it |
 | `NOTE ...` | A settings.json remark (an old key); tell the owner once |
 | `FULLTESTS <ms>` | The landing that reached `<ms>` could not run its full tests (no `full_test_command`, a run cut short): fix the setting if needed, then `agt fulltest <ms>` (in the background; it is long) |
@@ -157,8 +157,14 @@ side within `max_parallel`.
   adds to your context is a message and a report, 1-3k); close to the hard
   limit, or when the worker has hardly started (under about 60k), hand off
   first and let the new foreman send a new worker from `agt brief` and the
-  worktree. `HANDOFF-SOON`: start nothing new; let the agents at work finish and
-  handle their reports. With no `WAIT` line left, write the handoff message
+  worktree. `HANDOFF-SOON`: you are going home. `next` lists only what still
+  fits in this shift, and you dispatch only that: the DoD of next `todo`
+  tickets while a worker still has an `in_progress` ticket (and the rounds
+  that finish a DoD already begun), a split, a land sent back. Work reviews,
+  rejected work and `START` wait for the next session; so does a land-back fix
+  that turns out to need complex logic. `HANDOFF-NOW`: dispatch nothing. Let
+  the agents at work finish and handle their reports. With no `WAIT` line left
+  and no analyst job open, write the handoff message
   and run `agt handoff` (message as the argument, or on stdin for long text),
   then END YOUR TURN right after `agt handoff` prints its line: a job in tmux clears this pane and starts the
   new session, which runs `agt handoff read`. The old conversation is gone,

@@ -177,7 +177,7 @@ ticket log, pemeriksaan label).
 | AGT-F16 | Banyak tiket masuk main sejak full tests terakhir yang hijau | Menawarkan full tests ke owner, dengan menyebut jumlahnya | TEST-9 |
 | AGT-F17 | Error di full tests | Meminta analyst menulis tiket bug | TEST-10 |
 | AGT-F18 | Akan memakai lagi seorang subagent | Memeriksa konteksnya dan jeda sejak request terakhirnya; di atas context limit, atau dingin dan besar, subagent itu retire | AGT-45, AGT-45b |
-| AGT-F24 | `agt next` menyebut konteks foreman sendiri di atas batas lunak atau keras | Tidak mengambil tiket baru, menunggu agent yang bekerja selesai, menulis handoff, menjalankan `agt handoff` (sesi baru di pane yang sama; hanya bila sesi dimulai owner dengan `AGT_HANDOFF=1`, mis. `agt foreman`; selain itu pesan diberikan ke owner), lalu mengakhiri turn | AGT-45a, AGT-45c sampai AGT-45f |
+| AGT-F24 | `agt next` menyebut konteks foreman sendiri di atas batas lunak atau keras | Tidak mengambil tiket baru (yang masih boleh diutus: AGT-45g), menunggu agent yang bekerja selesai, menulis handoff, menjalankan `agt handoff` (sesi baru di pane yang sama; hanya bila sesi dimulai owner dengan `AGT_HANDOFF=1`, mis. `agt foreman`; selain itu pesan diberikan ke owner), lalu mengakhiri turn | AGT-45a, AGT-45c sampai AGT-45g |
 | AGT-F19 | Worker berputar di kegagalan yang sama dua atau tiga kali | Mengutus worker baru, kecuali setelah dua penolakan atau dua timeout tes, yang diputuskan owner | AGT-44, TEST-15 |
 | AGT-F20 | Ada pertanyaan yang belum dijawab owner | Menutup setiap pesan dengan reminder satu baris yang menyebut id butir yang menahan pekerjaan | OWN-14, OWN-20 |
 | AGT-F22 | Analyst menulis tiket ke `backlog` dari permintaan owner yang tidak menyebut milestone | Menawarkan milestone ke owner sekali per permintaan, dengan sarannya (permintaan besar: rencana milestone-nya), juga bila owner berkata "langsung kerjakan saja"; owner memilih: meminta analyst memasukkan tiketnya ke `todo`; owner belum tahu atau tidak menjawab: tiket tetap di `backlog` | MIL-8, LIFE-T2 |
@@ -389,7 +389,8 @@ belajar dari nol.
   dari transkrip sesi foreman. Di atas batas lunak ia tidak mengambil tiket
   baru, menunggu agent yang bekerja selesai dan menangani laporannya, lalu
   menulis handoff dan menyerahkannya ke dirinya sendiri lewat `agt handoff`
-  (AGT-45c); di atas batas keras peringatannya mendesak. Agent yang sedang bekerja tidak pernah
+  (AGT-45c); di atas batas keras peringatannya mendesak. Yang masih boleh
+  diutus sebelum handoff diatur AGT-45g. Agent yang sedang bekerja tidak pernah
   dihentikan paksa. Setelah batas lunak terlewati, barisnya juga menyebut
   laju pertumbuhan konteks per turn (rata-rata 20 turn terakhir di transkrip)
   dan perkiraan sisa turn sampai `foreman_context_hard`; tanpa perkiraan bila
@@ -398,6 +399,30 @@ belajar dari nol.
   Sesudah `/compact` foreman dianggap belum terukur (tanpa kata apa-apa)
   sampai ada turn assistant baru, dan perkiraan hanya menghitung turn
   sesudah penanda compaction terakhir.
+- **AGT-45g.** Di atas batas lunak, `agt next` hanya menyebut yang masih boleh
+  diutus sebelum handoff:
+  - DoD stage (worker dan reviewer DoD) tiket `todo` berikutnya, di dalam batas
+    jumlah pekerjaan bersamaan, selagi masih ada worker yang mengerjakan tiket
+    `in_progress`, dan bukan tiket yang `related` dengan tiket `in_progress`
+    atau `review` (DoD-nya ditulis terhadap main yang belum berisi pekerjaan
+    itu). DoD yang sudah dimulai sesi ini diselesaikan, kecuali jawaban owner
+    yang datang sesudah tidak ada lagi tiket `in_progress` yang ditunggu.
+  - Pemecahan tiket yang terlalu besar (LIFE-T6).
+  - Land yang dikembalikan (LIFE-T20): perbaikan worker dan review-nya sampai
+    land. Bila perbaikannya ternyata butuh logic yang rumit, itu untuk sesi
+    berikutnya.
+
+  `START`, review hasil kerja, dan pekerjaan yang ditolak reviewer menunggu
+  sesi berikutnya. Di atas batas keras tidak ada DoD, `WORK`, atau `REVIEW`
+  yang diutus. Handoff dijalankan sesudah tidak ada agent yang bekerja;
+  pertanyaan yang menunggu owner tidak menahannya.
+
+  **Alasan.** Menunggu worker selesai bukan alasan membiarkan slot kosong, dan
+  DoD yang sudah disepakati tersimpan di tiket, sehingga sesi berikutnya
+  tinggal mengerjakan. Tetapi foreman "sudah mau pulang": yang bisa membuka
+  putaran baru tidak diambil. Review hasil kerja yang "ringan" menurut
+  penilaian foreman juga ditawarkan dan ditolak owner; pengecualiannya hanya
+  yang dikenali alat (2026-12-25).
 - **AGT-45b.** Subagent yang jeda sejak request terakhirnya melewati
   `cache_safe_idle_minutes` (cache prompt subagent hidup 5 menit, terukur
   2026-12-21; cache foreman satu jam) retire bila

@@ -2,7 +2,7 @@
 // foreman's reaction table (AGT-F*) the tool can see on the board.
 import * as B from './board.mjs';
 import { refOf } from './questions.mjs';
-import { stateOf, pausedBoard, active, landQueue, blockers, cancelledBlockers, debtOwed, reviewStage, workMode, nextOrder } from './state.mjs';
+import { stateOf, pausedBoard, active, landQueue, blockers, cancelledBlockers, debtOwed, reviewStage, workMode, nextOrder, dodMode } from './state.mjs';
 import { measure, measureForeman, growthText, ctxText, tok } from './context.mjs';
 import { workerIndex, ticketTag, ctxOf, isFree, foreignSession, currentSession } from './cmd-workers.mjs';
 import { lessonLines, sinceGreen } from './cmd-board.mjs';
@@ -116,6 +116,25 @@ export function nextLines(board, who = {}) {
   };
   const sorted = [...tickets].sort(nextOrder(tickets));
 
+  // AGT-45g: over its context limit the foreman is going home: agt next
+  // holds back what would give it another shift. Over the soft limit, DoD
+  // work fills the free room while a worker still has an in_progress ticket,
+  // and a land sent back is finished; over the hard limit, nothing goes out.
+  const fm = process.env.AGT_ROLE ? null : measureForeman(board, who);
+  const over = fm && fm.level !== 'ok' ? fm.level : null;
+  const awaited = tickets.some((t) => t.status === 'in_progress' && st.get(t.id).actor === 'worker' && st.get(t.id).working);
+  const unlanded = new Set(tickets.filter((t) => t.status !== 'todo').map((t) => t.id));
+  const dodGoesOn = (t, s) => {
+    if (!over) return true;
+    if (over === 'hard') return false;
+    // A DoD this session began is finished, but an owner's answer that comes
+    // after the last in_progress ticket does not start a new round.
+    if (s.worker && !foreignSession(s.agentSession.worker, session) && (awaited || dodMode(board, t, s) !== 'answered')) return true;
+    // A new one is written against main: not beside work that is not in it yet.
+    return awaited && ![...related(t)].some((id) => unlanded.has(id));
+  };
+  const landBackGoesOn = (on) => !over || (over === 'soft' && on);
+
   // AGT-F7..F10: owner items first; the blocking ones lead (OWN-8). A
   // re-examined ticket waits for the owner wherever it stands (AGT-F21).
   const backlog = B.loadAll(board, ['backlog']);
@@ -151,6 +170,10 @@ export function nextLines(board, who = {}) {
     // AGT-44: a worker going round the same failure is replaced, even while
     // it is still at work on it.
     if (t.status === 'in_progress' && s.stuck && !s.ownerWait) {
+      if (over) {
+        if (s.working) waits.push(`WAIT ${t.id} worker ${s.worker} (stuck: ${s.failedSubmits} failed submits in a row; stop it or let it report, a new worker is the next session's)`);
+        continue;
+      }
       lines.push(`STUCK ${t.id} worker ${s.worker || '-'}: ${s.failedSubmits} failed submits in a row${s.sameFailure ? ' on the same failing tests' : ''}; when it reports (or stop it), dispatch a new worker and record it (AGT-44)`);
       continue;
     }
@@ -161,6 +184,7 @@ export function nextLines(board, who = {}) {
     if (s.actor === 'reviewer') {
       // AGT-38: one reviewer per ticket, the same one every round.
       const rs = reviewStage(board, t, s);
+      if (t.status === 'todo' ? !dodGoesOn(t, s) : !landBackGoesOn(s.afterLandBack && !s.raised)) continue;
       const stage = rs.stage === 'dod' ? 'dod'
         : rs.stage === 'dod-amended' ? 'dod amended: judge the amended DoD against the Request'
           : rs.stage === 'raised' ? 'raised: judge DoD and result together'
@@ -168,6 +192,7 @@ export function nextLines(board, who = {}) {
               : backStage(rs);
       lines.push(`REVIEW ${t.id} ${stage} ${assign(s.reviewer, 'reviewer')}`);
     } else if (s.actor === 'worker' && t.status === 'in_progress') {
+      if (!landBackGoesOn(workMode(board, t, s).mode === 'land-back')) continue;
       const taken = suggested.has(s.worker) && suggested.get(s.worker) !== t.id;
       const elsewhere = s.worker && (taken ? suggested.get(s.worker) : busyOn(s.worker));
       let how = elsewhere ? null : assign(s.worker, 'worker', t.id);
@@ -190,13 +215,14 @@ export function nextLines(board, who = {}) {
   // AGT-F4, AGT-F3 within max_parallel (AGT-11, LIFE-2).
   let cap = lim - active(board, tickets).length;
   for (const t of sorted.filter((x) => st.get(x.id).actor === 'start' && !blockers(board, x).length)) {
-    if (cap <= 0) break;
+    if (cap <= 0 || over) break;
     lines.push(`START ${t.id}`);
     cap--;
   }
   for (const t of sorted.filter((x) => x.status === 'todo' && st.get(x.id).actor === 'worker' && !st.get(x.id).working)) {
     if (cap <= 0) break;
     const s = st.get(t.id);
+    if (!dodGoesOn(t, s)) continue;
     let how = assign(s.worker, 'worker', t.id);
     let idle = null;
     if (how.startsWith('new')) ({ how, idle } = newWorker(t, how));
@@ -232,14 +258,16 @@ export function nextLines(board, who = {}) {
   // §125: the foreman's own context, the model each measured agent ran on,
   // and settings notes: first lines, whatever else the board says.
   const head = [];
-  const fm = process.env.AGT_ROLE ? null : measureForeman(board, who);
-  if (fm && fm.level !== 'ok') {
+  if (over) {
     // The handoff goes to the foreman's own tmux pane (agt handoff), only in a session the owner started with AGT_HANDOFF=1; otherwise the owner gets the message.
     const opted = process.env.TMUX_PANE && process.env.AGT_HANDOFF === '1';
     const send = opted
       ? 'write the handoff message (what you know, what is in flight, what to do next; never name agent ids as reusable: agents of this session cannot be resumed after the clear, the new session dispatches fresh ones from the board; `agt status` and `agt next` are on disk for the new session) and run `agt handoff` with it (a heredoc), then end your turn at once: a job clears this session and the new one reads the message'
       : 'write the handoff message (what you know, what is in flight, what to do next; never name agent ids as reusable: agents of this session cannot be resumed in a fresh one, it dispatches new ones from the board) and hand it to the owner for a fresh session: agt handoff is not available here (it needs AGT_HANDOFF=1 and a tmux pane)';
-    const how = `start nothing new (no START, DOD, WORK or REVIEW dispatch); let the agents at work finish and handle their reports; when no WAIT line is left, ${send}`;
+    const what = over === 'soft'
+      ? 'start nothing new but the lines below (no START; the DoD of next todo tickets, a split, a land sent back; work reviews and rejected work are the next session\'s, and so is a land-back fix that turns out to need complex logic)'
+      : 'start nothing new (no START, DOD, WORK or REVIEW dispatch)';
+    const how = `${what}; let the agents at work finish and handle their reports; when no WAIT line is left and the analyst, if briefed, has reported, ${send}`;
     const gt = growthText(fm);
     head.push(fm.level === 'hard'
       ? `HANDOFF-NOW foreman context ${tok(fm.tokens)} tokens is over foreman_context_hard ${tok(fm.hard)}${gt ? ` (${gt})` : ''}: overdue. ${how}. Never stop an agent at work`
@@ -261,7 +289,7 @@ export function nextLines(board, who = {}) {
       ...head, ...lines.filter((l) => l.startsWith('OWNER ')), ...waits];
   }
   const acting = lines.filter((l) => !/^(OFFER-FULLTESTS|LESSONS-FULL)/.test(l));
-  return [...head, ...lines, ...waits, acting.length ? null : waits.length ? 'BUSY' : 'IDLE'].filter(Boolean);
+  return [...head, ...lines, ...waits, acting.length ? null : waits.length ? 'BUSY' : over ? null : 'IDLE'].filter(Boolean);
 }
 
 // The review round after land sent a ticket back and it was resubmitted:

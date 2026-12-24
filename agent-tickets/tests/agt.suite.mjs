@@ -935,12 +935,22 @@ test('LIFE-T20: a land conflict or red tests send the ticket back to the same wo
   assert.match(o.out, new RegExp(`BACK ${b} conflict with main in app.txt: its worker w1 merges main`));
   assert.equal(phase(r, b), 'in_progress land-back');
   assert.match(r.k('next').out, new RegExp(`WORK ${b} resume w1 land sent it back`));
+  const home = path.join(CLAUDE, 'projects', '-x-fore');
+  fs.mkdirSync(home, { recursive: true });
+  const over = (n) => {
+    fs.writeFileSync(path.join(home, 'sess-home-2.jsonl'), JSON.stringify({ type: 'assistant', message: { role: 'assistant', model: 'claude-sonnet-5-5', usage: { input_tokens: 10, cache_read_input_tokens: n, output_tokens: 1 } } }) + '\n');
+    return r.k('next', { env: { CLAUDE_CODE_SESSION_ID: 'sess-home-2' } }).out;
+  };
+  assert.match(over(160000), new RegExp(`^WORK ${b} .*land sent it back`, 'm'));
+  assert.doesNotMatch(over(260000), /^WORK /m);
   // the worker merges main itself, resolves, and submits again: a new review round
   sh(wtb, 'git', ['merge', 'main']);
   commit(wtb, 'app.txt', 'one\nAAA\nBBB\n');
   assert.match(r.k('submit', b, W).out, /REVIEW/);
   assert.match(r.k('next').out, new RegExp(`REVIEW ${b} land-back round 2 since [0-9a-f]{7}: judge only the merge since then resume r1`));
   assert.equal(phase(r, b), 'review land-back-review');
+  assert.match(over(160000), new RegExp(`^REVIEW ${b} land-back `, 'm'));
+  assert.doesNotMatch(over(260000), /^REVIEW /m);
   r.k('verdict', b, 'pass', '--note', 'ok', R);
   assert.match(r.k('land').out, /LANDED/);
   assert.doesNotMatch(r.k('next').out, /land-back/);
@@ -1409,7 +1419,7 @@ test('§125: next tells the foreman to hand over past foreman_context_soft and _
   assert.match(o, /^HANDOFF-SOON foreman context 160k tokens is over foreman_context_soft 150k \(hard 250k\): start nothing new .* hand it to the owner for a fresh session: agt handoff is not available here \(it needs AGT_HANDOFF=1 and a tmux pane\)$/m);
   assert.equal(o.split('\n')[0].startsWith('HANDOFF-SOON'), true);
   // the wording depends on the owner's opt-in (AGT_HANDOFF=1) and a tmux pane
-  assert.match(next({ AGT_HANDOFF: '1', TMUX_PANE: '%1' }), /when no WAIT line is left, write the handoff message \(.*\) and run `agt handoff` with it \(a heredoc\), then end your turn at once: a job clears this session and the new one reads the message$/m);
+  assert.match(next({ AGT_HANDOFF: '1', TMUX_PANE: '%1' }), /when no WAIT line is left and the analyst, if briefed, has reported, write the handoff message \(.*\) and run `agt handoff` with it \(a heredoc\), then end your turn at once: a job clears this session and the new one reads the message$/m);
   assert.match(next({ AGT_HANDOFF: '1', TMUX_PANE: '%1' }), /never name agent ids as reusable: agents of this session cannot be resumed after the clear, the new session dispatches fresh ones from the board/);
   assert.match(next(), /never name agent ids as reusable: agents of this session cannot be resumed in a fresh one, it dispatches new ones from the board\) and hand it/);
   for (const env of [{ TMUX_PANE: '%1' }, { AGT_HANDOFF: '1' }]) assert.match(next(env), /hand it to the owner for a fresh session: agt handoff is not available here/m);
@@ -1422,6 +1432,50 @@ test('§125: next tells the foreman to hand over past foreman_context_soft and _
   assert.doesNotMatch(r.k('next', { role: 'worker', agent: 'wfore', env: { CLAUDE_CODE_SESSION_ID: 'sess-foreman-1' } }).out, /HANDOFF/);
   // no transcript found: nothing is said
   assert.doesNotMatch(r.k('next', { env: { CLAUDE_CODE_SESSION_ID: 'nobody-here' } }).out, /HANDOFF/);
+});
+
+test('AGT-45g: over the soft limit only DoD work beside a working in_progress ticket goes out; START and work reviews are held; over hard nothing', () => {
+  const r = repo({ max_parallel: 6 });
+  const dir = path.join(CLAUDE, 'projects', '-x-fore');
+  fs.mkdirSync(dir, { recursive: true });
+  const f = path.join(dir, 'sess-home-1.jsonl');
+  const at = (n) => fs.writeFileSync(f, JSON.stringify({ type: 'assistant', message: { role: 'assistant', model: 'claude-sonnet-5-5', usage: { input_tokens: 10, cache_read_input_tokens: n, output_tokens: 1 } } }) + '\n');
+  const next = () => r.k('next', { env: { CLAUDE_CODE_SESSION_ID: 'sess-home-1' } }).out;
+  const busy = todo(r, 'Sibuk');
+  const wt = started(r, busy);
+  r.k('agent', busy, 'worker', 'w1');
+  const other = todo(r, 'Lain');
+  const near = todo(r, 'Dekat');
+  r.k('set', near, `related=${busy}`);
+  const rdy = todo(r, 'Siap');
+  ready(r, rdy, { worker: { role: 'worker', agent: 'w3' } });
+
+  at(100000);
+  let o = next();
+  for (const line of [`DOD ${other} `, `DOD ${near} `, `START ${rdy}`]) assert.match(o, new RegExp(`^${line}`, 'm'));
+  at(160000);
+  o = next();
+  assert.match(o, new RegExp(`^DOD ${other} `, 'm'));
+  assert.match(o, new RegExp(`^WAIT ${busy} worker w1`, 'm'));
+  assert.doesNotMatch(o, new RegExp(`^(DOD ${near}|START)`, 'm'));
+  at(260000);
+  assert.doesNotMatch(next(), /^(DOD|START|REVIEW|WORK) /m);
+
+  // a DoD begun beside it: its review goes out, also after the work is in
+  r.k('agent', other, 'worker', 'w2');
+  const p = r.k('propose', other, '--done-when', '- [ ] app.txt punya baris baru', '--out-of-scope', 'Tidak mengubah check.js', { role: 'worker', agent: 'w2' });
+  assert.equal(p.code, 0, p.out);
+  at(160000);
+  assert.match(next(), new RegExp(`^REVIEW ${other} dod `, 'm'));
+
+  commit(wt, 'app.txt', 'one\ntwo\nthree\nfour\n');
+  r.k('write', busy, 'Handoff', 'Baris empat ditambah.', W);
+  assert.match(r.k('submit', busy, '--tests', 'node --test t.test.mjs', W).out, /REVIEW/);
+  o = next();
+  assert.match(o, new RegExp(`^REVIEW ${other} dod `, 'm'));
+  assert.doesNotMatch(o, new RegExp(`^(REVIEW ${busy}|DOD ${near}|START|IDLE)`, 'm'));
+  at(100000);
+  assert.match(next(), new RegExp(`^REVIEW ${busy} work round 1`, 'm'));
 });
 
 test('§125: HANDOFF lines and agt context foreman state the growth per turn and the turns left, from the foreman\'s transcript', () => {
