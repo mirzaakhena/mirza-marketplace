@@ -2878,3 +2878,42 @@ test('2PQ7ZB: an agent recorded under another foreman session is new, not resume
   assert.equal(r.k('agent', t, 'reviewer', 'rvnew', '--session', 'S2', '--retire').code, 0);
   assert.match(next('S2'), new RegExp(`^WAIT ${t} reviewer rvnew`, 'm'));
 });
+
+test('AGT-56 pause note: the next worker reads it first; a replacement is told of the work; handing over clears it', () => {
+  const r = repo();
+  const id = todo(r);
+  r.k('agent', id, 'worker', 'w1');
+  const file = () => {
+    const dir = path.join(r.dir, '.agent-tickets');
+    const hit = fs.readdirSync(dir, { recursive: true }).find((f) => String(f).includes(id) && String(f).endsWith('.md'));
+    return fs.readFileSync(path.join(dir, String(hit)), 'utf8');
+  };
+  assert.doesNotMatch(file(), /## Pause note/, 'no empty section on a ticket');
+  r.k('pause', '--words', 'berhenti dulu');
+  const o = r.k('write', id, 'Pause note', 'Selesai: butir 1. Berikutnya: butir 2.', W);
+  assert.equal(o.code, 0, o.out);
+  r.k('resume', '--words', 'lanjut');
+  const b = r.k('brief', id, '--role', 'worker').out;
+  assert.match(b, /PAUSE NOTE[^\n]*\nSelesai: butir 1/);
+  assert.equal(b.match(/Selesai: butir 1/g).length, 1, 'printed once');
+});
+
+test('AGT-56 pause note in work: a worktree with work is pointed out; submit removes the note', () => {
+  const r = repo();
+  const id = todo(r);
+  const wt = started(r, id);
+  const brief = () => r.k('brief', id, '--role', 'worker').out;
+  assert.doesNotMatch(brief(), /already holds work|PAUSE NOTE/, 'a fresh worktree');
+  fs.writeFileSync(path.join(wt, 'app.txt'), 'one\ntwo\nthree\n');
+  fs.writeFileSync(path.join(wt, 'baru.txt'), 'x\n');
+  assert.match(brief(), /already holds work/, 'uncommitted changes');
+  fs.rmSync(path.join(wt, 'baru.txt'));
+  commit(wt, 'app.txt', 'one\ntwo\nthree\nfour\n');
+  assert.match(brief(), /already holds work/, 'commits');
+  r.k('write', id, 'Pause note', 'Berikutnya: submit.', W);
+  assert.match(brief(), /PAUSE NOTE/);
+  r.k('write', id, 'Handoff', 'Baris empat.', W);
+  const o = r.k('submit', id, '--tests', 'node --test t.test.mjs', W);
+  assert.equal(o.code, 0, o.out);
+  assert.doesNotMatch(r.k('show', id).out, /Pause note|Berikutnya: submit/);
+});

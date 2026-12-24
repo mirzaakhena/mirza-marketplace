@@ -281,6 +281,7 @@ export function submit(argv) {
     t = B.get(board, t.id);
     s = stateOf(board, t);
     if (s.amendOpen) seal(board, t, 'amend');
+    delete t.sections['Pause note']; // the job it spoke of is handed over (AGT-56)
     if (!s.reviewed) {
       // LIFE-T18, DOD-28: without a reviewer the tests decide, and the ticket is passed at once.
       t.fm.passed = true;

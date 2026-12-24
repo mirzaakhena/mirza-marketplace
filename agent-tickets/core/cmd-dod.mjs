@@ -487,6 +487,7 @@ export function propose(argv) {
     // TKT-5: Done when is lines to tick; Out of scope is the upper bound.
     if (!/^\s*[-*] \[[ xX]\] \S/m.test(T.section(t, 'Done when'))) die('Done when needs lines to tick: "- [ ] <condition, with its depth of proof>" (TKT-5, DOD-15)');
     if (!T.section(t, 'Out of scope')) die('Out of scope is empty: write what is deliberately not done (PRN-1)');
+    delete t.sections['Pause note']; // the job it spoke of is done (AGT-56)
     if (!s.reviewed) {
       // DOD-27: a light ticket's DoD holds as soon as it is written.
       B.log(board, t.id, 'propose', { light: true });

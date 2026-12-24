@@ -64,7 +64,7 @@ ticket log, pemeriksaan label).
 | subagent | Worker, reviewer, dan analyst | AGT-2 |
 | ticket | Satu berkas markdown yang memuat satu pekerjaan; satu-satunya satuan kerja | TKT-1 |
 | ticket contract | Bagian tiket yang menyatakan pekerjaannya: Title, Background, How to reproduce, Request, Done when, Out of scope | TKT-5 |
-| ticket record | Bagian tiket yang ditulis selama pengerjaan: Questions, Manual checks, Handoff, Review | TKT-11 |
+| ticket record | Bagian tiket yang ditulis selama pengerjaan: Questions, Manual checks, Handoff, Pause note, Review | TKT-11 |
 | DoD | Syarat selesai sebuah tiket: Done when, Out of scope, dan built-in DoD | DOD-1 |
 | Done when | Syarat yang bisa dicentang dan dibuktikan agent; batas bawah | TKT-5 |
 | Out of scope | Yang sengaja tidak dikerjakan; batas atas | TKT-5 |
@@ -547,6 +547,11 @@ pun.
   memberitahunya, ia menuntaskan langkah yang sedang dikerjakannya dengan
   bersih, tidak memulai yang baru, melapor `PAUSED`, lalu berakhir. Pesan
   foreman selama jeda bukan pengutusan dan tidak dicatat sebagai pengutusan.
+  Worker yang berhenti dengan pekerjaan yang belum diserahkan lebih dulu
+  menulis `Pause note` di tiketnya, karena yang melanjutkan bisa worker baru
+  atau sesi foreman lain. Brief worker menampilkan catatan itu, dan bila
+  worktree sudah berisi pekerjaan menyuruh pengganti membacanya dulu. Catatan
+  ini instruksi saja, tidak dicek hook; reviewer tidak menulisnya.
 - **AGT-57.** Waktu jeda sebuah tiket tidak dihitung sebagai waktu bekerja
   di tahap mana pun.
 
@@ -610,6 +615,7 @@ Questions: OPEN-19.
 | Questions | Pertanyaan selama pengerjaan dan jawabannya | Keputusan yang belum bisa diambil pengerja tercatat bersama jawabannya |
 | Manual checks | Hal yang benar-benar butuh mata manusia (misalnya tampilan di ponsel, rasa pakai), sebagai daftar tinjauan untuk milestone gate atau demo | Tinjauan manusia dikumpulkan untuk saat owner memang meninjau |
 | Handoff | Ringkasan apa yang berubah dan apa yang tidak boleh rusak | Pengerja berikutnya, dan siapa pun yang membaca hasilnya saat land, tahu isi pekerjaan tanpa membaca semua kodenya |
+| Pause note | Posisi worker saat board dijeda: yang selesai dan terbukti, yang belum, langkah berikutnya, yang perlu diwaspadai; hilang saat hasil diserahkan atau DoD diusulkan | Yang melanjutkan, worker yang sama atau penggantinya, tahu rencana yang tidak terbaca dari worktree (AGT-56) |
 | Review | Putusan reviewer per review round beserta buktinya | Riwayat penilaian bisa ditelusuri |
 
 - **TKT-12.** Manual checks bukan syarat selesai tiket, dan tiket tidak

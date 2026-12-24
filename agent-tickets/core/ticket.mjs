@@ -15,7 +15,7 @@ export const TYPES = ['feature', 'bug', 'task'];
 
 // TKT-5 in its order; Title is the H1. How to reproduce exists for bugs only.
 export const CONTRACT = ['Background', 'How to reproduce', 'Request', 'Done when', 'Out of scope'];
-export const RECORD = ['Questions', 'Manual checks', 'Handoff', 'Review'];
+export const RECORD = ['Questions', 'Manual checks', 'Handoff', 'Pause note', 'Review'];
 export const SECTIONS = [...CONTRACT, ...RECORD];
 
 // Assumption T5RHNG: the seal covers Request, How to reproduce, Done when and
@@ -68,6 +68,7 @@ export function serialize(t) {
   lines.push('---', '', `# ${t.title}`, '');
   for (const s of [...CONTRACT, ...(t.extra || []), ...RECORD]) {
     if (s === 'How to reproduce' && t.fm.type !== 'bug' && !t.sections[s]) continue;
+    if (s === 'Pause note' && !t.sections[s]) continue; // only while a paused job is open (AGT-56)
     lines.push(`## ${s}`, '');
     if (t.sections[s]) lines.push(t.sections[s], '');
   }

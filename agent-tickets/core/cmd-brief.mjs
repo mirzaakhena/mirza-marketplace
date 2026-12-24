@@ -8,7 +8,7 @@ import * as T from './ticket.mjs';
 import { ofTicket as questionsOf } from './questions.mjs';
 import { stateOf, phase, reviewStage, cancelledBlockers, workMode, dodMode, debtOwed } from './state.mjs';
 import { ownTicket } from './roles.mjs';
-import { die, parseArgs } from './util.mjs';
+import { die, parseArgs, gitTry } from './util.mjs';
 
 // Every tag a brief can select, per role. A block of roles/<role>.md is
 // printed when one of its tags is selected.
@@ -59,11 +59,14 @@ const notesOf = (board, t) => [...new Set([...body(t).matchAll(/\.agent-tickets\
 const handoffsOf = (board, t) => B.loadAll(board, ['review', 'done'])
   .filter((o) => o.id !== t.id && (t.fm.related.includes(o.id) || o.fm.related.includes(t.id)) && T.section(o, 'Handoff'))
   .map((o) => o.id);
+// AGT-56: the pause note is the next worker's, printed near the top of its
+// brief and left out of the ticket text every brief prints.
+const withoutPauseNote = (text) => text.replace(/^## Pause note\n[\s\S]*?(?=^## |(?![\s\S]))/m, '').trim();
 const ticketPart = (board, t, role) => {
   const n = notesOf(board, t);
   const h = role === 'worker' ? handoffsOf(board, t) : [];
   const q = questionsOf(board, t);
-  return `\n## The ticket — ${t.id} ${t.title}\n\n${n.length ? `${n.join('\n')}\n(the ticket's Background points to these notes: read them before the ticket)\n\n` : ''}${h.length ? `READ THE HANDOFF OF ${h.join(' ')} before you start (agt show <id>; related tickets)\n\n` : ''}${body(t)}${q ? `\n\n## The questions this ticket points at (from .agent-tickets/questions/)\n\n${q}` : ''}`;
+  return `\n## The ticket — ${t.id} ${t.title}\n\n${n.length ? `${n.join('\n')}\n(the ticket's Background points to these notes: read them before the ticket)\n\n` : ''}${h.length ? `READ THE HANDOFF OF ${h.join(' ')} before you start (agt show <id>; related tickets)\n\n` : ''}${withoutPauseNote(body(t))}${q ? `\n\n## The questions this ticket points at (from .agent-tickets/questions/)\n\n${q}` : ''}`;
 };
 const nothing = (t, s, role, why = '') => die(`${t.id} is in ${t.status} (${phase(t, s)})${why}; there is nothing for a ${role} to do on it now. Change nothing, report that, and end.`, 6);
 
@@ -139,6 +142,13 @@ export function brief(argv) {
     : `No worktree: DoD stage, read the main tree ${board.root}, run things in a scratch copy.`);
   console.log(`${tests}${s.specific ? `; this ticket's specific tests \`${s.specific}\`` : role === 'worker' ? '; the specific tests are the ones you name at submit' : ''}`);
   for (const l of extra) console.log(l);
+  if (role === 'worker') {
+    // AGT-56: whoever takes this job up, the same worker or a new one.
+    const note = T.section(t, 'Pause note');
+    if (note) console.log(`\nPAUSE NOTE, left by the worker that stopped here; check it against ${wt ? 'the worktree' : 'the ticket'}:\n${note}`);
+    if (stage === 'work' && (gitTry(wt, 'log', '--oneline', `${st.main_branch}..HEAD`).out || gitTry(wt, '--no-optional-locks', 'status', '--porcelain').out))
+      console.log(`\nThe worktree already holds work. If you did not do it (you replace another worker), read \`git -C ${wt} log ${st.main_branch}..HEAD\` and \`git -C ${wt} status\` first, and build on it.`);
+  }
   const vars = { id: t.id, language: st.language, root: board.root, wt: wt || board.root, milestone: t.fm.milestone || '<milestone>', since: since || st.main_branch };
   console.log('\n' + roleText(role, briefTags(role, stage, mode), vars));
   console.log(ticketPart(board, t, role));

@@ -27,7 +27,7 @@ export const MAY = {
 // the contract, TKT-5).
 export const WRITES = {
   analyst: ['Title', 'Background', 'How to reproduce', 'Request'],
-  worker: ['Done when', 'Out of scope', 'Manual checks', 'Handoff'],
+  worker: ['Done when', 'Out of scope', 'Manual checks', 'Handoff', 'Pause note'],
   reviewer: [],
 };
 

@@ -40,7 +40,8 @@ agt finds the board from any folder of the repo.
   nothing to read (`cat > f` with no heredoc): they never end, and are
   refused. Run tests in the foreground with `agt test`; it ends at the time
   limit.
-- You write `Done when`, `Out of scope`, `Manual checks` and `Handoff` with
+- You write `Done when`, `Out of scope`, `Manual checks`, `Handoff` and
+  `Pause note` with
   `agt write`/`agt propose`; questions with `agt ask`. Ticket text, ticket
   record and code labels are in the project language ({language}).
 - Read the project's own rules first (`CLAUDE.md`, `AGENTS.md`) and the
@@ -287,8 +288,10 @@ When `agt` refuses something you cannot fix from inside your ticket, report
 When the foreman tells you the owner paused the board (AGT-56): finish the
 step you are on cleanly (a step `agt` can finish now, such as a submit or a
 propose, you finish; otherwise leave the worktree as it is, with work in
-progress committed), start nothing new, report `PAUSED — <where you
-stopped>` and end. You are resumed after the pause; run your brief again.
+progress committed, and write where you stand for whoever goes on, you or a
+new worker: `agt write {id} "Pause note" "<done and proven; not done; the
+next step; what to watch out for>"`, about 150 words at most), start nothing
+new, report `PAUSED — <where you stopped>` and end. You are resumed after the pause; run your brief again.
 <!-- Assumption B7392W: besides the statuses of REC-10, a worker that cannot reach one of them (an agt refusal or a broken environment it cannot fix from inside its ticket) reports NOT-DONE with the reason; the foreman treats a repeat as a worker going round the same failure (AGT-44). DOD-PROPOSED in the work stage (an amended DoD) and DEBT-LABELLED (the debt of an accept, REV-21 c) are the two other jobs the work stage can end with; PAUSED (AGT-56, REC-10) ends any stage while the board is paused. -->
 
 Stop every server, watcher or background process you started before you
