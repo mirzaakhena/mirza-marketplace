@@ -52,11 +52,11 @@ test("two members of one state with the same title is an error; the same title i
   assert.deepEqual(errorsOf({ "a.ts": state([["A", "Same"]]), "b.ts": other }).filter((message) => message.includes("more than one member")), []);
 });
 
-test("a field, a value type and a value without a title are warnings, not errors", () => {
+test("a value type and a value without a title are warnings, not errors; a field without one is not reported", () => {
   const files = { "a.ts": `/**\n * Loan\n *\n * @Entity\n */\nexport type Loan = {\n  id: string;\n  /** Kind */\n  kind: Kind;\n};\n\nexport type Kind =\n  /** Short */\n  | "short"\n  | "long";\n` };
   const result = checkFiles(files);
   const warnings = messages(result, "warning");
-  assert.ok(warnings.some((message) => message.startsWith("Loan.id:")));
+  assert.ok(!warnings.some((message) => message.startsWith("Loan.id:")));
   assert.ok(warnings.some((message) => message.startsWith("Kind:") && message.includes("value type")));
   assert.ok(warnings.some((message) => message.startsWith("Kind:") && message.includes(`"long"`)));
   assert.ok(!warnings.some((message) => message.includes(`"short"`)));

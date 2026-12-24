@@ -113,7 +113,7 @@ Ada dua tingkat (keputusan pemilik, 2026-11-22).
 **Kerangka Core berjalan** ketika alur aplikasi, state utama, dan peran pengguna yang terlibat sudah ada di kode, skenario positif berjalan, dan beberapa contoh skenario negatif juga berjalan. Pada tingkat ini aplikasi sudah punya kerangka dasarnya.
 
 **Core selesai** ketika tujuan utama aplikasi tercapai, yaitu ketika keduanya terpenuhi:
-- setiap langkah jalur utama dan setiap cabang use case Core punya tes yang terbukti bisa gagal (KOM-17);
+- setiap langkah jalur utama dan setiap cabang use case Core punya tes (KOM-17);
 - setiap celah punya label `Gap` di use case yang bersangkutan, atau sudah dijawab dan menjadi `Decision` di tempat yang sama (UTG-1).
 
 Apakah gateway-nya sudah asli bukan bagian dari syarat ini: selama pengembangan, gateway boleh tetap pengganti sementara (GW-14). Dummy yang menggantikan lapis berikutnya adalah utang Planned dan diberi penanda. Dummy yang hanya ada supaya Core bisa dikembangkan dan dites tidak diberi penanda.

@@ -645,3 +645,4 @@ Keputusan pemilik 2026-12-08 membalik keputusan 2026-12-02 yang menambahkan tes 
 - Semua use case yang mengubah keadaan punya tes perpindahan, tidak hanya yang berisiko (UC-19).
 - Identitas pelaku diatur sekarang (CTL-9).
 - Tidak boleh ada aturan yang saling bertentangan: penyaringan status turunan (ENT-7), aturan frontend (docs/README.md), nama use case (DEV-16, KOM-7).
+- Penyederhanaan: field tanpa judul tidak lagi diperingatkan; bukti bisa gagal (KOM-17) hanya untuk penolakan bisnis, use case berisiko, dan tes penjaga; `SKILL.md` satu baris per pengingat.

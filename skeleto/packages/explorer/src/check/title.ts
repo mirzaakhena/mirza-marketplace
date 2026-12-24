@@ -40,7 +40,8 @@ export const checkTitles: Check = (app) => {
       seen.add(member.title);
     }
   }
-  for (const entity of app.entities) for (const field of entity.fields) optional(keep(`${entity.name}.${field.name}`, entity.file, "the field", field));
+  // A field may go without a title (KOM-13): a warning for each `id` buried the warnings that matter. A title it does have is still measured.
+  for (const entity of app.entities) for (const field of entity.fields) keep(`${entity.name}.${field.name}`, entity.file, "the field", field);
   for (const valueType of app.valueTypes) {
     optional(keep(valueType.name, valueType.file, "the value type", valueType));
     for (const member of valueType.members) optional(keep(valueType.name, valueType.file, `value "${member.name}"`, member));

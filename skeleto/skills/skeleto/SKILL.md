@@ -49,45 +49,37 @@ Rules are read **by scope**: whoever writes a use case reads the use case rules,
 
 ## Do not forget
 
-This summary is only a reminder and a pointer; the rules, their reasons and their examples are in the documents named. What the machine guards (`check`, startup) is not repeated here.
+One line per reminder; read the rule before acting on it. What the machine guards (`check`, startup) is not repeated here.
 
 **Process**
 
-- **Skeleto starts from entities and use cases.** The user story, area classification and prototype are outside Skeleto and only bound by minimal constraints (DEV-16); entities and use cases are inferred by an agent from the prototype code and decided by the owner. The proposal approved by the owner holds the entity and use case skeletons, the area files, and a REST controller skeleton per area that already calls its use cases; there is no API contract document (DEV-17).
-- **The owner decides.** Agents propose; area classifications and new terms apply once the owner accepts them, and the decision is recorded in a file, not in the conversation (DEV-4, DEV-5, DEV-9).
-- **Order of work:** interview from the user story (DEV-1, DEV-2), area classification (DEV-3), plaintext draft (DEV-20), prototype outside Skeleto with minimal constraints (DEV-16, DEV-17), or in a stricter shape if the owner decides its code is carried on into the application (DEV-25 to DEV-31), saturation point (DEV-18), code skeletons with inline documentation (DEV-19, DEV-14), then the draft is archived (DEV-20), then use cases are built in the DEV-22 order. **No code** before the saturation point (DEV-11).
-- **Core first, one use case at a time** (DEV-7, DEV-13). Supporting and Generic are built in full after Core is done, in the DEV-22 order; one session per area at a time, in parallel only for different Supporting and Generic areas (DEV-13).
-- **Things shared between areas** (DEV-32): first look for a field or entity that already means the same; only the session of its home area changes it, other sessions write `// Recommendation <id>`.
-- **Use case order** (DEV-22): Core queries, Core commands, Supporting queries, Supporting commands, Generic queries, Generic commands. Query or command is read from `@Transaction` (the modeler writes it in the skeleton on use cases that change data). Queries by area, then name; Core commands by the state map (birth from `null`, the main path `main: true` in the order of the `@State` members, branches, then those without `transitions`). The complexity score does not decide the order. What is not decided yet is made a dummy labeled `TechDebt Planned <layer>`.
-- **Gateways go straight to the real database** (DEV-23): no in-memory gateway is built. Before the first storage gateway, look for "Which database?" in `src/config.ts`; if it is not there, write it as a gap label and ask the owner once, then turn the answer into a `Decision` label (UTG-1). Until it can be used, the stand-in is SQLite (GW-14). Use case tests use hand-written fakes (UC-13); a gateway that locks or guards uniqueness is tested on the real database with two concurrent transactions (GW-19).
-- **Data principles** (owner decision, 2026-12-05; the full wording is in `docs/README.md`, section "Prinsip data"): (1) the backend does not have to hold data, and its data does not have to come from the prototype; the database may be empty. (2) What is tested is logic, not data: when the application runs, every agreed rule must work correctly (Contract stages, an Offer not answered before its deadline, money held and released, who may see what). (3) Every test prepares its own fabricated data, only to bring the system into a given condition; that data is not a reference, only a test tool. Flows, rules and the screen wording are still taken from the prototype; its values are not.
-- **Files in the application repository**, with fixed names and locations: area files in the code (`src/usecase/<area>/<area>.ts`, comments only: classification, reason, owner decisions; DEV-5), `docs/GLOSSARY.md`, `docs/arsip/` (drafts). There is no separate classification document.
+- The front stage is outside Skeleto; start from the proposal the owner approved, and write no application code before the saturation point (DEV-11, DEV-16, DEV-17).
+- The owner decides, you propose; a decision is recorded in a file, not in the conversation (DEV-4, DEV-5, DEV-9).
+- Core first, one use case at a time, one session per area (DEV-7, DEV-13), in the order of DEV-22.
+- Before adding something shared between areas, look for one that already means the same (DEV-32).
+- Gateways go straight to the real database, no in-memory gateway; ask which database once; the stand-in is SQLite (DEV-23, GW-14).
+- Data in the prototype is not truth; test logic with data each test fabricates (`docs/README.md`, section "Prinsip data").
+- Rules specific to one application go in that application's `CLAUDE.md` (DEV-24).
 
-**Code** (its forms, examples and the complete runnable example are in the rules and [README.md](README.md))
+**Code**
 
-- **One straight line:** controller -> use case -> gateway -> config (UC-4, GW-12). Skeleto rejects anything else at startup.
-- **JSON markers.** `@UseCase` states one actor, or `anyone` (UC-17), and its transitions (UC-18); `@Gateway` states its outside system (GW-16) and its kind `read`, `write` or `effect` (GW-17); `@Entity` holds invariants (ENT-10); `@State` holds phases, times and `derivedFrom` (ENT-11, ENT-12, ENT-13, ENT-6); `@Ref` points to an entity through an id field (ENT-14). Marker data is empty or one JSON object with known keys (KOM-14); markers come after the description, one per line (KOM-9).
-- **The display title** is the first line of the JSDoc, the explanation after one blank line (KOM-13).
-- **Named value types:** unions of literals get a name and are not written in the field (ENT-15); dependencies are always named aliases (KOM-4).
-- **Business steps** in a use case are written `// Step: <words>` right above their statement (UC-20).
-- **One action shape:** every `@UseCase` and `@Gateway` returns an alias of `ActionHandler<Request, Response>`; any other shape is forbidden (ACT-4).
-- **Transition test skeleton before code (UC-23):** before writing the code of a use case, write in `test/usecase/<area>/<use case snake>.test.ts` one `test.todo` for every `transitions` entry of `@UseCase`, named `<UseCase>: <State> <from> -> <to>` (birth is `(none)`, several `from` joined with `|`). You write it. When the use case is built, replace every `test.todo` with an `assertTransition` test (UC-22).
-- **Pure contract**: Request and Response hold only text, numbers, booleans, lists, simple objects and named values; dates are written as ISO text (UC-21).
-- **Do not invent business rules.** A condition the owner has not answered becomes a **gap**, written as a gap label (DEV-10, UTG-1), and its branch rejects with `tech_debt` carrying that id (UTG-2). Answered gaps, assumptions, recommendations, decisions and `(:<id>)` references are agent-tickets code labels: their form and rules are in the agent-tickets spec, chapter "Code labels", and are checked by `agt labels` (UTG-1).
-- **`Planned` skeleton:** a use case not filled in yet holds exactly one `throw new BusinessError("tech_debt", ...)` without `gap`, labeled `// TechDebt Planned <layer>: <reason>` (UTG-5).
-- **Notifications through an `effect` gateway from the start (GW-18):** a use case that will trigger a notification calls an `effect` gateway (one per entity is suggested, `Publish<Entity>Event`) after its state change, with a first, empty implementation labeled `// TechDebt Planned Notifications: <what is not sent yet>`. A skeleton labeled `Planned Notifications` by the modeler means you write the gateway and its call when you build that use case, then remove the label from the use case and put it on the still-empty gateway implementation; a built use case may no longer carry that label. Moving to an outbox or a broker later does not change the use case.
-- **Label ids are made by the tool, not written by hand:** `agt label-id` (agent-tickets).
-- **`Decision` is only for the owner's answer** (an agent-tickets label rule, UTG-1): your own choices, including those that narrow what was asked, are written as `Assumption` or `Recommendation`, never as "decided by the owner".
-- **Rules specific to one application** (display formats, nested input validation, and the like) are written in that application's `CLAUDE.md`, not in Skeleto's `docs/` and not only in the conversation (DEV-24).
-- **Quote rules by their number** when explaining a decision to the owner or writing a review finding.
+- One straight line: controller -> use case -> gateway -> config (UC-4, GW-12, CTL-1).
+- Markers are JSON, after the description, with known keys only (KOM-9, KOM-14, UC-17, UC-18, GW-16, GW-17); the first JSDoc line is the title (KOM-13).
+- Every action returns an alias of `ActionHandler<Request, Response>` (ACT-4); Request and Response are pure data (UC-21).
+- The caller's identity comes from the session, never from the request (CTL-9).
+- Do not invent business rules: an unanswered condition is a gap, and its branch rejects with `tech_debt` (DEV-10, UTG-1, UTG-2). Label ids come from `agt label-id`; `Decision` is only the owner's answer.
+- A use case not built yet is a `Planned` skeleton (UTG-5).
+- A use case that will notify someone calls an `effect` gateway from the start (GW-18).
 
-**Tests** (apply to every application test)
+**Tests**
 
-- Every test prepares its own state and passes alone, in any order; there is no shared storage or backend. `Skeleto.start` twice for the same folder gives the same container, so a test that starts the application starts a new container through a symbolic link to the source folder (KOM-15).
-- Time and random values are set by the test, never taken from the wall clock (UC-14).
-- A guard test runs what it guards itself, and does not read the results of other tests (KOM-16).
-- Every new branch, also in controllers and screens, has a test you saw fail after temporarily breaking the branch; name the breakage in the change notes (KOM-17).
-- A comparison test is not made to agree (reordered, columns dropped) until the difference disappears (KOM-18).
+- Before the code of a use case, one `test.todo` per transition; replaced by `assertTransition` when built (UC-19, UC-23).
+- Each test prepares its own state and passes alone; a test that starts the application gets its own container (KOM-15).
+- The test sets time and random values (UC-14); a gateway that locks or guards uniqueness is tested on the real database (GW-19).
+- Every new branch has a test; business rejections, risky use cases and guard tests are also seen to fail (KOM-17).
+- Guard and comparison tests are not weakened to pass (KOM-16, KOM-18).
+
+Quote rules by their number when explaining a decision or writing a review finding.
 
 ## Installing Skeleto into an application
 

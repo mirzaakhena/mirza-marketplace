@@ -1,6 +1,6 @@
 {
   "name": "skeleto",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Automatic binding of closure-based components marked with @Config, @Wrapper, @UseCase and @Gateway",
   "license": "MIT",
   "type": "module",

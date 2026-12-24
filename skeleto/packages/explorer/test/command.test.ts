@@ -30,7 +30,7 @@ test("read --json prints the same data as JSON", () => {
 test("check on the example finds no error, exits 0 and ends with the summary line", () => {
   const outcome = run(["check", example]);
   assert.equal(outcome.code, 0);
-  assert.match(outcome.out, /\n0 error\(s\), \d+ warning\(s\)\n$/);
+  assert.match(outcome.out, /(^|\n)0 error\(s\), \d+ warning\(s\)\n$/);
   assert.doesNotMatch(outcome.out, /^error /m);
 });
 
