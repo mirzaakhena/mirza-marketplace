@@ -78,7 +78,7 @@ ticket log, pemeriksaan label).
 | light ticket | Tiket yang ditandai analyst karena Request-nya hanya menyangkut wording, warna, atau layout, dan tidak menyentuh perhitungan, aturan bisnis, data, atau akses; tanpa reviewer kecuali dinaikkan saat land | DOD-26 |
 | sensitive paths | Bagian kode yang ditetapkan proyek (uang, login, hak akses, data yang tidak bisa dipulihkan) yang memicu red-proof dan sabotage check, dan menaikkan light ticket | REV-18, DOD-29 |
 | specific tests | Tes pekerjaan yang sedang dikerjakan | TEST-1 |
-| fast tests | Tes murah yang dijalankan setiap penyerahan dan land, biasanya tanpa database sungguhan atau frontend; seluruh suite boleh bila di bawah ambang waktu (SET-5, §118) | TEST-1 |
+| fast tests | Tes murah yang dijalankan setiap penyerahan dan land, biasanya tanpa database sungguhan atau frontend; bukan seluruh suite | TEST-1 |
 | full tests | Tes dengan database sungguhan, alur dari frontend, integrasi, dan alur yang melewati banyak bagian | TEST-1 |
 | sabotage check | Reviewer merusak kode di balik butir Done when di salinan dan menjalankan tes penjaganya | REV-16, REV-19 |
 | red-proof | Bukti worker bahwa setiap penjaga yang ia pasang bisa merah | REV-18 |
@@ -335,8 +335,8 @@ seluruh alur.
 
 | Id | Keadaan | Reaksi | Aturan |
 |---|---|---|---|
-| AGT-RW1 | Hasil diserahkan | Membuktikan setiap butir Done when dengan menjalankan sesuatu; klaim worker bukan bukti | REV-7, REV-8 |
-| AGT-RW2 | Tes sudah dicatat lulus oleh alat pada isi yang sama | Tidak menjalankannya ulang; membaca tesnya; bila tes itu satu-satunya bukti, menjalankan sabotage check: mematahkan kode di baliknya di salinan | REV-14 sampai REV-16 |
+| AGT-RW1 | Hasil diserahkan | Menerima run tes worker yang dicatat alat sebagai bukti; menjalankan sendiri hanya untuk butir yang tidak tercakup run tercatat | REV-7, REV-8 |
+| AGT-RW2 | Tes sudah dicatat lulus oleh alat pada isi yang sama | Tidak menjalankannya ulang; membaca tesnya; bila tes itu satu-satunya bukti dan belum pernah tercatat merah, menjalankan sabotage check: mematahkan kode di baliknya di salinan | REV-14 sampai REV-16 |
 | AGT-RW3 | Tiket menyentuh sensitive paths | Sabotage check: mematahkan kode di balik satu atau dua butir terpenting, di salinan | REV-19 |
 | AGT-RW4 | Menemukan satu kesalahan | Mencari yang sejenis dan melaporkan semuanya sekaligus | REV-10 |
 | AGT-RW5 | Butir DoD tidak terpenuhi, Out of scope dilanggar, regresi, atau aturan `CLAUDE.md` dilanggar | Menolak dengan merujuk DoD; setelah dua penolakan, owner yang memilih | REV-1, REV-4, REV-21 |
@@ -968,10 +968,13 @@ sama dengan DoD stage (paling banyak dua kali bolak-balik, lalu manusia).
 
 ### 5.11 How the reviewer checks
 
-- **REV-7.** Klaim worker (centang, Handoff, klaim per butir) adalah yang
-  diuji, bukan bukti.
-- **REV-8.** Setiap butir Done when dibuktikan dengan menjalankan sesuatu;
-  butir yang hanya bisa dinilai dengan membaca disebut namanya di putusan.
+- **REV-7.** Klaim worker (centang, Handoff, klaim per butir) bukan bukti
+  dengan sendirinya; run tes yang dicatat alat (kiriman dan `agt test`)
+  adalah bukti.
+- **REV-8.** Reviewer tidak mengulang run worker dan tidak membuat ulang
+  pemeriksaan yang sudah worker jalankan. Ia menjalankan sendiri hanya untuk
+  butir yang tidak tercakup run tercatat, dan untuk sabotage check; butir yang
+  hanya bisa dinilai dengan membaca disebut namanya di putusan.
 - **REV-9.** Butir yang berupa perilaku dibuktikan langsung lewat
   aplikasinya.
 - **REV-10.** Satu temuan adalah sampel: sebelum memutuskan, reviewer mencari
@@ -985,9 +988,14 @@ sama dengan DoD stage (paling banyak dua kali bolak-balik, lalu manusia).
   DoD, dalam commit tersendiri di branch tiket tanpa perubahan lain, dan alat
   memeriksa bahwa commit itu hanya menambah baris komentar berbentuk label.
 - **REV-14.** Reviewer tidak menjalankan ulang tes yang sudah dicatat lulus
-  oleh alat pada isi yang sama, dan kelulusan itu bukan bukti butir Done when.
-- **REV-15.** Reviewer membaca tesnya untuk asersi yang tidak mungkin gagal.
-- **REV-16.** Bila sebuah tes satu-satunya bukti suatu butir, reviewer
+  oleh alat pada isi yang sama. Pemeriksaan sekali pakai (misalnya
+  pembanding perilaku lama dan baru) dicatat worker dengan `agt test`, hijau
+  dan merah, skripnya disimpan di luar repo dan disebut di Handoff.
+- **REV-15.** Reviewer membaca tes atau skripnya: apakah mencakup butirnya
+  sedalam yang diminta, dan apakah asersinya bisa gagal.
+- **REV-16.** Bila sebuah tes satu-satunya bukti suatu butir dan tidak ada run
+  tercatat yang menunjukkannya merah, reviewer, untuk satu atau dua butir
+  terpenting,
   menjalankan sabotage check: merusak kode di balik butir itu di salinan dan
   menjalankan tes penjaganya; tes yang tetap hijau adalah grounds for
   rejection.
@@ -1019,7 +1027,7 @@ pernah terbukti bisa gagal bukan penjaga.
 | Tingkat | Isi | Kapan |
 |---|---|---|
 | Specific tests | Tes pekerjaan yang sedang dikerjakan | Setiap kiriman |
-| Fast tests | Tes murah yang dijalankan setiap penyerahan dan land, biasanya tanpa database sungguhan atau frontend; seluruh suite boleh bila di bawah ambang waktu (SET-5, §118) | Setiap kiriman dan land, selama di bawah ambang waktu proyek (SET-5) |
+| Fast tests | Tes murah yang dijalankan setiap penyerahan dan land, biasanya tanpa database sungguhan atau frontend. Seluruh suite bukan fast tests, secepat apa pun: tiket hanya menjalankan tes yang terdampak | Setiap kiriman dan land, selama di bawah ambang waktu proyek (SET-5) |
 | Full tests | Database sungguhan, alur dari frontend, integrasi, alur yang melewati banyak bagian | Dipicu mekanis saat milestone tercapai, sebagai bagian milestone gate; di antaranya ditawarkan foreman |
 
 - **TEST-2.** Tingkat tes menentukan tes mana yang dijalankan kapan.

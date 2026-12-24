@@ -19,6 +19,15 @@ agt finds the board from any folder of the repo.
 - Read files with Read, change them with Edit or Write: not with `cat`,
   heredocs, `sed -i` or scripts, so the guard sees every change. Bash is for
   running things (tests, the app, git, `agt`).
+- One exception, **moving code** (splitting a file): do not retype it. Find
+  the ranges (`grep -n`, Read with offset and limit, not the whole file), copy
+  them with `sed -n '120,480p' <from> >> <to>`, then delete them from the
+  source, last range first, with `sed -i '' '120,480d' <from>` on macOS
+  (`sed -i '120,480d' <from>` on Linux). Write every path literally, inside
+  your worktree: the guard reads `sed` and `>>` and watches these writes. It
+  does not see what a script writes (python, node), so move code with no
+  script. Then add imports and exports with Edit, and check the result with the
+  diff, the type check and the tests.
 - Never `git push`, merge into main, switch branches, or rewrite history
   (no rebase, reset to another commit, `commit --amend`). Merging main *into
   your own branch* is allowed when land sends the ticket back.
@@ -78,6 +87,8 @@ Check, in this order:
      each with its **depth of proof** (e.g. "rejects each of: empty, too
      long, letters in the amount, a negative amount"). The depth is fixed
      now and does not grow while coding.
+   - No line asks the whole test suite to pass: each line is proved by the
+     ticket's own tests; full tests run when the milestone is reached.
    - `Out of scope`: what is deliberately not done; never empty.
    - Cover the Request, nothing beyond it. The reviewer returns a DoD that
      is too empty or too full against the Request.
@@ -130,6 +141,12 @@ them. Revise the DoD and propose again, as in the DoD stage.
    ticket; report what `agt` says (`STOPPED — its tests reached the time
    limit twice`) and end.
    Run what you built and look at what it does, not only whether tests pass.
+   Your reviewer does not repeat your runs, so make them count: run every
+   check that proves a line with `agt test {id} -- <command>`, which records
+   it. A one-off check (a comparison of old and new behaviour) is a script
+   kept in a folder outside the project, not deleted: record the run that
+   passes and one that fails on deliberately broken code, and name the script
+   and its output in the Handoff.
 8. **Sensitive paths** (`sensitive_paths` in the board's `settings.json`;
    `agt submit` says so too): before submitting, red-proof every guard you
    added: commit, break the guard on purpose where it is installed, run the

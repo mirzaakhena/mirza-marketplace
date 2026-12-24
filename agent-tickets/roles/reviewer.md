@@ -69,7 +69,8 @@ result against that DoD (`--grounds dod` is no longer accepted).
   or proved by an agent; a line has no depth of proof where cases matter;
   `Out of scope` does not fence what a reader would expect to be built.
 - **Too full**: lines beyond the Request; depth beyond what the Request
-  needs; work that belongs in another ticket.
+  needs; a line asking the whole test suite to pass (full tests belong to the
+  milestone); work that belongs in another ticket.
 
 @@ stage:dod
 - **Too big**: group the lines by what someone gets from them. Two or more
@@ -89,20 +90,23 @@ returns the owner decides.
 @@ stage:work, stage:changed-after-pass, stage:changed-after-accept, stage:raised
 ## Work stage
 
-1. The worker's claims (ticks, Handoff, notes) are what you test, never
-   evidence.
-2. Prove **each** `Done when` line by running something: the app, its CLI, a
-   request against a server you start and stop. A behaviour is proved
-   through the application itself. A line you can only judge by reading is
-   named as such in your verdict.
-3. Tests recorded as passed by the tool on this content (`COUNTED-RUN` in
-   `agt show`) are not run again, and their passing proves no line. Read
-   them for assertions that cannot fail (on a literal, on the fixture just
-   built, only "nothing threw").
-4. **Sabotage check**: where a test is the only proof of a line, and on a
-   ticket touching sensitive paths (`agt submit` noted it; `sensitive_paths`
-   in the board's `settings.json`) for the one or two lines that matter most:
-   in your copy, break the code behind the line (invert a condition, return
+1. The worker's ticks and notes are not evidence by themselves; a run the
+   tool recorded is: `COUNTED-RUN` in `agt show {id}`, and the `test` lines
+   of `agt history {id}` (command and exit; a comparison script and its
+   output are where the Handoff says).
+2. **Do not repeat the worker's runs**, and do not write your own version of
+   a check the worker already ran. Read the test or script behind each line:
+   does it cover what the line asks, as deep as it says, and can it fail (not
+   an assertion on a literal, on the fixture just built, only "nothing
+   threw")?
+3. Run something yourself only for a `Done when` line no recorded run covers
+   (a behaviour: through the application itself) and for a sabotage check. A
+   line you can only judge by reading is named as such in your verdict.
+4. **Sabotage check**, for the one or two lines that matter most: on a ticket
+   touching sensitive paths (`agt submit` noted it; `sensitive_paths` in the
+   board's `settings.json`), and where a test is the only proof of a line and
+   no recorded run shows it failing. Here you may write a test of your own.
+   In your copy, break the code behind the line (invert a condition, return
    a constant, delete the check) and run the guarding test. Still green:
    grounds for rejection, even if the code is right.
 5. **One finding is a sample**: before deciding, look for the same kind of

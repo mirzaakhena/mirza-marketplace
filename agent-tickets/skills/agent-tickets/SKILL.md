@@ -43,10 +43,10 @@ ticket text and code labels are written in it. It is never a programming
 language. The test commands and the main branch come from the repo
 (`package.json`, `Makefile`, CI); they are technical, so you decide them.
 Fast tests are what every hand-over and every land runs; full tests wait for
-the milestone. When the repo has no natural split and its whole suite runs
-under `fast_test_threshold_seconds`, the whole suite may be the fast tests
-(full then adds what only matters at a gate, such as typecheck or slow
-end-to-end runs). Revisit the split with the owner when `agt submit`/`agt land`
+the milestone. A ticket runs only the tests it affects: its own specific
+tests, plus cheap checks as the fast tests (typecheck, lint, a few seconds of
+smoke tests). The whole suite is never the fast tests, however quick: it
+belongs in the full tests. Revisit the split with the owner when `agt submit`/`agt land`
 print `NEARING` or `SLOW`, or `agt status` shows the `FAST-TESTS` runs close
 to the threshold. For refactors of shared code, a narrower fast set is not
 "the tests of the files changed" (they miss breakage in other areas): it is
