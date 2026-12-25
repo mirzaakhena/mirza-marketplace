@@ -149,13 +149,18 @@ scope are the worker's.
 @@ job:split
 ## Split
 
-The ticket was stopped as too big; its worker's reason is in
-`agt show <id>`. `agt split <id> "<title>" "<request>" ...` for each new
-part, then narrow the original to what is left:
-`agt write <id> Request "<what is left>"`. Add Background to the parts with
-`agt write` when the copied line is not enough. A part that needs another
-in main first gets `agt set <id> blocked_by=<ids>`: without it the parts are
-worked side by side.
+The ticket was stopped as too big (its worker's reason is in
+`agt show <id>`), or the owner wants it split before anyone starts. Read the
+code it touches first and split **all of it at once**, not one part off the
+top: each part can land on main alone, leaving it usable and safe, and needs
+no further split; no smaller than that.
+`agt split <id> "<title>" "<request>" ...` for each new part, then narrow
+the original to what is left: `agt write <id> Request "<what is left>"`. Add
+Background to the parts with `agt write` when the copied line is not enough.
+The parts wait for what the original waited for. Set each one's real
+blockers with `agt set <id> blocked_by=<ids>`: parts that do not wait for
+each other are worked side by side. A ticket that waited for the original
+waits for the parts too.
 
 @@ job:reexamine
 ## Re-examine a ticket whose blocker was cancelled

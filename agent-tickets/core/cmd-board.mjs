@@ -450,9 +450,11 @@ export function split(argv) {
   if (!parts.length || parts.length % 2) die('usage: agt split <id> "<title>" "<request>" ["<title>" "<request>" ...]');
   const orig = B.get(board, pos[0]);
   if (orig.status !== 'todo' || orig.fm.ready) die(`${orig.id} is in ${orig.status}${orig.fm.ready ? ' and ready' : ''}: only a ticket in its DoD stage is split`);
+  // A blocked ticket split up front: its parts wait for the same tickets until the analyst says otherwise.
+  const waits = orig.fm.blocked_by.filter((id) => B.get(board, id).status !== 'done');
   const made = [];
   for (let i = 0; i < parts.length; i += 2) {
-    const t = create([parts[i], '--type', orig.fm.type, '--todo', '--milestone', orig.fm.milestone, '--request', parts[i + 1], '--related', orig.id,
+    const t = create([parts[i], '--type', orig.fm.type, '--todo', '--milestone', orig.fm.milestone, '--request', parts[i + 1], '--related', orig.id, ...(waits.length ? ['--blocked-by', waits.join(',')] : []),
       '--background', `Dipecah dari ${orig.id} (${orig.title}).`, ...(orig.fm.light ? ['--light'] : []),
       ...(orig.fm.type === 'bug' ? ['--repro', T.section(orig, 'How to reproduce') || `Lihat ${orig.id}.`] : [])]);
     made.push(t.id);

@@ -85,7 +85,9 @@ export function brief(argv) {
     const t = pos[0] ? B.get(board, pos[0]) : null;
     if (t && job === 'split') {
       const s = stateOf(board, t);
-      if (s.stop?.kind !== 'split') nothing(t, s, 'analyst', ', not stopped as too big');
+      // Stopped as too big, or not taken up yet: split up front on the owner's word (LIFE-T6).
+      const untouched = t.status === 'todo' && !t.fm.ready && !s.stop && !s.proposed && !s.working && !s.ownerWait;
+      if (s.stop?.kind !== 'split' && !untouched) nothing(t, s, 'analyst', ', neither stopped as too big nor untouched in todo');
     }
     if (job === 'reexamine') {
       if (!t) die('agt brief <id> --role analyst --job reexamine: name the waiting ticket');

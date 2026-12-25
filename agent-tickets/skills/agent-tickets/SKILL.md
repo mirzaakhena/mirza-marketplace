@@ -220,7 +220,7 @@ ticket's stage from the board: never paste instructions into a brief.
 - Analyst: `Language: <l>. The owner said: "<verbatim>".` then the job,
   named by the word `agt brief --job` takes: `tickets`; `notes` (your
   summary with the owner's words, or the transcript path); `amend` ticket
-  `<id>` (the owner's words); `split` ticket `<id>` (the worker's reason);
+  `<id>` (the owner's words); `split` ticket `<id>` (the worker's reason, or the owner's wish to split it before work starts);
   `prerequisite` for `<id>` (the evidence); `bugs` for `<ms>`; `lessons`
   (tidy); `reexamine` ticket `<id>` (the cancelled blocker and the owner's
   cancel words).

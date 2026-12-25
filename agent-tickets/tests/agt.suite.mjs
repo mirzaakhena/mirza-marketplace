@@ -2256,8 +2256,41 @@ test('brief: the analyst gets the block of its job; an unknown job is refused', 
   assert.match(o.out, /prerequisite another ticket's worker found/);
   assert.match(o.out, /## Tickets/);
   assert.notEqual(r.k('brief', '--role', 'analyst', '--job', 'koding', A).code, 0);
-  const id = todo(r);
-  assert.equal(r.k('brief', id, '--role', 'analyst', '--job', 'split', A).code, 6);
+});
+
+test('AGT-22, LIFE-T6: the owner has a ticket split before work starts; one taken up, proposed, sealed or stopped for a prerequisite is refused', () => {
+  const r = repo();
+  const A = { role: 'analyst' };
+  const splitBrief = (id) => r.k('brief', id, '--role', 'analyst', '--job', 'split', A);
+  const blockedBy = (id) => fs.readFileSync(ticketFile(r, id), 'utf8').match(/blocked_by: \[(.*)\]/)[1];
+  const first = todo(r, 'Penghalang');
+  const id = todo(r, 'Besar');
+  assert.equal(splitBrief(id).code, 0, 'untouched');
+  r.k('set', id, `blocked_by=${first}`, A);
+  assert.equal(phase(r, id), 'todo blocked');
+  const o = splitBrief(id);
+  assert.equal(o.code, 0, o.out);
+  assert.match(o.out, /all of it at once/);
+  const made = r.k('split', id, 'Dua', 'Dua jadi.', 'Tiga', 'Tiga jadi.', A).out.match(/into (\S+) (\S+)/).slice(1);
+  for (const part of made) {
+    assert.equal(blockedBy(part), first, 'a part waits for what the original waited for');
+    assert.equal(phase(r, part), 'todo blocked');
+  }
+  // a stop for a prerequisite is the foreman's to clear
+  r.k('agent', first, 'worker', 'w1');
+  const taken = splitBrief(first);
+  assert.equal(taken.code, 6, 'a worker is on it');
+  assert.match(taken.out, /neither stopped as too big nor untouched/);
+  r.k('stop', first, '--prerequisite', 'x dulu', '--at', 'a.txt:1', W);
+  assert.equal(splitBrief(first).code, 6, 'prerequisite');
+  const other = todo(r, 'Lain');
+  r.k('agent', other, 'worker', 'w2');
+  r.k('propose', other, '--done-when', '- [ ] satu', '--out-of-scope', 'lain', { role: 'worker', agent: 'w2' });
+  assert.equal(splitBrief(other).code, 6, 'proposed');
+  r.k('agent', other, 'reviewer', 'r1');
+  r.k('dod-verdict', other, 'agree', '--note', 'pas', R);
+  assert.match(phase(r, other), /ready/);
+  assert.equal(splitBrief(other).code, 6, 'sealed');
 });
 
 test('brief: every tag in roles/*.md is selectable, and every brief agt can print has text', async () => {

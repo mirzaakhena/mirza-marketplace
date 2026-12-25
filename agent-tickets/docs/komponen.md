@@ -204,7 +204,9 @@ ticket log, pemeriksaan label).
   digandakan.
 - **AGT-21.** Analyst memeriksa duplikat dan kontradiksi dengan tiket yang
   ada, dan mencatat ketergantungan dan hubungan antar tiket.
-- **AGT-22.** Analyst memecah tiket yang terlalu besar bila diminta.
+- **AGT-22.** Analyst memecah tiket yang terlalu besar bila diminta: oleh
+  worker di DoD stage, atau oleh pemilik sebelum ada worker yang mulai. Ia
+  membaca kodenya dan memecah seluruhnya sekaligus, bukan satu potong.
 - **AGT-49.** Sesudah langkah penulisan tiket (AGT-19 sampai AGT-22), analyst
   memasukkan tiket ke `todo` bila milestone-nya sudah dipilih (MIL-8, MIL-18);
   selain itu tiket tetap di `backlog` (§124).
@@ -787,7 +789,7 @@ yang diputuskan; mesin keadaannya OPEN-2.
 | LIFE-T3 | `todo` | `todo`, DoD stage | foreman | Untuk setiap tiket yang DoD-nya belum disepakati, foreman memanggil worker (worker tiket yang berhubungan dipakai lagi), di dalam batas jumlah pekerjaan bersamaan |
 | LIFE-T4 | `todo`, DoD stage | `todo`, menunggu owner | worker, lalu foreman | Worker mencatat pertanyaan sebagai question di `questions/`, dan tiket menunjuk id-nya (OWN-21; termasuk bug yang tidak muncul lewat How to reproduce); foreman membawanya ke owner. Setelah dijawab, worker menulis Done when dan Out of scope |
 | LIFE-T5 | `todo`, DoD stage | `todo`, menunggu prerequisite | worker, lalu foreman | Prerequisite belum ada di main: worker berhenti sebelum mengajukan DoD, dengan bukti `berkas:baris`. Foreman mendahulukan tiket prerequisite-nya, atau meminta analyst menuliskannya bila belum ada |
-| LIFE-T6 | `todo`, DoD stage | dipecah | worker, foreman, analyst | Tiket terlalu besar: worker memintanya dipecah, foreman meminta analyst, analyst memecahnya menjadi beberapa tiket |
+| LIFE-T6 | `todo`, DoD stage | dipecah | worker, foreman, analyst | Tiket terlalu besar: worker memintanya dipecah (atau pemilik, sebelum ada worker yang mulai), foreman meminta analyst, analyst memecahnya menjadi beberapa tiket yang menunggu tiket yang sama dengan asalnya |
 | LIFE-T7 | `todo`, DoD stage | `todo`, DoD diajukan | worker | Semua sudah jelas: worker menulis Done when beserta kedalaman pembuktiannya dan Out of scope, lalu mengajukannya ke reviewer |
 | LIFE-T8 | `todo`, DoD diajukan | `todo`, DoD stage | reviewer | DoD terlalu kosong atau terlalu penuh terhadap Request: dikembalikan ke worker yang sama |
 | LIFE-T9 | `todo`, DoD diajukan | owner | foreman | DoD belum disepakati setelah dua kali bolak-balik |
