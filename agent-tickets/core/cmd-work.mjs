@@ -235,6 +235,55 @@ export function redproof(argv) {
   });
 }
 
+// REV-24: documentation is a README, or a text document under the repo's
+// docs/ folder. Not .mdx (it runs) and not .txt (lists of requirements).
+const DOC = /(^|\/)README(\.(md|markdown|rst|adoc))?$|^docs\/.+\.(md|markdown|rst|adoc)$/i;
+
+// REV-24: land sent a passed ticket back for a conflict in documentation
+// only, and head is git's own merge of what would have landed and main,
+// with hand changes in the conflicted files only, each still a plain file
+// that holds something of the ticket's. Anything else is reviewed as before.
+function docsOnlyMerge(board, wt, s, head) {
+  const files = s.landBack?.files || [];
+  const from = s.landBack?.tip;
+  if (!files.length || !files.every((f) => DOC.test(f)) || !from) return false;
+  if (gitTry(wt, 'merge-base', '--is-ancestor', from, head).code !== 0) return false;
+  const main = gitTry(wt, 'merge-base', head, board.settings.main_branch).out;
+  // main was not merged in: the conflict is still there.
+  if (!main || main === gitTry(wt, 'merge-base', from, board.settings.main_branch).out) return false;
+  // git's own merge is made in a throwaway worktree (git 2.38's merge-tree
+  // --write-tree is not on every machine), with no recorded resolution
+  // (rerere) replayed into it.
+  const tmp = path.join(board.runs, `docs-merge-${path.basename(wt)}`);
+  const own = ['-c', 'core.quotepath=false', '-c', 'rerere.enabled=false', '-c', 'rerere.autoupdate=false'];
+  removeWorktree(board, tmp);
+  try {
+    if (gitTry(board.root, 'worktree', 'add', '-q', '--detach', tmp, from).code !== 0) return false;
+    gitTry(tmp, ...own, '-c', 'user.name=agent-tickets', '-c', 'user.email=agent-tickets@localhost', 'merge', '--no-ff', '--no-commit', '-q', main);
+    const unmerged = gitTry(tmp, ...own, 'diff', '--name-only', '--diff-filter=U');
+    const conflicted = unmerged.out.split('\n').filter(Boolean);
+    if (unmerged.code !== 0 || !conflicted.every((f) => DOC.test(f))) return false;
+    if (gitTry(tmp, 'add', '-A').code !== 0) return false;
+    const merged = gitTry(tmp, 'write-tree');
+    if (merged.code !== 0) return false;
+    // --ignore-submodules=none: no setting may hide a moved submodule.
+    const diff = gitTry(wt, ...own, 'diff', '--raw', '--no-renames', '--ignore-submodules=none', merged.out, head, '--', '.', EXCLUDE_BOARD);
+    if (diff.code !== 0) return false;
+    const plain = diff.out.split('\n').filter(Boolean).every((line) => {
+      const [meta, file] = line.split('\t');
+      const [was, is] = meta.slice(1).split(' ');
+      return conflicted.includes(file) && was === '100644' && is === '100644';
+    });
+    // A conflicted file left as one side has it lost the other side's text;
+    // one still holding conflict markers was never resolved.
+    const blob = (rev, f) => gitTry(wt, 'rev-parse', `${rev}:${f}`).out;
+    return plain && conflicted.every((f) => blob(head, f) !== blob(main, f) && blob(head, f) !== blob(from, f)
+      && !/^(<{7}|>{7})( |$)/m.test(gitTry(wt, 'cat-file', 'blob', `${head}:${f}`).out));
+  } finally {
+    removeWorktree(board, tmp);
+  }
+}
+
 // ----- submit (LIFE-T14, LIFE-T18, DOD-25, TEST-3) -----
 
 export function submit(argv) {
@@ -290,6 +339,13 @@ export function submit(argv) {
       B.save(board, t, 'review');
       B.log(board, t.id, 'submit', { commit: head, files: files.length, passed: true });
       return say(...out, `SUBMITTED ${t.id} at ${head.slice(0, 7)}`, `PASSED ${t.id}: no reviewer, its tests decide (DOD-28); the foreman lands it`);
+    }
+    if (!s.amendOpen && s.afterLandBack && s.backKind === 'conflict' && docsOnlyMerge(board, wt, s, head)) {
+      t.fm.passed = true;
+      review(t, `Passed again at ${head.slice(0, 7)}: land's conflict was in documentation only (REV-24)`, results.map((r) => `${r.kind}: \`${r.command}\` green`));
+      B.save(board, t, 'review');
+      B.log(board, t.id, 'submit', { commit: head, files: files.length, passed: true, docsConflict: true });
+      return say(...out, `SUBMITTED ${t.id} at ${head.slice(0, 7)}`, `PASSED ${t.id}: the conflict was in documentation only, no new review (REV-24); the foreman lands it`);
     }
     B.save(board, t, 'review');
     B.log(board, t.id, 'submit', { commit: head, files: files.length });
@@ -453,7 +509,7 @@ export function land(argv) {
         if (m.code !== 0) {
           const conflicts = gitTry(tmp, 'diff', '--name-only', '--diff-filter=U').out.split('\n').filter(Boolean);
           gitTry(tmp, 'merge', '--abort');
-          landBack(board, t, 'conflict', { kind: 'conflict', conflict: true, files: conflicts, since: s.judged });
+          landBack(board, t, 'conflict', { kind: 'conflict', conflict: true, files: conflicts, since: s.judged, tip });
           return say(`BACK ${t.id} conflict with ${main} in ${conflicts.join(', ') || '(see git)'}: its worker ${s.worker || ''} merges ${main} into its branch, resolves, and submits again (LIFE-T20)`);
         }
       }

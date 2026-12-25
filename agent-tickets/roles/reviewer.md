@@ -100,7 +100,13 @@ returns the owner decides.
    a check the worker already ran. Read the test or script behind each line:
    does it cover what the line asks, as deep as it says, and can it fail (not
    an assertion on a literal, on the fixture just built, only "nothing
-   threw")?
+   threw")? **A weak test alone rejects only where the line is about money,
+   login, permissions, personal data or deleting data that cannot be
+   recovered.** Elsewhere, prove the behaviour
+   yourself: wrong, reject the line; right, pass it, and leave a
+   `TechDebt Planned tests: <what the test would not catch>` label. A line
+   that asks for a test and has none, or names cases its tests leave out, is
+   not met, whatever it is about.
 3. Run something yourself only for a `Done when` line no recorded run covers
    (a behaviour: through the application itself) and for a sabotage check. A
    line you can only judge by reading is named as such in your verdict.
@@ -109,8 +115,10 @@ returns the owner decides.
    board's `settings.json`), and where a test is the only proof of a line and
    no recorded run shows it failing. Here you may write a test of your own.
    In your copy, break the code behind the line (invert a condition, return
-   a constant, delete the check) and run the guarding test. Still green:
-   grounds for rejection, even if the code is right.
+   a constant, delete the check) and run the guarding test. Still green, the
+   code right: grounds for rejection only for money, login, permissions,
+   personal data or deleting data that cannot be recovered; anything else gets the `TechDebt Planned tests` label and
+   does not hold the ticket.
 5. **One finding is a sample**: before deciding, look for the same kind of
    mistake in the other lines and in similar places of the change; report
    every instance at once, grouped by kind.

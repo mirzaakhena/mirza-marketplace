@@ -192,7 +192,7 @@ export function nextLines(board, who = {}) {
           : rs.stage === 'raised' ? 'raised: judge DoD and result together'
             : rs.stage === 'work' ? `work round ${rs.round}`
               : backStage(rs);
-      lines.push(`REVIEW ${t.id} ${stage} ${assign(s.reviewer, 'reviewer')}`);
+      lines.push(`REVIEW ${t.id} ${stage} ${assign(s.reviewer, 'reviewer')}${endedAgain(board, t, s, s.reviewer)}`);
     } else if (s.actor === 'worker' && t.status === 'in_progress') {
       const { mode } = workMode(board, t, s);
       if (!landBackGoesOn(mode === 'land-back' || (mode === 'resubmit' && s.afterLandBack))) continue;
@@ -202,7 +202,7 @@ export function nextLines(board, who = {}) {
       if (elsewhere) how = `resume ${s.worker} (${taken ? `goes to ${elsewhere} now` : `busy on ${elsewhere}`}; wait for it, or new — AGT-43)`;
       let idle = null;
       if (how.startsWith('new')) ({ how, idle } = newWorker(t, how));
-      lines.push(withIdle(`WORK ${t.id} ${how} ${workMode(board, t, s).why}`.trim(), idle));
+      lines.push(withIdle(`WORK ${t.id} ${how} ${workMode(board, t, s).why}`.trim() + endedAgain(board, t, s, s.worker), idle));
     } else if (s.actor === 'foreman' && s.stop) {
       lines.push(s.stop.kind === 'prerequisite'
         ? `PREREQ ${t.id}: ${s.stop.why} (${s.stop.at}); put its ticket first, or ask the analyst to write it, then agt set ${t.id} blocked_by=<id> (AGT-F5)`
@@ -297,6 +297,12 @@ export function nextLines(board, who = {}) {
   }
   const acting = lines.filter((l) => !/^(OFFER-FULLTESTS|LESSONS-FULL)/.test(l));
   return [...head, ...lines, ...waits, acting.length ? null : waits.length ? 'BUSY' : over ? null : 'IDLE'].filter(Boolean);
+}
+
+// AGT-58: the same agent ending again and again is not just resumed.
+function endedAgain(board, t, s, agent) {
+  const n = B.readLog(board, t.id).filter((e, i) => i > s.need && e.event === 'ended' && e.agent === agent).length;
+  return n < 2 ? '' : ` (it ended ${n} times without its step: do not just resume it; fix what stops it, or ask the owner with agt question new --ticket ${t.id})`;
 }
 
 // REV-22: the ticket's branch holds more than labels on top of the hand-over.

@@ -373,7 +373,8 @@ seluruh alur.
   (reviewer tanpa putusan, atau worker yang sudah diingatkan sekali) tidak
   lagi dihitung bekerja: alat mencatatnya sendiri, dan foreman bisa
   mencatatnya untuk agent yang ia hentikan (`agt agent ... --ended`).
-  `agt next` lalu menyebut pekerjaannya lagi.
+  `agt next` lalu menyebut pekerjaannya lagi, dan
+  sejak kali kedua memberi tahu agar agent itu tidak sekadar dilanjutkan.
 - **AGT-52.** Worker yang dipakai lagi untuk tiket lain diberi tahu bahwa
   tiket lama dan worktree-nya sudah menjadi sejarah dan main sudah bergerak:
   ia membaca kode hanya di tempat yang disebut tiket barunya (DoD stage: main
@@ -817,6 +818,7 @@ yang diputuskan; mesin keadaannya OPEN-2.
 | LIFE-T26 | `in_progress` | `in_progress`, menunggu owner | worker, lalu foreman | Worker tidak bisa melanjutkan di tengah work stage (misalnya data dari bagian lain belum ada): foreman mencatatnya dengan `agt stop --stopped`, tiket menunggu keputusan owner tanpa memakai tempat (§111) |
 | LIFE-T27 | setiap status sebelum `done` | `cancel` | owner, lewat foreman | Owner tidak menginginkan tiket itu lagi; alasannya wajib, dicatat dengan kata-kata owner (`agt cancel --words`). Worktree dan branch-nya dibersihkan tanpa membuang pekerjaan yang belum ada di main. Tiket yang menunggunya tetap tertahan dan dikaji ulang analyst (AGT-50, §112) |
 | LIFE-T29 | `review` | kembali ke worker yang sama | alat | Putusan lolos atas branch yang berubah sesudah penyerahan lebih dari baris label: tidak ada putusan, worker menyerahkan ulang (REV-22) |
+| LIFE-T30 | kembali ke worker (bentrok di dokumentasi saja) | `review`, bertanda lolos | worker, alat | Worker menyerahkan gabungannya; tanpa review ulang (REV-24) |
 
 ### 4.2 Rules outside the table
 
@@ -980,7 +982,13 @@ yang aman.
   yang dilanggar, regresi, atau aturan `CLAUDE.md` yang dilanggar.
 - **REV-2.** Bila sebuah tes satu-satunya bukti suatu butir Done when, tes
   itu yang tetap hijau dalam sabotage check adalah grounds for rejection
-  (REV-16).
+  (REV-16), dalam batas REV-23.
+- **REV-23.** Tes yang kurang ketat (kodenya benar) hanya menjadi grounds for
+  rejection untuk butir yang menyangkut uang, login, izin, data pribadi, atau
+  penghapusan data yang tidak bisa dikembalikan.
+  Selain itu reviewer membuktikan perilakunya, meloloskan, dan menulis
+  `TechDebt Planned tests`. Butir yang meminta tes dan tidak punya tes, atau
+  menyebut kasus yang tidak dites, tetap tidak terpenuhi.
 - **REV-3.** Kekurangan di luar DoD, termasuk kasus pinggir, ditulis sebagai
   code labels: `TechDebt` bila teknis, `Gap` bila bisnis belum memutuskannya.
   Reviewer tidak membuat tiket darinya; tiket dari utang lahir di milestone
@@ -992,6 +1000,14 @@ yang aman.
   dicatat pada commit yang diserahkan, karena tiket memang kembali ke worker;
   ronde berikutnya menilai semua commit sesudah commit itu, dan owner yang
   memilih terima apa adanya (REV-21) menerima commit itu saja.
+- **REV-24.** Land yang dikembalikan karena bentrok hanya di dokumentasi
+  (README, atau dokumen teks di folder `docs/` di akar repo; bukan `.mdx` atau
+  `.txt`) tidak direview ulang: saat diserahkan, tiket langsung bertanda lolos
+  lagi. Syaratnya alat membuktikan bahwa main sudah di-merge, isinya persis
+  hasil gabungan git kecuali di berkas yang bentrok, berkas itu tetap berkas
+  biasa, tidak sama dengan milik salah satu pihak (tidak ada tulisan yang
+  hilang), dan tidak lagi berisi tanda bentrok.
+  Selain itu direview seperti biasa. Tes saat penyerahan dan land tetap jalan.
 
 **Alasan.** Grounds for rejection menjaga review tetap tegas dan berujung.
 Penolakan yang harus menunjuk DoD tidak bisa berubah menjadi permintaan
@@ -1045,7 +1061,7 @@ sama dengan DoD stage (paling banyak dua kali bolak-balik, lalu manusia).
   terpenting,
   menjalankan sabotage check: merusak kode di balik butir itu di salinan dan
   menjalankan tes penjaganya; tes yang tetap hijau adalah grounds for
-  rejection.
+  rejection dalam batas REV-23.
 
 **Alasan.** Tidak ada yang dinyatakan bekerja tanpa dijalankan, dan satu
 review round yang menemukan semua kesalahan sejenis menghemat batas dua

@@ -192,7 +192,9 @@ submit.
 **Land sent it back** (conflict or red tests on the merged content):
 `git merge main` in the worktree, resolve so both sides keep what they
 meant (`agt show <other id>` reads the other ticket's Handoff), commit, and
-`agt submit {id}` again. Keep the change to what the merge needs.
+`agt submit {id}` again. Keep the change to what the merge needs: when
+only documentation conflicted and nothing else is changed by hand, the
+ticket passes without a new review.
 
 @@ work:changed
 **Land sent it back because its branch changed after it passed** (after an

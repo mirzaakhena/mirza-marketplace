@@ -1548,7 +1548,7 @@ function eventWords(e, seen) {
       return { title: `${what} ${e.exit === 0 ? 'passed' : 'failed'}${e.counts ? ' (counted)' : ''}`, tone: e.exit === 0 ? 'good' : 'bad', d: parts };
     }
     case 'write': return { title: `Wrote ${e.section}` };
-    case 'submit': return { title: e.passed ? 'Handed over; passed at once (no reviewer)' : 'Handed over', tone: e.passed ? 'good' : null, d: [`commit ${sh(e.commit)}${e.files !== undefined ? ` · ${e.files} file(s)` : ''}`] };
+    case 'submit': return { title: e.passed ? (e.docsConflict ? 'Handed over; passed again (documentation conflict only)' : 'Handed over; passed at once (no reviewer)') : 'Handed over', tone: e.passed ? 'good' : null, d: [`commit ${sh(e.commit)}${e.files !== undefined ? ` · ${e.files} file(s)` : ''}`] };
     case 'redproof': return { title: 'Red-proof recorded', d: [e.text] };
     case 'verdict': return e.result === 'pass'
       ? { title: `Passed, round ${e.round}`, tone: 'good', d: [`at ${sh(e.commit)}`, ...notes] }

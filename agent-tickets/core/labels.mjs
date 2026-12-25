@@ -109,7 +109,11 @@ export function freshId(root) {
 // label after code on its line is found by the scan, yet adds code.
 const WHOLE = new RegExp(`^\\s*(?:\\{\\s*)?(?://+|#+|/\\*+|<!--|\\*+|--|;+)\\s*(?:${KINDS})\\b`);
 const AFTER = /(?:\*\/|-->)(?!\s*\}?\s*$)/;
-const labelOnly = (text) => WHOLE.test(text) && !(/^\s*(?:\{\s*)?(?:\/\*|<!--|\*)/.test(text) && AFTER.test(text));
+// A block comment opened on the line closes on it: left open it would turn
+// the code below into comment.
+const OPENS = /^\s*(?:\{\s*)?(?:\/\*|<!--)/;
+const CLOSES = /(?:\*\/|-->)\s*\}?\s*$/;
+const labelOnly = (text) => WHOLE.test(text) && !(/^\s*(?:\{\s*)?(?:\/\*|<!--|\*)/.test(text) && AFTER.test(text)) && !(OPENS.test(text) && !CLOSES.test(text));
 
 // REV-13: a reviewer's commit adds label comment lines and nothing else.
 // Returns what is more than that in from..to, empty when clean. A file added,

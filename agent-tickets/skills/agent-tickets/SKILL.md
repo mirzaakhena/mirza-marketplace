@@ -244,7 +244,8 @@ reviewer and analyst likewise. The board has already moved: run `agt next`.
   for the owner, uses no room, and `next` shows it as `OWNER`: put it to the
   owner.
 - An agent that ends without its step is no longer waited for: `next` names
-  the job again. Resume it once with what is expected. A `WAIT` line for an
+  the job again. Resume it once with what is expected; a line saying it ended
+  twice or more is not just resumed again. A `WAIT` line for an
   agent you know has ended (you stopped it):
   `agt agent <id> worker|reviewer <agentId> --ended`.
 - `Rule for CLAUDE.md: <rule>`: put it to the owner. Agreed: brief the

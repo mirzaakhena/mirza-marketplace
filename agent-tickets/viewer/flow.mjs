@@ -279,7 +279,7 @@ export function flowSteps({ log, status, light = false, phase: ph = null, blocke
         go(e, col === 'review' ? 'stopped-review' : 'stopped-work', 'The worker could not go on: stopped, the owner chooses');
         break;
       case 'submit':
-        if (e.passed) go(e, 'passed', e.note ? 'Handed over; passed on its tests (reviewer removed)' : 'Handed over; passed on its tests (light)', node === 'working' ? 'working->reviewing' : undefined);
+        if (e.passed) go(e, 'passed', e.docsConflict ? 'Handed over; passed again (documentation conflict only)' : e.note ? 'Handed over; passed on its tests (reviewer removed)' : 'Handed over; passed on its tests (light)', node === 'working' ? 'working->reviewing' : undefined);
         else go(e, 'reviewing', 'Handed over for review');
         break;
       case 'verdict':

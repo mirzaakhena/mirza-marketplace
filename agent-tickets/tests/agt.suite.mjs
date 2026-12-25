@@ -1007,6 +1007,10 @@ test('AGT-58: an agent that ends without its step is not waited for', () => {
   assert.match(r.k('next').out, new RegExp(`WAIT ${id} reviewer r1`));
   stop('r1', 'reviewer');
   assert.match(r.k('next').out, new RegExp(`REVIEW ${id} work round 1 resume r1`));
+  assert.doesNotMatch(r.k('next').out, /without its step/);
+  r.k('agent', id, 'reviewer', 'r1');
+  stop('r1', 'reviewer');
+  assert.match(r.k('next').out, /resume r1.*ended 2 times without its step/);
   const id2 = todo(r, 'Dua');
   started(r, id2);
   r.k('agent', id2, 'worker', 'w1');
@@ -1018,6 +1022,53 @@ test('AGT-58: an agent that ends without its step is not waited for', () => {
   assert.match(r.k('agent', id2, 'worker', 'w1', '--ended').out, /ENDED worker w1/);
   assert.doesNotMatch(r.k('next').out, new RegExp(`WAIT ${id2}`));
   assert.match(r.k('agent', id2, 'worker', 'w1', '--ended').out, /is not at work/);
+});
+
+test('REV-24: a land conflict in documentation only needs no new review; anything else does', () => {
+  const run = (file, resolve) => {
+    const r = repo();
+    const a = todo(r, 'A');
+    const b = todo(r, 'B', ['--milestone', 'current']);
+    fs.mkdirSync(path.join(r.dir, 'docs/a'), { recursive: true });
+    commit(r.dir, 'docs/a/.keep', '');
+    fs.mkdirSync(path.join(r.dir, 'src/docs'), { recursive: true });
+    commit(r.dir, 'src/docs/.keep', '');
+    passed(r, a, { file, text: 'from a\n' });
+    const wt = passed(r, b, { file, text: 'from b\n' });
+    r.k('land');
+    assert.match(r.k('land').out, /BACK \S+ conflict/, file);
+    resolve(wt, () => spawnSync('git', ['merge', 'main'], { cwd: wt }));
+    return { r, b, out: r.k('submit', b, W).out };
+  };
+  const both = (file) => (wt, merge) => { merge(); commit(wt, file, 'from a\nfrom b\n'); };
+  for (const file of ['README.md', 'docs/a/guide.md']) {
+    const { r, b, out } = run(file, both(file));
+    assert.match(out, /PASSED \S+: the conflict was in documentation only/, file);
+    assert.match(r.k('next').out, new RegExp(`^LAND ${b}`, 'm'));
+    assert.match(r.k('land').out, /LANDED/);
+  }
+  const reviewed = {
+    'code added': ['README.md', (wt, merge) => { merge(); commit(wt, 'code.js', 'const sneaked = 1;\n'); commit(wt, 'README.md', 'from a\nfrom b\n'); }],
+    'another document changed': ['README.md', (wt, merge) => { merge(); commit(wt, 'docs/other.md', 'new\n'); commit(wt, 'README.md', 'from a\nfrom b\n'); }],
+    'ticket text dropped': ['README.md', (wt, merge) => { merge(); commit(wt, 'README.md', 'from a\n'); }],
+    'other text dropped': ['README.md', (wt, merge) => { merge(); commit(wt, 'README.md', 'from b\n'); }],
+    'markers left in': ['README.md', (wt, merge) => { merge(); spawnSync('git', ['add', '-A'], { cwd: wt }); spawnSync('git', ['commit', '-qm', 'raw'], { cwd: wt }); }],
+    'main not merged': ['README.md', (wt) => commit(wt, 'README.md', 'from b2\n')],
+    'made a symlink': ['README.md', (wt, merge) => { merge(); fs.rmSync(path.join(wt, 'README.md')); fs.symlinkSync('/etc/hosts', path.join(wt, 'README.md')); spawnSync('git', ['commit', '-qam', 'link'], { cwd: wt }); }],
+    'mdx': ['docs/p.mdx', both('docs/p.mdx')],
+    'txt': ['docs/requirements.txt', both('docs/requirements.txt')],
+    'docs inside source': ['src/docs/prompt.md', both('src/docs/prompt.md')],
+    'code conflict': ['app.txt', both('app.txt')],
+  };
+  for (const [name, [file, resolve]] of Object.entries(reviewed)) assert.match(run(file, resolve).out, /REVIEW \S+: waits for its reviewer/, name);
+});
+
+test('REV-13: an unclosed block comment is not a label line', async () => {
+  const r = repo();
+  const id = todo(r);
+  const wt = submitted(r, id, { file: 'code.js', text: 'const a = 1;\n' });
+  commit(wt, 'code.js', 'const a = 1;\n/* TechDebt Planned cache: x\n');
+  assert.match(r.k('verdict', id, 'pass', '--note', 'ok', R).out, /NO VERDICT/);
 });
 
 test('LIFE-T17/T19: pass then land; the board goes into the land commit; land follows the queue', () => {

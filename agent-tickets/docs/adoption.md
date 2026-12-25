@@ -63,7 +63,7 @@ Ringkasan per 13 Desember 2026, sesudah langkah 1–3 (§111), Viewer fase 1, da
 | `k2 submit` | Tanpa merge main saat submit |
 | `k2 verdict --fail` | `agt verdict --grounds` merujuk DoD (§49) |
 | Branch bergerak sesudah submit: `NO VERDICT`, kembali ke worker | Diadopsi untuk putusan lolos; penolakan tetap dicatat (REV-22) |
-| Reviewer "break the code" | Sabotage check hanya bila tes satu-satunya bukti atau sensitif (§74, §78) |
+| Reviewer "break the code" | Sabotage check hanya bila tes satu-satunya bukti atau sensitif (§74, §78); tes lemah menolak hanya untuk uang, login, izin, data pribadi, dan penghapusan data yang tidak bisa dikembalikan (REV-23) |
 | `k2 retry`, `k2 accept` | `agt owner retry-same\|retry-new\|accept` (§65); juga untuk tiket yang berhenti (TEST-15, LIFE-T26) |
 | `assume --business` dilaporkan saat land | Baris ASSUMPTION dari code labels (§51) |
 | `k2 release` | Hanya `agt stop <id> --stopped "<alasan>"` oleh foreman untuk tiket in_progress: alasannya dicatat di log dan Questions, tiket menunggu owner tanpa memakai tempat (LIFE-T26). Tanpa `--stopped` menjadi catatan `ended`: otomatis oleh hook, atau `agt agent ... --ended` (AGT-58). Perintah `release`-nya tidak diadopsi: `agt agent` sudah menggantikannya (§111) |
