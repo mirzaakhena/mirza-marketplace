@@ -1,5 +1,7 @@
 // `agt next`: the foreman's driver. One action per line, the rows of the
 // foreman's reaction table (AGT-F*) the tool can see on the board.
+import { gitTry } from './util.mjs';
+import { nonLabelChanges } from './labels.mjs';
 import * as B from './board.mjs';
 import { refOf } from './questions.mjs';
 import { stateOf, pausedBoard, active, landQueue, blockers, cancelledBlockers, debtOwed, reviewStage, workMode, nextOrder, dodMode, cancelledHow } from './state.mjs';
@@ -174,7 +176,11 @@ export function nextLines(board, who = {}) {
       continue;
     }
     if (s.working) {
-      waits.push(`WAIT ${t.id} ${s.actor} ${s[s.actor]}${atWorkInfo(s.actor, s[s.actor])}`);
+      // REV-22: a reviewer that ended without a verdict would be waited for forever.
+      const moved = t.status === 'review' && !pausedBoard(board) && movedSinceSubmit(board, t, s)
+        ? ' (its branch changed after the hand-over; if the reviewer has already ended without a verdict, resume it to record one: a reject is recorded, a pass sends the ticket back to its worker to submit again)'
+        : '';
+      waits.push(`WAIT ${t.id} ${s.actor} ${s[s.actor]}${atWorkInfo(s.actor, s[s.actor])}${moved}`);
       continue;
     }
     if (s.actor === 'reviewer') {
@@ -188,7 +194,8 @@ export function nextLines(board, who = {}) {
               : backStage(rs);
       lines.push(`REVIEW ${t.id} ${stage} ${assign(s.reviewer, 'reviewer')}`);
     } else if (s.actor === 'worker' && t.status === 'in_progress') {
-      if (!landBackGoesOn(workMode(board, t, s).mode === 'land-back')) continue;
+      const { mode } = workMode(board, t, s);
+      if (!landBackGoesOn(mode === 'land-back' || (mode === 'resubmit' && s.afterLandBack))) continue;
       const taken = suggested.has(s.worker) && suggested.get(s.worker) !== t.id;
       const elsewhere = s.worker && (taken ? suggested.get(s.worker) : busyOn(s.worker));
       let how = elsewhere ? null : assign(s.worker, 'worker', t.id);
@@ -290,6 +297,12 @@ export function nextLines(board, who = {}) {
   }
   const acting = lines.filter((l) => !/^(OFFER-FULLTESTS|LESSONS-FULL)/.test(l));
   return [...head, ...lines, ...waits, acting.length ? null : waits.length ? 'BUSY' : over ? null : 'IDLE'].filter(Boolean);
+}
+
+// REV-22: the ticket's branch holds more than labels on top of the hand-over.
+function movedSinceSubmit(board, t, s) {
+  const tip = gitTry(board.root, 'rev-parse', '--verify', '--quiet', B.branchOf(t.id)).out;
+  return !!tip && !!s.submitted && tip !== s.submitted && nonLabelChanges(board.root, s.submitted, tip).length > 0;
 }
 
 // The review round after land sent a ticket back and it was resubmitted:

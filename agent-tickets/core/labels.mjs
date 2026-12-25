@@ -105,15 +105,26 @@ export function freshId(root) {
 }
 
 // REV-13: a reviewer's commit adds label comment lines and nothing else.
-// Returns the offending lines of `git diff from..to`, empty when clean.
+// Returns what is more than that in from..to, empty when clean. A file added,
+// deleted or renamed, a mode change and a binary file count as more. File
+// headers are told by their place before the first hunk, not by how a line
+// starts: a removed `-- comment` line reads `--- comment` inside a hunk.
 export function nonLabelChanges(cwd, from, to) {
-  const r = gitTry(cwd, 'diff', '--unified=0', '--no-color', `${from}..${to}`, '--', '.', `:(exclude)${BOARD_DIR}`);
+  const r = gitTry(cwd, '-c', 'core.quotepath=false', 'diff', '--unified=0', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '--text',
+    '--submodule=short', '--ignore-submodules=none', '--src-prefix=a/', '--dst-prefix=b/', `${from}..${to}`, '--', '.', `:(exclude)${BOARD_DIR}`);
+  if (r.code !== 0) return [`git diff ${from}..${to} failed: ${r.err}`];
   const bad = [];
   let file = '';
+  let inHunk = false;
   for (const line of r.out.split('\n')) {
-    if (line.startsWith('+++ ')) file = line.slice(6);
-    else if (line.startsWith('--- ') || line.startsWith('@@') || line.startsWith('diff ') || line.startsWith('index ') || /^(new|deleted) file mode/.test(line)) continue;
-    else if (line.startsWith('-')) bad.push(`${file}: removed "${line.slice(1).trim()}"`);
+    if (line.startsWith('diff --git ')) {
+      inHunk = false;
+      file = line.slice(line.lastIndexOf(' b/') + 3);
+    } else if (line.startsWith('@@')) inHunk = true;
+    else if (!inHunk) {
+      const whole = line.match(/^(new file|deleted file|new) mode/);
+      if (whole) bad.push(`${file}: ${{ 'new file': 'file added', 'deleted file': 'file deleted', new: 'file mode changed' }[whole[1]]}`);
+    } else if (line.startsWith('-')) bad.push(`${file}: removed "${line.slice(1).trim()}"`);
     else if (line.startsWith('+')) {
       const l = parseLine(line.slice(1), file);
       if (!l || l.malformed) bad.push(`${file}: added "${line.slice(1).trim()}"`);

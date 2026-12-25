@@ -659,7 +659,9 @@ export function owner(argv) {
       const unmet = opt.unmet ? opt.unmet.split(',').map(Number).filter(Boolean)
         : (s.lastReject?.grounds || []).map((g) => g.match(/^done-when:(\d+)$/)?.[1]).filter(Boolean).map(Number);
       const wt = B.worktreeOf(board, t.id);
-      const commit = wt ? gitTry(wt, 'rev-parse', 'HEAD').out : null;
+      // REV-22: what was judged, not the branch's tip: a commit nobody handed
+      // over is sent back by land like any change after the accept.
+      const commit = s.lastReject?.commit || (wt ? gitTry(wt, 'rev-parse', 'HEAD').out : null);
       t.fm.passed = true;
       review(t, `Accepted as is; unmet Done when ${unmet.join(', ') || '(none named)'} stay as TechDebt to be labelled (REV-21 c)`);
       B.log(board, t.id, 'owner', { ...data, unmet, commit });

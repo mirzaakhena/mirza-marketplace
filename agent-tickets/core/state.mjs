@@ -117,6 +117,11 @@ export function stateOf(board, t, log = B.readLog(board, t.id)) {
         Object.assign(s, { need: i, submitted: e.commit, landBack: null, fails: [] });
         if (e.passed) Object.assign(s, { passedAt: e.t, judged: e.commit });
         break;
+      case 'resubmit':
+        // REV-22: a pass found commits that were never handed over. A land
+        // sent back stays one: its review goes on from the same commit.
+        s.need = i;
+        break;
       case 'verdict':
         Object.assign(s, { need: i, afterLandBack: false });
         s.rounds++;
@@ -295,7 +300,7 @@ export function reviewStage(board, t, s) {
   return { stage: 'work', round, since: s.rounds ? last?.commit || null : null };
 }
 
-const WORK_REASONS = { start: 'started', verdict: 'rejected', 'land-back': 'land sent it back', amend: 'amended by the owner', answer: 'owner answered', owner: 'owner chose', 'dod-verdict': 'amended DoD agreed', propose: 'amended DoD sealed' };
+const WORK_REASONS = { start: 'started', verdict: 'rejected', 'land-back': 'land sent it back', amend: 'amended by the owner', answer: 'owner answered', owner: 'owner chose', 'dod-verdict': 'amended DoD agreed', propose: 'amended DoD sealed', resubmit: 'its branch changed after it was handed over' };
 
 // Why a ticket in in_progress is its worker's again, the same for agt next
 // (WORK lines) and agt brief (the worker's blocks): mode is the brief's tag,
@@ -304,7 +309,7 @@ export function workMode(board, t, s) {
   const e = B.readLog(board, t.id)[s.need];
   let why = WORK_REASONS[e?.event] || '';
   const mode = {
-    start: 'started', verdict: 'rejected', 'land-back': 'land-back', amend: 'amended', answer: 'answered', propose: 'amended-agreed',
+    start: 'started', verdict: 'rejected', 'land-back': 'land-back', amend: 'amended', answer: 'answered', propose: 'amended-agreed', resubmit: 'resubmit',
     'dod-verdict': e?.result === 'return' ? 'returned' : 'amended-agreed',
     owner: e?.on === 'stopped' ? 'stopped' : { 'retry-new': 'new-worker', 'retry-same': 'rejected', agree: 'amended-agreed', retry: 'returned' }[e?.choice],
   }[e?.event] || 'started';

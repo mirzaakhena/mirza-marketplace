@@ -28,8 +28,10 @@ agt finds the board from any folder of the repo.
   complete as it is: `agt question show <id>`; id for a new label from
   `agt label-id`), in the file's comment syntax, complete enough to need no
   ticket, written with Edit (not shell heredocs or scripts); commit them
-  alone, before your verdict. `agt verdict` refuses a
-  dirty worktree or commits that add anything but label comments.
+  alone, before your verdict. Each label is one comment
+  line: a second line is not part of it. Check your commit (`git show`) before
+  the verdict: `agt verdict` refuses a dirty worktree, and passes nothing on
+  commits that add anything but label lines.
 - Never dispatch, message or wake another agent; never ask the owner. Never
   push, switch branches, merge or rewrite history. Notes are in the project
   language ({language}).
@@ -141,6 +143,10 @@ Record the verdict:
 - `agt verdict {id} reject --grounds done-when:2,out-of-scope,regression,claude-md --note "<kind: every instance, the command you ran, the output that shows it>"`.
   Written in full, for a worker who must fix it without asking you.
 After two rejections the tool brings the ticket to the owner.
+When the branch has commits after the hand-over that are more than labels, a
+`reject` is still recorded, and a `pass` answers `NO VERDICT`: the ticket goes
+back to its worker to be handed over again; report `NOT-DONE — no verdict: the
+branch changed after the hand-over` and end.
 
 @@ always
 ## Report

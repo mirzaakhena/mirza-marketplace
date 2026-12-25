@@ -298,6 +298,9 @@ export function flowSteps({ log, status, light = false, phase: ph = null, blocke
       case 'land-back':
         go(e, 'working', `Sent back by land${e.kind ? ` (${e.kind})` : ''}`);
         break;
+      case 'resubmit':
+        go(e, 'working', 'Back to be handed over again: its branch changed');
+        break;
       case 'land':
         landedAt = e.at;
         // §123: the milestone's last ticket waited in review for its full tests.

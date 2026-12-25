@@ -167,7 +167,13 @@ them. Revise the DoD and propose again, as in the DoD stage.
 11. Commit on your branch, then `agt submit {id} --tests "<specific test
     command>"` (`--tests none` only when there is truly nothing specific).
     Whatever it reports failing or missing is yours: fix it, commit, submit
-    again.
+    again. After `SUBMITTED` commit nothing more: what is not handed over is
+    never passed.
+
+@@ work:resubmit
+**Its branch changed after it was handed over**, so no verdict could pass it.
+Check that every commit since the hand-over belongs to the ticket (take back
+what does not), commit, and `agt submit {id}` again.
 
 @@ work:rejected, work:new-worker
 **Rejected**: the findings are the last entry under `Review`. Fix the kind

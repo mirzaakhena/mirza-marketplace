@@ -884,7 +884,103 @@ test('REV-13: a reviewer commit may add label comments only', () => {
   const wt2 = submitted(r, id2, { file: 'code2.js', text: 'const b = 1;\n', opts: { worker: { role: 'worker', agent: 'w1' } } });
   commit(wt2, 'code2.js', 'const b = 2;\n');
   const o = r.k('verdict', id2, 'pass', '--note', 'ok', R);
-  assert.match(o.out, /beyond label comments \(REV-13\)[\s\S]*removed "const b = 1;"/);
+  assert.equal(o.code, 3, o.out);
+  assert.match(o.out, /NO VERDICT[\s\S]*REV-13[\s\S]*removed "const b = 1;"/);
+});
+
+test('REV-22: a commit after submit never leaves the ticket stuck in review', () => {
+  const r = repo();
+  const id = todo(r);
+  const wt = submitted(r, id);
+  r.k('agent', id, 'reviewer', 'r1');
+  assert.doesNotMatch(r.k('next').out, /changed after the hand-over/);
+  commit(wt, 'app.txt', 'one\ntwo\nthree\nfour\nfive\n');
+  assert.match(r.k('next').out, new RegExp(`WAIT ${id} reviewer r1.*changed after the hand-over`));
+  let o = r.k('verdict', id, 'pass', '--note', 'ok', R);
+  assert.equal(o.code, 3, o.out);
+  assert.equal(phase(r, id), 'in_progress working');
+  assert.match(r.k('next').out, new RegExp(`WORK ${id} resume w1 its branch changed after it was handed over`));
+  assert.match(r.k('brief', id, '--role', 'worker', W).out, /mode: resubmit[\s\S]*no verdict could pass it/);
+  assert.match(r.k('submit', id, W).out, /SUBMITTED/);
+  assert.match(r.k('next').out, new RegExp(`REVIEW ${id} work round 1 resume r1`));
+  commit(wt, 'app.txt', 'one\ntwo\nthree\nfour\nsix\n');
+  o = r.k('verdict', id, 'reject', '--note', 'kurang', '--grounds', 'done-when:2', R);
+  assert.match(o.out, /REJECTED \S+ round 1 \(1\/2\)[\s\S]*never handed over/);
+  assert.match(r.k('submit', id, W).out, /SUBMITTED/);
+  assert.match(r.k('verdict', id, 'pass', '--note', 'ok', R).out, /PASSED/);
+});
+
+test('REV-22: a reject on the stuck branch (worker commit, then a label commit) frees the ticket; accept never takes the unhanded commit', () => {
+  const r = repo();
+  const id = todo(r);
+  const wt = submitted(r, id, { file: 'code.js', text: 'const a = 1;\n' });
+  const rej = () => r.k('verdict', id, 'reject', '--note', 'kurang', '--grounds', 'done-when:2', R);
+  rej();
+  commit(wt, 'code.js', 'const a = 2;\n');
+  r.k('submit', id, W);
+  commit(wt, 'secret.js', 'const s = 1;\n');
+  commit(wt, 'code.js', 'const a = 2;\n// TechDebt Planned cache: belum ada cache untuk a.\n');
+  const o = rej();
+  assert.match(o.out, /NOTE \S+ its branch also has commits[\s\S]*OWNER \S+ rejections/);
+  assert.match(r.k('owner', id, 'accept', '--words', 'terima').out, /PASSED/);
+  const ms = fs.readFileSync(ticketFile(r, id), 'utf8').match(/milestone: (\S+)/)[1];
+  commit(wt, 'code.js', `const a = 2;\n// TechDebt Planned cache: belum ada cache untuk a.\n// TechDebt Shortcut ${ms}: baris dua belum ada (${id})\n`);
+  const land = r.k('land');
+  assert.equal(land.code, 3, land.out);
+  assert.match(land.out, /BACK \S+: its branch changed after it passed/);
+});
+
+test('REV-22: NO VERDICT in a land-back round keeps it a land-back, over the soft limit too; a paused board shows no hint', () => {
+  const r = repo();
+  const a = todo(r, 'A');
+  const b = todo(r, 'B', ['--milestone', 'current']);
+  passed(r, a);
+  const wt = passed(r, b, { file: 'app.txt', text: 'lain\n' });
+  r.k('land');
+  assert.match(r.k('land').out, /BACK \S+ conflict/);
+  spawnSync('git', ['merge', 'main'], { cwd: wt });
+  commit(wt, 'app.txt', 'one\ntwo\nthree\nfour\nlain\n');
+  assert.match(r.k('submit', b, W).out, /SUBMITTED/);
+  commit(wt, 'app.txt', 'one\ntwo\nthree\nfour\nlagi\n');
+  r.k('agent', b, 'reviewer', 'r1');
+  r.k('pause', '--words', 'jeda');
+  assert.doesNotMatch(r.k('next').out, /changed after the hand-over/);
+  r.k('resume', '--words', 'lanjut');
+  assert.match(r.k('verdict', b, 'pass', '--note', 'ok', R).out, /NO VERDICT/);
+  const dir = path.join(CLAUDE, 'projects', '-x-nv');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'sess-nv-1.jsonl'), JSON.stringify({ type: 'assistant', message: { role: 'assistant', model: 'claude-sonnet-5-5', usage: { input_tokens: 10, cache_read_input_tokens: 160000, output_tokens: 1 } } }) + '\n');
+  const over = () => r.k('next', { env: { CLAUDE_CODE_SESSION_ID: 'sess-nv-1' } }).out;
+  assert.match(over(), /HANDOFF-SOON/);
+  assert.match(over(), new RegExp(`WORK ${b} .*its branch changed after it was handed over`));
+  assert.match(r.k('submit', b, W).out, /SUBMITTED/);
+  assert.match(over(), new RegExp(`REVIEW ${b} land-back round 2`));
+});
+
+test('REV-13/REV-22: binary, renamed, empty, mode and `-- ` line changes are not labels', async () => {
+  const { nonLabelChanges } = await import('../core/labels.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agt-nl-'));
+  const g = (...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: dir, encoding: 'utf8' }).stdout.trim();
+  g('init', '-q');
+  fs.writeFileSync(path.join(dir, 'q.sql'), '-- guard\nselect 1;\n');
+  fs.writeFileSync(path.join(dir, 'a.js'), 'const a = 1;\n');
+  g('add', '-A');
+  g('commit', '-qm', 'base');
+  const changes = (fn) => {
+    const from = g('rev-parse', 'HEAD');
+    fn();
+    g('add', '-A');
+    g('commit', '-qm', 'x');
+    return nonLabelChanges(dir, from, 'HEAD').join('; ');
+  };
+  const at = (f) => path.join(dir, f);
+  assert.match(changes(() => fs.writeFileSync(at('b.bin'), Buffer.from([0, 1, 2]))), /file added/);
+  assert.match(changes(() => fs.writeFileSync(at('b.bin'), Buffer.from([0, 9, 9]))), /b\.bin: removed/);
+  assert.match(changes(() => fs.writeFileSync(at('empty'), '')), /empty: file added/);
+  assert.match(changes(() => fs.renameSync(at('a.js'), at('c.js'))), /file deleted/);
+  assert.match(changes(() => fs.chmodSync(at('c.js'), 0o755)), /mode changed/);
+  assert.match(changes(() => fs.writeFileSync(at('q.sql'), 'select 1;\n')), /removed "-- guard"/);
+  assert.equal(changes(() => fs.appendFileSync(at('c.js'), '// TechDebt Planned cache: belum ada cache.\n')), '');
 });
 
 test('LIFE-T17/T19: pass then land; the board goes into the land commit; land follows the queue', () => {

@@ -332,7 +332,7 @@ function questionList(board, t) {
 // nothing. A ticket whose log does not end in the column it is in now is
 // put there at the last moment of the history, marked `untracked`, so the
 // replay always ends where the board is.
-const MOVES = ['submit', 'start', 'owner', 'land', 'land-back', 'amend', 'cancelled', 'verdict', 'moved'];
+const MOVES = ['submit', 'start', 'owner', 'land', 'land-back', 'resubmit', 'amend', 'cancelled', 'verdict', 'moved'];
 export function statusAfter(e, rest = [], now = null) {
   switch (e.event) {
     case 'created': return B.STATUSES.includes(e.status) ? e.status : 'backlog';
@@ -340,7 +340,8 @@ export function statusAfter(e, rest = [], now = null) {
     case 'start': return 'in_progress';
     case 'submit': return 'review';
     case 'land': return 'done';
-    case 'land-back': return 'in_progress';
+    case 'land-back':
+    case 'resubmit': return 'in_progress';
     case 'cancelled': return 'cancel';
     case 'amend': return e.from === 'review' ? 'in_progress' : e.from === 'done' ? 'todo' : null;
     case 'owner': return ['retry-same', 'retry-new'].includes(e.choice) && e.on !== 'stopped' ? 'in_progress' : null;

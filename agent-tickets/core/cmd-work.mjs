@@ -293,7 +293,7 @@ export function submit(argv) {
     }
     B.save(board, t, 'review');
     B.log(board, t.id, 'submit', { commit: head, files: files.length });
-    say(...out, `SUBMITTED ${t.id} at ${head.slice(0, 7)}`, `REVIEW ${t.id}: waits for its reviewer${hot.length ? ` (sensitive paths: sabotage check, REV-19)` : ''}`);
+    say(...out, `SUBMITTED ${t.id} at ${head.slice(0, 7)}`, 'Commit nothing more on the branch: what is not handed over is never passed (REV-22)', `REVIEW ${t.id}: waits for its reviewer${hot.length ? ` (sensitive paths: sabotage check, REV-19)` : ''}`);
   });
 }
 
@@ -325,11 +325,20 @@ export function verdict(argv) {
     // REV-12: the review changes nothing; REV-13: its own commits add labels only.
     const d = dirt(wt);
     if (d) die(`the worktree changed during the review; restore it, or commit only label comments:\n${tail(d, 8)}`);
-    const head = git(wt, 'rev-parse', 'HEAD');
-    if (s.submitted && head !== s.submitted) {
-      const bad = L.nonLabelChanges(wt, s.submitted, head);
-      if (bad.length) die(`REFUSED: the branch changed after it was handed over beyond label comments (REV-13):\n${bad.slice(0, 8).join('\n')}`);
+    let head = git(wt, 'rev-parse', 'HEAD');
+    // REV-22: commits after the hand-over that add more than labels were never
+    // handed over. Nothing passes on them: a pass sends the ticket back to be
+    // handed over again. A rejection sends it back anyway, so it is recorded,
+    // at the commit handed over: the next round judges every commit since.
+    const unhanded = s.submitted && head !== s.submitted ? L.nonLabelChanges(wt, s.submitted, head) : [];
+    if (unhanded.length && result === 'pass') {
+      B.save(board, t, 'in_progress');
+      B.log(board, t.id, 'resubmit', { since: s.submitted, commit: head });
+      process.exitCode = 3;
+      return say(`NO VERDICT ${t.id}: its branch changed after it was handed over beyond label comments (REV-13, REV-22):`, ...unhanded.slice(0, 8),
+        `BACK ${t.id} in_progress: its worker ${s.worker || ''} hands it over again (agt next: WORK), then the review goes on; this round is not counted. Report that, and end.`);
     }
+    if (unhanded.length) head = s.submitted;
     const round = s.rounds + 1;
     if (result === 'pass') {
       t.fm.passed = true;
@@ -341,14 +350,16 @@ export function verdict(argv) {
     review(t, `Round ${round} at ${head.slice(0, 7)}: rejected (${grounds.join(', ')})`, notes);
     B.log(board, t.id, 'verdict', { result, round, commit: head, grounds, notes });
     const after = stateOf(board, t);
+    const note = unhanded.length ? `NOTE ${t.id}: its branch also has commits that were never handed over; they are judged only after the next submit (REV-22)` : null;
     if (after.ownerWait) {
       B.save(board, t);
-      return say(after.owner === 'raised-dod'
+      return say(note, after.owner === 'raised-dod'
         ? `OWNER ${t.id} raised-dod: the DoD of this raised light ticket is disputed; the owner keeps it or amends it`
         : `OWNER ${t.id} rejections: rejected twice; the owner chooses retry-same, retry-new or accept (REV-4, REV-21)`);
     }
     B.save(board, t, 'in_progress');
-    say(`REJECTED ${t.id} round ${round} (${after.rejections}/2): back in in_progress for its worker ${s.worker || ''}`.trim());
+    say(`REJECTED ${t.id} round ${round} (${after.rejections}/2): back in in_progress for its worker ${s.worker || ''}`.trim(),
+      note);
   });
 }
 

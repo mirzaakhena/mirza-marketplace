@@ -1555,6 +1555,7 @@ function eventWords(e, seen) {
       : { title: `Rejected, round ${e.round}`, tone: 'bad', d: [(e.grounds || []).length ? `grounds ${e.grounds.join(', ')}` : null, ...notes] };
     case 'raise': return { title: 'Raised: it gets a reviewer', tone: 'warn', d: [e.why] };
     case 'land-back': return { title: 'Sent back by land', tone: 'bad', d: [e.kind ? `kind ${e.kind}` : null, e.why] };
+    case 'resubmit': return { title: 'Back to be handed over again', tone: 'warn', d: ['its branch changed after the hand-over'] };
     case 'land': return { title: 'Landed in main', tone: 'good', d: e.files ? [`${e.files.length} file(s): ${e.files.slice(0, 8).join(', ')}${e.files.length > 8 ? ', …' : ''}`] : [] };
     case 'question': return { title: `Question Q${e.n} asked`, tone: 'warn', d: [e.gap ? `gap ${e.gap}` : null] };
     case 'answer': return { title: `Owner answered Q${e.n}`, d: [e.words ? `"${e.words}"` : null] };

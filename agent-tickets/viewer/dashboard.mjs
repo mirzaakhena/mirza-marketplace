@@ -58,7 +58,7 @@ export function stagesOf(log, boardWins = []) {
     if (reopens(e)) sealed = picked = false;
     if (pickedUp(e)) picked = true;
     if ((e.event === 'verdict' && e.result === 'pass') || (e.event === 'submit' && e.passed)) passed = true;
-    else if (['verdict', 'land-back', 'amend', 'submit'].includes(e.event)) passed = false;
+    else if (['verdict', 'land-back', 'resubmit', 'amend', 'submit'].includes(e.event)) passed = false;
     col = statusAfter(e, ev.slice(i + 1), 'done') || col;
     bucket = col === 'todo' ? (sealed ? 'ready' : picked ? 'dod' : null) : col === 'in_progress' ? 'work' : col === 'review' ? (passed ? 'land' : 'review') : null;
   }

@@ -411,7 +411,7 @@ belajar dari nol.
     yang datang sesudah tidak ada lagi tiket `in_progress` yang ditunggu.
   - Pemecahan tiket yang terlalu besar (LIFE-T6).
   - Land yang dikembalikan (LIFE-T20): perbaikan worker dan review-nya sampai
-    land. Bila perbaikannya ternyata butuh logic yang rumit, itu untuk sesi
+    land, termasuk penyerahan ulang menurut REV-22. Bila perbaikannya ternyata butuh logic yang rumit, itu untuk sesi
     berikutnya.
 
   `START`, review hasil kerja, dan pekerjaan yang ditolak reviewer menunggu
@@ -811,6 +811,7 @@ yang diputuskan; mesin keadaannya OPEN-2.
 | LIFE-T25 | milestone gate | (tiket bug baru) | analyst | Setiap error full tests menjadi tiket bug yang masuk milestone itu (TEST-10, MIL-10) |
 | LIFE-T26 | `in_progress` | `in_progress`, menunggu owner | worker, lalu foreman | Worker tidak bisa melanjutkan di tengah work stage (misalnya data dari bagian lain belum ada): foreman mencatatnya dengan `agt stop --stopped`, tiket menunggu keputusan owner tanpa memakai tempat (§111) |
 | LIFE-T27 | setiap status sebelum `done` | `cancel` | owner, lewat foreman | Owner tidak menginginkan tiket itu lagi; alasannya wajib, dicatat dengan kata-kata owner (`agt cancel --words`). Worktree dan branch-nya dibersihkan tanpa membuang pekerjaan yang belum ada di main. Tiket yang menunggunya tetap tertahan dan dikaji ulang analyst (AGT-50, §112) |
+| LIFE-T29 | `review` | kembali ke worker yang sama | alat | Putusan lolos atas branch yang berubah sesudah penyerahan lebih dari baris label: tidak ada putusan, worker menyerahkan ulang (REV-22) |
 
 ### 4.2 Rules outside the table
 
@@ -979,6 +980,13 @@ yang aman.
   code labels: `TechDebt` bila teknis, `Gap` bila bisnis belum memutuskannya.
   Reviewer tidak membuat tiket darinya; tiket dari utang lahir di milestone
   gate (MIL-16).
+- **REV-22.** Commit sesudah penyerahan yang lebih dari baris label belum
+  diserahkan, jadi tidak pernah bisa diloloskan atau ikut diterima. Putusan
+  lolos atasnya tidak dicatat: alat mengembalikan tiket ke worker yang sama
+  untuk menyerahkan ulang, tanpa menghitung review round. Penolakan tetap
+  dicatat pada commit yang diserahkan, karena tiket memang kembali ke worker;
+  ronde berikutnya menilai semua commit sesudah commit itu, dan owner yang
+  memilih terima apa adanya (REV-21) menerima commit itu saja.
 
 **Alasan.** Grounds for rejection menjaga review tetap tegas dan berujung.
 Penolakan yang harus menunjuk DoD tidak bisa berubah menjadi permintaan

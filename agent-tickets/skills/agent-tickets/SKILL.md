@@ -99,7 +99,7 @@ memory.
 | `BUGS <ms>` | Brief the analyst for one bug ticket per error, in `<ms>`, with the log path from the line and the output of `agt fulltest --since` |
 | `OFFER-FULLTESTS <n>` | Offer the owner a full test run, naming `<n>` tickets landed since the last green run. Offer once when the queue goes idle; after a no, offer again only when more have landed. Red: the analyst writes the bug tickets in the milestone the `BUGS` line names (the one in progress, MIL-18) |
 | `LESSONS-FULL` | Brief the analyst to tidy `lessons.md` |
-| `WAIT <id> <role> <agent>`, `WAIT <id> landing` | Nothing: a notification comes when it (or the background `agt land`) reports. Never poll, never sleep |
+| `WAIT <id> <role> <agent>`, `WAIT <id> landing` | Nothing: a notification comes when it (or the background `agt land`) reports. Never poll, never sleep. A `WAIT` line saying the branch changed after the hand-over, for a reviewer that already reported: resume it to record its verdict |
 | `PAUSED since ...` | The owner paused the board: dispatch, resume and land nothing; put `OWNER` lines to the owner as usual; `WAIT` lines are agents still finishing their step (a worker labelling debt included). Wait for the owner to resume |
 | `BUSY` / `IDLE` | Agents work: wait for their reports / nothing is left: `agt commit-board`, then report to the owner (below) |
 <!-- Assumption NF8FMG: TEST-9 leaves "many tickets" open; agt next offers full tests after any landing since the last green run, and the foreman offers once when the queue goes idle, and again after a no only when more tickets have landed. -->
@@ -233,7 +233,8 @@ reviewer and analyst likewise. The board has already moved: run `agt next`.
 - `NOT-DONE — <reason>`: a board setting (test command, `worktree_setup`)
   is yours to fix in `settings.json`, then resume it. A reviewer not
   recorded on its ticket: `agt agent <id> reviewer <agentId>`, then resume
-  it. Otherwise resume it once; the same again is a worker going round the
+  it. A reviewer's `no verdict: the branch changed after the hand-over`:
+  nothing to fix, follow `agt next`. Otherwise resume it once; the same again is a worker going round the
   same failure: a new worker.
 - `STOPPED — its tests reached the time limit twice`: the tool already
   stopped the ticket; `next` shows it as `OWNER`. Put it to the owner.
