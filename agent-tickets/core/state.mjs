@@ -91,6 +91,10 @@ export function stateOf(board, t, log = B.readLog(board, t.id)) {
           s.agentSession[e.role] = e.session || null;
         }
         break;
+      case 'ended':
+        // AGT-58: it is still the ticket's agent, but no longer at work.
+        if (s[e.role] === e.agent) s.agentAt[e.role] = -1;
+        break;
       case 'start':
         Object.assign(s, { need: i, startAt: i, landBack: null });
         break;

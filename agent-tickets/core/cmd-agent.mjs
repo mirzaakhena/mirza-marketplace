@@ -12,7 +12,7 @@ import { die, parseArgs } from './util.mjs';
 // is how the tool tells a ticket whose agent is at work from one waiting
 // for an agent (agt next), and it is the source for worker reuse (REC-4).
 export function agent(argv) {
-  const { pos, opt } = parseArgs(argv, { values: ['session'], bools: ['retire', 'hook'] });
+  const { pos, opt } = parseArgs(argv, { values: ['session'], bools: ['retire', 'hook', 'ended'] });
   if (opt.hook) return fromHook();
   const [ref, role, id] = pos;
   if (!['worker', 'reviewer', 'analyst'].includes(role) || !/^[A-Za-z0-9_-]+$/.test(id || '')) die('usage: agt agent <ticket> worker|reviewer <agentId> [--session <id>] [--retire]   |   agt agent - analyst <agentId>');
@@ -26,6 +26,12 @@ export function agent(argv) {
     const t = B.get(board, ref);
     if (['done', 'cancel', 'backlog'].includes(t.status)) die(`${t.id} is in ${t.status}; agents work tickets in todo, in_progress and review`);
     const s = stateOf(board, t);
+    if (opt.ended) {
+      // AGT-58
+      if (s[role] !== id || !s.sent(role)) die(`${role} ${id} is not at work on ${t.id}`);
+      B.log(board, t.id, 'ended', { role, agent: id });
+      return console.log(`ENDED ${role} ${id} on ${t.id}: no longer at work (agt next)`);
+    }
     // AGT-38, AGT-39: one reviewer per ticket, replaced only past the context limit.
     if (role === 'reviewer' && s.reviewer && s.reviewer !== id && !opt.retire) die(`${t.id} already has reviewer ${s.reviewer}; a reviewer is replaced only when it retires over the context limit: add --retire (AGT-39)`);
     B.log(board, t.id, 'agent', { role, agent: id, session, retired: opt.retire && s[role] && s[role] !== id ? s[role] : undefined });

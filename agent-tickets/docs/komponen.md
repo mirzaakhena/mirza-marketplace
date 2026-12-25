@@ -369,6 +369,11 @@ seluruh alur.
   dua atau tiga kali, kecuali setelah dua penolakan reviewer: di situ owner
   yang memilih (REV-4, REV-21); dan kecuali dua timeout tes (TEST-15) atau
   worker yang tidak bisa melanjutkan (LIFE-T26).
+- **AGT-58.** Agent yang berakhir sementara tiketnya masih menunggunya
+  (reviewer tanpa putusan, atau worker yang sudah diingatkan sekali) tidak
+  lagi dihitung bekerja: alat mencatatnya sendiri, dan foreman bisa
+  mencatatnya untuk agent yang ia hentikan (`agt agent ... --ended`).
+  `agt next` lalu menyebut pekerjaannya lagi.
 - **AGT-52.** Worker yang dipakai lagi untuk tiket lain diberi tahu bahwa
   tiket lama dan worktree-nya sudah menjadi sejarah dan main sudah bergerak:
   ia membaca kode hanya di tempat yang disebut tiket barunya (DoD stage: main

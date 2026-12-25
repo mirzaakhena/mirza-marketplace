@@ -243,8 +243,10 @@ reviewer and analyst likewise. The board has already moved: run `agt next`.
   `agt stop <id> --stopped "<its reason>"`. The ticket then waits
   for the owner, uses no room, and `next` shows it as `OWNER`: put it to the
   owner.
-- A report came and `next` still says `WAIT` for that agent: it ended
-  without its step. Resume it once with what is expected.
+- An agent that ends without its step is no longer waited for: `next` names
+  the job again. Resume it once with what is expected. A `WAIT` line for an
+  agent you know has ended (you stopped it):
+  `agt agent <id> worker|reviewer <agentId> --ended`.
 - `Rule for CLAUDE.md: <rule>`: put it to the owner. Agreed: brief the
   analyst for a light ticket that writes the rule into `CLAUDE.md` (the
   owner's words), since only land brings changes into main.

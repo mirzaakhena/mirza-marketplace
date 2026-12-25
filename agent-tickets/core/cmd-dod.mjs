@@ -662,13 +662,15 @@ export function owner(argv) {
       // REV-22: what was judged, not the branch's tip: a commit nobody handed
       // over is sent back by land like any change after the accept.
       const commit = s.lastReject?.commit || (wt ? gitTry(wt, 'rev-parse', 'HEAD').out : null);
+      const unhanded = wt && commit && L.nonLabelChanges(wt, commit, 'HEAD').length;
       t.fm.passed = true;
       review(t, `Accepted as is; unmet Done when ${unmet.join(', ') || '(none named)'} stay as TechDebt to be labelled (REV-21 c)`);
       B.log(board, t.id, 'owner', { ...data, unmet, commit });
       B.boardLog(board, 'debt', { ticket: t.id, unmet, milestone: t.fm.milestone, words: said });
       out.push(unmet.length ? `PASSED ${t.id}: accepted as is by the owner; it lands once its debt is labelled`
         : `PASSED ${t.id}: accepted as is by the owner; the foreman lands it`,
-      unmet.length ? `DEBT ${t.id} Done when ${unmet.join(',')}: its worker ${s.worker || ''} writes TechDebt Shortcut ${t.fm.milestone} labels naming ${t.id}, label lines only, in one commit (agt next says DEBT, then LAND)`.replace('  ', ' ') : null);
+      unmet.length ? `DEBT ${t.id} Done when ${unmet.join(',')}: its worker ${s.worker || ''} writes TechDebt Shortcut ${t.fm.milestone} labels naming ${t.id}, label lines only, in one commit (agt next says DEBT, then LAND)`.replace('  ', ' ') : null,
+      unhanded ? `NOTE ${t.id}: its branch has commits that were never handed over; unless its worker takes them back${unmet.length ? ' in the debt commit' : ''}, land sends it back for one more review before it lands (REV-22)` : null);
     } else {
       to = 'in_progress';
       B.log(board, t.id, 'owner', data);

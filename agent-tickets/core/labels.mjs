@@ -104,6 +104,13 @@ export function freshId(root) {
   }
 }
 
+// The line is the label comment and nothing else: the comment marker comes
+// first, the kind right after it, and no code follows a closing marker. A
+// label after code on its line is found by the scan, yet adds code.
+const WHOLE = new RegExp(`^\\s*(?:\\{\\s*)?(?://+|#+|/\\*+|<!--|\\*+|--|;+)\\s*(?:${KINDS})\\b`);
+const AFTER = /(?:\*\/|-->)(?!\s*\}?\s*$)/;
+const labelOnly = (text) => WHOLE.test(text) && !(/^\s*(?:\{\s*)?(?:\/\*|<!--|\*)/.test(text) && AFTER.test(text));
+
 // REV-13: a reviewer's commit adds label comment lines and nothing else.
 // Returns what is more than that in from..to, empty when clean. A file added,
 // deleted or renamed, a mode change and a binary file count as more. File
@@ -127,7 +134,7 @@ export function nonLabelChanges(cwd, from, to) {
     } else if (line.startsWith('-')) bad.push(`${file}: removed "${line.slice(1).trim()}"`);
     else if (line.startsWith('+')) {
       const l = parseLine(line.slice(1), file);
-      if (!l || l.malformed) bad.push(`${file}: added "${line.slice(1).trim()}"`);
+      if (!l || l.malformed || !labelOnly(line.slice(1))) bad.push(`${file}: added "${line.slice(1).trim()}"`);
     }
   }
   return bad;

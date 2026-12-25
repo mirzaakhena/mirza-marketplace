@@ -176,6 +176,19 @@ function pauseEnded(board, role, agent) {
   }
 }
 
+// AGT-58: an agent that ends while its ticket still waits for it (a reviewer
+// with no verdict; a worker told once already) is not at work: without this
+// record agt next says WAIT for good, and agt handoff is refused.
+function noteEnded(board, role, agent) {
+  B.withLock(board, 'board', () => {
+    for (const t of B.loadAll(board, ['todo', 'in_progress', 'review'])) {
+      const s = stateOf(board, t);
+      const owes = s[role] === agent && s.sent(role) && (s.actor === role || (role === 'worker' && owedBy(board, agent)?.t.id === t.id));
+      if (owes) B.log(board, t.id, 'ended', { role, agent });
+    }
+  });
+}
+
 const ENDS = {
   dod: (id) => `\`agt propose ${id}\` (DOD-PROPOSED), \`agt question new "<question>" --ticket ${id}\` (QUESTION) or \`agt stop ${id} --prerequisite ...|--split ...\` (PREREQUISITE, SPLIT)`,
   work: (id) => `\`agt submit ${id}\` (SUBMITTED), \`agt question new "<question>" --ticket ${id} --detail "<...>" --gap <labelId>\` (GAP) or, for a DoD the owner amended, \`agt propose ${id}\` (DOD-PROPOSED)`,
@@ -200,8 +213,9 @@ export const subagentStop = () => quietly((inp) => {
   } catch {}
   if (role === 'analyst') return;
   if (pausedBoard(board)) return pauseEnded(board, role, String(inp.agent_id));
-  if (inp.stop_hook_active === true || role !== 'worker') return;
-  const owed = owedBy(board, String(inp.agent_id));
+  const agent = String(inp.agent_id);
+  if (role !== 'worker' || inp.stop_hook_active === true) return noteEnded(board, role, agent);
+  const owed = owedBy(board, agent);
   if (!owed) return;
   const { t, stage } = owed;
   console.log(JSON.stringify({

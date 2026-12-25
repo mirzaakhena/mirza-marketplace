@@ -983,6 +983,43 @@ test('REV-13/REV-22: binary, renamed, empty, mode and `-- ` line changes are not
   assert.equal(changes(() => fs.appendFileSync(at('c.js'), '// TechDebt Planned cache: belum ada cache.\n')), '');
 });
 
+test('REV-13: a label after code on its line, or before code, is not a label line', () => {
+  const r = repo();
+  const id = todo(r);
+  const wt = submitted(r, id, { file: 'code.js', text: 'const a = 1;\n' });
+  for (const line of ['go(); // TechDebt Planned cache: x', '/* TechDebt Planned cache: x */ go();', '  * y; // TechDebt Planned cache: x']) {
+    commit(wt, 'code.js', `const a = 1;\n${line}\n`);
+    assert.match(r.k('next').out, /REVIEW|WAIT/);
+    assert.match(r.k('verdict', id, 'pass', '--note', 'ok', R).out, /NO VERDICT/, line);
+    commit(wt, 'code.js', 'const a = 1;\n');
+    r.k('submit', id, W);
+  }
+  commit(wt, 'code.js', 'const a = 1;\n  /* TechDebt Planned cache: x */\n{/* TechDebt Planned cache: y */}\n * TechDebt Planned cache: z\n');
+  assert.match(r.k('verdict', id, 'pass', '--note', 'ok', R).out, /PASSED/);
+});
+
+test('AGT-58: an agent that ends without its step is not waited for', () => {
+  const r = repo();
+  const id = todo(r);
+  submitted(r, id);
+  r.k('agent', id, 'reviewer', 'r1');
+  const stop = (agent_id, role, stop_hook_active = false) => sh(r.dir, AGT, ['subagent-stop'], { input: JSON.stringify({ cwd: r.dir, agent_type: `agent-tickets:${role}`, agent_id, stop_hook_active }) }).out;
+  assert.match(r.k('next').out, new RegExp(`WAIT ${id} reviewer r1`));
+  stop('r1', 'reviewer');
+  assert.match(r.k('next').out, new RegExp(`REVIEW ${id} work round 1 resume r1`));
+  const id2 = todo(r, 'Dua');
+  started(r, id2);
+  r.k('agent', id2, 'worker', 'w1');
+  assert.match(stop('w1', 'worker'), /block/);
+  assert.match(r.k('next').out, new RegExp(`WAIT ${id2} worker w1`));
+  stop('w1', 'worker', true);
+  assert.match(r.k('next').out, new RegExp(`WORK ${id2} resume w1`));
+  r.k('agent', id2, 'worker', 'w1');
+  assert.match(r.k('agent', id2, 'worker', 'w1', '--ended').out, /ENDED worker w1/);
+  assert.doesNotMatch(r.k('next').out, new RegExp(`WAIT ${id2}`));
+  assert.match(r.k('agent', id2, 'worker', 'w1', '--ended').out, /is not at work/);
+});
+
 test('LIFE-T17/T19: pass then land; the board goes into the land commit; land follows the queue', () => {
   const r = repo();
   const a = todo(r, 'A');

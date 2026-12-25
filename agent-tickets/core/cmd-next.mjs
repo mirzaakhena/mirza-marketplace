@@ -162,7 +162,7 @@ export function nextLines(board, who = {}) {
     // TNRCT4: accepted as is, its debt labels come before it lands.
     if (t.status === 'review' && t.fm.passed && s.accepted && debtOwed(board, t, s)) {
       if (s.sent('worker') && !s.paused) waits.push(`WAIT ${t.id} worker ${s.worker}${atWorkInfo('worker', s.worker)}`);
-      else lines.push(`DEBT ${t.id} ${assign(s.worker, 'worker', t.id)}: accepted as is; its worker writes TechDebt Shortcut ${t.fm.milestone} labels naming ${t.id} for Done when ${s.accepted.unmet.join(',')}, label lines only, in one commit; then it lands (REV-21 c)`);
+      else lines.push(`DEBT ${t.id} ${assign(s.worker, 'worker', t.id)}: accepted as is; its worker writes TechDebt Shortcut ${t.fm.milestone} labels naming ${t.id} for Done when ${s.accepted.unmet.join(',')}, label lines only, in one commit; then it lands (REV-21 c)${movedSinceSubmit(board, t, s) ? '. Its branch has commits never handed over: unless the worker takes them back in that commit, land sends it back for one more review (REV-22)' : ''}`);
       continue;
     }
     // AGT-44: a worker going round the same failure is replaced, even while
