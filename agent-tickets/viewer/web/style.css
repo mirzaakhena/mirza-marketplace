@@ -673,6 +673,8 @@ dialog.qdialog::backdrop { background: rgba(0,0,0,.45) }
 
 /* ----- the Dependencies tab: boxes and arrows as the Flow tab draws them ----- */
 .flowdoc.deps .canvas svg { margin: 0 auto; user-select: none }
+.flowdoc.deps .zoombar { display: flex; gap: 6px; justify-content: flex-end; margin-bottom: 6px }
+.flowdoc.deps .zoombar .zpct { min-width: 5ch; font-variant-numeric: tabular-nums; box-sizing: content-box }
 .flowdoc.deps .legend .k-main { color: var(--k-main) }
 .flowdoc.deps .legend .dimplied { color: var(--k-main); opacity: .4 }
 .flowdoc.deps .e.implied { opacity: .35 }

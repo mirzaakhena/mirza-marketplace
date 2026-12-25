@@ -1211,7 +1211,46 @@ function flowPaint(animate, scroll = false) {
 // Which ticket in Todo, In progress or Review waits for which (web/deps.js), drawn like the Flow tab's
 // diagram: the same stylesheet (docs/alur-tiket.html through /api/flow), the
 // same boxes, arrows and grid. Hover or focus a box to keep only its chain
-// lit; a click opens the ticket.
+// lit; a click opens the ticket. − and +, Fit width, or Ctrl/⌘ with the wheel
+// (a trackpad pinch) zoom the graph; the zoom stays while the page is open.
+const DEPS_ZOOM = { min: 0.2, max: 2, step: 1.25, now: 1 };
+// The bar, and the zoom it sets on the graph's svg of the size w × h.
+function depsZoom(canvas, root, w, h0) {
+  const pct = h('button', { class: 'linkbtn zpct', title: 'Back to 100%', onclick: () => to(1) });
+  const out = h('button', { class: 'linkbtn', title: 'Zoom out', 'aria-label': 'Zoom out', onclick: () => to(DEPS_ZOOM.now / DEPS_ZOOM.step) }, '−');
+  const inn = h('button', { class: 'linkbtn', title: 'Zoom in', 'aria-label': 'Zoom in', onclick: () => to(DEPS_ZOOM.now * DEPS_ZOOM.step) }, '+');
+  const show = () => {
+    const z = DEPS_ZOOM.now;
+    root.setAttribute('width', Math.floor(w * z));
+    root.setAttribute('height', Math.floor(h0 * z));
+    pct.textContent = `${Math.round(z * 100)}%`;
+    out.disabled = z <= DEPS_ZOOM.min;
+    inn.disabled = z >= DEPS_ZOOM.max;
+  };
+  // The point of the graph under `at` (the pointer, or else the middle of
+  // what is seen) stays where it is.
+  function to(z, at) {
+    const seen = canvas.getBoundingClientRect();
+    const x = at ? at.clientX : seen.left + seen.width / 2;
+    const y = at ? at.clientY : (Math.max(seen.top, 0) + Math.min(seen.bottom, innerHeight)) / 2;
+    const a = root.getBoundingClientRect();
+    DEPS_ZOOM.now = Math.min(DEPS_ZOOM.max, Math.max(DEPS_ZOOM.min, z));
+    show();
+    const b = root.getBoundingClientRect();
+    canvas.scrollLeft += b.left + ((x - a.left) / a.width) * b.width - x;
+    scrollBy(0, b.top + ((y - a.top) / a.height) * b.height - y);
+  }
+  canvas.addEventListener('wheel', (e) => {
+    if (!e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    // A mouse notch is far larger than a pinch's steps: it is capped.
+    to(DEPS_ZOOM.now * Math.exp(-Math.max(-25, Math.min(25, e.deltaY)) / 100), e);
+  }, { passive: false });
+  show();
+  const fit = h('button', { class: 'linkbtn', title: 'Zoom out until the whole width shows', onclick: () => to(Math.min(1, canvas.clientWidth / w)) }, 'Fit width');
+  return h('div', { class: 'zoombar', role: 'group', 'aria-label': 'Zoom' }, out, pct, inn, fit);
+}
+
 function depsPage(force = false) {
   const view = $('#view');
   view.className = '';
@@ -1246,6 +1285,7 @@ function depsPage(force = false) {
     h('span', {}, h('i', { class: 'dout' }), 'also waits for a ticket in Backlog or Cancel'));
 
   let canvas = null;
+  let zoom = null;
   if (g.boxes.length) {
     const root = sv2('svg', { viewBox: `0 0 ${g.width} ${g.height}`, width: g.width, height: g.height, role: 'group', 'aria-label': 'Dependencies of the open tickets' });
     const marker = sv2('marker', { id: 'dep-main', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto' });
@@ -1294,11 +1334,12 @@ function depsPage(force = false) {
       root.append(el);
     }
     canvas = h('div', { class: 'canvas', id: 'd-canvas' }, root);
+    zoom = depsZoom(canvas, root, g.width, g.height);
   }
   const empty = !g.total ? 'No ticket is in Todo, In progress or Review.' : !g.wires.length ? 'No open ticket waits for another one.' : null;
   fill(view, h('div', { class: 'tabpage depspage', 'data-key': key, 'data-board': S.route.name }, lead,
     empty ? h('p', { class: 'note' }, empty) : null,
-    canvas ? h('div', { class: 'flowdoc deps' }, legend, canvas) : null));
+    canvas ? h('div', { class: 'flowdoc deps' }, legend, zoom, canvas) : null));
   // A wide graph opens at its left, where the largest group stands.
   if (canvas) canvas.scrollLeft = at ?? 0;
 }

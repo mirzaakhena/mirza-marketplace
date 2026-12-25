@@ -1416,6 +1416,11 @@ test('VIEW Dependencies tab: only open tickets (Todo, In progress, Review) are b
   assert.deepEqual([by.e.outside, by.f.outside], [['w'], []]);
   assert.deepEqual([...chainOf(g.boxes, 'b').before, ...chainOf(g.boxes, 'b').after], ['a', 'c']);
   assert.equal(layout([t('a', ['b']), t('b', ['a'])]).boxes.length, 2);
+  // a ticket with no arrow stands beside the top box, not past the widest row
+  const near = layout([t('a'), t('b', ['a']), t('c', ['a']), t('d', ['a']), t('z')]);
+  const pos = Object.fromEntries(near.boxes.map((x) => [x.id, x]));
+  assert.ok(pos.z.x > pos.a.x + pos.a.w && pos.z.x <= pos.d.x, 'z stands above the right side of the wide row');
+  assert.equal(near.width, Math.max(...near.boxes.map((x) => x.x + x.w)) + pos.b.x);
   assert.ok(wrap('satu dua tiga empat lima enam tujuh delapan', 10, 2).every((l) => l.length <= 10));
   assert.equal((await ask(srv.port, '/assets/deps.js')).code, 200);
 });

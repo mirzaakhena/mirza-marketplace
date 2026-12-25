@@ -47,8 +47,10 @@
     };
     shown.forEach((t) => colOf(t.id));
 
-    // Each group of connected tickets gets its own band, side by side, so a
-    // chain is read on its own and every band starts in the top row.
+    // Each group of connected tickets gets its own band, so a chain is read
+    // on its own and every band starts in the top row. A band moves left as
+    // far as the bands before it allow, row by row: a small group stands
+    // beside the boxes of its own rows, not past the widest row of the board.
     const groupOf = new Map();
     const groups = [];
     for (const n of nodes.values()) {
@@ -117,16 +119,19 @@
       bands.push({ rows, wide, chains, width: Math.max(...wide) });
     }
 
-    let left = PAD;
+    const edge = []; // where each row is taken up to
     let deepest = 0;
     for (const { rows, wide, chains, width: band } of bands) {
+      const inset = wide.map((w) => (band - w) / 2);
+      const left = Math.max(...inset.map((dx, r) => (edge[r] === undefined ? PAD : edge[r] + GX) - dx));
       rows.forEach((list, r) => {
-        let x = left + (band - wide[r]) / 2;
+        let x = left + inset[r];
         for (const it of list) {
           Object.assign(it, { x, y: PAD + r * (H + GY) });
           if (it.id) boxes.push({ ...nodes.get(it.id), x: it.x, y: it.y, w: W, h: H });
           x += it.w + GX;
         }
+        edge[r] = x - GX;
       });
       for (const { from, to, chain } of chains) {
         const mid = (it) => it.x + it.w / 2;
@@ -140,10 +145,9 @@
         }
         wires.push({ from, to, d, implied: reaches(from, to) });
       }
-      left += band + GX;
       deepest = Math.max(deepest, rows.length);
     }
-    const width = bands.length ? left - GX + PAD : 0;
+    const width = bands.length ? Math.max(...edge) + PAD : 0;
     return { boxes, wires, width, height: deepest ? PAD * 2 + deepest * (H + GY) - GY : 0, total: shown.length };
   }
 

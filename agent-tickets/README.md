@@ -108,7 +108,8 @@ updates live, with a drawer per ticket (contract, record, timeline), what
 an agent at work is doing now, which tickets have tests running, and tabs
 Tickets, Control, Agents and Tests. It only reads; Ctrl-C stops it.
 The Dependencies tab draws which ticket in Todo,
-In progress or Review waits for which (`blocked_by`).
+In progress or Review waits for which (`blocked_by`); it zooms with its − and +
+buttons, Fit width, or Ctrl/⌘ with the wheel.
 
 `agt view --demo` shows two made-up boards with every ticket state, and a
 Demo settings panel to set each ticket's state yourself.
