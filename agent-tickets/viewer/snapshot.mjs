@@ -88,7 +88,7 @@ export function boardSignature(p) {
 const PHASE_WORDS = {
   ready: 'ready', 'dod-stage': 'DoD stage', 'dod-proposed': 'DoD proposed', blocked: 'blocked',
   'owner:question': 'waits for owner: question', 'owner:dod': 'waits for owner: DoD', 'owner:rejections': 'waits for owner: rejected twice',
-  'owner:raised-dod': 'waits for owner: raised DoD', 'owner:stopped': 'waits for owner: stopped', 'owner:reexamine': 'waits for owner: re-examined',
+  'owner:raised-dod': 'waits for owner: raised DoD', 'owner:stopped': 'waits for owner: stopped',
   'stopped:prerequisite': 'stopped: prerequisite', 'stopped:split': 'stopped: too big',
   amended: 'amended', 'amended:dod-proposed': 'amended, DoD proposed', 'land-back': 'land-back', working: 'working',
   passed: 'passed, waiting to land', 'passed:accepted': 'accepted as is, waiting to land', 'landing:fulltests': 'landing · full tests running',

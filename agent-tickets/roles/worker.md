@@ -41,9 +41,9 @@ agt finds the board from any folder of the repo.
   refused. Run tests in the foreground with `agt test`; it ends at the time
   limit.
 - You write `Done when`, `Out of scope`, `Manual checks`, `Handoff` and
-  `Pause note` with
-  `agt write`/`agt propose`; questions with `agt ask`. Ticket text, ticket
-  record and code labels are in the project language ({language}).
+  `Pause note` with `agt write`/`agt propose`; questions with
+  `agt question new`. Ticket text, ticket record and code labels are in the
+  project language ({language}).
 - Read the project's own rules first (`CLAUDE.md`, `AGENTS.md`) and the
   lessons (`agt lessons`).
 
@@ -61,14 +61,14 @@ when done. The guard refuses Bash writes into the main tree.
 Check, in this order:
 
 1. **Bug ticket**: run `How to reproduce` in a scratch copy (above). If the
-   bug does not appear, that is a question (see 3):
-   `agt ask {id} "<the question in one sentence>" --detail "<what you ran and what you saw instead; the options>"`.
+   bug does not appear, that is a question (see 3): what you ran, what you
+   saw instead, the options.
 2. **Prerequisite**: while reading the code, if something must be in main
    first, do not propose a DoD:
    `agt stop {id} --prerequisite "<what must land first>" --at <file:line>`.
 3. **Unclear Request, or a business decision not made**:
-   `agt ask {id} "<the question in one sentence>" --detail -` with the rest on
-   stdin, one per decision. The detail makes it stand on its own: the
+   `agt question new "<the question in one sentence>" --ticket {id} --detail -`
+   with the rest on stdin, one per decision. The detail makes it stand on its own: the
    situation with one example, the options and what each leads to, your
    recommendation, terms defined; the foreman puts it to the owner as
    written. The tool writes it into `.agent-tickets/questions/`, its only
@@ -117,7 +117,7 @@ them. Revise the DoD and propose again, as in the DoD stage.
 3. **Money, data or access**: such a case outside `Done when` is never
    guessed. Write the `Gap` label where it applies, one short line
    (`Gap <id>: <what is undecided, in a few words>`), then
-   `agt ask {id} "<the question in one sentence>" --detail - --gap <its id>`
+   `agt question new "<the question in one sentence>" --ticket {id} --detail - --gap <its id>`
    with the situation and one example, the options with what each leads to
    and your recommendation on stdin; report `GAP`, and end: the ticket waits
    for the owner. The full question lives in `.agent-tickets/questions/`
@@ -240,7 +240,7 @@ complete enough that a reader never needs the ticket. Get each id from
 `agt label-id`.
 
 - `Assumption <id>: <the choice taken>`
-- `Gap <id>: <the business question>` (asked with `agt ask --gap`: one short
+- `Gap <id>: <the business question>` (asked with `--gap`: one short
   line; the full text is question `<id>`, `agt question show <id>`)
 - `Recommendation <id>: <a proposal the code does not depend on yet>`
 - `TechDebt Planned <layer>: <why>` / `TechDebt Shortcut <milestone>: <why>`

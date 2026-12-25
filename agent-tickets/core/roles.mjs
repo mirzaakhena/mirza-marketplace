@@ -17,8 +17,8 @@ import { run, die } from './util.mjs';
 const READ = ['help', 'brief', 'show', 'ls', 'status', 'history', 'questions', 'question', 'labels', 'label-id', 'next', 'milestone', 'lessons', 'context', 'workers'];
 
 export const MAY = {
-  analyst: [...READ, 'new', 'set', 'write', 'move', 'split', 'reexamined'],
-  worker: [...READ, 'ask', 'stop', 'propose', 'write', 'test', 'submit', 'redproof'],
+  analyst: [...READ, 'new', 'set', 'write', 'move', 'split'],
+  worker: [...READ, 'stop', 'propose', 'write', 'test', 'submit', 'redproof'],
   reviewer: [...READ, 'dod-verdict', 'verdict', 'test'],
 };
 
@@ -89,7 +89,8 @@ export function refusal(cmd, pos) {
   if (cmd === 'milestone' && pos[0] && pos[0] !== 'ls' && pos[0] !== 'show' && r !== 'analyst') return `\`agt milestone ${pos[0]}\` is not the ${r}'s to run`;
   if (cmd === 'milestone' && pos[0] === 'pass') return 'a milestone gate is passed by the owner, through the foreman';
   if (cmd === 'milestone' && pos[0] === 'checked') return 'Manual checks are reviewed by the owner, recorded through the foreman';
-  if (cmd === 'question' && pos[0] && !['ls', 'show'].includes(pos[0])) return `\`agt question ${pos[0]}\` is the foreman's: ${r === 'analyst' ? 'an analyst names the question in its report, and the foreman records it' : `a ${r} asks with agt ask, or names the question in its report`}`;
+  // A worker's agt question new takes only --ticket <its ticket> (cmd-dod.mjs).
+  if (cmd === 'question' && pos[0] && !['ls', 'show'].includes(pos[0]) && !(r === 'worker' && pos[0] === 'new')) return `\`agt question ${pos[0]}\` is the foreman's: ${r === 'analyst' ? 'an analyst names the question in its report, and the foreman records it' : `a ${r} names the question in its report`}`;
   if (cmd === 'lessons' && pos[0] === 'add' && r === 'reviewer') return 'lessons come from workers (REC-5)';
   return null;
 }
@@ -311,7 +312,7 @@ export function guardDecision(inp) {
   // the board's notes/ folder (:031MDD).
   if (r === 'analyst' && (p === path.join(boardDir, 'lessons.md') || inside(path.join(boardDir, 'notes'), p))) return null;
   if (inside(boardDir, p) && !inside(wtRoot, p)) {
-    return { deny: `agent-tickets: the board changes only through agt (AGT-28). Use agt write / agt ask / agt propose and the like.` };
+    return { deny: `agent-tickets: the board changes only through agt (AGT-28). Use agt write / agt question new / agt propose and the like.` };
   }
   if (r === 'analyst') return { deny: 'agent-tickets: the analyst changes no code; it writes only .agent-tickets/notes/ and .agent-tickets/lessons.md (AGT-28).' };
   // Assumption 9YP51N: OPEN-11. In the DoD stage the worker reads the code in

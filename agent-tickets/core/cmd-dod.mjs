@@ -1,11 +1,11 @@
-// The DoD stage and the owner's words: ask, answer, questions, stop, propose,
-// dod-verdict, amend, owner, remove-reviewer.
+// The DoD stage and the owner's words: question, answer, questions, stop,
+// propose, dod-verdict, amend, owner, cancel.
 import fs from 'node:fs';
 import * as B from './board.mjs';
 import * as T from './ticket.mjs';
 import * as L from './labels.mjs';
 import * as QF from './questions.mjs';
-import { stateOf, blockers, cancelledBlockers, pausedBoard } from './state.mjs';
+import { stateOf, blockers, cancelledBlockers, cancelledHow, pausedBoard } from './state.mjs';
 import { role, ownTicket } from './roles.mjs';
 import { labelAnswers, textArg, gateConditions } from './cmd-board.mjs';
 import { die, today, minute, parseArgs, gitTry } from './util.mjs';
@@ -44,21 +44,22 @@ export function seal(board, t, by) {
   return print;
 }
 
-// ----- ask (LIFE-T4, LIFE-T13) -----
+// ----- a question on a ticket, which then waits for the answer (LIFE-T4, LIFE-T13) -----
 
-export function ask(argv) {
-  const { pos, opt } = parseArgs(argv, { values: ['gap', 'detail'] });
-  const board = B.openBoard();
-  const text = T.oneLine(pos.slice(1).join(' ')) || die('usage: agt ask <id> "<question>" [--detail "<situation, options, recommendation>"|-] [--gap <labelId>]');
-  const detail = opt.detail === undefined ? '' : textArg(opt.detail);
+// agt question new --ticket <id>: its worker's, or the foreman's for what
+// the owner must decide about a ticket whose blocker was cancelled (AGT-F21),
+// wherever that ticket stands.
+function askOnTicket(board, id, { text, detail, opt }) {
   B.withLock(board, 'board', () => {
-    const t = B.get(board, pos[0]);
+    const t = B.get(board, id);
     ownTicket(board, t);
-    if (t.status === 'todo') {
+    if (!role() && !B.CLOSED.includes(t.status) && cancelledBlockers(board, t).length) {
+      // CSSG8T: allowed in any open status
+    } else if (t.status === 'todo') {
       if (t.fm.ready) die(`${t.id} is ready: its DoD stage is over`);
     } else if (t.status === 'in_progress') {
       // DOD-18: in the work stage only a Gap about money, data or access waits for the owner.
-      if (!opt.gap) die('in the work stage a business choice inside the ticket becomes an Assumption label and work goes on (LBL-20); only a Gap about money, data or access waits for the owner: write the Gap label in the code, then agt ask <id> "<question>" --gap <its id> (DOD-18)');
+      if (!opt.gap) die('in the work stage a business choice inside the ticket becomes an Assumption label and work goes on (LBL-20); only a Gap about money, data or access waits for the owner: write the Gap label in the code, then agt question new "<question>" --ticket <id> --gap <its id> (DOD-18)');
     } else die(`${t.id} is in ${t.status}; questions are asked in the DoD stage (todo) or, for a Gap, in in_progress`);
     if (opt.gap !== undefined && !QF.QID.test(opt.gap)) die(`--gap takes the 6-character id of the Gap label`);
     // §126, OWN-21: the text goes to questions/<id>; the ticket gets a reference.
@@ -83,9 +84,9 @@ export function ask(argv) {
 
 // ----- question: record, read, link to tickets (§126) -----
 
-const QUESTION_USAGE = 'usage: agt question new "<question>" [--detail "<situation, options, recommendation>"|-] [--gap <labelId>]  |  agt question ls  |  agt question show <id>  |  agt question ticket <id> <ticket...>|none --words "<owner\'s words>"';
+const QUESTION_USAGE = 'usage: agt question new "<question>" [--ticket <id>] [--detail "<situation, options, recommendation>"|-] [--gap <labelId>]  |  agt question ls  |  agt question show <id>  |  agt question ticket <id> <ticket...>|none --words "<owner\'s words>"';
 export function question(argv) {
-  const { pos, opt } = parseArgs(argv, { values: ['gap', 'detail', 'words'] });
+  const { pos, opt } = parseArgs(argv, { values: ['gap', 'detail', 'words', 'ticket'] });
   const board = B.openBoard();
   const [sub, ...rest] = pos;
   if (sub === 'ls' || sub === undefined) {
@@ -97,9 +98,11 @@ export function question(argv) {
     return say(`QUESTION ${q.id}: ${QF.stateText(q)}`, `FILE ${q.file}`, q.text, q.detail, q.answer ? `Owner's answer: ${q.answer}` : null);
   }
   if (sub === 'new') {
-    ownerOnly('a question from the conversation');
+    // The worker's one form: a question on its own ticket (OWN-22).
+    if (role() && !(role() === 'worker' && opt.ticket)) die(role() === 'worker' ? 'a worker asks on its own ticket: agt question new "<question>" --ticket <id>. Nothing was changed.' : `a question from the conversation is the foreman's; the ${role()} names it in its report. Nothing was changed.`, 6);
     const text = T.oneLine(rest.join(' ')) || die(QUESTION_USAGE);
     const detail = opt.detail === undefined ? '' : textArg(opt.detail);
+    if (opt.ticket !== undefined) return askOnTicket(board, opt.ticket, { text, detail, opt });
     return B.withLock(board, 'board', () => {
       let gap = null;
       if (opt.gap !== undefined) {
@@ -150,7 +153,7 @@ export function question(argv) {
 
 // The list holds the open ticket questions, the owner's choices (DoD after
 // two round trips, two rejections, a raised light ticket's DoD, a stopped
-// or re-examined ticket), the open owner queue in the code and the
+// ticket), the open owner queue in the code and the
 // milestone gates waiting. c: a label check already made (the viewer passes
 // its cached scan). §121: no numbers; every item carries one stable id
 // (it.id), the same in the viewer (copyId), agt questions, agt answer and
@@ -199,7 +202,6 @@ export function ownerItems(board, c = L.check(board.root, { answered: labelAnswe
     if (s.owner === 'dod') choice(`O:${t.id}:dod:${s.need}`, `${t.id} DoD not agreed after two round trips (DOD-32): agt owner ${t.id} agree|retry --words "..." (or agt amend)`);
     if (s.owner === 'rejections') choice(`O:${t.id}:rejections:${s.need}`, `${t.id} rejected twice (REV-4): agt owner ${t.id} retry-same|retry-new|accept --words "..."`);
     if (s.owner === 'stopped') choice(`O:${t.id}:stopped:${s.stopped.at}`, `${t.id} stopped [${stageOf(t)}]: ${s.stopped.why}: agt owner ${t.id} retry-same|retry-new --words "..." (or agt amend)`);
-    if (s.owner === 'reexamine') choice(`O:${t.id}:reexamine:${s.need}`, reexamineText(t, s));
     if (s.owner === 'raised-dod') choice(`O:${t.id}:raised-dod:${s.need}`, `${t.id} the reviewer of this raised light ticket finds its DoD wrong: agt owner ${t.id} keep --words "..." or agt amend`);
   }
   const labelAt = new Map(c.labels.filter((l) => l.kind === 'Gap').map((l) => [l.id, l.at]));
@@ -251,19 +253,18 @@ export const gateCmd = (id, { tests, debts, manual }) => [
 ].filter(Boolean).join(', then ');
 
 const stageOf = (t) => (t.status === 'todo' ? 'DoD stage' : t.status === 'review' ? 'review' : 'work stage');
-const choiceFacts = (t, s) => ({ id: t.id, title: t.title, stage: stageOf(t), why: s.stopped?.why || s.reexamined?.why || '', cancel: s.reexamined?.result === 'cancel' });
+const choiceFacts = (t, s) => ({ id: t.id, title: t.title, stage: stageOf(t), why: s.stopped?.why || '' });
 
 // Assumption AY3JED: what the owner reads for each owner's choice (the
 // viewer's Question tab and Dashboard): the ticket's title and id, what
 // happened, and the options in plain words, English like the rest of the
 // viewer; the agt command stays in text (the foreman's). The demo builds
 // its rows with this too.
-export function choiceWords(on, { id, title, stage = 'work stage', why = '', cancel = false }) {
+export function choiceWords(on, { id, title, stage = 'work stage', why = '' }) {
   const who = `${title || id} (${id})`;
   if (on === 'dod') return `${who}: the worker and the reviewer did not agree on what "done" means after two round trips. Choose: agree to the DoD as it stands, or let the worker write it again with your words (or change the ticket).`;
   if (on === 'rejections') return `${who}: rejected twice. Choose: try again with the same worker, try again with a new worker, or accept as is (the unmet lines become debt).`;
   if (on === 'stopped') return `${who}: stopped in the ${stage}: ${why}. Choose: try again with the same agent, try again with a new one, or change the ticket.`;
-  if (on === 'reexamine') return `${who}: a ticket it waited for was cancelled; the analyst proposes ${cancel ? 'to cancel this one too' : 'to change it'}: "${why}". Choose: change the ticket, cancel it, or keep it without the cancelled one.`;
   if (on === 'raised-dod') return `${who}: this light ticket was raised to a full review, and its reviewer finds its DoD wrong. Choose: keep the DoD as it is, or change the ticket.`;
   return who;
 }
@@ -282,7 +283,7 @@ export const ownerGroups = (items) => {
 };
 export const groupCounts = (g) => `${g.holds.length} hold work${g.waiting.length ? `, ${g.waiting.length} more waiting for an answer` : ''}${g.toTicket.length ? `, ${g.toTicket.length} answered and not yet a ticket` : ''}, ${g.review.length} to review`;
 
-// The open ticket question that asks about Gap <id> (agt ask --gap), if any.
+// The open ticket question that asks about Gap <id> (asked with --gap), if any.
 export function gapQuestion(board, id) {
   for (const t of B.loadAll(board, ['todo', 'in_progress', 'review'])) {
     const q = T.questions(t).find((x) => x.status === 'open' && gapOf(x) === id);
@@ -290,9 +291,6 @@ export function gapQuestion(board, id) {
   }
   return null;
 }
-
-// What the owner decides for a re-examined ticket, and how each answer is recorded.
-export const reexamineText = (t, s) => `${t.id} re-examined after a cancelled blocker: the analyst proposes ${s.reexamined.result === 'cancel' ? 'to cancel it too' : 'an amend'}: "${s.reexamined.why}": agt amend ${t.id} --words "..." | agt cancel ${t.id} --words "..." | keep it: agt set ${t.id} blocked_by=<without the cancelled one>`;
 
 // One line per item for agt questions: its id, then what it is (the id
 // is not said twice when the text starts with it).
@@ -393,7 +391,8 @@ function answerFile(board, id, said) {
     B.save(board, t);
     for (const q of open) B.log(board, t.id, 'answer', { n: q.n, id, words: said });
     const left = qs.filter((x) => x.status === 'open').length;
-    out.push(`ANSWERED ${t.id} Q${open.map((q) => q.n).join(' Q')}${left ? `; ${left} question(s) still open` : `; its worker continues${t.status === 'in_progress' ? ', writing a Decision label where the answer takes effect (TKT-14)' : ''}${pausedBoard(board) ? ' after agt resume (the board is paused)' : ''}`}`);
+    const about = cancelledBlockers(board, t).some((c) => c.asked === id);
+    out.push(`ANSWERED ${t.id} Q${open.map((q) => q.n).join(' Q')}${left ? `; ${left} question(s) still open` : about ? `; now record it: ${cancelledHow(t.id)}` : `; its worker continues${t.status === 'in_progress' ? ', writing a Decision label where the answer takes effect (TKT-14)' : ''}${pausedBoard(board) ? ' after agt resume (the board is paused)' : ''}`}`);
   }
   if (!f.live.length && !f.none) out.push(`OFFER ${id}: no ticket holds this answer. If it means work, ask the owner first whether it becomes a ticket now or later; record the choice: agt question ticket ${id} <ticket...> or agt question ticket ${id} none --words "<owner's words>" (later: record nothing, it stays listed)`);
   return out.join('\n');
@@ -445,11 +444,12 @@ function answerQuestion(board, t, n, said) {
   return `ANSWERED ${t.id} Q${q.n}${left ? `; ${left} question(s) still open` : `; its worker continues${t.status === 'in_progress' ? ', writing a Decision label where the answer takes effect (TKT-14)' : ''}${pausedBoard(board) ? ' after agt resume (the board is paused)' : ''}`}`;
 }
 
-// ----- stop (LIFE-T5, LIFE-T6) -----
+// ----- stop (LIFE-T5, LIFE-T6, LIFE-T26) -----
 
 export function stop(argv) {
-  const { pos, opt } = parseArgs(argv, { values: ['prerequisite', 'at', 'split'] });
+  const { pos, opt } = parseArgs(argv, { values: ['prerequisite', 'at', 'split', 'stopped'] });
   const board = B.openBoard();
+  if (opt.stopped !== undefined) return stopWork(board, pos[0], opt);
   B.withLock(board, 'board', () => {
     const t = B.get(board, pos[0]);
     ownTicket(board, t);
@@ -459,9 +459,28 @@ export function stop(argv) {
       if (!/\S:\d+/.test(opt.at || '')) die('a prerequisite stop shows its evidence: --at <file:line> (DOD-19)');
       data = { kind: 'prerequisite', why: T.oneLine(opt.prerequisite), at: opt.at };
     } else if (opt.split) data = { kind: 'split', why: T.oneLine(opt.split) };
-    else die('usage: agt stop <id> --prerequisite "<what must be in main first>" --at <file:line>  |  agt stop <id> --split "<why it is too big>"');
+    else die('usage: agt stop <id> --prerequisite "<what must be in main first>" --at <file:line>  |  agt stop <id> --split "<why it is too big>"  |  (the foreman, in the work stage) agt stop <id> --stopped "<the worker\'s reason>"');
     B.log(board, t.id, 'stop', data);
     say(`STOPPED ${t.id} ${data.kind}: ${data.kind === 'prerequisite' ? 'the foreman puts the prerequisite first (its ticket goes into blocked_by)' : 'the foreman asks the analyst to split it'}`);
+  });
+}
+
+// LIFE-T26: a worker that cannot go on in the middle of the work stage; the
+// foreman records it from its report: the ticket waits for the owner and
+// uses no room. Its log event keeps the name `released`, as in older logs.
+function stopWork(board, id, opt) {
+  if (role()) die(`a stop in the work stage is recorded by the foreman (LIFE-T26): report STOPPED with the reason; not the ${role()}'s. Nothing was changed.`, 6);
+  const why = T.oneLine(opt.stopped);
+  if (!why || opt.prerequisite || opt.split) die('usage: agt stop <id> --stopped "<the worker\'s reason>"');
+  B.withLock(board, 'board', () => {
+    const t = B.get(board, id);
+    if (t.status !== 'in_progress') die(`${t.id} is in ${t.status}; only a ticket in in_progress takes --stopped (LIFE-T26)`);
+    const s = stateOf(board, t);
+    if (s.owner === 'stopped') die(`${t.id} is already stopped (${s.stopped.why}); it waits for the owner`);
+    if (s.ownerWait) die(`${t.id} already waits for the owner (${s.ownerWait}); put that to the owner first (agt questions)`);
+    B.log(board, t.id, 'released', { role: 'worker', agent: s.worker || undefined, stopped: why });
+    recordStop(board, t.id, `Worker ${s.worker || ''} stopped: ${why}`.replace('  ', ' '));
+    say(`STOPPED ${t.id}: its worker stopped (${why}). The ticket waits for the owner and uses no room meanwhile (agt questions).`);
   });
 }
 
@@ -614,7 +633,7 @@ export function owner(argv) {
     const t = B.get(board, pos[0]);
     const s = stateOf(board, t);
     const allowed = t.status === 'cancel' ? null : CHOICES[s.owner];
-    if (!allowed) die(`${t.id} waits for no owner's choice${s.ownerWait === 'question' ? ' (its open questions are answered with agt answer)' : s.owner === 'reexamine' ? ` (re-examined: agt amend, agt cancel, or agt set ${t.id} blocked_by=... to keep it)` : ''}`);
+    if (!allowed) die(`${t.id} waits for no owner's choice${s.ownerWait === 'question' ? ' (its open questions are answered with agt answer)' : ''}`);
     if (!allowed.includes(choice)) die(`${t.id} waits for the owner on ${s.owner}: choose ${allowed.join(' | ')}`);
     review(t, `Owner chose ${choice}: "${said}"`);
     const data = { choice, words: said };
@@ -654,35 +673,6 @@ export function owner(argv) {
       out.push(`BACK ${t.id} in_progress: ${choice === 'retry-same' ? `the same worker ${s.worker || ''} fixes it` : 'a new worker fixes it (agt next says so)'}`);
     }
     B.save(board, t, to);
-    say(...out);
-  });
-}
-
-// ----- remove-reviewer (DOD-30) -----
-
-export function removeReviewer(argv) {
-  const { pos, opt } = parseArgs(argv, { values: ['words'] });
-  ownerOnly('removing a reviewer');
-  const board = B.openBoard();
-  const said = words(opt);
-  B.withLock(board, 'board', () => {
-    const t = B.get(board, pos[0]);
-    const s = stateOf(board, t);
-    if (!s.reviewed) return say(`${t.id} has no reviewer`);
-    if (B.CLOSED.includes(t.status)) die(`${t.id} is ${t.status === 'done' ? 'landed' : 'cancelled'}`);
-    review(t, `Owner removed the reviewer: "${said}"`);
-    B.log(board, t.id, 'remove-reviewer', { words: said });
-    const out = [`REVIEWER-REMOVED ${t.id}`];
-    // Without a reviewer the ticket goes the way of a light one: its DoD
-    // holds as written, and its tests decide (DOD-27, DOD-28).
-    if (t.status === 'todo' && s.proposed) {
-      out.push(`SEALED ${t.id} ${seal(board, t, 'owner')}`, `READY ${t.id}`);
-    } else if (t.status === 'review' && !t.fm.passed && B.readLog(board, t.id).filter((e) => e.event === 'test' && e.kind === 'submit').at(-1)?.exit === 0) {
-      t.fm.passed = true;
-      B.log(board, t.id, 'submit', { commit: gitTry(B.worktreeOf(board, t.id) || board.root, 'rev-parse', 'HEAD').out, passed: true, note: 'reviewer removed' });
-      out.push(`PASSED ${t.id}: its submit tests passed; the foreman lands it`);
-    }
-    B.save(board, t);
     say(...out);
   });
 }
@@ -737,31 +727,5 @@ export function cancel(argv) {
     const waiting = B.loadAll(board, ['backlog', 'todo', 'in_progress', 'review']).filter((o) => o.fm.blocked_by.includes(t.id)).map((o) => o.id);
     if (waiting.length) out.push(`WAITING-ON-CANCELLED ${waiting.join(' ')}: ${t.id} in their blocked_by still holds them; the analyst re-examines each (agt next: REEXAMINE, §112)`);
     say(...out);
-  });
-}
-
-// ----- reexamined (AGT-51, AGT-F21, §112) -----
-
-// The analyst's outcome of re-examining a ticket whose blocker was
-// cancelled, when the owner must decide: amend (a sealed ticket whose
-// direction must change) or cancel (it no longer makes sense). The ticket
-// then waits for the owner (agt questions, OWNER ... reexamine).
-export function reexamined(argv) {
-  const { pos } = parseArgs(argv);
-  const usage = 'usage: agt reexamined <id> amend|cancel "<why>"';
-  const board = B.openBoard();
-  const result = pos[1];
-  if (!['amend', 'cancel'].includes(result)) die(usage);
-  const why = T.oneLine(pos.slice(2).join(' ')) || die(usage);
-  B.withLock(board, 'board', () => {
-    const t = B.get(board, pos[0]);
-    if (B.CLOSED.includes(t.status)) die(`${t.id} is ${t.status === 'done' ? 'landed' : 'cancelled'}`);
-    const cancelled = cancelledBlockers(board, t);
-    if (!cancelled.length) die(`${t.id} has no cancelled ticket in its blocked_by; nothing to re-examine`);
-    const s = stateOf(board, t);
-    if (s.owner === 'reexamine') die(`${t.id} already waits for the owner on its re-examination`);
-    if (result === 'amend' && !s.seal) die(`${t.id} is not sealed: rewrite its Request yourself (agt write ${t.id} Request ...) and drop the cancelled blocker (agt set ${t.id} blocked_by=...); only a sealed contract is amended by the owner`);
-    B.log(board, t.id, 'reexamined', { result, why, blockers: cancelled.map((c) => c.id) });
-    say(`REEXAMINED ${t.id} ${result}: it waits for the owner (agt questions); report ${result === 'amend' ? 'AMEND-NEEDED' : 'PROPOSE-CANCEL'}`);
   });
 }

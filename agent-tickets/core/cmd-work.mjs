@@ -91,6 +91,7 @@ export function start(argv) {
   B.withLock(board, 'board', () => {
     const t = B.get(board, pos[0]);
     if (t.status !== 'todo' || !t.fm.ready) die(`${t.id} is ${t.status === 'todo' ? 'not ready: its DoD is not agreed yet' : `in ${t.status}`}; only a ready ticket starts (LIFE-T12)`);
+    if (stateOf(board, t).ownerWait) die(`${t.id} waits for the owner (agt questions)`);
     const waits = blockers(board, t);
     if (waits.length) die(`${t.id} waits for ${waits.join(', ')} to land first (blocked_by, AGT-10)`);
     const busy = active(board).filter((x) => x.id !== t.id).length;

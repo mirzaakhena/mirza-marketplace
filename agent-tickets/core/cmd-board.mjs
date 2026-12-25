@@ -125,7 +125,7 @@ export function set(argv) {
         // DOD-26 is the analyst's mark at writing time; once sealed, only
         // the owner takes a reviewer away (DOD-30).
         if (!['true', 'false'].includes(v)) die('light is true or false');
-        if (s.seal || !['backlog', 'todo'].includes(t.status)) die('light is set before the DoD is sealed; afterwards only the owner removes a reviewer (agt remove-reviewer)');
+        if (s.seal || !['backlog', 'todo'].includes(t.status)) die('light is set before the DoD is sealed; a sealed ticket keeps its reviewer (DOD-30)');
         // DOD-30: once a reviewer is recorded or a DoD proposed, making the
         // ticket light takes its reviewer away: the owner's alone.
         if (v === 'true' && !t.fm.light && (s.reviewer || B.readLog(board, t.id).some((e) => e.event === 'propose'))) {
@@ -173,7 +173,7 @@ export function write(argv) {
   const text = textArg(pos.slice(2).join(' '));
   B.withLock(board, 'board', () => {
     const t = B.get(board, pos[0]);
-    if (['Questions', 'Review'].includes(name)) die(`${name} is written by the tool (agt ask/answer, agt verdict), never by hand (OPEN-19)`);
+    if (['Questions', 'Review'].includes(name)) die(`${name} is written by the tool (agt question/answer, agt verdict), never by hand (OPEN-19)`);
     const r = role();
     if (r && !WRITES[r].includes(name)) die(`the ${r} does not write ${name}`, 6);
     if (t.status === 'done') die(`${t.id} has landed; it is not written any more`);

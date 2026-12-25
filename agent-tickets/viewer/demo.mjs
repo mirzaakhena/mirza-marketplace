@@ -32,7 +32,7 @@ const MIN = 60000;
 // core/state.mjs phase(), shown with the same words as the cards.
 export const SITUATIONS = {
   backlog: ['backlog'],
-  todo: ['dod-stage', 'dod-proposed', 'ready', 'blocked', 'owner:question', 'owner:dod', 'owner:reexamine', 'stopped:prerequisite', 'stopped:split'],
+  todo: ['dod-stage', 'dod-proposed', 'ready', 'blocked', 'owner:question', 'owner:dod', 'stopped:prerequisite', 'stopped:split'],
   in_progress: ['working', 'rejected:1', 'land-back', 'amended', 'amended:dod-proposed', 'owner:question', 'owner:stopped', 'owner:dod'],
   review: ['reviewing', 'raised', 'land-back-review', 'owner:rejections', 'owner:raised-dod', 'owner:question', 'owner:stopped', 'passed', 'passed:accepted', 'landing:fulltests'],
   done: ['done'],
@@ -76,7 +76,7 @@ const SHOP = [
   T('261213100001', 'Kode promo di halaman bayar', 'todo', 'ready', { milestone: M2, born: 4, last: 40, w: 0, answered: 1 }),
   T('261213101501', 'Ubah teks tombol Bayar', 'todo', 'ready', { milestone: M2, light: true, born: 4, last: 35, w: 1 }),
   T('261213110001', 'Riwayat transaksi per kasir', 'todo', 'blocked', { milestone: M2, blocked_by: ['261212090001'], born: 3, last: 170 }),
-  T('261212170001', 'Notifikasi stok menipis', 'todo', 'owner:reexamine', { milestone: M2, blocked_by: ['261210120001'], born: 22, last: 100 }),
+  T('261212170001', 'Notifikasi stok menipis', 'todo', 'owner:question', { milestone: M2, blocked_by: ['261210120001'], questions: 1, born: 22, last: 100 }),
   T('261212180001', 'Pembulatan harga ke Rp100', 'todo', 'owner:dod', { milestone: M2, born: 20, last: 120, w: 3 }),
   T('261213120001', 'Modul laporan bulanan lengkap', 'todo', 'stopped:split', { milestone: M3, born: 2, last: 70, w: 4 }),
   T('261213130001', 'Grafik penjualan harian', 'todo', 'dod-stage', { milestone: M3, born: 1, last: 55 }),
@@ -197,7 +197,7 @@ const PRESET_FN = {
   owner: (s, i) => {
     const o = { ...s, agent: 'none', tests: false };
     const pick = (list) => list[i % list.length];
-    if (s.status === 'todo' && s.situation !== 'owner:reexamine') o.situation = pick(['owner:question', 'owner:dod']);
+    if (s.status === 'todo') o.situation = pick(['owner:question', 'owner:dod']);
     if (s.status === 'in_progress') o.situation = pick(['owner:question', 'owner:stopped', 'owner:dod']);
     if (s.status === 'review') o.situation = s.light ? 'owner:raised-dod' : pick(['owner:rejections', 'owner:stopped', 'owner:question']);
     if (o.situation === 'owner:question') o.questions = Math.max(1, o.questions || 0);
@@ -391,8 +391,7 @@ function logOf(s, ctx) {
         e('dod-verdict', { result: 'return', notes: ['Out of scope belum menyebut pembulatan untuk diskon'] }, rb);
         if (!i) sendW();
       }
-    } else if (sit === 'owner:reexamine') e('reexamined', { result: 'amend', why: 'Tanpa SMS, notifikasi cukup tampil di layar kasir', blockers: s.blocked_by }, analyst);
-    else if (sit.startsWith('stopped:')) {
+    } else if (sit.startsWith('stopped:')) {
       sendW();
       e('stop', sit === 'stopped:prerequisite' ? { kind: 'prerequisite', why: 'API gudang belum ada; perlu tiket untuk endpoint stok dulu' } : { kind: 'split', why: 'Terlalu besar: laporan, ekspor, dan grafik sebaiknya tiga tiket' }, wb);
     }
@@ -663,12 +662,11 @@ function questionItems(b) {
       open.push({ ref: `Q:${s.id}:${n}`, kind: 'question', group: 'holds', ticket: s.id, title: s.title, label: null, text: l ? `${head}; the Gap label stands at ${l.at}` : head, status: 'open', q: n, gap: l ? gap : null, name: `${s.id} Q${n}`, where: l ? l.at : null, item: ask });
     }
     const w = d.ownerWait;
-    const why = { stopped: 'its tests reached the time limit twice', reexamine: 'Tanpa SMS, notifikasi cukup tampil di layar kasir' }[w] || '';
+    const why = w === 'stopped' ? 'its tests reached the time limit twice' : '';
     const choice = (text) => open.push({ ref: `O:${s.id}:${w}`, kind: 'choice', group: 'holds', ticket: s.id, title: s.title, label: null, text, status: 'open', on: w, name: s.id, where: null, item: choiceWords(w, { id: s.id, title: s.title, stage, why }), cmd: text.slice(s.id.length + 1) });
     if (w === 'dod') choice(`${s.id} DoD not agreed after two round trips (DOD-32): agt owner ${s.id} agree|retry --words "..." (or agt amend)`);
     if (w === 'rejections') choice(`${s.id} rejected twice (REV-4): agt owner ${s.id} retry-same|retry-new|accept --words "..."`);
     if (w === 'stopped') choice(`${s.id} stopped [${stage}]: its tests reached the time limit twice: agt owner ${s.id} retry-same|retry-new --words "..." (or agt amend)`);
-    if (w === 'reexamine') choice(`${s.id} re-examined after a cancelled blocker: the analyst proposes an amend: "Tanpa SMS, notifikasi cukup tampil di layar kasir": agt amend ${s.id} --words "..." | agt cancel ${s.id} --words "..." | keep it: agt set ${s.id} blocked_by=<without the cancelled one>`);
     if (w === 'raised-dod') choice(`${s.id} the reviewer of this raised light ticket finds its DoD wrong: agt owner ${s.id} keep --words "..." or agt amend`);
   }
   for (const l of b.fx.labels.filter((x) => ['Gap', 'Assumption', 'Recommendation'].includes(x.kind))) {
@@ -825,7 +823,7 @@ function agentRows(b, now, role = null) {
     };
   }).sort((p, q) => ({ working: 0, idle: 1, retired: 2 }[p.status] - { working: 0, idle: 1, retired: 2 }[q.status]) || q.since - p.since);
 }
-const AGT_OF = { propose: (id) => `agt propose ${id} --done-when "- [ ] ..." --out-of-scope "..."`, submit: (id) => `agt submit ${id}`, verdict: (id, e) => `agt verdict ${id} ${e.result} --note "..."`, 'dod-verdict': (id, e) => `agt dod-verdict ${id} ${e.result} --note "..."`, test: (id) => `agt test ${id}`, question: (id) => `agt ask ${id} "..."`, stop: (id, e) => `agt stop ${id} ${e.kind} --why "..."` };
+const AGT_OF = { propose: (id) => `agt propose ${id} --done-when "- [ ] ..." --out-of-scope "..."`, submit: (id) => `agt submit ${id}`, verdict: (id, e) => `agt verdict ${id} ${e.result} --note "..."`, 'dod-verdict': (id, e) => `agt dod-verdict ${id} ${e.result} --note "..."`, test: (id) => `agt test ${id}`, question: (id) => `agt question new "..." --ticket ${id}`, stop: (id, e) => `agt stop ${id} ${e.kind} --why "..."` };
 function agentDetail(b, now, id) {
   const row = agentRows(b, now).find((a) => a.agent === id);
   if (!row) return null;

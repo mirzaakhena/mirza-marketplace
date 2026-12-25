@@ -177,8 +177,8 @@ function pauseEnded(board, role, agent) {
 }
 
 const ENDS = {
-  dod: (id) => `\`agt propose ${id}\` (DOD-PROPOSED), \`agt ask ${id} "<question>"\` (QUESTION) or \`agt stop ${id} --prerequisite ...|--split ...\` (PREREQUISITE, SPLIT)`,
-  work: (id) => `\`agt submit ${id}\` (SUBMITTED), \`agt ask ${id} "<question>" --detail "<...>" --gap <labelId>\` (GAP) or, for a DoD the owner amended, \`agt propose ${id}\` (DOD-PROPOSED)`,
+  dod: (id) => `\`agt propose ${id}\` (DOD-PROPOSED), \`agt question new "<question>" --ticket ${id}\` (QUESTION) or \`agt stop ${id} --prerequisite ...|--split ...\` (PREREQUISITE, SPLIT)`,
+  work: (id) => `\`agt submit ${id}\` (SUBMITTED), \`agt question new "<question>" --ticket ${id} --detail "<...>" --gap <labelId>\` (GAP) or, for a DoD the owner amended, \`agt propose ${id}\` (DOD-PROPOSED)`,
   debt: (id) => `the commit of the TechDebt Shortcut labels naming ${id} on its branch (DEBT-LABELLED)`,
 };
 

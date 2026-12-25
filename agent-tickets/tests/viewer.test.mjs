@@ -273,7 +273,7 @@ test('VIEW §126: questions from questions/: waiting with their detail, answered
   assert.equal(q.k('question', 'ticket', noneId, 'none', '--words', 'tidak').code, 0);
   const t = todo(q, 'Menunggu jawaban');
   q.k('agent', t, 'worker', 'w1');
-  const holdId = q.k('ask', t, 'Warna apa?', '--detail', 'Contoh: tombol bayar.', W).out.match(/question (\w{6})/)[1];
+  const holdId = q.k('question', 'new', 'Warna apa?', '--ticket', t, '--detail', 'Contoh: tombol bayar.', W).out.match(/question (\w{6})/)[1];
   const s7 = await startServer({ root: root7, port: 0, depth: 1 });
   try {
     let Q = (await getJson(s7.port, '/api/b/ask/questions')).body.rows;
@@ -338,8 +338,8 @@ test('VIEW: the tabs: tickets as a table with durations, label rows per kind, qu
   // a ticket at work with an open question, and one more in its DoD stage
   const busy = todo(q, 'Sedang ditanya');
   q.k('agent', busy, 'worker', 'wx2', '--session', 's');
-  assert.equal(q.k('ask', busy, 'Pakai koma atau titik?', { role: 'worker', agent: 'wx2' }).code, 0);
-  assert.equal(q.k('ask', busy, 'Boleh kosong?', { role: 'worker', agent: 'wx2' }).code, 0);
+  assert.equal(q.k('question', 'new', 'Pakai koma atau titik?', '--ticket', busy, { role: 'worker', agent: 'wx2' }).code, 0);
+  assert.equal(q.k('question', 'new', 'Boleh kosong?', '--ticket', busy, { role: 'worker', agent: 'wx2' }).code, 0);
   const ms = q.k('show', busy).out.match(/MS-\d{12}/)[0];
   // labels in the main tree, one naming the landed ticket
   const ids6 = Array.from({ length: 4 }, () => q.k('label-id').out.trim());
@@ -355,7 +355,7 @@ test('VIEW: the tabs: tickets as a table with durations, label rows per kind, qu
     c(`TechDebt Shortcut ${ms}: tanpa cache.`),
     'module.exports = 1;', ''].join('\n'));
   // §126: a Gap asked in a ticket is one question under its label's id
-  assert.equal(q.k('ask', busy, 'Nol boleh?', '--gap', g, { role: 'worker', agent: 'wx2' }).code, 0);
+  assert.equal(q.k('question', 'new', 'Nol boleh?', '--ticket', busy, '--gap', g, { role: 'worker', agent: 'wx2' }).code, 0);
   // agt questions lists the items by id; the owner answers by id (§121)
   const listed = q.k('questions').out;
   const idOf = (text) => listed.split('\n').find((l) => l.includes(text)).split(': ')[0];
@@ -1014,7 +1014,7 @@ test('VIEW DEMO: --demo parsed; boards held in memory with every status and ever
     for (const k of keys(realBoard)) assert.ok(k in board, `board key ${k}`);
     for (const t of board.tickets) assert.deepEqual(keys(t), keys(realBoard.tickets[0]), t.id);
     const phases = new Set(board.tickets.map((t) => t.phase));
-    for (const ph of ['dod-stage', 'dod-proposed', 'ready', 'blocked', 'owner:question', 'owner:dod', 'owner:reexamine', 'stopped:prerequisite', 'stopped:split', 'working', 'rejected:1', 'land-back', 'amended', 'amended:dod-proposed', 'owner:stopped', 'reviewing', 'owner:rejections', 'passed', 'passed:accepted', 'raised', 'land-back-review', 'owner:raised-dod']) assert.ok(phases.has(ph), ph);
+    for (const ph of ['dod-stage', 'dod-proposed', 'ready', 'blocked', 'owner:question', 'owner:dod', 'stopped:prerequisite', 'stopped:split', 'working', 'rejected:1', 'land-back', 'amended', 'amended:dod-proposed', 'owner:stopped', 'reviewing', 'owner:rejections', 'passed', 'passed:accepted', 'raised', 'land-back-review', 'owner:raised-dod']) assert.ok(phases.has(ph), ph);
     // a ticket back in work after a rejection reads as reworked, its last rejection in the tooltip
     const rw = board.tickets.find((t) => t.phase === 'rejected:1');
     assert.equal(rw.phaseText, 'reworking · rejected 1×');
@@ -1043,7 +1043,7 @@ test('VIEW DEMO: --demo parsed; boards held in memory with every status and ever
     assert.equal(gate.name, 'Versi pertama (MS-261205090001)');
     assert.match(gate.item, /all tickets done; the gate waits for you\. Full tests: green · Debts due: 0 unpaid · Manual checks: 0 not reviewed\./);
     assert.ok(questions.some((x) => x.kind === 'gate' && x.status === 'answered'), 'a gate passed is answered');
-    for (const on of ['dod', 'rejections', 'stopped', 'reexamine', 'raised-dod']) {
+    for (const on of ['dod', 'rejections', 'stopped', 'raised-dod']) {
       const c = questions.find((x) => x.status === 'open' && x.on === on);
       assert.ok(c && c.item.startsWith(`${c.title} (${c.ticket}): `) && /Choose: /.test(c.item) && c.cmd.includes('agt '), on);
     }

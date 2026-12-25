@@ -253,7 +253,7 @@ test('LIFE-T3/T4: DoD worker dispatched, question waits for the owner, an answer
   assert.match(r.k('next').out, new RegExp(`^DOD ${id} new model=sonnet$`, 'm'));
   r.k('agent', id, 'worker', 'w1');
   assert.match(r.k('next').out, new RegExp(`WAIT ${id} worker w1\nBUSY`));
-  let o = r.k('ask', id, 'Warna apa yang dipakai?', W);
+  let o = r.k('question', 'new', 'Warna apa yang dipakai?', '--ticket', id, W);
   assert.match(o.out, /ASKED \S+ Q1/);
   assert.match(r.k('next').out, new RegExp(`OWNER ${id} question`));
   assert.equal(r.k('propose', id, '--done-when', '- [ ] x', '--out-of-scope', 'y', W).code, 1);
@@ -262,7 +262,7 @@ test('LIFE-T3/T4: DoD worker dispatched, question waits for the owner, an answer
   assert.ok(qid, o.out);
   const id2 = todo(r, 'Lain');
   r.k('agent', id2, 'worker', 'w2');
-  r.k('ask', id2, 'Pertanyaan kedua', { role: 'worker', agent: 'w2' });
+  r.k('question', 'new', 'Pertanyaan kedua', '--ticket', id2, { role: 'worker', agent: 'w2' });
   assert.match(r.k('questions').out, new RegExp(`: ${id2} Q1 \\[DoD stage\\] Pertanyaan kedua`, 'm'));
   // the worker cannot answer; the foreman records the owner's words by the item's id
   assert.equal(r.k('answer', id, 'Q1', 'biru', W).code, 6);
@@ -396,8 +396,8 @@ test('LIFE-T13: in the work stage only a Gap waits for the owner; submit is refu
   const r = repo();
   const id = todo(r);
   const wt = started(r, id);
-  assert.match(r.k('ask', id, 'boleh?', W).out, /only a Gap about money, data or access/);
-  assert.match(r.k('ask', id, 'refund dua kali?', '--gap', 'K7M2QX', W).out, /ASKED \S+ Q1/);
+  assert.match(r.k('question', 'new', 'boleh?', '--ticket', id, W).out, /only a Gap about money, data or access/);
+  assert.match(r.k('question', 'new', 'refund dua kali?', '--ticket', id, '--gap', 'K7M2QX', W).out, /ASKED \S+ Q1/);
   assert.match(r.k('next').out, new RegExp(`OWNER ${id} question`));
   commit(wt, 'app.txt', 'one\nfour\n');
   r.k('write', id, 'Handoff', 'x', W);
@@ -528,7 +528,7 @@ test('§126, review 2: a question answered in its file while its ticket entry is
   const r = repo();
   const t = todo(r);
   r.k('agent', t, 'worker', 'w1');
-  const id = r.k('ask', t, 'CSV atau XLSX?', W).out.match(/question (\w{6})/)[1];
+  const id = r.k('question', 'new', 'CSV atau XLSX?', '--ticket', t, W).out.match(/question (\w{6})/)[1];
   const qdir = path.join(r.dir, '.agent-tickets', 'questions');
   const f = path.join(qdir, fs.readdirSync(qdir).find((n) => n.startsWith(id)));
   fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^answered:.*$/m, 'answered: 2026-12-16').replace(/## Answer\n$/, '## Answer\n\n"CSV" (owner, 2026-12-16)\n'));
@@ -549,7 +549,7 @@ test('§126, review 3: a question file renamed to <id>.md still resolves; a tick
     const r = repo();
     const t = todo(r);
     r.k('agent', t, 'worker', 'w1');
-    const id = r.k('ask', t, 'CSV atau XLSX?', W).out.match(/question (\w{6})/)[1];
+    const id = r.k('question', 'new', 'CSV atau XLSX?', '--ticket', t, W).out.match(/question (\w{6})/)[1];
     const qdir = path.join(r.dir, '.agent-tickets', 'questions');
     const f = path.join(qdir, fs.readdirSync(qdir)[0]);
     if (by === 'renamed') fs.renameSync(f, path.join(qdir, `${id}.md`));
@@ -588,7 +588,7 @@ test('§126, OWN-23: a DoD-stage question lives in its file; the ticket only poi
   const r = repo();
   const id = todo(r);
   r.k('agent', id, 'worker', 'w1');
-  let o = r.k('ask', id, 'Faktur batal ikut diekspor?', '--detail', 'Contoh: INV-0042.\n(a) ikut\n(b) tidak', W);
+  let o = r.k('question', 'new', 'Faktur batal ikut diekspor?', '--ticket', id, '--detail', 'Contoh: INV-0042.\n(a) ikut\n(b) tidak', W);
   const qid = o.out.match(/ASKED \S+ Q1 question (\w{6})/)[1];
   assert.match(qText(r, qid), new RegExp(`by: worker:w1\\nanswered:\\nticket: \\[${id}\\]`));
   const tf = fs.readFileSync(ticketFile(r, id), 'utf8');
@@ -614,7 +614,7 @@ test('§126, OWN-22/27: a Gap asked while coding takes the label id; the owner r
   const wt = started(r, id);
   const g = r.k('label-id').out.trim();
   commit(wt, 'gap.js', c(`Gap ${g}: refund dua kali`) + '\n');
-  let o = r.k('ask', id, 'Bolehkah refund dua kali?', '--detail', 'Contoh: Rina minta lagi hari Jumat.', '--gap', g, W);
+  let o = r.k('question', 'new', 'Bolehkah refund dua kali?', '--ticket', id, '--detail', 'Contoh: Rina minta lagi hari Jumat.', '--gap', g, W);
   assert.match(o.out, new RegExp(`ASKED ${id} Q1 question ${g}:`));
   assert.ok(!fs.existsSync(path.join(r.dir, 'gap.js')), 'the label is not on main');
   o = r.k('questions');
@@ -627,7 +627,7 @@ test('§126, OWN-22/27: a Gap asked while coding takes the label id; the owner r
   fs.copyFileSync(path.join(wt, 'gap.js'), path.join(r.dir, 'gap.js'));
   assert.match(r.k('labels').out, new RegExp(`^ANSWERED Gap ${g} gap\\.js:1: owner said "tidak boleh"`, 'm'));
   assert.equal(r.k('questions').out.trim(), 'NONE');
-  assert.match(r.k('ask', id, 'lagi?', '--gap', g, W).out, /answered already/);
+  assert.match(r.k('question', 'new', 'lagi?', '--ticket', id, '--gap', g, W).out, /answered already/);
 });
 
 test('§126, OWN-22/25: an unasked Gap label gets its question under the same id and is listed once, under waiting; a ticket can then wait on it', () => {
@@ -647,7 +647,7 @@ test('§126, OWN-22/25: an unasked Gap label gets its question under the same id
   // a worker that runs into it waits on the same question
   const id = todo(r);
   started(r, id);
-  o = r.k('ask', id, 'komisi?', '--gap', g, W);
+  o = r.k('question', 'new', 'komisi?', '--ticket', id, '--gap', g, W);
   assert.match(o.out, new RegExp(`ASKED ${id} Q1 question ${g}`));
   assert.equal(qFiles(r).length, 1);
   assert.match(qText(r, g), new RegExp(`ticket: \\[${id}\\][^]*# Berapa persen komisi\\?`));
@@ -667,7 +667,7 @@ test('§126, OWN-25: the four blocks in order; session-start counts them', () =>
   r.k('question', 'new', 'Belum dijawab?');
   const id = todo(r);
   r.k('agent', id, 'worker', 'w1');
-  r.k('ask', id, 'Menahan tiket?', W);
+  r.k('question', 'new', 'Menahan tiket?', '--ticket', id, W);
   const o = r.k('questions').out;
   const heads = o.split('\n').filter((l) => /^(HOLDS WORK|WAITING FOR|ANSWERED, NOT|TO REVIEW)/.test(l)).map((l) => l.replace(/:.*/, ''));
   assert.deepEqual(heads, ['HOLDS WORK 1', 'WAITING FOR YOUR ANSWER 1', 'ANSWERED, NOT YET A TICKET 1', 'TO REVIEW 1']);
@@ -675,7 +675,7 @@ test('§126, OWN-25: the four blocks in order; session-start counts them', () =>
   assert.match(hook, /4 item\(s\) wait for the owner[^]*\(1 hold work, 1 more waiting for an answer, 1 answered and not yet a ticket, 1 to review\)/);
 });
 
-test('§126, OWN-21: subagents read questions and write none: question new/ticket are refused, and so is a Bash write into questions/', () => {
+test('§126, OWN-21: subagents read questions; question new without a ticket and question ticket are refused, and so is a Bash write into questions/', () => {
   const r = repo();
   const id = r.k('question', 'new', 'Ada?').out.match(/QUESTION (\w{6})/)[1];
   for (const who of [W, R, { role: 'analyst', agent: 'a1' }]) {
@@ -771,7 +771,7 @@ test('§121: an owner\'s choice is named by its ticket id; agt answer points to 
   // a ticket id alone, for a ticket waiting on its questions: the question ids are named
   const id2 = todo(r, 'Warna');
   r.k('agent', id2, 'worker', 'w2');
-  r.k('ask', id2, 'Warna apa?', { role: 'worker', agent: 'w2' });
+  r.k('question', 'new', 'Warna apa?', '--ticket', id2, { role: 'worker', agent: 'w2' });
   o = r.k('answer', id2, 'biru');
   assert.notEqual(o.code, 0);
   assert.match(o.out, new RegExp(`${id2} waits on its questions: name one by its id, [0-9A-Z]{6}: agt answer [0-9A-Z]{6} `));
@@ -786,10 +786,8 @@ test('AY3JED: each owner\'s choice reads in plain words with the ticket title', 
   assert.equal(w('rejections'), `${head}rejected twice. Choose: try again with the same worker, try again with a new worker, or accept as is (the unmet lines become debt).`);
   assert.equal(w('dod'), `${head}the worker and the reviewer did not agree on what "done" means after two round trips. Choose: agree to the DoD as it stands, or let the worker write it again with your words (or change the ticket).`);
   assert.equal(w('stopped'), `${head}stopped in the work stage: its tests reached the time limit twice. Choose: try again with the same agent, try again with a new one, or change the ticket.`);
-  assert.equal(w('reexamine', { why: 'tanpa SMS' }), `${head}a ticket it waited for was cancelled; the analyst proposes to change it: "tanpa SMS". Choose: change the ticket, cancel it, or keep it without the cancelled one.`);
-  assert.match(w('reexamine', { why: 'x', cancel: true }), /proposes to cancel this one too: "x"/);
   assert.equal(w('raised-dod'), `${head}this light ticket was raised to a full review, and its reviewer finds its DoD wrong. Choose: keep the DoD as it is, or change the ticket.`);
-  for (const on of ['dod', 'rejections', 'stopped', 'reexamine', 'raised-dod']) assert.doesNotMatch(w(on), /agt |REV-|DOD-|\|/, on);
+  for (const on of ['dod', 'rejections', 'stopped', 'raised-dod']) assert.doesNotMatch(w(on), /agt |REV-|DOD-|\|/, on);
 });
 
 // ----- LIFE-T15..T18, REV-1, REV-4, REV-21, REV-13 -----
@@ -1130,13 +1128,43 @@ test('TEST-9: between milestones next offers full tests with the count landed si
 
 // ----- DOD-30 -----
 
-test('DOD-30: only the owner removes a reviewer; the ticket then passes on its tests', () => {
+test('DOD-30: a sealed ticket keeps its reviewer; an older log\'s remove-reviewer is still read', () => {
   const r = repo();
   const id = todo(r);
   submitted(r, id);
-  assert.equal(r.k('remove-reviewer', id, '--words', 'x', R).code, 6);
-  assert.match(r.k('remove-reviewer', id, '--words', 'tidak perlu review').out, /REVIEWER-REMOVED[\s\S]*PASSED/);
-  assert.equal(phase(r, id), 'review passed');
+  assert.match(r.k('set', id, 'light=true', '--words', 'tidak perlu review').out, /a sealed ticket keeps its reviewer/);
+  assert.match(r.k('next').out, new RegExp(`REVIEW ${id}`));
+  const old = todo(r, 'Lama');
+  fs.appendFileSync(path.join(r.dir, '.agent-tickets', 'log', `${old}.jsonl`), `${JSON.stringify({ t: new Date().toISOString(), event: 'remove-reviewer', words: 'x', by: 'foreman' })}\n`);
+  ready(r, old, { light: true, worker: { role: 'worker', agent: 'w2' } });
+});
+
+test('commands that are gone name their replacement in one line, for every role, and are not in the help list', () => {
+  const r = repo();
+  const id = todo(r);
+  for (const [cmd, words] of [['ask', /agt question new "<question>" --ticket <id>/], ['release', /agt stop <id> --stopped/], ['reexamined', /AMEND-NEEDED or PROPOSE-CANCEL.*agt question new/], ['remove-reviewer', /agt set <id> light=true --words/]]) {
+    for (const who of [{}, W, { role: 'analyst' }]) {
+      const o = r.k(cmd, id, 'x', who);
+      assert.equal(o.code, 1);
+      assert.match(o.out.trim(), words);
+      assert.equal(o.out.trim().split('\n').length, 1);
+    }
+    assert.match(r.k('help', cmd).out, words);
+    assert.doesNotMatch(r.k('help').out, new RegExp(`^${cmd} `, 'm'));
+  }
+});
+
+test('OWN-22: a worker asks only on its own ticket; no other subagent asks', () => {
+  const r = repo();
+  const id = todo(r);
+  r.k('agent', id, 'worker', 'w1');
+  assert.match(r.k('question', 'new', 'dari obrolan', W).out, /a worker asks on its own ticket: agt question new "<question>" --ticket <id>/);
+  for (const who of [{ role: 'worker', agent: 'w2' }, R, { role: 'analyst', agent: 'a1' }]) assert.equal(r.k('question', 'new', 'x?', '--ticket', id, who).code, 6);
+  assert.equal(r.k('questions').out.trim(), 'NONE');
+  assert.match(r.k('question', 'new', 'Warna apa?', '--ticket', id, W).out, /ASKED \S+ Q1 question \w{6}/);
+  const o = r.k('questions').out;
+  assert.match(o, /HOLDS WORK 1/);
+  assert.equal(phase(r, id), 'todo owner:question');
 });
 
 // ----- roles (AGT-27..33) -----
@@ -1231,7 +1259,7 @@ test('agent --hook: an Agent call naming a ticket is recorded; a SendMessage res
   let o = hook({ tool_name: 'Agent', tool_input: { subagent_type: 'agent-tickets:worker', prompt: `Ticket ${id}: write the DoD.` }, tool_response: { agentId: 'aw1', status: 'async_launched' } });
   assert.match(o.out, new RegExp(`RECORDED worker aw1 on ${id}`));
   assert.match(r.k('history', id).out, /agent role=worker agent=aw1 session=s1/);
-  r.k('ask', id, 'apa?', { role: 'worker', agent: 'aw1' });
+  r.k('question', 'new', 'apa?', '--ticket', id, { role: 'worker', agent: 'aw1' });
   r.k('answer', id, 'Q1', 'ini');
   assert.match(r.k('next').out, new RegExp(`DOD ${id} resume aw1`));
   o = hook({ tool_name: 'SendMessage', tool_input: { to: 'aw1', message: 'The owner answered Q1.' } });
@@ -1354,7 +1382,7 @@ test('context: measured from the last turn of a fake transcript; next retires an
   const id = todo(r);
   r.k('agent', id, 'worker', 'wbig');
   r.k('agent', id, 'worker', 'wbig'); // recorded, then
-  r.k('ask', id, 'apa?', { role: 'worker', agent: 'wbig' });
+  r.k('question', 'new', 'apa?', '--ticket', id, { role: 'worker', agent: 'wbig' });
   r.k('answer', id, 'Q1', 'itu');
   o = r.k('next');
   assert.match(o.out, /RETIRE worker wbig: context 700 tokens is over worker_context_max 600 \(AGT-45\)/);
@@ -1384,7 +1412,7 @@ test('§125: a cold agent (idle past cache_safe_idle_minutes) is retired only ab
   // next: a small cold worker is resumed with the cold note; a model asked for in the agent's record is the one that counts
   const id = todo(r);
   r.k('agent', id, 'worker', 'wcoldsmall');
-  r.k('ask', id, 'apa?', { role: 'worker', agent: 'wcoldsmall' });
+  r.k('question', 'new', 'apa?', '--ticket', id, { role: 'worker', agent: 'wcoldsmall' });
   r.k('answer', id, 'Q1', 'itu');
   o = r.k('next').out;
   assert.match(o, new RegExp(`DOD ${id} resume wcoldsmall \\(ctx 30k, idle 7\\dm, cache cold: the resume writes its context again\\)`));
@@ -1395,7 +1423,7 @@ test('§125: a cold agent (idle past cache_safe_idle_minutes) is retired only ab
   assert.match(o.out, /^CONTEXT wcoldbig worker 90k .* COLD\n/);
   const id2 = todo(r);
   r.k('agent', id2, 'worker', 'wcoldbig');
-  r.k('ask', id2, 'apa?', { role: 'worker', agent: 'wcoldbig' });
+  r.k('question', 'new', 'apa?', '--ticket', id2, { role: 'worker', agent: 'wcoldbig' });
   r.k('answer', id2, 'Q1', 'itu');
   o = r.k('next').out;
   assert.match(o, new RegExp(`DOD ${id2} resume wcoldbig \\(ctx 90k, idle 7\\dm, cache cold: the resume writes its context again\\)`));
@@ -2304,7 +2332,7 @@ test('session-start: a board with work in flight tells the session it is the for
   assert.match(h.additionalContext, new RegExp(`WAIT ${id} worker w1`));
   assert.match(h.additionalContext, /agt status/);
   assert.doesNotMatch(h.additionalContext, /wait for the owner: run/);
-  r.k('ask', id, 'Warna apa?', W);
+  r.k('question', 'new', 'Warna apa?', '--ticket', id, W);
   h = ss();
   assert.match(h.additionalContext, /1 item\(s\) wait for the owner: run `agt questions`/);
   assert.doesNotMatch(h.additionalContext, /^(OWNER|IDLE|BUSY)/m);
@@ -2369,7 +2397,7 @@ test('AGT-53..57 pause: nothing is sent; each ticket is paused when it stops; re
   assert.equal(paused(id).length, 1, 'once per pause');
   assert.match(r.k('next').out, /2 ticket\(s\) paused, 0 agent\(s\)/);
   // the owner answers a question while paused: the ticket stays paused (review)
-  r.k('ask', id2, 'Warna apa?', { role: 'worker', agent: 'w2' });
+  r.k('question', 'new', 'Warna apa?', '--ticket', id2, { role: 'worker', agent: 'w2' });
   r.k('agent', id2, 'worker', 'w2');
   assert.match(r.k('answer', id2, 'Q1', 'biru').out, /after agt resume/);
   assert.match(r.k('next').out, /2 ticket\(s\) paused/);
@@ -2437,13 +2465,13 @@ test('subagent-stop: a worker that stops before handing over is told once to end
   let d = stop({ agent_id: 'w1' });
   assert.equal(d.decision, 'block');
   assert.match(d.reason, new RegExp(`Ticket ${id} is still yours`));
-  assert.match(d.reason, /agt propose .*agt ask .*agt stop/);
+  assert.match(d.reason, /agt propose .*agt question new .*agt stop/);
   assert.match(d.reason, /NOT-DONE — <reason>/);
   assert.equal(stop({ agent_id: 'w1', stop_hook_active: true }), null);
   assert.equal(stop({ agent_id: 'w2' }), null);
   assert.equal(stop({ agent_id: 'w1', agent_type: 'kerjaan2:worker' }), null);
   // it asked: the board moved, it may stop
-  r.k('ask', id, 'Warna apa?', W);
+  r.k('question', 'new', 'Warna apa?', '--ticket', id, W);
   assert.equal(stop({ agent_id: 'w1' }), null);
   r.k('answer', id, 'Q1', 'biru');
   assert.equal(stop({ agent_id: 'w1' }), null); // not resumed yet
@@ -2557,29 +2585,33 @@ test('TEST-15: a timeout is recorded; the second stops the ticket for the owner;
   assert.equal(o.code, 0, o.out);
 });
 
-test('LIFE-T26: release is refused while the ticket already waits for the owner', () => {
+test('LIFE-T26: stop --stopped is refused while the ticket already waits for the owner', () => {
   const r = repo();
   const id = todo(r);
   started(r, id);
   r.k('agent', id, 'worker', 'w1');
-  r.k('ask', id, 'refund dua kali?', '--gap', 'K7M2QX', W);
-  assert.match(r.k('release', id, 'worker', '--stopped', 'x').out, /already waits for the owner \(question\)/);
+  r.k('question', 'new', 'refund dua kali?', '--ticket', id, '--gap', 'K7M2QX', W);
+  assert.match(r.k('stop', id, '--stopped', 'x').out, /already waits for the owner \(question\)/);
   assert.match(r.k('next').out, new RegExp(`OWNER ${id} question`));
 });
 
-test('LIFE-T26: release --stopped stops a ticket in in_progress; refusals; retry-new asks for a new worker; amend clears it', () => {
+test('LIFE-T26: stop --stopped stops a ticket in in_progress; refusals; retry-new asks for a new worker; amend clears it', () => {
   const r = repo();
   const id = todo(r);
-  assert.match(r.k('release', id, 'worker', '--stopped', 'x').out, /only a ticket in in_progress/);
+  assert.match(r.k('stop', id, '--stopped', 'x').out, /only a ticket in in_progress/);
   started(r, id);
   r.k('agent', id, 'worker', 'w1');
-  assert.match(r.k('release', id, 'worker').out, /usage: agt release/);
-  assert.match(r.k('release', id, '--stopped', 'x').out, /usage: agt release/);
-  assert.equal(r.k('release', id, 'worker', '--stopped', 'x', W).code, 6);
-  let o = r.k('release', id, 'worker', '--stopped', 'data pesanan dari backend belum ada');
+  assert.match(r.k('stop', id, '--stopped', ' ').out, /usage: agt stop/);
+  assert.match(r.k('stop', id, '--stopped', 'x', '--split', 'y').out, /usage: agt stop/);
+  // the foreman's alone; the worker's own stop is for the DoD stage only
+  assert.equal(r.k('stop', id, '--stopped', 'x', W).code, 6);
+  assert.equal(r.k('stop', id, '--stopped', 'x', R).code, 6);
+  assert.match(r.k('stop', id, '--split', 'x', W).out, /not in its DoD stage/);
+  assert.equal(phase(r, id), 'in_progress working');
+  let o = r.k('stop', id, '--stopped', 'data pesanan dari backend belum ada');
   assert.equal(o.code, 0, o.out);
   assert.match(o.out, new RegExp(`STOPPED ${id}: its worker stopped \\(data pesanan dari backend belum ada\\)`));
-  assert.match(r.k('release', id, 'worker', '--stopped', 'lagi').out, /already stopped/);
+  assert.match(r.k('stop', id, '--stopped', 'lagi').out, /already stopped/);
   assert.equal(phase(r, id), 'in_progress owner:stopped');
   assert.match(fs.readFileSync(ticketFile(r, id), 'utf8'), /- Q1 \[stopped\] Worker w1 stopped: data pesanan dari backend belum ada/);
   assert.match(r.k('next').out, new RegExp(`OWNER ${id} stopped: stopped \\(data pesanan dari backend belum ada\\)`));
@@ -2591,7 +2623,7 @@ test('LIFE-T26: release --stopped stops a ticket in in_progress; refusals; retry
   r.k('agent', id, 'worker', 'w2');
   assert.match(r.k('brief', id, '--role', 'worker', { role: 'worker', agent: 'w2' }).out, /mode: stopped/);
   // stopped again, then the owner amends: the stop is cleared
-  r.k('release', id, 'worker', '--stopped', 'butuh API lain');
+  r.k('stop', id, '--stopped', 'butuh API lain');
   assert.equal(phase(r, id), 'in_progress owner:stopped');
   o = r.k('amend', id, '--words', 'tanpa data backend dulu, pakai data contoh');
   assert.equal(o.code, 0, o.out);
@@ -2675,7 +2707,7 @@ test('LIFE-T27: a cancelled ticket leaves its milestone, room and owner question
   assert.doesNotMatch(o, /REEXAMINE/);
   assert.match(o, new RegExp(`DOD ${b}`));
   r.k('agent', b, 'worker', 'w1');
-  r.k('ask', b, 'Warna tombol?', W);
+  r.k('question', 'new', 'Warna tombol?', '--ticket', b, W);
   assert.match(r.k('questions').out, /Warna tombol/);
   o = r.k('cancel', b, '--words', 'B juga tidak');
   assert.match(o.out, /CANCELLED/);
@@ -2704,53 +2736,54 @@ test('LIFE-T27: a cancelled ticket leaves its milestone, room and owner question
   assert.match(r.k('milestone', 'pass', ms, '--words', 'lolos').out, /GATE-PASSED/);
 });
 
-test('AGT-51, AGT-F21: the analyst records amend or cancel; the ticket waits for the owner until amend, cancel or a new blocked_by', () => {
-  const r = repo({ max_parallel: 3 });
+test('AGT-51, AGT-F21: what the owner must decide is a question on the ticket; next neither repeats REEXAMINE nor loses the ticket', () => {
+  const r = repo({ max_parallel: 4 });
   const a = todo(r, 'A');
   const b = todo(r, 'B');
   ready(r, b);
   r.k('set', b, `blocked_by=${a}`);
-  const c2 = todo(r, 'C', ['--blocked-by', a]);
+  const c = todo(r, 'C', ['--blocked-by', a]);
   const d = todo(r, 'D', ['--blocked-by', a]);
+  const e = r.k('new', 'E', '--background', 'x', '--blocked-by', a, { role: 'analyst' }).out.match(/CREATED (\d+)/)[1];
+  // the worker's own question, asked before the cancel, does not stand for it
+  r.k('question', 'new', 'Warna?', '--ticket', d, W);
   r.k('cancel', a, '--words', 'A tidak jadi');
   let o = r.k('next').out;
-  for (const id of [b, c2, d]) assert.match(o, new RegExp(`REEXAMINE ${id}: its blocker ${a}`));
-  const AN = { role: 'analyst' };
-  // refusals: not the worker's; amend of an unsealed ticket; a ticket with no cancelled blocker; no reason
-  assert.equal(r.k('reexamined', c2, 'cancel', 'tidak masuk akal', W).code, 6);
-  o = r.k('reexamined', c2, 'amend', 'arah berubah', AN);
-  assert.notEqual(o.code, 0);
-  assert.match(o.out, /not sealed: rewrite its Request yourself/);
-  assert.notEqual(r.k('reexamined', a, 'cancel', 'x', AN).code, 0);
-  assert.notEqual(r.k('reexamined', c2, 'cancel', AN).code, 0);
-  // recorded: the owner item replaces REEXAMINE
-  o = r.k('reexamined', b, 'amend', 'B harus memakai sumber data lain', AN);
-  assert.equal(o.code, 0, o.out);
-  assert.match(o.out, new RegExp(`REEXAMINED ${b} amend: it waits for the owner`));
-  assert.equal(r.k('reexamined', c2, 'cancel', 'C hanya berguna dengan A', AN).code, 0);
-  assert.equal(r.k('reexamined', d, 'cancel', 'D juga', AN).code, 0);
-  assert.notEqual(r.k('reexamined', d, 'cancel', 'lagi', AN).code, 0);
+  for (const id of [b, c, d, e]) assert.match(o, new RegExp(`REEXAMINE ${id}: its blocker ${a} .*brief the analyst`));
+  // asked wherever the ticket stands (ready, DoD stage, backlog): OWNER replaces REEXAMINE
+  const ask = (id) => r.k('question', 'new', `Ubah ${id}?`, '--ticket', id).out.match(/question (\w{6})/)[1];
+  const [qb, qc, qe] = [ask(b), ask(c), ask(e)];
   o = r.k('next').out;
-  assert.doesNotMatch(o, /REEXAMINE/);
-  assert.match(o, new RegExp(`OWNER ${b} reexamine: re-examined after a cancelled blocker: the analyst proposes an amend: "B harus memakai sumber data lain"`));
-  assert.match(o, new RegExp(`OWNER ${c2} reexamine: .*proposes to cancel it too: "C hanya berguna dengan A".*agt cancel ${c2}`));
-  o = r.k('questions').out;
-  assert.match(o, new RegExp(`^${b}: re-examined .*agt amend ${b}`, 'm'));
-  assert.match(o, /TOTAL 3/);
-  assert.match(r.k('owner', b, 'keep', '--words', 'x').out, /re-examined: agt amend, agt cancel/);
-  // the owner amends b: its item goes; b is still blocked, so the analyst looks again
+  for (const [id, q] of [[b, qb], [c, qc], [e, qe]]) {
+    assert.match(o, new RegExp(`OWNER ${id} question: .*question ${q}`));
+    assert.doesNotMatch(o, new RegExp(`(REEXAMINE|START|DOD) ${id}`));
+  }
+  assert.match(o, new RegExp(`REEXAMINE ${d}`));
+  assert.match(r.k('questions').out, /HOLDS WORK 4/);
+  // answered: the ticket stays blocked and next says what is left to record
+  o = r.k('answer', qb, 'pakai sumber data B saja').out;
+  assert.match(o, new RegExp(`now record it: agt amend ${b}`));
+  o = r.k('next').out;
+  assert.match(o, new RegExp(`REEXAMINE ${b}: .*the owner answered question ${qb} \\("pakai sumber data B saja"\\); record it: agt amend ${b}`));
+  assert.doesNotMatch(o, new RegExp(`(START|OWNER) ${b}`));
+  // amended: the analyst looks again; dropping the blocker ends it
   assert.equal(r.k('amend', b, '--words', 'pakai sumber data B saja').code, 0);
+  assert.match(r.k('next').out, new RegExp(`REEXAMINE ${b}: .*brief the analyst`));
+  r.k('set', b, 'blocked_by=');
+  // the owner keeps c
+  r.k('answer', qc, 'tetap');
+  r.k('set', c, 'blocked_by=');
+  // the owner cancels e: no answer needed, its question goes with it
+  r.k('cancel', e, '--words', 'E ikut batal');
   o = r.k('next').out;
-  assert.doesNotMatch(o, new RegExp(`OWNER ${b}`));
-  assert.match(o, new RegExp(`REEXAMINE ${b}: its blocker ${a}`));
-  // the owner keeps c: blocked_by set again clears it
-  r.k('set', c2, 'blocked_by=');
-  // the owner cancels d
-  r.k('cancel', d, '--words', 'D ikut batal');
-  o = r.k('next').out;
-  assert.doesNotMatch(o, /OWNER/);
-  assert.match(o, new RegExp(`DOD ${c2}`));
-  assert.doesNotMatch(r.k('questions').out, /re-examined/);
+  assert.match(o, new RegExp(`DOD ${b}`));
+  assert.match(o, new RegExp(`DOD ${c}`));
+  assert.doesNotMatch(o, new RegExp(`(REEXAMINE|OWNER) (${b}|${c}|${e})`));
+  assert.doesNotMatch(r.k('questions').out, new RegExp(`${qb}|${qc}|${qe}`));
+  // an older log's reexamined event is read without harm: the ticket is re-examined again
+  fs.appendFileSync(path.join(r.dir, '.agent-tickets', 'log', `${d}.jsonl`), `${JSON.stringify({ t: new Date().toISOString(), event: 'reexamined', result: 'cancel', why: 'x', by: 'analyst' })}\n`);
+  assert.match(r.k('next').out, new RegExp(`REEXAMINE ${d}`));
+  assert.match(r.k('history', d).out, /reexamined/);
 });
 
 test('OPEN-19: Review entries carry their local date and time (YYYY-MM-DD HH:MM)', () => {
@@ -2903,7 +2936,7 @@ test('2PQ7ZB: an agent recorded under another foreman session is new, not resume
   const next = (session) => r.k('next', { env: session ? { CLAUDE_CODE_SESSION_ID: session } : {} }).out;
   // the agent asked the owner and was answered: it is its turn again (DOD line)
   const again = (ticket, agent) => {
-    assert.equal(r.k('ask', ticket, 'Warna?', { role: 'worker', agent }).code, 0);
+    assert.equal(r.k('question', 'new', 'Warna?', '--ticket', ticket, { role: 'worker', agent }).code, 0);
     assert.equal(r.k('answer', ticket, 'Q1', 'biru').code, 0);
   };
   rec(id, 'worker', 'wsess1', 'S1');

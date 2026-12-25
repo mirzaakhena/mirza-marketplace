@@ -2857,8 +2857,7 @@ function render() {
 // localStorage agt-view:demo:v1 ({ v: 1, boards: { <name>: { preset, set,
 // add, del } } }); the panel is not kept in the address; a ticket's
 // blocked_by is set to one ticket (or none) in the panel; choosing
-// "blocked" with no blocker names the first other open ticket, choosing
-// "re-examined" names a cancelled ticket when there is one; choosing a
+// "blocked" with no blocker names the first other open ticket; choosing a
 // situation other than "waits for owner: question" sets its open questions
 // to 0 (open questions make the card wait for the owner).
 const DEMO_KEY = 'agt-view:demo:v1';
@@ -2977,10 +2976,6 @@ async function demoPanel(focus = false) {
     if (v === 'blocked' && !t.blocked_by.length) {
       const first = others(t).find((x) => ['todo', 'in_progress', 'review'].includes(x.status));
       if (first) patch.blocked_by = [first.id];
-    }
-    if (v === 'owner:reexamine') {
-      const c = others(t).find((x) => x.status === 'cancel');
-      if (c) patch.blocked_by = [c.id];
     }
     if (v === 'owner:question') patch.questions = Math.max(1, t.questions);
     else if (t.questions) patch.questions = 0;

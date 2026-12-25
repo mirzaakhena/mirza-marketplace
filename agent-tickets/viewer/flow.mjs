@@ -87,7 +87,7 @@ export function nodeOfPhase(status, ph) {
     if (ph === 'ready') return 'ready';
     if (ph === 'owner:question') return 'owner-question-dod';
     if (ph === 'owner:dod') return 'owner-dod';
-    if (ph === 'owner:reexamine' || ph === 'blocked') return 'blocked';
+    if (ph === 'blocked') return 'blocked';
     if (ph === 'stopped:prerequisite') return 'prerequisite';
     if (ph === 'stopped:split') return 'split';
     if (ph === 'dod-proposed') return 'dod-proposed';
@@ -116,7 +116,7 @@ export function nodeOfPhase(status, ph) {
 // (§124, LIFE-T28; its "moved from null" line is that birth); moved
 // to todo -> DoD stage, or "waits for another ticket" while a ticket of its
 // blocked_by (as it is now) had not landed yet, until the last of them
-// landed; agt ask in todo -> the owner's question box, in work -> the
+// landed; a question in todo -> the owner's question box, in work -> the
 // owner's Gap box (a question in review keeps the reviewer's box), the last
 // answer -> back; stop --prerequisite / --split -> their boxes, the
 // prerequisite left when its blocked_by tickets landed (or when it was set
@@ -199,8 +199,8 @@ export function flowSteps({ log, status, light = false, phase: ph = null, blocke
           }
         }
         break;
-      case 'reexamined':
-        say(e, 'Re-examined by the analyst: waits for the owner (amend, cancel or keep)');
+      case 'reexamined': // older logs only
+        say(e, 'Re-examined by the analyst: the owner decides (amend, cancel or keep)');
         break;
       case 'question':
         if (!asked++) before = node;
@@ -292,7 +292,7 @@ export function flowSteps({ log, status, light = false, phase: ph = null, blocke
         raised = true;
         go(e, 'reviewing', 'Raised at land: it gets a reviewer');
         break;
-      case 'remove-reviewer':
+      case 'remove-reviewer': // older logs only
         say(e, 'Owner removed the reviewer');
         break;
       case 'land-back':

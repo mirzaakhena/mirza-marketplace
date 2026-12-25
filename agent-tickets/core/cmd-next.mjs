@@ -2,11 +2,10 @@
 // foreman's reaction table (AGT-F*) the tool can see on the board.
 import * as B from './board.mjs';
 import { refOf } from './questions.mjs';
-import { stateOf, pausedBoard, active, landQueue, blockers, cancelledBlockers, debtOwed, reviewStage, workMode, nextOrder, dodMode } from './state.mjs';
+import { stateOf, pausedBoard, active, landQueue, blockers, cancelledBlockers, debtOwed, reviewStage, workMode, nextOrder, dodMode, cancelledHow } from './state.mjs';
 import { measure, measureForeman, growthText, ctxText, tok } from './context.mjs';
 import { workerIndex, ticketTag, ctxOf, isFree, foreignSession, currentSession } from './cmd-workers.mjs';
 import { lessonLines, sinceGreen } from './cmd-board.mjs';
-import { reexamineText } from './cmd-dod.mjs';
 
 export function next() {
   console.log(nextLines(B.openBoard()).join('\n'));
@@ -136,16 +135,13 @@ export function nextLines(board, who = {}) {
   const landBackGoesOn = (on) => !over || (over === 'soft' && on);
 
   // AGT-F7..F10: owner items first; the blocking ones lead (OWN-8). A
-  // re-examined ticket waits for the owner wherever it stands (AGT-F21).
+  // question about a cancelled blocker is put wherever its ticket stands,
+  // backlog too (AGT-F21).
   const backlog = B.loadAll(board, ['backlog']);
   for (const t of backlog) st.set(t.id, stateOf(board, t));
   for (const t of [...sorted, ...backlog]) {
     const s = st.get(t.id);
-    if (s.owner === 'reexamine') {
-      lines.push(`OWNER ${t.id} reexamine: ${reexamineText(t, s).slice(t.id.length + 1)} (agt questions)`);
-      continue;
-    }
-    if (s.actor !== 'owner') continue;
+    if (s.actor !== 'owner' && !cancelledBlockers(board, t).some((c) => c.asked && c.answer === null)) continue;
     const what = {
       question: `${s.openQuestions.length} open question(s): ${s.openQuestions.map((q) => `Q${q.n}${refOf(q) ? ` (question ${refOf(q)})` : ''}`).join(' ')}`,
       dod: 'DoD not agreed after two round trips (DOD-32): agree | retry, or amend',
@@ -207,10 +203,14 @@ export function nextLines(board, who = {}) {
     }
   }
   // AGT-F21 (§112): a ticket waiting on a cancelled blocker stays blocked
-  // until the analyst re-examines it.
+  // until the analyst re-examines it. While the foreman's question about it
+  // is open, its OWNER line stands instead; once answered, the answer is to
+  // be recorded.
   for (const t of [...backlog, ...sorted]) {
-    if (st.get(t.id).owner === 'reexamine') continue;
-    for (const c of cancelledBlockers(board, t)) lines.push(`REEXAMINE ${t.id}: its blocker ${c.id} was cancelled ("${c.words}"); brief the analyst to re-examine it (agt brief --role analyst --job reexamine) (AGT-F21)`);
+    for (const c of cancelledBlockers(board, t)) {
+      if (!c.asked) lines.push(`REEXAMINE ${t.id}: its blocker ${c.id} was cancelled ("${c.words}"); brief the analyst to re-examine it (agt brief --role analyst --job reexamine) (AGT-F21)`);
+      else if (c.answer !== null) lines.push(`REEXAMINE ${t.id}: its blocker ${c.id} was cancelled and the owner answered question ${c.asked} ("${c.answer}"); record it: ${cancelledHow(t.id)} (AGT-F21)`);
+    }
   }
   // AGT-F4, AGT-F3 within max_parallel (AGT-11, LIFE-2).
   let cap = lim - active(board, tickets).length;

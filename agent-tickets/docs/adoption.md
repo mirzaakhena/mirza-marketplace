@@ -55,7 +55,7 @@ Ringkasan per 13 Desember 2026, sesudah langkah 1–3 (§111), Viewer fase 1, da
 | `k2 set`, `rename`, `move` | `agt set`, `agt write`, `agt move` (backlog↔todo; ke todo hanya dengan milestone yang dipilih owner, §124: tidak ada planner yang menarik tiket dari backlog seperti di kerjaan2) |
 | `settings.yml` | `settings.json` dengan setting baru (§64, §66, §78, §92) |
 | Survei dan `flag --order` | `agt stop --prerequisite` di DoD stage (§54) |
-| `k2 ask --blocking` | `agt ask` di DoD stage, `--gap` di work stage (§62, §67) |
+| `k2 ask --blocking` | `agt question new --ticket <id>` di DoD stage, `--gap` di work stage (§62, §67) |
 | How to reproduce | Wajib untuk bug (§77) |
 | Out of scope opsional | Wajib, tembok (§45, §67) |
 | Seal saat start | Seal saat DoD disepakati, mencakup seluruh contract (§80, §81) |
@@ -65,7 +65,7 @@ Ringkasan per 13 Desember 2026, sesudah langkah 1–3 (§111), Viewer fase 1, da
 | Reviewer "break the code" | Sabotage check hanya bila tes satu-satunya bukti atau sensitif (§74, §78) |
 | `k2 retry`, `k2 accept` | `agt owner retry-same\|retry-new\|accept` (§65); juga untuk tiket yang berhenti (TEST-15, LIFE-T26) |
 | `assume --business` dilaporkan saat land | Baris ASSUMPTION dari code labels (§51) |
-| `k2 release` | Hanya `agt release <id> worker --stopped "<alasan>"` untuk tiket in_progress: alasannya dicatat di log dan Questions, tiket menunggu owner tanpa memakai tempat (LIFE-T26). Tanpa `--stopped` tidak diadopsi: `agt agent` sudah menggantikannya (§111) |
+| `k2 release` | Hanya `agt stop <id> --stopped "<alasan>"` oleh foreman untuk tiket in_progress: alasannya dicatat di log dan Questions, tiket menunggu owner tanpa memakai tempat (LIFE-T26). Tanpa `--stopped` tidak diadopsi: `agt agent` sudah menggantikannya (§111) |
 | `k2 doctor --fix` | `agt doctor [--fix]`: worktree liar, branch `agt/<id>` yang tiketnya done dan sudah di-merge atau tidak ada, lock basi; `--fix` hanya menghapus yang bersih. Pemeriksaan queue, state, dan tiket yang tak terbaca tidak dibawa (konsepnya tidak ada) |
 | Test command, `--tests`, full-test | Specific/fast/full (§64) |
 | Rerun hanya yang gagal (`daa5963`) | `agt test --failed` (§85) |

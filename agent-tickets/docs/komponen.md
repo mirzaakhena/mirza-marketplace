@@ -181,7 +181,7 @@ ticket log, pemeriksaan label).
 | AGT-F19 | Worker berputar di kegagalan yang sama dua atau tiga kali | Mengutus worker baru, kecuali setelah dua penolakan atau dua timeout tes, yang diputuskan owner | AGT-44, TEST-15 |
 | AGT-F20 | Ada pertanyaan yang belum dijawab owner | Menutup setiap pesan dengan reminder satu baris yang menyebut id butir yang menahan pekerjaan | OWN-14, OWN-20 |
 | AGT-F22 | Analyst menulis tiket ke `backlog` dari permintaan owner yang tidak menyebut milestone | Menawarkan milestone ke owner sekali per permintaan, dengan sarannya (permintaan besar: rencana milestone-nya), juga bila owner berkata "langsung kerjakan saja"; owner memilih: meminta analyst memasukkan tiketnya ke `todo`; owner belum tahu atau tidak menjawab: tiket tetap di `backlog` | MIL-8, LIFE-T2 |
-| AGT-F21 | Tiket menunggu tiket yang dibatalkan owner (`blocked_by`) | Meminta analyst mengkajinya ulang, dengan tiket yang batal dan kata-kata owner saat membatalkan; usulan amend atau batal dari analyst, yang dicatatnya dengan `agt reexamined`, dibawa ke owner sebagai pertanyaan | AGT-50, AGT-51, LIFE-T27 |
+| AGT-F21 | Tiket menunggu tiket yang dibatalkan owner (`blocked_by`) | Meminta analyst mengkajinya ulang, dengan tiket yang batal dan kata-kata owner saat membatalkan; usulan amend atau batal dari analyst dibawa ke owner sebagai question pada tiket itu (`agt question new --ticket`) | AGT-50, AGT-51, LIFE-T27 |
 | AGT-F23 | Owner meminta pekerjaan dijeda, atau dilanjutkan | Mencatat `agt pause`, lalu memberi tahu setiap subagent yang sedang bekerja agar menuntaskan langkahnya dan berakhir; saat owner meminta lanjut, mencatat `agt resume` dan melanjutkan subagent tiap tiket yang dijeda | AGT-53..AGT-57 |
 
 ### 2.2 Analyst
@@ -215,8 +215,8 @@ ticket log, pemeriksaan label).
   Request bila tiket belum di-seal); melaporkan arah yang harus berubah pada
   tiket yang sudah di-seal, untuk di-amend owner; atau mengusulkan tiket itu
   ikut dibatalkan, karena hanya owner yang membatalkan (§112). Dua pilihan
-  terakhir dicatat analyst di tiket (`agt reexamined`), sehingga tiket itu
-  menunggu owner sampai owner meng-amend, membatalkan, atau mempertahankannya
+  terakhir dicatat foreman sebagai question pada tiket itu; tiketnya tetap
+  tertahan sampai owner meng-amend, membatalkan, atau mempertahankannya
   (`blocked_by` diubah).
 
 **Batas.** Seperti setiap agent selain foreman, analyst tidak bertanya
@@ -807,7 +807,7 @@ yang diputuskan; mesin keadaannya OPEN-2.
 | LIFE-T23 | `done` | (tiket baru) | foreman, analyst | Asumsi bisnis di dalam tiket dilaporkan ke owner; bila owner tidak setuju, analyst menulis tiket baru untuk perbaikannya |
 | LIFE-T24 | semua tiket milestone `done` (tiket `cancel` tidak dihitung) | milestone gate | alat, foreman | Full tests berjalan secara mekanis, saat land tiket terakhir sebelum tiket itu `done` (TEST-8, §123); foreman membuka milestone gate ke owner (MIL-12 sampai MIL-14) |
 | LIFE-T25 | milestone gate | (tiket bug baru) | analyst | Setiap error full tests menjadi tiket bug yang masuk milestone itu (TEST-10, MIL-10) |
-| LIFE-T26 | `in_progress` | `in_progress`, menunggu owner | worker, lalu foreman | Worker tidak bisa melanjutkan di tengah work stage (misalnya data dari bagian lain belum ada): foreman mencatatnya dengan `agt release --stopped`, tiket menunggu keputusan owner tanpa memakai tempat (§111) |
+| LIFE-T26 | `in_progress` | `in_progress`, menunggu owner | worker, lalu foreman | Worker tidak bisa melanjutkan di tengah work stage (misalnya data dari bagian lain belum ada): foreman mencatatnya dengan `agt stop --stopped`, tiket menunggu keputusan owner tanpa memakai tempat (§111) |
 | LIFE-T27 | setiap status sebelum `done` | `cancel` | owner, lewat foreman | Owner tidak menginginkan tiket itu lagi; alasannya wajib, dicatat dengan kata-kata owner (`agt cancel --words`). Worktree dan branch-nya dibersihkan tanpa membuang pekerjaan yang belum ada di main. Tiket yang menunggunya tetap tertahan dan dikaji ulang analyst (AGT-50, §112) |
 
 ### 4.2 Rules outside the table
@@ -958,7 +958,8 @@ ukurannya, sehingga keduanya terkunci bersama.
   proyek, tiket otomatis mendapat reviewer, yang menilai DoD dan hasilnya
   sekaligus. Tiket tetap di `review`.
 - **DOD-30.** Mesin hanya bisa menambah reviewer; hanya owner yang bisa
-  menghapusnya dari tiket yang tidak ditandai light ticket.
+  menghapusnya dari tiket yang tidak ditandai light ticket, sebelum DoD-nya
+  di-seal (`agt set light=true --words`).
 
 **Alasan.** Penandanya ada pada yang tahu niat tiket, pengamannya pada yang
 melihat apa yang benar-benar berubah, dan kesalahan tanda selalu jatuh ke arah
@@ -1272,7 +1273,7 @@ agent lain tetap bekerja dalam lingkupnya sendiri.
 - **OWN-9.** Jawaban dicatat dengan kata-kata owner.
 - **OWN-19.** Berlaku untuk data sebelum §126 saja (tidak dimigrasi); pertanyaan
   baru mengikuti OWN-21 sampai OWN-27. Di `agt questions`, `Gap` yang ditanyakan di tiket
-  (`agt ask --gap`) dan label `Gap`-nya adalah satu butir dengan satu id,
+  (`--gap`) dan label `Gap`-nya adalah satu butir dengan satu id,
   id labelnya; menjawab dengan id label atau dengan `<id tiket> Q<n>`
   mencatat jawabannya di Questions tiket dan sebagai jawaban label (§113,
   §121).
@@ -1292,11 +1293,11 @@ agent lain tetap bekerja dalam lingkupnya sendiri.
   id label (question tentang sebuah `Gap` memakai id labelnya). Berkas itu
   satu-satunya rumah teks pertanyaan (situasi dengan contoh, pilihan dan
   akibatnya, rekomendasi) dan jawaban owner. Berkasnya ditulis alat
-  (`agt ask`, `agt question`, `agt answer`), tidak oleh subagent.
+  (`agt question`, `agt answer`), tidak oleh subagent.
 - **OWN-22.** Question masuk dari tiga pintu: foreman, dari obrolan dengan
   owner (owner menunda: "nanti dulu", "catat dulu"; langsung dicatat dengan
-  `agt question new`, tanpa bertanya dulu); worker di DoD stage (`agt ask`);
-  worker saat coding (`agt ask --gap`, LIFE-T13). `Gap` yang sudah ada di kode
+  `agt question new`, tanpa bertanya dulu); worker di DoD stage
+  (`agt question new --ticket`); worker saat coding (dengan `--gap`, LIFE-T13). `Gap` yang sudah ada di kode
   dan belum pernah ditanyakan diberi question ber-id sama dengan
   `agt question new --gap <id>`.
 - **OWN-23.** Questions di tiket hanya menunjuk: satu entri

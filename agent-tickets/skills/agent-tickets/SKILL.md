@@ -79,7 +79,7 @@ memory.
 
 | `agt next` | You do |
 |---|---|
-| `OWNER <id> <kind>` | Put it to the owner (see "Asking the owner"): a question, DoD after two round trips, two rejections, a raised light ticket's DoD, a stopped ticket, a re-examined ticket (`reexamine`: the analyst's reason; the owner answers `agt amend <id>`, `agt cancel <id>`, or keeps it: `agt set <id> blocked_by=<without the cancelled one>`). Blocking ones first. Keep going meanwhile |
+| `OWNER <id> <kind>` | Put it to the owner (see "Asking the owner"): a question, DoD after two round trips, two rejections, a raised light ticket's DoD, a stopped ticket. Blocking ones first. Keep going meanwhile |
 | `LAND <id>` | `agt land` (in the background when it may reach a milestone: the landing of a milestone's last open ticket runs the full tests before the ticket is done, which may take minutes; meanwhile `next` says `WAIT <id> landing`, §123). `LANDED`: `ASSUMPTION` lines are reported to the owner (below); `MILESTONE-REACHED` is followed by the full run's `FULLTESTS` and `GATE` or `BUGS` (a red run still lands the ticket), or by `FULLTESTS <MS>` when the run was cut short. `BACK`, `RAISED`: `next` gives the agent. `HOLD`: the main tree must be on main, not mid-merge, clean outside the board: clean up what is yours; if the changes are the owner's, tell them land waits. `WAITING`: land the front first |
 | `DEBT <id> <how>` | The owner accepted it as is: resume its worker with "accepted" to write the TechDebt labels (brief below); it lands after that |
 | `REVIEW <id> <stage> <how>` | Dispatch or resume the ticket's reviewer with the stage (briefs below): `dod`, `dod amended`, `work round <n>`, `land-back round <n> since <commit>`, `changed-after-pass` or `changed-after-accept round <n> since <commit>`, `raised` |
@@ -87,7 +87,7 @@ memory.
 | `STUCK <id> worker <agent>` | The worker failed its hand-over on the same tests twice (or three times in a row): when it reports (or stop it), dispatch a new worker for the ticket and record it; the count starts again |
 | `PREREQ <id>: ...` | Find the prerequisite's ticket (`agt ls --all`); none: brief the analyst to write it with the worker's evidence. Then `agt set <id> blocked_by=<prereq id>`; a prerequisite still in backlog goes to todo through the analyst, in the waiting ticket's milestone (MIL-18) |
 | `SPLIT <id>: ...` | Brief the analyst to split it, with the worker's reason |
-| `REEXAMINE <id>: ...` | The owner cancelled a ticket `<id>` waits on; `<id>` stays blocked (§112). Brief the analyst: job `reexamine` ticket `<id>`, the cancelled blocker and the owner's cancel words from the line. On its report: `BLOCKER-DROPPED` needs nothing; for `AMEND-NEEDED` and `PROPOSE-CANCEL` the analyst has run `agt reexamined`, and `next` says `OWNER <id> reexamine` |
+| `REEXAMINE <id>: ...` | The owner cancelled a ticket `<id>` waits on; `<id>` stays blocked (§112). Brief the analyst: job `reexamine` ticket `<id>`, the cancelled blocker and the owner's cancel words from the line. On its report: `BLOCKER-DROPPED` needs nothing; for `AMEND-NEEDED` and `PROPOSE-CANCEL` put its reason to the owner: `agt question new "<question>" --ticket <id>`. Cancel: `agt cancel <id>` alone. Else `agt answer`, then `agt amend <id>` or, to keep it, `agt set <id> blocked_by=<without the cancelled one>` |
 | `START <id>` | `agt start <id>`; `next` then says `WORK` |
 | `DOD <id> <how>` | Dispatch a worker for the DoD stage. `reuse X from T (ctx 87k, idle 12m)`: send the job to X, an idle worker of the related ticket T, under its token maximum. `related worker X is busy` (or `goes to <id> now`): wait for X, or a new worker if speed matters more (the ticket blocks others, or the owner waits for it). `new model=<m> \| idle: X [<id> <part>, ...] 51k, ...`: no related worker is free (`51k` is its context in tokens; `51k cold` means idle past `cache_safe_idle_minutes`, its prompt cache is gone and a resume writes the context again); you choose: reuse X when it served the same business part (the rule-code prefix or title shows it), else a new worker. `agt workers` lists every worker, what it served and its context |
 | `RETIRE <role> <agent>` | That agent is over its role's token maximum (`worker_context_max`, ...), or its prompt cache is cold (idle past `cache_safe_idle_minutes`) and it holds more than `cold_retire_min_tokens`: its line says `new`; for a reviewer record with `--retire` |
@@ -239,7 +239,7 @@ reviewer and analyst likewise. The board has already moved: run `agt next`.
   stopped the ticket; `next` shows it as `OWNER`. Put it to the owner.
 - Any other `STOPPED — <reason>` from a worker in the work stage (it cannot
   go on: something outside its ticket must come first):
-  `agt release <id> worker --stopped "<its reason>"`. The ticket then waits
+  `agt stop <id> --stopped "<its reason>"`. The ticket then waits
   for the owner, uses no room, and `next` shows it as `OWNER`: put it to the
   owner.
 - A report came and `next` still says `WAIT` for that agent: it ended
@@ -290,10 +290,8 @@ reviewer and analyst likewise. The board has already moved: run `agt next`.
   earlier work stays in main, and the change is built on top of main after
   the DoD is agreed again (a milestone whose gate passed hands it to the
   next milestone). Tell the owner so when they ask to change landed work.
-- **Removing a reviewer** happens only on the owner's words:
-  `agt remove-reviewer <id> --words "..."`; so does making a ticket light
-  once it has a reviewer or a proposed DoD: `agt set <id> light=true --words
-  "..."` (the analyst is refused).
+- **Removing a reviewer** happens only on the owner's words, before the DoD
+  is sealed: `agt set <id> light=true --words "..."`.
 - **Pause** (AGT-53..57): the owner asks to stop the work for a while:
   `agt pause --words "<their words>"`. Send each agent its `FINISH` line
   names (SendMessage, the agent id): "The owner paused the board: finish the
@@ -340,7 +338,7 @@ whole with `agt question show <id>` before you put it to the owner.
 conversation or from a ticket); whether an answered question becomes a
 ticket now or later; a DoD-stage question; a DoD not agreed
 after two round trips; a `Gap` about money, data or access found while
-coding; two rejections; a stopped ticket; a re-examined ticket; an amend to a sealed contract; removing a reviewer;
+coding; two rejections; a stopped ticket; an amend to a sealed contract; removing a reviewer;
 an offer of full tests; the milestone for new tickets (§124, MIL-8); a
 rule proposed for `CLAUDE.md`; the milestone gate. Business assumptions that landed are **reported**. Technical choices
 are never asked.

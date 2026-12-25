@@ -18,7 +18,7 @@ export function stateOf(board, t, log = B.readLog(board, t.id)) {
     seal: null, sealAt: -1, amendAt: -1, raised: false, everRaised: false, removed: false,
     passedAt: null, judged: null, submitted: null, redproofAt: -1, startAt: -1,
     specific: null, accepted: null, landBack: null, afterLandBack: false, backKind: null, backSince: null, fails: [], rounds: 0, lastReject: null,
-    timeouts: 0, stopped: null, reexamined: null,
+    timeouts: 0, stopped: null,
   };
   log.forEach((e, i) => {
     switch (e.event) {
@@ -30,15 +30,6 @@ export function stateOf(board, t, log = B.readLog(board, t.id)) {
       // resumes once those tickets are done (DOD-20).
       case 'set':
         if (e.keys && 'blocked_by' in e.keys && s.stop?.kind === 'prerequisite') Object.assign(s, { stop: null, need: i });
-        // The owner kept a re-examined ticket: its blocked_by was set again.
-        if (e.keys && 'blocked_by' in e.keys && s.owner === 'reexamine') Object.assign(s, { owner: null, reexamined: null, need: i });
-        break;
-      // Assumption CSSG8T: AGT-51, AGT-F21. The analyst's outcome of a
-      // re-examination that needs the owner (amend or cancel) is the
-      // `reexamined` event: the ticket waits for the owner until an amend,
-      // a cancel, or a new blocked_by (the owner keeps it as it is).
-      case 'reexamined':
-        Object.assign(s, { owner: 'reexamine', reexamined: e, need: i });
         break;
       case 'question':
       case 'answer':
@@ -62,7 +53,7 @@ export function stateOf(board, t, log = B.readLog(board, t.id)) {
         Object.assign(s, { seal: e.print, sealAt: i });
         break;
       case 'amend':
-        Object.assign(s, { amendAt: i, need: i, owner: null, reexamined: null, passedAt: null, dodReturns: 0, proposed: false, rejections: 0, afterLandBack: false, accepted: null, timeouts: 0, stopped: null });
+        Object.assign(s, { amendAt: i, need: i, owner: null, passedAt: null, dodReturns: 0, proposed: false, rejections: 0, afterLandBack: false, accepted: null, timeouts: 0, stopped: null });
         // A landed ticket reopened starts its review rounds again.
         if (e.from === 'done') Object.assign(s, { rounds: 0, judged: null, lastReject: null });
         break;
@@ -84,6 +75,7 @@ export function stateOf(board, t, log = B.readLog(board, t.id)) {
         if (e.choice === 'keep') s.raised = false;
         if (e.choice === 'accept') Object.assign(s, { accepted: e, passedAt: e.t, judged: e.commit });
         break;
+      // Written by a command that is gone; older logs hold it.
       case 'remove-reviewer':
         Object.assign(s, { removed: true, raised: false });
         break;
@@ -198,6 +190,12 @@ export const blockers = (board, t) => t.fm.blocked_by.filter((id) => {
 
 // The cancelled tickets in blocked_by, each with the owner's words from the
 // cancel (§112): the analyst re-examines the waiting ticket (AGT-F21).
+// Assumption CSSG8T: AGT-51, AGT-F21. When the owner must decide, the foreman
+// asks it on the waiting ticket (agt question new --ticket). asked is the
+// question the foreman recorded there since the cancel, answer the owner's
+// words once given; an amend ends both, since the analyst then looks again.
+// The `reexamined` event of older logs changes nothing here: its ticket is
+// simply re-examined again.
 export const cancelledBlockers = (board, t) => t.fm.blocked_by.flatMap((id) => {
   try {
     if (B.findTicket(board, id).status !== 'cancel') return [];
@@ -205,8 +203,14 @@ export const cancelledBlockers = (board, t) => t.fm.blocked_by.flatMap((id) => {
     return [];
   }
   const e = B.readLog(board, id).filter((x) => x.event === 'cancelled').at(-1);
-  return [{ id, words: e?.words || '' }];
+  const log = B.readLog(board, t.id);
+  const q = log.slice(log.findLastIndex((x) => x.event === 'amend') + 1).filter((x) => x.event === 'question' && x.by === 'foreman' && e && x.t >= e.t).at(-1);
+  const a = q && log.find((x) => x.event === 'answer' && x.n === q.n);
+  return [{ id, words: e?.words || '', asked: q?.id || null, answer: a ? a.words : null }];
 });
+
+// How the owner's decision on a ticket with a cancelled blocker is recorded.
+export const cancelledHow = (id) => `agt amend ${id} --words "..." | agt cancel ${id} --words "..." | keep it: agt set ${id} blocked_by=<without the cancelled one>`;
 
 // The order of agt next (and of the viewer's todo): the earliest milestone
 // first (the one in progress, then the later ones in creation order, MIL-6;
@@ -241,8 +245,8 @@ export function nextOrder(open) {
 function actor(board, t, s) {
   switch (t.status) {
     case 'todo':
-      if (t.fm.ready) return 'start';
       if (s.ownerWait) return 'owner';
+      if (t.fm.ready) return 'start';
       if (s.stop) return 'foreman';
       if (blockers(board, t).length) return 'blocked';
       return s.proposed ? 'reviewer' : 'worker';
@@ -262,8 +266,8 @@ function actor(board, t, s) {
 // What the ticket waits for, in a few words, for ls, show and next.
 export function phase(t, s) {
   if (t.status === 'todo') {
-    if (t.fm.ready) return 'ready';
     if (s.ownerWait) return `owner:${s.ownerWait}`;
+    if (t.fm.ready) return 'ready';
     if (s.stop) return `stopped:${s.stop.kind}`;
     if (s.actor === 'blocked') return 'blocked';
     return s.proposed ? 'dod-proposed' : 'dod-stage';
