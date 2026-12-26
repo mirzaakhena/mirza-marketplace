@@ -2228,6 +2228,10 @@ function dcard(title, sub, body, twin = null, cls = '', tools = null) {
 // A group of figures in the top row: its name, then each figure with its line.
 const fig = (value, sub) => h('div', { class: 'fig' }, h('b', {}, value), h('span', { class: 'ks' }, sub));
 const kgroup = (label, ...figs) => h('div', { class: 'kpi kgroup' }, h('span', { class: 'kl' }, label), h('div', { class: 'kfigs' }, figs));
+// Landed tickets per hour agents were working (dashboard.mjs CW3CBH).
+const rateWords = (r) => (r?.perHour ?? null) === null ? '—' : r.perHour.toFixed(1);
+const perHour = (r, label, before) => h('div', { ...tip(rateWords(r), label, r ? `${r.landed} landed in ${dur(r.work)} of work; silences over 30 minutes are not counted` : '') },
+  fig(rateWords(r), before ? `${label} · ${rateWords(before)} the 24 h before` : label));
 // The last DAYS days as small columns, today on the right.
 function miniDays(days) {
   const max = Math.max(1, ...days.map((d) => d.n));
@@ -2453,6 +2457,7 @@ function dashboardView(body, d) {
   const kpis = h('div', { class: 'kpis' },
     waitingTile(s, d.waiting || []),
     kgroup('Throughput', fig(day24, `landed in 24 h · ${day48} the 24 h before`), fig(s.landed, 'landed in all'), landed.length ? miniDays(days) : null),
+    kgroup('Tickets per hour', perHour(d.rate?.day, 'last 24 h', d.rate?.before), perHour(d.rate?.all, 'since the start')),
     kgroup('Speed (median)', fig(dur(s.cycleMedian), 'start to landed'), fig(dur(s.dodMedian), `DoD stage · ${s.dodCount} ticket(s)`)),
     kgroup('Quality', fig(s.reviewed ? `${Math.round((100 * s.firstPass) / s.reviewed)}%` : '—', `first pass · ${s.firstPass} of ${s.reviewed}`),
       fig(s.landBacks, s.landBacks ? h('a', { href: href('board', S.route.name, { tab: 'tickets', lb: '1' }), 'data-nav': '', title: 'Show these tickets in the Tickets tab' }, `land-backs · ${s.landBackTickets} ticket(s)`) : 'land-backs')));

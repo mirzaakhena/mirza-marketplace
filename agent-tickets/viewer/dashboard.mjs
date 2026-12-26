@@ -101,6 +101,25 @@ function worked(a, b, P) {
   return Math.max(0, t);
 }
 
+// Assumption CW3CBH: tickets per hour is landed tickets divided by the hours
+// agents were working, not by the clock: nights and pauses would otherwise
+// decide the figure. Working time is read from what workers and reviewers do
+// and from dispatch, start and land, over the whole board: the time between
+// two such events counts when it is at most IDLE_MS, and a longer silence
+// counts as nobody working. Tickets worked side by side share their time, so
+// the figure is the board's, not one worker's. Under RATE_MIN_MS of work there
+// is no figure (null): one landing would give an absurd one.
+export const IDLE_MS = 30 * 60000;
+export const RATE_MIN_MS = 30 * 60000;
+const atWork = (e) => ['agent', 'start', 'land'].includes(e.event) || /^(worker|reviewer):/.test(String(e.by || ''));
+export function rateOf(logs, landings, from, to) {
+  const at = logs.flatMap((log) => log.filter(atWork).map((e) => ms(e.t))).filter((t) => t !== null && t <= to).sort((a, b) => a - b);
+  let work = 0;
+  for (let i = 1; i < at.length; i++) if (at[i] - at[i - 1] <= IDLE_MS) work += Math.max(0, at[i] - Math.max(at[i - 1], from));
+  const n = landings.filter((t) => t > from && t <= to).length;
+  return { landed: n, work, perHour: work >= RATE_MIN_MS ? Math.round((10 * n * H) / work) / 10 : null };
+}
+
 // What a bar list of counts shows: how many tickets had 0, 1, ... top+ of something.
 const spread = (xs, top) => Array.from({ length: top + 1 }, (_, k) => ({ label: k === top ? `${top}+` : String(k), n: xs.filter((x) => (k === top ? x >= top : x === k)).length }));
 
@@ -157,6 +176,8 @@ export function dashboardOf({ now, cards, milestones, logs, agents = [], measure
     const cancel = own.filter((c) => c.status === 'cancel').length;
     return { id: m.id, title: m.title || '', current: !!m.current, passed: !!m.passed, reached: !!m.reached, done, cancel, open: own.length - done - cancel, gate: m.passed ? 'passed' : m.reached ? 'waiting' : m.current ? 'in progress' : 'later' };
   });
+  const allLogs = cards.map((c) => logOf(c.id));
+  const rate = (from, to = now) => rateOf(allLogs, landed.map((x) => x.at), from, to);
   const fast = [];
   for (const c of cards) {
     for (const e of logOf(c.id)) {
@@ -178,6 +199,7 @@ export function dashboardOf({ now, cards, milestones, logs, agents = [], measure
     },
     waiting: ownerPart(owner).waiting,
     landed: landed.slice(-LANDED_MAX).map(({ reviewed: _, ...x }) => x),
+    rate: { day: rate(now - 24 * H), before: rate(now - 48 * H, now - 24 * H), all: rate(-Infinity) },
     landedAt: landed.filter((x) => x.at > now - LANDED_DAYS * 24 * H).map((x) => x.at),
     stages,
     rejections: spread(reviewed.map((x) => x.rejected), 3),

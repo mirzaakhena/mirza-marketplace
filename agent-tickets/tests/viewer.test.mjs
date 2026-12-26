@@ -13,7 +13,7 @@ import { rowsCount, measureCount, keptCount, contextOf } from '../viewer/tabs.mj
 import { PER, COLUMN, pageOf, boardPage, depsPart, countsPart, ticketsPage, labelsPage, questionsPage, agentsPage } from '../viewer/paging.mjs';
 import { walks, lastTurn } from '../viewer/transcript.mjs';
 import { workedMs } from '../core/context.mjs';
-import { stagesOf, dodTime, pauseWins } from '../viewer/dashboard.mjs';
+import { stagesOf, dodTime, pauseWins, rateOf } from '../viewer/dashboard.mjs';
 
 const AGT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'agt');
 const made = [];
@@ -1248,6 +1248,7 @@ test('VIEW Dashboard: counts and medians from the ticket logs (a rejection, a la
     assert.equal(code, 200);
     assert.equal(d.summary.landed, 1);
     assert.equal(d.summary.landed24h, 1);
+    assert.deepEqual([d.rate.day.landed, d.rate.all.landed, d.rate.day.perHour], [1, 1, null], 'seconds of work give no rate');
     assert.equal(d.summary.reviewed, 1);
     assert.equal(d.summary.firstPass, 0, 'a was rejected once');
     assert.equal(d.summary.landBacks, 1);
@@ -1289,7 +1290,7 @@ test('VIEW Dashboard: counts and medians from the ticket logs (a rejection, a la
       const dd = (await getJson(demo.port, '/api/b/demo-shop/dashboard')).body;
       const keys = (o) => Object.keys(o).sort();
       assert.deepEqual(keys(dd), keys(d));
-      for (const k of ['summary', 'stages', 'agents', 'settings']) assert.deepEqual(keys(dd[k]), keys(d[k]), k);
+      for (const k of ['summary', 'stages', 'agents', 'settings', 'rate']) assert.deepEqual(keys(dd[k]), keys(d[k]), k);
       assert.deepEqual(keys(dd.landed[0]), keys(la));
       assert.deepEqual(keys(dd.milestones[0]), keys(m));
       assert.ok(dd.summary.landed > 0 && dd.summary.landBacks > 0 && dd.fast.length > 0);
@@ -1304,6 +1305,23 @@ test('VIEW Dashboard: counts and medians from the ticket logs (a rejection, a la
   } finally {
     await s.close();
   }
+});
+
+test('CW3CBH dashboard: tickets per hour counts the hours agents were working, not the nights', () => {
+  const at = (hm, day = 26) => `2026-12-${day} ${hm}:00`;
+  const T = (hm, day) => new Date(at(hm, day).replace(' ', 'T')).getTime();
+  const w = (hm, day) => ({ t: at(hm, day), event: 'test', by: 'worker:w1' });
+  // two tickets side by side, 20:00 to 21:00; a night; 08:00 to 08:30
+  const a = [{ t: at('12:00', 25), event: 'created', by: 'analyst:x' }, { t: at('20:00', 25), event: 'agent', role: 'worker' }, w('20:25', 25), { t: at('20:50', 25), event: 'land' }];
+  const b = [w('20:10', 25), w('20:40', 25), w('21:00', 25), w('08:00'), w('08:20'), { t: at('08:30'), event: 'land' }];
+  const lands = [T('20:50', 25), T('08:30')];
+  const now = T('09:00');
+  assert.deepEqual(rateOf([a, b], lands, -Infinity, now), { landed: 2, work: 90 * 60000, perHour: 1.3 });
+  // a window starts inside the work: only the part in it counts
+  assert.deepEqual(rateOf([a, b], lands, T('20:30', 25), now), { landed: 2, work: 60 * 60000, perHour: 2 });
+  // too little work for a figure
+  assert.deepEqual(rateOf([a, b], lands, T('08:10'), now), { landed: 1, work: 20 * 60000, perHour: null });
+  assert.deepEqual(rateOf([], [], -Infinity, now), { landed: 0, work: 0, perHour: null });
 });
 
 test('BM8ZNA AGT-57 dashboard stages: the wait for a worker and a ticket\'s pause are not counted', () => {
