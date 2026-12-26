@@ -209,6 +209,8 @@ Tes penjaga yang hanya membaca hasil tes lain tidak bisa gagal saat dijalankan s
 
 Cabang adalah setiap jalan berbeda di kode: `if`, penolakan, nilai bawaan, pilihan tampilan. Setiap cabang yang ditambahkan sebuah perubahan punya tes yang melewatinya dan memeriksa hasilnya. Aturan ini juga berlaku untuk cabang di sisi pemanggil, yaitu controller dan, kalau aplikasi punya layar di repo yang sama, kode layar: tes use case tidak melewati cabang itu, dan membaca kodenya bukan tes. Cabang layar dites di tingkat layar. DEV-14 meminta setiap cabang Core punya tes; aturan ini memintanya untuk setiap cabang baru, bukan hanya di Core.
 
+Selama frontend masih berjalan di atas mock (prototipe yang diteruskan, DEV-26, sebelum integrasi DEV-31), kontrak, mock, logika layar, dan tampilannya mengikuti takaran tes di [skill `frontend`](../../skills/frontend/SKILL.md), bukan aturan setiap cabang ini. Aturan bisnis dan tes penjaganya tetap mengikuti aturan ini sepenuhnya.
+
 Untuk tiga hal, penulisnya juga membuktikan tesnya bisa gagal (keputusan pemilik, 2026-12-24): penolakan bisnis, cabang di use case berisiko (UC-22), dan tes penjaga. Yang dijaga dirusak sementara (syaratnya dibalik atau barisnya dihapus), tesnya dijalankan dan gagal, kerusakannya dikembalikan, dan penulis menyebut kerusakan itu di catatan perubahannya.
 
 Contoh: use case menolak pengembalian buku yang sudah dikembalikan. Tesnya menyiapkan pinjaman yang sudah kembali dan menegaskan penolakan itu; penulis menghapus sementara baris penolakannya, melihat tesnya gagal, lalu mengembalikannya. Kalau layar menyembunyikan tombol "Kembalikan" untuk pinjaman yang sudah kembali, cabang itu dites di tes layar, dan tidak dianggap terbukti oleh tes use case tadi.

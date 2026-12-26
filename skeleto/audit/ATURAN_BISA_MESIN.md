@@ -133,7 +133,7 @@ Isinya setiap aturan yang sebelum pekerjaan ini bergantung pada orang (peninjau,
 | DEV-17 | Batas HTTP sebagai kerangka controller | Sebagian | Bisa: tiap area ber-use-case punya berkas controller yang memanggilnya. Mengenali "dokumen kontrak API" harus menebak. |
 | DEV-18 | Titik jenuh disepakati | Tidak | Terjadi di percakapan. |
 | DEV-25 | Pemilik memutuskan nasib kode prototipe | Tidak | Kalimatnya bebas; baru bisa kalau bentuk kalimatnya dibakukan. |
-| DEV-26 | Prototipe terbagi empat tempat | Tidak | Bahasa bebas, dan letak tiap isi adalah penilaian. |
+| DEV-26 | Prototipe terbagi lima tempat | Tidak | Bahasa bebas, dan letak tiap isi adalah penilaian. |
 | DEV-27 | Layar hanya mengenal kontrak | Tidak | Bahasa bebas; sudah dijaga tes milik aplikasi (DEV-28). |
 | DEV-28 | Tes penjaga impor sejak hari pertama | Tidak | Bahasa tesnya bebas. |
 | DEV-29 | Aturan tiruan ditulis sebagai keputusan | Tidak | Mesin tidak bisa mendaftar aturan yang dijalankan tiruan. |

@@ -539,7 +539,7 @@ test("docs/ states the scope boundary of 2026-12-02: Skeleto starts at entity an
   assert.match(temuan, /Arah multi-bahasa/);
 });
 
-test("docs/ states the decision of 2026-12-07: a prototype whose code is carried on keeps its example data apart, in four places, guarded from the first day", () => {
+test("docs/ states the decisions of 2026-12-07 and 2026-12-26: a prototype whose code is carried on keeps its example data and its business rules apart, in five places, guarded from the first day", () => {
   const rule = (number: string): Rule => allRules.find((candidate) => candidate.number === number) ?? assert.fail(`${number} does not exist`);
   const front = docs["docs/proses/tahap-depan.md"] ?? "";
   const body = (number: string): string => {
@@ -554,7 +554,9 @@ test("docs/ states the decision of 2026-12-07: a prototype whose code is carried
   for (const number of ["DEV-26", "DEV-27", "DEV-28", "DEV-29", "DEV-30", "DEV-31"]) assert.match(body(number), /Berlaku kalau kode prototipe diteruskan menjadi aplikasi \(DEV-25\)/, `${number} does not say it holds only for a carried-on prototype`);
   // DEV-16 is tightened, not replaced.
   assert.match(body("DEV-16"), /diperketat oleh DEV-26 sampai DEV-31/);
-  assert.match(body("DEV-26"), /\*\*Dummy\*\* \| data contoh dan logika tiruan .* \*\*satu folder\*\* \| dibuang utuh \|/);
+  assert.match(body("DEV-26"), /\*\*Dummy\*\* \| data contoh, .* \*\*satu folder\*\* \| dibuang utuh \|/);
+  assert.match(body("DEV-26"), /\*\*Aturan\*\* \| .* fungsi murni \| dipindahkan: /);
+  assert.match(body("DEV-26"), /Layar tidak mengimpor aturan/);
   assert.match(body("DEV-27"), /satu titik perakitan/);
   assert.match(body("DEV-28"), /KOM-17/);
   assert.match(body("DEV-29"), /tidak pernah dibandingkan dengan dummy/);

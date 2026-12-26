@@ -607,6 +607,12 @@ CTL-2 diperluas dan CTL-7 serta CTL-8 ditambahkan (keputusan pemilik, 2026-12-07
 
 DEV-29, DEV-31, dan UTG-7 diubah (keputusan pemilik, 2026-12-07): folder dummy tidak boleh dihapus sebelum setiap `Recommendation` yang diambil darinya dijawab pemilik dan setiap yang dikonfirmasi punya tes backend. Jawaban "aturan itu tidak dipakai" sah dan ikut dicatat. Tanpa syarat ini, aturan yang belum dikonfirmasi tidak punya tes, dan buktinya hilang bersama kode dummy.
 
+DEV-26 sampai DEV-29 dan DEV-31 diubah (keputusan pemilik, 2026-12-26): aturan bisnis yang dijalankan dummy tinggal di berkasnya sendiri sebagai fungsi murni, tempat kelima di samping layar, kontrak, dummy, dan API; dummy hanya mengambil, menanyakan aturan, dan menyimpan. Sebabnya satu aplikasi yang aturannya tercampur dengan data contoh di berkas dummy, karena tidak ada tempat lain yang disediakan. Folder dummy boleh satu per area.
+
+KOM-17 dilonggarkan untuk prototipe yang diteruskan (keputusan pemilik, 2026-12-26): sebelum integrasi, kontrak, mock, dan layar mengikuti takaran tes di skill `frontend`; aturan bisnis dan tes penjaga tetap penuh.
+
+Titik jenuh per tahap (DEV-18) dan integrasi per area (DEV-31) diusulkan dan **ditolak pemilik** (2026-12-26): "Karena saya tidak ingin bolak-balik development backend dan frontend lagi. Saya mau menyelesaikan semua frontend, kemudian baru membuat backend." Kedua aturan tetap seperti semula; jangan diusulkan lagi tanpa alasan baru.
+
 ## 37. Catatan terbuka yang dipindahkan dari `docs/`, 2026-12-06
 
 Dokumen di `docs/` dibaca di repo aplikasi, tempat TEMUAN.md dan tiket tidak ada, dan hanya memuat yang mengikat. Catatan berikut dulu ada di dokumen aturan dan belum diputuskan pemilik:

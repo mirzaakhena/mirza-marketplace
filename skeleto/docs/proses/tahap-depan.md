@@ -33,7 +33,7 @@ Kode adalah satu-satunya sumber kebenaran (keputusan pemilik, 2026-12-01): dokum
 | Bagian | Hasil | Aturan |
 | --- | --- | --- |
 | Wawancara dan klasifikasi | draft plaintext; klasifikasi area | DEV-1, DEV-3 sampai DEV-5, DEV-20 |
-| Prototipe, bolak-balik dengan draft | jawaban apakah kode prototipe diteruskan; prototipe yang memenuhi batasan minimal, atau bentuk empat tempat kalau diteruskan; draft yang diperbarui; kerangka controller | DEV-2, DEV-16, DEV-17, DEV-25 sampai DEV-28 |
+| Prototipe, bolak-balik dengan draft | jawaban apakah kode prototipe diteruskan; prototipe yang memenuhi batasan minimal, atau bentuk lima tempat kalau diteruskan; draft yang diperbarui; kerangka controller | DEV-2, DEV-16, DEV-17, DEV-25 sampai DEV-28 |
 | Titik jenuh | kesepakatan bahwa draft tidak berubah lagi; aturan dummy ditulis sebagai keputusan kalau prototipe diteruskan | DEV-18, DEV-29 |
 | Integrasi, kalau prototipe diteruskan | folder dummy dihapus utuh, tanpa mode demo | DEV-30, DEV-31 |
 
@@ -178,7 +178,7 @@ Jawabannya ditulis di `CLAUDE.md` di akar repo aplikasi, yang dibaca setiap sesi
 
 Bentuk yang cukup untuk mockup yang dibuang tidak cukup untuk kode yang diteruskan: data contoh dan logika tiruan yang tersebar di antara layar harus dicabut satu per satu setelah backend ada, dan itu jauh lebih mahal daripada memisahkannya sejak awal. Sebaliknya, mockup yang dibuang tidak perlu membayar biaya pemisahan itu. Karena biayanya bergantung pada jawabannya, pertanyaannya diajukan sebelum kode pertama, dan jawabannya ditulis di tempat yang dibaca setiap sesi.
 
-### DEV-26. Prototipe yang diteruskan terbagi empat tempat: layar, kontrak, dummy, dan API
+### DEV-26. Prototipe yang diteruskan terbagi lima tempat: layar, kontrak, aturan, dummy, dan API
 
 Berlaku kalau kode prototipe diteruskan menjadi aplikasi (DEV-25).
 
@@ -186,15 +186,16 @@ Berlaku kalau kode prototipe diteruskan menjadi aplikasi (DEV-25).
 | --- | --- | --- |
 | **Layar** | tampilan, kalimat layar, format angka dan tanggal, state layar, dan validasi sederhana (CTL-7) | dipertahankan |
 | **Kontrak** | antarmuka repository (DEV-16) dan tipe datanya: Request, Response, dan tipe nilai yang dibawanya | dipertahankan |
-| **Dummy** | data contoh dan logika tiruan yang dijalankan repository dummy, di **satu folder** | dibuang utuh |
+| **Aturan** | aturan bisnis yang dijalankan repository dummy (penolakan, batas, perhitungan, perpindahan keadaan), sebagai fungsi murni | dipindahkan: menjadi bahan entity dan use case (DEV-29), lalu dihapus dari frontend |
+| **Dummy** | data contoh, penyimpanan tiruan, dan repository dummy yang memanggil aturan, di **satu folder** | dibuang utuh |
 | **API** | implementasi kontrak yang memanggil backend | dipertahankan |
 
-- Setiap berkas prototipe berada di tepat satu tempat, kecuali dua yang merangkai dan menjaga keempatnya: titik perakitan (DEV-27), di awal aplikasi frontend, dan tes penjaga impor (DEV-28). Keduanya dipertahankan setelah integrasi; titik perakitan hanya diubah supaya memakai API (DEV-31). Folder dummy hanya satu; namanya bebas, tetapi tidak ada data contoh atau logika tiruan di luar folder itu. Tes milik dummy, kalau ada, berada di dalamnya.
+- Setiap berkas prototipe berada di tepat satu tempat, kecuali dua yang merangkai dan menjaga kelimanya: titik perakitan (DEV-27), di awal aplikasi frontend, dan tes penjaga impor (DEV-28). Keduanya dipertahankan setelah integrasi; titik perakitan hanya diubah supaya memakai API (DEV-31). Folder dummy hanya satu; namanya bebas, tetapi tidak ada data contoh di luar folder itu. Kalau repo membagi kodenya per area, folder dummy dan tempat aturan boleh satu per area, dengan nama yang sama di setiap area. Tes milik dummy dan tes milik aturan mengikuti nasib yang diujinya.
 - Yang tetap dipakai setelah integrasi tidak tinggal di folder dummy: tipe, formatter, kalimat layar, konstanta tampilan, dan pembantu layar berada di layar atau di kontrak, walaupun pertama kali ditulis untuk dummy. Folder dummy hanya berisi yang ikut terbuang.
-- Logika tiruan boleh menjalankan aturan bisnis (DEV-16), dan tetap ikut terbuang: aturannya berpindah ke backend sebagai keputusan tertulis (DEV-29).
+- Repository dummy menjalankan aturan bisnis (DEV-16) dengan memanggil berkas aturan, dan tidak memutuskannya sendiri: ia mengambil data, menanyakan aturan, lalu menyimpan hasilnya (keputusan pemilik, 2026-12-26). Berkas aturan tidak mengimpor dummy, API, penyimpanan, jam, atau kerangka tampilan; waktu, batas, dan fakta datang sebagai argumen. Layar tidak mengimpor aturan: ia bertanya lewat kontrak.
 - Yang ditinggalkan hanya **contoh**-nya, yaitu data dan nilainya. Alur, aturan, dan cara layar merangkai kalimat tetap diambil dari prototipe (prinsip data di [README](../README.md)).
 
-Folder yang mencampur data contoh, logika tiruan, tipe, rumus, dan pembantu tampilan tidak bisa dibuang sekaligus: setiap berkas harus dipilah, dan setiap layar yang mengimpornya harus diubah. Empat tempat dengan nasib yang berbeda membuat pertanyaan "apa yang dibuang setelah integrasi" terjawab oleh letak berkas, bukan oleh pemilahan belakangan.
+Folder yang mencampur data contoh, logika tiruan, tipe, rumus, dan pembantu tampilan tidak bisa dibuang sekaligus: setiap berkas harus dipilah, dan setiap layar yang mengimpornya harus diubah. Lima tempat dengan nasib yang berbeda membuat pertanyaan "apa yang dibuang setelah integrasi" terjawab oleh letak berkas, bukan oleh pemilahan belakangan.
 
 ### DEV-27. Layar hanya mengenal kontrak; dummy dipilih di satu titik perakitan
 
@@ -202,7 +203,7 @@ Berlaku kalau kode prototipe diteruskan menjadi aplikasi (DEV-25).
 
 - Layar memakai repository hanya lewat tipe kontraknya, dan tidak pernah mengimpor dari folder dummy atau dari API.
 - Implementasi yang dipakai, dummy atau API, dipilih di **satu titik perakitan**: satu tempat di awal aplikasi frontend yang membuat implementasinya dan menyerahkannya ke layar. Cara menyerahkannya mengikuti bahasa dan kerangka kerjanya (argumen, penyedia, injeksi); yang wajib hanya bahwa tempatnya satu.
-- Kontrak tidak mengimpor dari dummy atau API. Di luar folder dummy, titik perakitan adalah satu-satunya yang mengimpor dari folder dummy.
+- Kontrak tidak mengimpor dari dummy atau API. Di luar folder dummy, titik perakitan adalah satu-satunya yang mengimpor dari folder dummy. Aturan hanya diimpor oleh dummy, aturan lain, dan tesnya sendiri.
 - Tes layar memakai tiruan kontrak dengan data rekayasanya sendiri (prinsip data 3, KOM-15), bukan repository dummy, supaya tes itu tetap berjalan setelah dummy dihapus.
 
 Layar yang mengimpor dummy langsung harus diubah satu per satu ketika dummy dibuang. Dengan satu titik perakitan, pergantian dari dummy ke API adalah perubahan di satu tempat, dan layar tidak dikerjakan dua kali (DEV-16).
@@ -211,7 +212,7 @@ Layar yang mengimpor dummy langsung harus diubah satu per satu ketika dummy dibu
 
 Berlaku kalau kode prototipe diteruskan menjadi aplikasi (DEV-25).
 
-Sejak commit pertama prototipe, satu tes penjaga memeriksa impor setiap berkas di luar folder dummy, dan gagal kalau ada berkas selain titik perakitan (DEV-27) yang mengimpor dari folder dummy: layar, kontrak, API, atau tes layar. Pesannya menyebut berkas dan impornya. Tes itu memeriksa berkasnya sendiri (KOM-16), dan dibuktikan bisa gagal dengan satu impor yang sengaja salah (KOM-17). Caranya mengikuti bahasa prototipe, misalnya membaca baris impor atau memakai alat aturan impor bahasanya; yang wajib hanya bahwa ia berjalan bersama tes lain dan menjadi merah ketika aturannya dilanggar.
+Sejak commit pertama prototipe, satu tes penjaga memeriksa impor setiap berkas di luar folder dummy, dan gagal kalau ada berkas selain titik perakitan (DEV-27) yang mengimpor dari folder dummy: layar, kontrak, aturan, API, atau tes layar. Tes itu juga gagal kalau layar, kontrak, atau API mengimpor berkas aturan, dan kalau berkas aturan mengimpor yang dilarang DEV-26. Pesannya menyebut berkas dan impornya. Tes itu memeriksa berkasnya sendiri (KOM-16), dan dibuktikan bisa gagal dengan satu impor yang sengaja salah (KOM-17). Caranya mengikuti bahasa prototipe, misalnya membaca baris impor atau memakai alat aturan impor bahasanya; yang wajib hanya bahwa ia berjalan bersama tes lain dan menjadi merah ketika aturannya dilanggar.
 
 Aturan letak yang hanya dijaga reviewer dilanggar sedikit demi sedikit, terutama oleh kode buatan AI, dan pelanggarannya baru terasa ketika dummy dibuang. Tes yang ada sejak hari pertama menolak impor salah yang pertama, ketika memperbaikinya masih murah.
 
@@ -219,8 +220,9 @@ Aturan letak yang hanya dijaga reviewer dilanggar sedikit demi sedikit, terutama
 
 Berlaku kalau kode prototipe diteruskan menjadi aplikasi (DEV-25).
 
-- Pada titik jenuh (DEV-18), setiap aturan yang dijalankan logika dummy (batas waktu, perhitungan, perpindahan keadaan, penolakan; DEV-16) ditulis sebagai aturan di kode backend. Agent modeler menuliskannya di kerangka (DEV-19), di entity atau use case yang kelak menjaganya, sebagai `// Recommendation <id>` dengan berkas dan baris dummy sebagai bukti (UTG-1); konfirmasi pemilik menjadikannya `// Decision <id> (Recommendation)` di tempat yang sama. Jawaban pemilik bahwa suatu aturan **tidak dipakai** juga sah, dan dicatat dengan bentuk yang sama, `// Decision <id> (Recommendation): <aturan> => Tidak dipakai. <siapa dan kapan>`: penandanya tidak dihapus (pengecualian dari aturan agent-tickets bahwa rekomendasi yang ditolak dihapus). Satu aturan, satu penanda.
+- Pada titik jenuh (DEV-18), setiap aturan yang dijalankan dummy, yaitu isi berkas aturan (batas waktu, perhitungan, perpindahan keadaan, penolakan; DEV-16, DEV-26), ditulis sebagai aturan di kode backend. Agent modeler menuliskannya di kerangka (DEV-19), di entity atau use case yang kelak menjaganya, sebagai `// Recommendation <id>` dengan berkas dan barisnya sebagai bukti (UTG-1); konfirmasi pemilik menjadikannya `// Decision <id> (Recommendation)` di tempat yang sama. Jawaban pemilik bahwa suatu aturan **tidak dipakai** juga sah, dan dicatat dengan bentuk yang sama, `// Decision <id> (Recommendation): <aturan> => Tidak dipakai. <siapa dan kapan>`: penandanya tidak dihapus (pengecualian dari aturan agent-tickets bahwa rekomendasi yang ditolak dihapus). Satu aturan, satu penanda.
 - Setiap `Decision` yang mengonfirmasi aturannya punya sedikitnya satu tes backend yang ditulis dari teksnya, dengan data rekayasanya sendiri (prinsip data 3, KOM-15), paling lambat ketika entity atau use case yang menjaganya dibangun, dan selalu sebelum folder dummy dihapus (DEV-31). Aturan yang dikonfirmasi tanpa tes adalah aturan yang tidak dijaga. `Decision` "tidak dipakai" tidak membutuhkan tes.
+- Fungsi di berkas aturan boleh menjadi titik awal isi entity atau use case, sesudah pemilik mengonfirmasi aturannya: isinya disalin dan disesuaikan, tidak pernah diimpor dari frontend.
 - Backend **tidak pernah dibandingkan dengan dummy**: tidak ada tes backend yang mengimpor, menjalankan, atau membaca kode, data contoh, atau hasil prototipe, dan tidak ada nilai harapan yang disalin dari keluaran dummy.
 
 Tes yang membandingkan backend dengan dummy menjaga aturan hanya selama dummy ada. Ketika dummy dibuang, tes itu harus ditulis ulang, dan aturan yang hanya dijaga perbandingan itu kehilangan penjaganya tanpa satu tes pun menjadi merah. Aturan yang ditulis sebagai keputusan tetap ada setelah dummy dibuang, dan tes yang dibuat dari tulisan itu tetap menjaganya.
@@ -237,9 +239,9 @@ Mode demo menahan folder dummy, dan semua yang diimpornya, di dalam aplikasi sel
 
 Berlaku kalau kode prototipe diteruskan menjadi aplikasi (DEV-25). Inilah ukuran keberhasilan DEV-26 sampai DEV-30.
 
-Folder dummy **tidak boleh dihapus** selama masih ada `Recommendation` yang diambil darinya (DEV-29) yang belum dijawab pemilik, atau aturan yang dikonfirmasi pemilik yang belum punya tes backend. Jawaban bahwa suatu aturan tidak dipakai adalah jawaban yang sah, dan tetap tertulis di kode (DEV-29). Bukti sebuah aturan ada di kode dummy: kalau kode itu dihapus sebelum aturannya dijawab dan dites, aturan bisnis bisa hilang tanpa satu tes pun menjadi merah.
+Folder dummy dan berkas aturan **tidak boleh dihapus** selama masih ada `Recommendation` yang diambil darinya (DEV-29) yang belum dijawab pemilik, atau aturan yang dikonfirmasi pemilik yang belum punya tes backend. Jawaban bahwa suatu aturan tidak dipakai adalah jawaban yang sah, dan tetap tertulis di kode (DEV-29). Bukti sebuah aturan ada di berkas aturan, atau di kode dummy: kalau kode itu dihapus sebelum aturannya dijawab dan dites, aturan bisnis bisa hilang tanpa satu tes pun menjadi merah.
 
-Setelah syarat itu terpenuhi dan layar terhubung ke backend lewat implementasi API, satu perubahan menutup integrasi: folder dummy dihapus utuh, dan titik perakitan (DEV-27) diubah supaya memakai implementasi API. Perubahan itu tidak menyentuh layar, kontrak, API, atau tes di luar folder dummy, dan setiap tes, frontend dan backend, tetap hijau sesudahnya. Kalau perubahan itu ternyata membutuhkan lebih, ada aturan di atas yang dilanggar; pelanggarannya diperbaiki lebih dulu dalam perubahan tersendiri, lalu integrasi ditutup dengan perubahan yang hanya berisi dua hal itu.
+Setelah syarat itu terpenuhi dan layar terhubung ke backend lewat implementasi API, satu perubahan menutup integrasi: folder dummy dan berkas aturan beserta tesnya dihapus utuh, dan titik perakitan (DEV-27) diubah supaya memakai implementasi API. Perubahan itu tidak menyentuh layar, kontrak, API, atau tes lain, dan setiap tes, frontend dan backend, tetap hijau sesudahnya. Kalau perubahan itu ternyata membutuhkan lebih, ada aturan di atas yang dilanggar; pelanggarannya diperbaiki lebih dulu dalam perubahan tersendiri, lalu integrasi ditutup dengan perubahan yang hanya berisi penghapusan dan pergantian itu.
 
 Ukuran yang bisa diperiksa pada satu perubahan membuat "dummy sudah terpisah" terbukti, bukan hanya diklaim, dan pelanggaran yang lolos dari reviewer tetap ketahuan sebelum integrasi dianggap selesai.
 
@@ -250,6 +252,6 @@ Sebagian besar tahap ini disepakati di percakapan dan tidak terlihat di repo. Ya
 - setiap folder area di `src/usecase/` punya berkas area bernama sama dengan foldernya, dengan judul, alasan, dan `@Area` berkelas salah satu dari tiga kelas (DEV-5; `skeleto-explorer check` menjaga bentuknya);
 - `docs/GLOSSARY.md` hanya memuat arti bisnis istilah yang tidak jelas dari kode (DEV-6);
 - prototipe memenuhi batasan minimalnya, dan entity serta use case yang diusulkan darinya sudah diputuskan pemilik (DEV-16); setiap area yang punya use case punya `src/controller/<area>.ts`, dan tidak ada dokumen kontrak API (DEV-17);
-- `CLAUDE.md` aplikasi menyatakan apakah kode prototipe diteruskan menjadi aplikasi, dengan pemilik dan tanggalnya (DEV-25); kalau diteruskan: empat tempat dan satu folder dummy yang hanya berisi yang ikut terbuang (DEV-26), layar yang hanya mengenal kontrak dan satu titik perakitan (DEV-27), tes penjaga impor sejak commit pertama prototipe (DEV-28), setiap aturan dummy sebagai `Recommendation` berbukti atau `Decision` jawaban pemilik, dengan tes backend untuk setiap aturan yang dikonfirmasi yang entity atau use case-nya sudah dibangun, dan tidak ada tes backend yang menyentuh prototipe atau menyalin nilai harapan dari dummy (DEV-29), tanpa mode demo (DEV-30), dan perubahan penutup integrasi yang hanya menghapus folder dummy dan mengubah titik perakitan, dengan semua tes hijau, dan folder dummy yang tidak dihapus selama masih ada `Recommendation` darinya yang belum dijawab atau aturan terkonfirmasi tanpa tes (DEV-31).
+- `CLAUDE.md` aplikasi menyatakan apakah kode prototipe diteruskan menjadi aplikasi, dengan pemilik dan tanggalnya (DEV-25); kalau diteruskan: lima tempat, aturan bisnis di berkas aturan, dan satu folder dummy (atau satu per area) yang hanya berisi yang ikut terbuang (DEV-26), layar yang hanya mengenal kontrak dan satu titik perakitan (DEV-27), tes penjaga impor sejak commit pertama prototipe (DEV-28), setiap aturan dummy sebagai `Recommendation` berbukti atau `Decision` jawaban pemilik, dengan tes backend untuk setiap aturan yang dikonfirmasi yang entity atau use case-nya sudah dibangun, dan tidak ada tes backend yang menyentuh prototipe atau menyalin nilai harapan dari dummy (DEV-29), tanpa mode demo (DEV-30), dan perubahan penutup integrasi yang hanya menghapus folder dummy dan mengubah titik perakitan, dengan semua tes hijau, dan folder dummy yang tidak dihapus selama masih ada `Recommendation` darinya yang belum dijawab atau aturan terkonfirmasi tanpa tes (DEV-31).
 
 Aturan lainnya diperiksa bersama pemilik, bukan di kode: wawancara, draft, klasifikasi sebagai keputusan pemilik, dan titik jenuh.

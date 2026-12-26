@@ -39,7 +39,7 @@ Studi kasus: Nukitu, `/Users/mirza/Workspace/nukitu`, frontend di `app/`.
 
 - **Seluruh frontend Nukitu dirapikan lebih dulu, sekaligus** (16 Desember 2026, "Saya ingin totalitas"). Claude sempat menyarankan per area menjelang backend area itu; pemilik memilih semuanya di depan. Rencana urutannya: selesaikan payout dan uji balik, perbaiki aturan FE, jadikan skill, lalu rapikan semua area dengan skill itu (fondasi bersama serial, area-area paralel, ditutup sapuan antar area), di branch terpisah sampai pemilik menerimanya.
 
-- **Aturan FE disetujui** dengan revisi dari uji balik: FE-1 sampai FE-8, dan FE-9 menjadi langkah sapuan antar area. Bentuk finalnya adalah skill `skeleto/skills/frontend/SKILL.md`; `01-spesifikasi-frontend.md` tinggal sebagai draft historis.
+- **Aturan FE disetujui** dengan revisi dari uji balik: FE-1 sampai FE-8, dan FE-9 menjadi langkah sapuan antar area. Bentuk finalnya adalah skill `skeleto/skills/frontend/SKILL.md`; `01-spesifikasi-frontend.md` tinggal sebagai draft historis. FE-9 (aturan bisnis di berkas sendiri) dan FE-10 (titik perakitan) di skill ditambahkan 26 Desember 2026; FE-9 di folder riset ini adalah aturan lain, sapuan antar area.
 - **`BusinessError` boleh ditambah `code`, `field`, `fill`.** Dikerjakan di estafet, tahap 3.
 
 ## Yang belum diputuskan
