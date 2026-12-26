@@ -12,6 +12,7 @@ import { scanProjects, isBoard, MAX_DEPTH, boardSignature, boardState, liveSteps
 import { labelRows, questionRows, agentsOf, agentDetail, hasScan, ownerCount, runningOf, finishedRuns, runAnswer, runQuery, RUN_NAME } from './tabs.mjs';
 import { dashboard, agentsPart, ownerPart } from './dashboard.mjs';
 import { boardPage, depsPart, countsPart, ticketsPage, labelsPage, questionsPage, agentsPage } from './paging.mjs';
+import { foremenOf } from './foreman.mjs';
 import { flowDoc, ticketFlow } from './flow.mjs';
 import { demoAnswer, demoSteps, decodeOverrides, BOARD_NAMES } from './demo.mjs';
 
@@ -27,7 +28,7 @@ const hash = (s) => createHash('sha1').update(s).digest('hex');
 // at random so boards are not looked at in the same moment. `every` is
 // for the tests.
 // Assumption XM6Y17: the step an agent at work is on (the tail of its
-// transcript) is read every 5 s, with up to a fifth more at random; the
+// transcript) and the foremen's context are read every 5 s, with up to a fifth more at random; the
 // board itself and the test-run markers of runs/ (a folder listing and a
 // few small files) are looked at every second.
 const EVERY = { labels: 30000, agents: 15000, live: 5000 };
@@ -88,7 +89,7 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1, lan = false,
     cache.set(p.name, { sig, state: st });
     return st;
   }
-  const withLive = (st, p) => ({ ...st, now: Date.now(), steps: liveSteps(st), running: runningOf(p) });
+  const withLive = (st, p) => ({ ...st, now: Date.now(), steps: liveSteps(st), running: runningOf(p), foremen: foremenOf(p) });
   // Finished test runs, read again only when a board file changed.
   const runsCache = new Map();
   function finishedOf(p) {
@@ -177,6 +178,7 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1, lan = false,
     let error = null;
     let steps = null;
     let running = null;
+    let foremen = null;
     try {
       const p = project(name);
       if (!p) throw new Error(`no board named "${name}" under ${root}`);
@@ -185,6 +187,7 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1, lan = false,
       if (Date.now() >= w.liveDue) {
         w.liveDue = later(every.live, 1 / 5);
         steps = liveSteps(state(p));
+        foremen = foremenOf(p);
       }
     } catch (e) {
       error = String(e.message || e);
@@ -227,6 +230,13 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1, lan = false,
         w.live = s;
       }
     }
+    if (foremen) {
+      const f = hash(JSON.stringify(foremen));
+      if (f !== w.foremen) {
+        if (w.foremen !== undefined) say(`event: foremen\ndata: ${JSON.stringify(foremen)}\n\n`);
+        w.foremen = f;
+      }
+    }
     if (running) {
       const r = hash(JSON.stringify(running));
       if (r !== w.tests) {
@@ -242,7 +252,7 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1, lan = false,
     res.write('retry: 2000\n\nevent: hello\ndata: {}\n\n');
     let w = watches.get(name);
     if (!w) {
-      w = { pages: new Set(), board: undefined, live: undefined, tests: undefined, labels: undefined, agents: undefined, beat: 0, labelsDue: 0, agentsDue: 0, liveDue: 0 };
+      w = { pages: new Set(), board: undefined, live: undefined, foremen: undefined, tests: undefined, labels: undefined, agents: undefined, beat: 0, labelsDue: 0, agentsDue: 0, liveDue: 0 };
       look(name, w); // where things stand now; only what changes after is said
       w.timer = setInterval(() => look(name, w), 1000);
       watches.set(name, w);

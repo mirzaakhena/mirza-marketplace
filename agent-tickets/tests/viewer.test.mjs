@@ -1531,3 +1531,58 @@ test('VIEW paging over HTTP: the board, the demo and the kept rows; labels and q
     await d.close();
   }
 });
+
+test('VIEW foremen: the live sessions that dispatched on the board, with their context against the limits; two at once; an ended or a chatting session is none; without the session list, by the transcript', async () => {
+  const root = tmpdir('agt-viewfm-');
+  const q = repo(root, 'fm');
+  const t1 = todo(q, 'Satu');
+  const as = (s) => ({ env: { CLAUDE_CODE_SESSION_ID: s } });
+  const dispatch = (s, a) => assert.equal(sh(q.dir, AGT, ['agent', t1, 'worker', a, '--session', s], as(s)).code, 0);
+  const say = (s, tokens) => fs.writeFileSync(path.join(CLAUDE, 'projects', 'pfm', `${s}.jsonl`), `${JSON.stringify({ type: 'assistant', message: { model: 'claude-sonnet-5-6', usage: { input_tokens: tokens } } })}\n`);
+  fs.mkdirSync(path.join(CLAUDE, 'projects', 'pfm'), { recursive: true });
+  const list = path.join(CLAUDE, 'sessions');
+  fs.mkdirSync(list, { recursive: true });
+  const live = (pid, s) => fs.writeFileSync(path.join(list, `${s}.json`), JSON.stringify({ pid, sessionId: s }));
+  const dead = spawnSync('true').pid;
+  dispatch('fm-old', 'wa');
+  dispatch('fm-one', 'wb');
+  for (const [s, n] of [['fm-old', 1000], ['fm-one', 163000], ['fm-chat', 5000], ['fm-two', 260000]]) say(s, n);
+  live(dead, 'fm-old');
+  live(process.pid, 'fm-one');
+  live(process.pid, 'fm-chat'); // in the same folder, never dispatched
+  const s = await startServer({ root, port: 0, depth: 1, every: { live: 100 } });
+  try {
+    const get = async () => (await getJson(s.port, '/api/b/fm/board?cards=0')).body.foremen;
+    const before_ = files(path.join(q.dir, '.agent-tickets'));
+    let f = await get();
+    assert.deepEqual(f.map((x) => [x.session, x.tokens, x.level, x.soft, x.hard, x.dispatches]), [['fm-one', 163000, 'soft', 150000, 250000, 1]]);
+    assert.equal(files(path.join(q.dir, '.agent-tickets')), before_, 'read-only');
+    say('fm-one', 90000);
+    assert.equal((await get())[0].level, 'ok');
+    // the page is told when a context grows
+    const ev = follow(s.port, '/api/b/fm/events', 2500);
+    await wait(1200);
+    say('fm-one', 91000);
+    assert.match(String(await ev), /event: foremen\ndata: \[\{"session":"fm-one","tokens":91000/);
+    // a second session dispatches while the first is alive
+    live(process.pid, 'fm-two');
+    dispatch('fm-two', 'wc');
+    f = await get();
+    assert.deepEqual(f.map((x) => [x.session, x.level]).sort(), [['fm-one', 'ok'], ['fm-two', 'hard']]);
+    // no list of sessions: alive while the transcript was written in the last hour
+    fs.rmSync(list, { recursive: true });
+    const long = new Date(Date.now() - 2 * 3600000);
+    for (const x of ['fm-old', 'fm-one']) fs.utimesSync(path.join(CLAUDE, 'projects', 'pfm', `${x}.jsonl`), long, long);
+    assert.deepEqual((await get()).map((x) => x.session), ['fm-two']);
+  } finally {
+    await s.close();
+  }
+  const d = await startServer({ demo: true, port: 0 });
+  try {
+    const [a, b] = await Promise.all(['demo-shop', 'demo-quiet'].map(async (n) => (await getJson(d.port, `/api/b/${n}/board`)).body.foremen));
+    assert.deepEqual([a.length, a[0].level, b.length], [1, 'soft', 2]);
+    assert.deepEqual(Object.keys(a[0]).sort(), ['at', 'dispatches', 'hard', 'level', 'model', 'session', 'soft', 'tokens', 'window']);
+  } finally {
+    await d.close();
+  }
+});

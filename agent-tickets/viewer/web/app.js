@@ -46,7 +46,7 @@ const ARCHIVE_KEY = 'agt-view:archived';
 const ID_RE = /(?<!MS-)\b\d{12}\b/g; // TKT-19; not the digits of a milestone id
 
 const $ = (sel, root = document) => root.querySelector(sel);
-const S = { agent: null, route: null, boards: null, boardsKey: '', board: null, steps: {}, running: [], ticket: null, es: null, conn: null, error: null, down: false, pickerOpen: false, tabs: {}, demo: false, demoOpen: false, demoBoard: null };
+const S = { agent: null, route: null, boards: null, boardsKey: '', board: null, steps: {}, foremen: null, foremenOpen: false, running: [], ticket: null, es: null, conn: null, error: null, down: false, pickerOpen: false, tabs: {}, demo: false, demoOpen: false, demoBoard: null };
 
 // ----- tiny DOM builder: text is always text, never HTML -----
 function h(tag, attrs, ...kids) {
@@ -234,12 +234,45 @@ function topBar() {
     return h('a', { href: href('board', S.route.name, { tab: t.id === 'board' ? null : t.id }), 'data-nav': '', 'aria-current': t.id === tab ? 'page' : null }, t.label, t.id === 'control' ? ownerCountEl() : n === null ? null : h('span', { class: 'n' }, n));
   })));
   add(top, h('span', { class: 'spacer' }));
+  add(top, foremanEl());
   const c = S.conn === true ? 'on' : S.conn === false ? 'off' : '';
   add(top, demoBits());
   // AGT-53: the owner paused the board; its agents finish their step and end.
   if (S.board?.paused) add(top, h('span', { class: 'bpaused', title: `Paused by the owner since ${S.board.paused.t}: "${S.board.paused.words}". Nobody is dispatched or resumed; agents at work finish their step and end (agt resume).` }, '❚❚ paused'));
   add(top, h('span', { class: `conn ${c}`, title: c === 'on' ? 'Live: changes appear as they happen' : 'Not connected: changes do not appear until the stream is back' }, h('i'), c === 'on' ? 'live' : c === 'off' ? 'offline' : 'connecting'));
   add(top, themeButton());
+}
+
+// The foremen of the board alive now with their context (viewer/foreman.mjs):
+// one shows its tokens against its soft limit, amber over it and red over
+// the hard one; more than one is a warning, since only one should run a
+// board. A click lists them.
+const FM_LEVEL = { ok: 'within its limits', soft: 'over its soft limit: it takes no new ticket and hands over (AGT-45a)', hard: 'over its hard limit: its handoff is overdue (AGT-45a)' };
+function foremanEl() {
+  const fs = S.foremen;
+  if (!fs) return null;
+  if (!fs.length) return h('span', { class: 'foreman none', title: 'No running session has dispatched an agent on this board. A foreman shows from its first dispatch on.' }, 'no foreman');
+  const size = (f) => (f.tokens === null ? '–' : kTok(f.tokens));
+  // of the context window, as the status line counts it
+  const pct = (n, f) => `${Math.round((100 * n) / f.window)}%`;
+  const share = (f) => (f.tokens === null ? '' : ` (${pct(f.tokens, f)})`);
+  const worst = ['hard', 'soft'].find((l) => fs.some((f) => f.level === l)) || 'ok';
+  const two = fs.length > 1;
+  const wrap = h('div', { class: 'picker fmpick' }, h('button', {
+    class: `foreman ${two ? 'two' : worst}`, 'aria-haspopup': 'true', 'aria-expanded': String(S.foremenOpen),
+    title: two ? `${fs.length} sessions dispatch agents on this board: only one should` : `The foreman's context: ${FM_LEVEL[fs[0].level] || 'not measured yet'}`,
+    onclick: () => { S.foremenOpen = !S.foremenOpen; topBar(); $('.fmpick > button')?.focus(); },
+  }, two ? `⚠ ${fs.length} foremen` : ['Foreman ', h('b', {}, size(fs[0]), share(fs[0])), ` / ${kTok(fs[0].soft)}`]));
+  if (S.foremenOpen) {
+    add(wrap, h('div', { class: 'menu' },
+      two ? h('p', { class: 'fmwarn' }, `${fs.length} sessions run this board at once. Keep one: they may dispatch the same ticket.`) : null,
+      fs.map((f) => h('div', { class: 'fmrow' },
+        h('div', {}, h('b', { class: `foreman ${f.level || ''}` }, size(f), share(f)), ` of ${kTok(f.window)} · soft ${kTok(f.soft)} (${pct(f.soft, f)}) · hard ${kTok(f.hard)} (${pct(f.hard, f)})`),
+        h('div', { class: 'muted small' }, FM_LEVEL[f.level] || 'not measured yet (just started or just compacted)'),
+        h('div', { class: 'muted small' }, 'active ', ago(f.at), ` · ${f.dispatches} dispatch${f.dispatches === 1 ? '' : 'es'}`, f.model ? ` · ${f.model}` : ''),
+        h('div', { class: 'small' }, copyId(f.session, { what: 'session id', plain: true, show: `session ${f.session.slice(0, 8)}` }))))));
+  }
+  return wrap;
 }
 
 // Assumption GJ74TQ: one button cycles the theme System -> Light -> Dark;
@@ -288,6 +321,10 @@ function picker() {
   return wrap;
 }
 document.addEventListener('click', (e) => {
+  if (S.foremenOpen && !e.target.closest('.fmpick')) {
+    S.foremenOpen = false;
+    topBar();
+  }
   if (S.pickerOpen && !e.target.closest('.picker')) {
     S.pickerOpen = false;
     topBar();
@@ -1399,7 +1436,11 @@ async function loadTicket(focus = false) {
   drawer(focus);
 }
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && S.pickerOpen) {
+  if (e.key === 'Escape' && S.foremenOpen) {
+    S.foremenOpen = false;
+    topBar();
+    $('.fmpick > button')?.focus();
+  } else if (e.key === 'Escape' && S.pickerOpen) {
     S.pickerOpen = false;
     topBar();
   } else if (e.key === 'Escape' && S.route?.q.get('t')) closeTicket();
@@ -2788,6 +2829,10 @@ function connect(name) {
     if (S.route.q.get('t')) loadTicket();
   });
   es.addEventListener('agents', () => { if (tabOf() === 'agents') loadTabs(['agents']); refreshAgent(); });
+  es.addEventListener('foremen', (ev) => {
+    try { S.foremen = JSON.parse(ev.data); } catch {}
+    topBar();
+  });
   es.addEventListener('tests', (ev) => {
     try { S.running = JSON.parse(ev.data); } catch {}
     if (S.board && !R) columns();
@@ -2830,6 +2875,8 @@ async function loadBoard() {
     S.board = b.error ? null : b;
     S.steps = b.steps || {};
     S.running = b.running || [];
+    S.foremen = b.foremen || null;
+    topBar();
   } catch (e) {
     if (!e.status) S.down = true;
     else S.error = e.message;
@@ -2853,6 +2900,8 @@ async function route() {
     if (!same) {
       closeReplay(false);
       S.board = null;
+      S.foremen = null;
+      S.foremenOpen = false;
       S.error = null;
       S.tabs = {};
       fill($('#view'));

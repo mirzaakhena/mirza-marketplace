@@ -693,3 +693,17 @@ dialog.qdialog::backdrop { background: rgba(0,0,0,.45) }
 .flowdoc.deps .e.on .wire { stroke-width: 3.5 }
 /* the pages of a table, cut by the server */
 .pager { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; padding: 12px 0 }
+/* the foreman's context in the top bar */
+.foreman { font-size: 12px; color: var(--muted); white-space: nowrap }
+.foreman.none { color: var(--faint); margin-right: 8px }
+.fmpick { margin-right: 4px }
+.fmpick > button.foreman { font-size: 12px; font-weight: 500; border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px }
+.fmpick > button.foreman b { font-weight: 700; color: var(--ink) }
+.foreman.soft, .fmpick > button.foreman.soft, .fmpick > button.foreman.soft b { color: var(--in_progress) }
+.fmpick > button.foreman.two { color: var(--need) }
+.foreman.hard, .fmpick > button.foreman.hard, .fmpick > button.foreman.hard b { color: var(--bad) }
+.fmpick > button.foreman:is(.soft, .hard, .two) { border-color: currentColor }
+.fmpick .menu { left: auto; right: 0; width: 330px; max-width: 90vw; font-size: 13px }
+.fmrow { padding: 8px 10px } .fmrow + .fmrow { border-top: 1px solid var(--line) }
+.fmrow b.foreman { font-size: 15px } .fmrow b.foreman.ok { color: var(--ink) }
+.fmwarn { margin: 4px 10px 6px; color: var(--need); font-weight: 600 }

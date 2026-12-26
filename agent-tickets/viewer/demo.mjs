@@ -21,6 +21,7 @@ import { dashboardOf } from './dashboard.mjs';
 import { choiceWords, gateWords, gateCmd } from '../core/cmd-dod.mjs';
 import { now as stampOf } from '../core/util.mjs';
 import { flowSteps } from './flow.mjs';
+import { foremanRow } from './foreman.mjs';
 import { boardPage, depsPart, countsPart, ticketsPage, labelsPage, questionsPage, agentsPage } from './paging.mjs';
 
 export const STATUSES = ['backlog', 'todo', 'in_progress', 'review', 'done', 'cancel'];
@@ -594,13 +595,19 @@ function runningOf(b) {
   })];
 }
 
+// demo-shop has one foreman over its soft limit; the other boards have two at once.
+function foremenOf(b, now) {
+  const settings = { foreman_context_soft: 150000, foreman_context_hard: 250000, context_window: 1000000 };
+  const one = (i, tokens, ago, dispatches) => foremanRow({ session: hex(`foreman:${b.name}:${i}`, 32), tokens, model: MODELS[0], at: now - ago, dispatches }, settings);
+  return b.name === 'demo-shop' ? [one(0, 163000, 20000, 41)] : [one(0, 82000, 45000, 12), one(1, 254000, 600000, 57)];
+}
 export function boardAnswer(b, now) {
   const rank = ranks(b);
   return {
     name: b.name, path: b.name, now, demo: true, paused: null,
     milestones: b.milestones,
     tickets: b.tickets.map((x) => ({ ...cardOf(b, x), rank: rank.has(x.s.id) ? rank.get(x.s.id) : null })),
-    steps: stepsOf(b, now), running: runningOf(b),
+    steps: stepsOf(b, now), running: runningOf(b), foremen: foremenOf(b, now),
   };
 }
 
