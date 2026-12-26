@@ -9,7 +9,8 @@ import http from 'node:http';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { startServer } from '../viewer/server.mjs';
-import { rowsCount, measureCount, contextOf } from '../viewer/tabs.mjs';
+import { rowsCount, measureCount, keptCount, contextOf } from '../viewer/tabs.mjs';
+import { PER, COLUMN, pageOf, boardPage, depsPart, countsPart, ticketsPage, labelsPage, questionsPage, agentsPage } from '../viewer/paging.mjs';
 import { walks, lastTurn } from '../viewer/transcript.mjs';
 import { workedMs } from '../core/context.mjs';
 import { stagesOf, dodTime, pauseWins } from '../viewer/dashboard.mjs';
@@ -1423,4 +1424,110 @@ test('VIEW Dependencies tab: only open tickets (Todo, In progress, Review) are b
   assert.equal(near.width, Math.max(...near.boxes.map((x) => x.x + x.w)) + pos.b.x);
   assert.ok(wrap('satu dua tiga empat lima enam tujuh delapan', 10, 2).every((l) => l.length <= 10));
   assert.equal((await ask(srv.port, '/assets/deps.js')).code, 200);
+});
+
+const sp = (o = {}) => new URLSearchParams(o);
+const many = (n, f) => Array.from({ length: n }, (_, i) => f(i));
+
+test('VIEW paging: a page of rows, its number clamped to the pages there are, per kept within its bounds', () => {
+  const rows = many(120, (i) => i);
+  assert.deepEqual({ ...pageOf(rows, sp()), rows: 0 }, { rows: 0, page: 1, pages: 3, per: PER, found: 120 });
+  assert.deepEqual(pageOf(rows, sp({ page: '3' })).rows, rows.slice(100));
+  assert.equal(pageOf(rows, sp({ page: '99' })).page, 3);
+  for (const bad of ['0', '-1', 'x', '1.5', '']) assert.equal(pageOf(rows, sp({ page: bad, per: bad })).rows.length, PER, bad);
+  assert.equal(pageOf(rows, sp({ per: '100000' })).per, 200);
+  assert.deepEqual({ ...pageOf([], sp({ page: '4' })) }, { rows: [], page: 1, pages: 1, per: PER, found: 0 });
+});
+
+test('VIEW paging: the Board answers the first cards of a column and the counts of all; more, search and cards=0; Dependencies keeps every open ticket', () => {
+  const t = (id, status, more = {}) => ({ id, status, title: `Tiket ${id}`, milestone: null, blockedBy: [], working: null, landed: null, rank: null, ...more });
+  const tickets = [
+    ...many(100, (i) => t(`d${String(i).padStart(3, '0')}`, 'done', { landed: i })),
+    ...many(40, (i) => t(`o${String(i).padStart(3, '0')}`, 'todo', { rank: i, blockedBy: i ? [] : ['d001', 'b000'], working: i === 3 ? { role: 'worker' } : null })),
+    t('b000', 'backlog'), t('b001', 'backlog'),
+  ];
+  const st = { name: 'x', milestones: [], tickets, steps: {} };
+  const b = boardPage(st, sp());
+  const of = (x, s) => x.tickets.filter((y) => y.status === s).map((y) => y.id);
+  assert.deepEqual([b.total, b.atWork, b.counts.done, b.counts.todo, b.counts.review], [142, 1, 100, 40, 0]);
+  assert.deepEqual([of(b, 'done').length, of(b, 'todo').length], [COLUMN, COLUMN]);
+  assert.equal(of(b, 'done')[0], 'd099', 'newest landed first');
+  const m = boardPage(st, sp({ more: 'done:60,nope:3,todo:x' }));
+  assert.deepEqual([of(m, 'done').length, of(m, 'todo').length], [60, COLUMN]);
+  const q = boardPage(st, sp({ q: 'D001' }));
+  assert.deepEqual([q.tickets.map((y) => y.id), q.counts.done, q.counts.todo, q.total], [['d001'], 1, 0, 142], 'found though it is past the first cards');
+  const none = boardPage(st, sp({ cards: '0' }));
+  assert.deepEqual([none.tickets, none.counts.done, none.atWork], [[], 100, 1]);
+  const d = depsPart(st).tickets.map((y) => y.id);
+  assert.equal(d.length, 41);
+  assert.ok(d.includes('b000') && !d.includes('d001') && !d.includes('b001'));
+});
+
+test('VIEW paging: Tickets, labels and questions: filters, search and sort are over every row, then cut; what waits for the owner is never cut', () => {
+  const T = many(130, (i) => ({ id: `t${i}`, title: i === 129 ? 'Jarum' : 'Jerami', type: 'task', status: i < 120 ? 'done' : 'todo', phaseText: 'x', rejected: i % 2, landBacks: 0 }));
+  const all = ticketsPage(T, sp({ page: '3' }));
+  assert.deepEqual([all.rows.length, all.total, all.all, all.counts.done], [30, 130, 130, 120]);
+  assert.deepEqual(ticketsPage(T, sp({ q: 'jarum' })).rows.map((x) => x.id), ['t129']);
+  const f = ticketsPage(T, sp({ st: 'todo', rej: '1' }));
+  assert.deepEqual([f.total, f.all, f.counts.done, f.counts.todo], [5, 65, 60, 5]);
+
+  const L = many(90, (i) => ({ kind: i < 80 ? 'Gap' : 'Decision', id: `L${i}`, status: i === 79 ? 'queue' : 'decided', at: `a.js:${90 - i}`, text: 'x', refs: [], tickets: [] }));
+  const g = labelsPage(L, sp({ kind: 'Gap' }));
+  assert.deepEqual([g.rows.length, g.total, g.pages, g.rows[0].id, g.rows[1].id], [PER, 80, 2, 'L79', 'L78'], 'the queue first, then by place, line numbers as numbers');
+  assert.equal(L[0].id, 'L0', 'the kept rows are not reordered');
+
+  const Q = [
+    ...many(60, (i) => ({ copyId: `h${i}`, status: 'open', group: 'holds', item: 'a' })), ...many(60, (i) => ({ copyId: `w${i}`, status: 'open', group: 'waiting', item: 'a' })),
+    { copyId: 'tt', status: 'to-ticket', group: 'holds', item: 'a' },
+    ...many(70, (i) => ({ copyId: `r${i}`, status: 'open', group: 'review', item: 'a' })), ...many(70, (i) => ({ copyId: `d${i}`, status: 'answered', item: 'a', answer: i === 69 ? 'jarum' : 'b' })),
+  ];
+  const p = questionsPage(Q, sp({ rpage: '2' }));
+  const n = (c) => p.rows.filter((r) => r.copyId.startsWith(c)).length;
+  assert.deepEqual([n('h'), n('w'), n('tt'), n('r'), n('d')], [60, 60, 1, 20, PER]);
+  assert.deepEqual([p.review.page, p.done.page, p.counts], [2, 1, { holds: 60, waiting: 60, toTicket: 1, review: 70, done: 70 }]);
+  assert.deepEqual(questionsPage(Q, sp({ q: 'jarum' })).rows.map((r) => r.copyId), ['d69']);
+  // the search reads the words the page shows, a text with or without its backticks
+  const W_ = [{ copyId: 'g', kind: 'gate', status: 'open', group: 'review', item: 'x' }, { copyId: 't', kind: 'question', status: 'to-ticket', item: 'variabel (kolom `bounds`, isi)' }, { copyId: 'l', kind: 'label', name: 'Assumption ABC123', status: 'open', group: 'review', item: 'y' }, { copyId: 'c', kind: 'choice', status: 'answered', item: 'z' }];
+  for (const [q, id] of [['milestone gate', 'g'], ['ticket question', 't'], ['no ticket yet', 't'], ['assumption label', 'l'], ['your choice', 'c'], ['kolom bounds,', 't'], ['kolom `bounds`,', 't']]) assert.deepEqual(questionsPage(W_, sp({ q })).rows.map((r) => r.copyId), [id], q);
+  assert.equal(labelsPage([{ ...L[0], text: 'kolom `bounds` ada' }], sp({ q: 'kolom bounds ada' })).found, 1);
+  assert.deepEqual(countsPart(L, Q), { labels: { Gap: 80, Decision: 10 }, questions: p.counts });
+});
+
+test('VIEW paging: Agents: only the rows of the page are measured, unless a filter, a sort or the search needs more', () => {
+  const A = many(200, (i) => ({ agent: `a${i}`, role: i % 2 ? 'worker' : 'reviewer', status: i < 10 ? 'idle' : 'retired', since: 1000 - i, served: [{ id: `t${i}`, title: 'x' }] }));
+  let seen = [];
+  let whole_ = 0;
+  const measure = (a, worked) => { seen.push(a.agent); if (worked) whole_++; const i = Number(a.agent.slice(1)); return { ...a, model: i === 150 ? 'Opus' : 'Sonnet', context: i === 5 ? null : { pct: i, retire: i < 3 } }; };
+  const ask_ = (o) => { seen = []; whole_ = 0; return agentsPage(A, sp(o), measure); };
+  let r_ = ask_({});
+  assert.deepEqual([r_.rows.length, new Set(seen).size, whole_, r_.counts.worker, r_.total], [PER, PER, PER, 100, 200]);
+  r_ = ask_({ hideretired: '1' });
+  assert.deepEqual([r_.rows.map((a) => a.agent).join(), new Set(seen).size], ['a3,a4,a5,a6,a7,a8,a9', 10], 'to retire is hidden with the retired; only idle agents are measured');
+  assert.equal(ask_({ hideidle: '1' }).total, 193);
+  r_ = ask_({ asort: 'context' });
+  assert.deepEqual([r_.rows[0].agent, new Set(seen).size, whole_], ['a199', 200, PER], 'sorted over every agent, the dearest reading for the page only');
+  assert.equal(ask_({ asort: 'context', adir: 'asc', page: '4' }).rows.at(-1).agent, 'a5', 'no value: last either way');
+  assert.deepEqual(ask_({ q: 'opus' }).rows.map((a) => a.agent), ['a150']);
+  assert.equal(ask_({ role: 'worker', asort: 'since', adir: 'asc' }).rows[0].agent, 'a199');
+});
+
+test('VIEW paging over HTTP: the board, the demo and the kept rows; labels and questions are computed once until the board changes', async () => {
+  const b = (await getJson(srv.port, '/api/b/shop/tickets?per=1&page=2')).body;
+  const { counts, total } = (await getJson(srv.port, '/api/b/shop/board')).body;
+  assert.ok(total >= 3);
+  assert.deepEqual([b.rows.length, b.page, b.pages, b.total], [1, 2, total, total]);
+  assert.equal((await getJson(srv.port, `/api/b/shop/board?q=${ids.c}`)).body.tickets.length, 1);
+  assert.equal((await getJson(srv.port, '/api/b/shop/deps')).body.tickets.length, counts.todo + counts.in_progress + counts.review);
+  await getJson(srv.port, '/api/b/shop/counts');
+  const n = keptCount.n;
+  for (const p of ['counts', 'questions', 'labels?kind=Gap', 'counts']) assert.equal((await getJson(srv.port, `/api/b/shop/${p}`)).code, 200, p);
+  assert.equal(keptCount.n, n);
+  const d = await startServer({ demo: true, port: 0 });
+  try {
+    const keys = (o) => Object.keys(o).sort();
+    for (const p of ['board', 'tickets', 'deps', 'counts', 'labels', 'questions', 'agents']) assert.deepEqual(keys((await getJson(d.port, `/api/b/demo-shop/${p}`)).body).filter((k) => k !== 'demo'), keys((await getJson(srv.port, `/api/b/shop/${p}`)).body), p);
+    assert.equal((await getJson(d.port, '/api/b/demo-shop/agents?per=2&page=2')).body.rows.length, 2);
+  } finally {
+    await d.close();
+  }
 });

@@ -21,6 +21,7 @@ import { dashboardOf } from './dashboard.mjs';
 import { choiceWords, gateWords, gateCmd } from '../core/cmd-dod.mjs';
 import { now as stampOf } from '../core/util.mjs';
 import { flowSteps } from './flow.mjs';
+import { boardPage, depsPart, countsPart, ticketsPage, labelsPage, questionsPage, agentsPage } from './paging.mjs';
 
 export const STATUSES = ['backlog', 'todo', 'in_progress', 'review', 'done', 'cancel'];
 const CLOSED = ['done', 'cancel'];
@@ -791,7 +792,7 @@ function collect(b) {
   }
   return { byId, retired };
 }
-function agentRows(b, now, role = null) {
+function agentRows(b, now) {
   const { byId, retired } = collect(b);
   const working = new Map(b.tickets.map((x) => [workingOf(x)?.agent, x]).filter(([a]) => a));
   const steps = stepsOf(b, now);
@@ -800,7 +801,7 @@ function agentRows(b, now, role = null) {
   const analysts = [...byId.values()].filter((a) => a.role === 'analyst').sort((p, q) => q.last - p.last);
   // One idle worker of the pool is over the context limit (it is to be retired).
   const over = agentId(`${b.name}:worker:4`);
-  return [...byId.values()].filter((a) => !role || a.role === role).map((a) => {
+  return [...byId.values()].map((a) => {
     const w = working.get(a.agent);
     const closed = a.tickets.length && a.tickets.every((id) => CLOSED.includes(statusOf(id)));
     const st = w ? 'working' : retired.has(a.agent) || (a.role === 'reviewer' && closed) || (a.role === 'analyst' && analysts[0] !== a) ? 'retired' : 'idle';
@@ -997,16 +998,15 @@ export function demoAnswer(parts, query, { T0, now = Date.now(), info = {} } = {
   const b = demoBoard(parts[2], ov, T0);
   const what = parts[3];
   if (parts.length === 4) {
-    if (what === 'board') return ok(boardAnswer(b, now));
-    if (what === 'tickets') return ok({ rows: ticketsRows(b) });
+    if (what === 'board') return ok(boardPage(boardAnswer(b, now), query));
+    if (what === 'tickets') return ok(ticketsPage(ticketsRows(b), query));
+    if (what === 'deps') return ok(depsPart(boardAnswer(b, now)));
+    if (what === 'counts') return ok(countsPart(labelRows(b), questionRows(b)));
     if (what === 'replay') return ok(replayOf(b, now));
-    if (what === 'labels') return ok({ rows: labelRows(b) });
-    if (what === 'questions') return ok({ rows: questionRows(b) });
+    if (what === 'labels') return ok(labelsPage(labelRows(b), query));
+    if (what === 'questions') return ok(questionsPage(questionRows(b), query));
     if (what === 'tests') return ok({ running: runningOf(b), finished: finishedRuns(b), now });
-    if (what === 'agents') {
-      const role = query.get('role');
-      return ok({ rows: agentRows(b, now, ['analyst', 'worker', 'reviewer'].includes(role) ? role : null), now });
-    }
+    if (what === 'agents') return ok({ ...agentsPage(agentRows(b, now), query), now });
     if (what === 'dashboard') return ok(demoDashboard(b, now));
     if (what === 'demo') return ok(settingsOf(b, ov));
     if (what === 'run') {

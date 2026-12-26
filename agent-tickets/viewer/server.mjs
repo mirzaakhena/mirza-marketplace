@@ -9,8 +9,9 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, run, AgtError } from '../core/util.mjs';
 import { scanProjects, isBoard, MAX_DEPTH, boardSignature, boardState, liveSteps, ticketDetail, projectCard, boardHistory, ticketRows } from './snapshot.mjs';
-import { labelRows, questionRows, agentRows, agentDetail, hasScan, ownerCount, runningOf, finishedRuns, runAnswer, runQuery, RUN_NAME } from './tabs.mjs';
+import { labelRows, questionRows, agentsOf, agentDetail, hasScan, ownerCount, runningOf, finishedRuns, runAnswer, runQuery, RUN_NAME } from './tabs.mjs';
 import { dashboard, agentsPart, ownerPart } from './dashboard.mjs';
+import { boardPage, depsPart, countsPart, ticketsPage, labelsPage, questionsPage, agentsPage } from './paging.mjs';
 import { flowDoc, ticketFlow } from './flow.mjs';
 import { demoAnswer, demoSteps, decodeOverrides, BOARD_NAMES } from './demo.mjs';
 
@@ -116,11 +117,12 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1, lan = false,
   function dashboardOfBoard(p) {
     const sig = boardSignature(p);
     const hit = dashCache.get(p.name);
-    const d = hit && hit.sig === sig ? hit.data : dashboard(p, state(p), []);
-    dashCache.set(p.name, { sig, data: d });
+    const { data: d, agentStats } = hit && hit.sig === sig ? hit.made : dashboard(p, state(p));
+    dashCache.set(p.name, { sig, made: { data: d, agentStats } });
     // What waits for the owner follows the label scan, not only the board.
     const o = ownerPart(questionRows(p));
-    return { ...d, now: Date.now(), summary: { ...d.summary, ...o.summary }, waiting: o.waiting, agents: agentsPart(agentRows(p, state(p)), d.agentStats) };
+    const { rows, measure } = agentsOf(p, state(p));
+    return { ...d, now: Date.now(), summary: { ...d.summary, ...o.summary }, waiting: o.waiting, agents: agentsPart(rows, agentStats, measure) };
   }
   // The replay's whole history (F34): read only when a page asks for it,
   // and again only when a board file changed.
@@ -209,7 +211,9 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1, lan = false,
       if (!wantAgents) w.agents = undefined;
       if (p && wantAgents && Date.now() >= w.agentsDue) {
         w.agentsDue = later(every.agents);
-        const a = hash(JSON.stringify(agentRows(p, state(p)).map((x) => ({ ...x, step: x.status === 'working' ? null : x.step }))));
+        // A retired agent's transcript no longer grows: it is not read here.
+        const { rows, measure } = agentsOf(p, state(p));
+        const a = hash(JSON.stringify(rows.map((x) => (x.status === 'retired' ? x : measure(x, false))).map((x) => ({ ...x, step: x.status === 'working' ? null : x.step }))));
         if (a !== w.agents) {
           if (w.agents !== undefined) say(`event: agents\ndata: {}\n\n`);
           w.agents = a;
@@ -312,7 +316,7 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1, lan = false,
           if (parts[3] === 'board' && parts.length === 4) {
             // A board that cannot be read is a state of the board, said in the answer (F4, F18).
             try {
-              return json(res, withLive(state(p), p));
+              return json(res, boardPage(withLive(state(p), p), url.searchParams));
             } catch (e) {
               return json(res, { name: p.name, path: p.path, error: String(e.message || e) });
             }
@@ -351,16 +355,18 @@ export function startServer({ root, port = DEFAULT_PORT, depth = 1, lan = false,
             if (!a) return json(res, { error: `no test run ${q.name} on this board` }, 404);
             return json(res, a);
           }
-          if (parts.length === 4 && ['tickets', 'replay', 'labels', 'questions', 'agents', 'tests', 'dashboard'].includes(parts[3])) {
+          if (parts.length === 4 && ['tickets', 'deps', 'counts', 'replay', 'labels', 'questions', 'agents', 'tests', 'dashboard'].includes(parts[3])) {
             try {
               if (parts[3] === 'dashboard') return json(res, dashboardOfBoard(p));
-              if (parts[3] === 'tickets') return json(res, { rows: ticketsOf(p) });
+              if (parts[3] === 'tickets') return json(res, ticketsPage(ticketsOf(p), url.searchParams));
+              if (parts[3] === 'deps') return json(res, depsPart(state(p)));
+              if (parts[3] === 'counts') return json(res, countsPart(labelRows(p), questionRows(p)));
               if (parts[3] === 'replay') return json(res, replayOf(p));
-              if (parts[3] === 'labels') return json(res, { rows: labelRows(p) });
-              if (parts[3] === 'questions') return json(res, { rows: questionRows(p) });
+              if (parts[3] === 'labels') return json(res, labelsPage(labelRows(p), url.searchParams));
+              if (parts[3] === 'questions') return json(res, questionsPage(questionRows(p), url.searchParams));
               if (parts[3] === 'tests') return json(res, { running: runningOf(p), finished: finishedOf(p), now: Date.now() });
-              const role = url.searchParams.get('role');
-              return json(res, { rows: agentRows(p, state(p), ['analyst', 'worker', 'reviewer'].includes(role) ? role : null), now: Date.now() });
+              const { rows, measure } = agentsOf(p, state(p));
+              return json(res, { ...agentsPage(rows, url.searchParams, measure), now: Date.now() });
             } catch (e) {
               return json(res, { error: String(e.message || e) });
             }

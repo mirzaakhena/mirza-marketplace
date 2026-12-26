@@ -1,8 +1,10 @@
 // The agent-tickets viewer page. Read-only: it asks /api/... and draws.
 // Everything open is in the address (F94): /b/<board>?tab=<tab>&t=<ticket>
-// &pane=contract&q=<search>&hide=<statuses>&all=1 (hide=- shows every
+// &pane=contract&q=<search>&hide=<statuses>&more=<status>:<n>,... (more: how
+// many cards a column shows past its first; hide=- shows every
 // column; without hide, cancel is hidden); Home is /?tab=archived. tab is
-// one of BOARD_TABS (none: Board); with tab=control, sub=<one of SUB_TABS>
+// one of BOARD_TABS (none: Board); page=<n> (Question's labels to review:
+// rpage=<n>) is the page of a table, cut by the server; with tab=control, sub=<one of SUB_TABS>
 // (none: Question); q searches the open table; on tab=agents, role=<analyst|
 // worker|reviewer> keeps one role and agent=<id> opens an agent's detail
 // (apane=<files|agt|calls>, none: tickets served)
@@ -40,7 +42,6 @@ const tabOf = () => {
   return SUB_TABS.some((t) => t.id === sub) ? sub : 'question';
 };
 const topOf = () => (SUB_TABS.some((t) => t.id === tabOf()) ? 'control' : tabOf());
-const DONE_CAP = 60;
 const ARCHIVE_KEY = 'agt-view:archived';
 const ID_RE = /(?<!MS-)\b\d{12}\b/g; // TKT-19; not the digits of a milestone id
 
@@ -343,9 +344,24 @@ const msName = (id) => {
   const m = S.board?.milestones.find((x) => x.id === id);
   return m?.title ? `${id} ${m.title}` : id;
 };
-function filtered(all = S.board?.tickets || []) {
+// The board now is searched by the server; the replay's history here.
+function filtered(all) {
   const q = (S.route.q.get('q') || '').trim().toLowerCase();
   return q ? all.filter((t) => t.title.toLowerCase().includes(q) || t.id.includes(q)) : all;
+}
+// What the page asks of the board: the first cards of every column (more:
+// how many a column shows past its first), or no card on the other tabs.
+function boardQuery() {
+  if (tabOf() !== 'board') return 'cards=0';
+  const q = new URLSearchParams();
+  for (const k of ['q', 'more']) if (S.route.q.get(k)) q.set(k, S.route.q.get(k));
+  return q.toString();
+}
+// A search waits for the typing to pause before the server is asked.
+let typing = null;
+function whenTyped(fn) {
+  clearTimeout(typing);
+  typing = setTimeout(fn, 200);
 }
 // hide=<statuses> once a pill was clicked ("-" for none); before that, the default.
 const hidden = () => new Set(S.route.q.has('hide') ? S.route.q.get('hide').split(',').filter((x) => x && x !== '-') : HIDDEN_BY_DEFAULT);
@@ -359,9 +375,10 @@ function boardPage() {
     return tab === 'flow' ? flowPage() : tab === 'deps' ? depsPage() : tabPage(tab);
   }
   view.className = 'fill';
-  if (!S.board) return fill(view, h('p', { class: 'note' }, S.error ? '' : 'Loading…'));
+  // Coming from another tab the board has no cards yet (boardQuery).
+  if (!S.board || (S.board.query !== boardQuery() && !$('.boardpage', view))) return fill(view, h('p', { class: 'note' }, S.error ? '' : 'Loading…'));
   if (!$('.boardpage', view)) {
-    const search = h('input', { type: 'search', placeholder: 'Search title or id…', 'aria-label': 'Search tickets by title or id', value: S.route.q.get('q') || '', oninput: (e) => { setParams({ q: e.target.value.trim() }); columns(); } });
+    const search = h('input', { type: 'search', placeholder: 'Search title or id…', 'aria-label': 'Search tickets by title or id', value: S.route.q.get('q') || '', oninput: (e) => { setParams({ q: e.target.value.trim(), more: null }); if (R) columns(); else whenTyped(loadBoard); } });
     // F34: the replay of the board's whole history.
     const replayBtn = h('button', { class: 'linkbtn replaybtn', id: 'r-open', title: 'Play the whole history of this board, from before its first ticket to now', onclick: openReplay }, '▶ Replay');
     fill(view, h('div', { class: 'boardpage' }, h('div', { class: 'toolbar' }, search, h('div', { class: 'pills', id: 'pills', role: 'group', 'aria-label': 'Show or hide columns' }), replayBtn), h('div', { id: 'replay' }), h('div', { class: 'columns', id: 'columns' })));
@@ -376,33 +393,38 @@ function columns() {
   if (!$('#columns')) return;
   const rp = R?.model ? replayTickets() : null;
   const hide = hidden();
-  const ts = filtered(rp || undefined);
+  const ts = rp ? filtered(rp) : S.board?.tickets || [];
   const by = Object.fromEntries(STATUSES.map((s) => [s, ts.filter((t) => t.status === s)]));
+  const count = (s) => (rp ? by[s].length : S.board?.counts[s] || 0);
   // F32: one pill per status; a click hides or shows its column.
   fill($('#pills'), STATUSES.map((s) => h('button', {
     class: 'pill', style: `--c:var(--${s})`, 'aria-pressed': String(!hide.has(s)), title: `${hide.has(s) ? 'Show' : 'Hide'} ${LABEL[s]}`,
     onclick: () => { hide.has(s) ? hide.delete(s) : hide.add(s); setParams({ hide: [...hide].join(',') || '-' }); columns(); },
-  }, h('i'), LABEL[s], h('b', {}, by[s].length))));
+  }, h('i'), LABEL[s], h('b', {}, count(s)))));
   const cols = STATUSES.filter((s) => !hide.has(s)).map((s) => {
     const list = h('div', { class: 'list' });
     const items = by[s];
     if (!items.length) add(list, h('div', { class: 'none' }, 'nothing here'));
     else if (rp) add(list, [...items].sort(s === 'done' || s === 'cancel' ? (a, b) => b.since - a.since || b.id.localeCompare(a.id) : (a, b) => a.id.localeCompare(b.id)).map(replayCard));
-    else if (s === 'todo') add(list, todoGroups(items));
-    else if (s === 'done') {
-      // F20: newest landed first, capped.
-      const sorted = [...items].sort((a, b) => (b.landed || 0) - (a.landed || 0) || b.id.localeCompare(a.id));
-      const all = S.route.q.get('all') === '1';
-      add(list, sorted.slice(0, all ? undefined : DONE_CAP).map(card));
-      if (!all && sorted.length > DONE_CAP) add(list, h('button', { class: 'linkbtn more', onclick: () => { setParams({ all: '1' }); columns(); } }, `Show ${sorted.length - DONE_CAP} more`));
-    } else if (s === 'cancel') add(list, [...items].sort((a, b) => (b.last || 0) - (a.last || 0) || b.id.localeCompare(a.id)).map(card));
-    else add(list, [...items].sort((a, b) => a.id.localeCompare(b.id)).map(card));
-    return h('section', { class: 'col', style: `--c:var(--${s})`, 'aria-label': LABEL[s] }, h('h2', {}, LABEL[s], h('span', { class: 'n' }, items.length)), list);
+    else {
+      // F20: the server's order (done newest landed first), its first cards.
+      add(list, s === 'todo' ? todoGroups(items) : items.map(card));
+      const left = count(s) - items.length;
+      if (left > 0) add(list, h('button', { class: 'linkbtn more', onclick: () => showMore(s, items.length) }, `Show ${Math.min(left, S.board.column)} more of ${left}`));
+    }
+    return h('section', { class: 'col', style: `--c:var(--${s})`, 'aria-label': LABEL[s] }, h('h2', {}, LABEL[s], h('span', { class: 'n' }, count(s))), list);
   });
   const el = $('#columns');
   const scroll = [...el.querySelectorAll('.list')].map((l) => l.scrollTop);
   fill(el, ...cols);
   [...el.querySelectorAll('.list')].forEach((l, i) => { l.scrollTop = scroll[i] || 0; });
+}
+
+function showMore(status, shown) {
+  const more = new Map((S.route.q.get('more') || '').split(',').filter(Boolean).map((x) => x.split(':')));
+  more.set(status, shown + S.board.column);
+  setParams({ more: [...more].map((x) => x.join(':')).join(',') });
+  loadBoard();
 }
 
 // Idea #4: todo grouped by milestone, the milestone in progress first;
@@ -624,6 +646,7 @@ function closeReplay(redraw = true) {
   if (!redraw) return;
   replayBar();
   columns();
+  if (S.board && S.board.query !== boardQuery()) loadBoard(); // searched during the replay
 }
 function play() {
   if (!R?.model) return;
@@ -1257,10 +1280,12 @@ function depsPage(force = false) {
   if (!FL.doc && !FL.docErr) loadFlowDoc().then(() => { if (tabOf() === 'deps') depsPage(true); });
   const note = (text, err) => fill(view, h('div', { class: 'tabpage depspage' }, h('p', { class: err ? 'note err' : 'note' }, text)));
   if (FL.docErr) return note(FL.docErr, true);
-  if (!FL.doc || !S.board) return note(S.error ? '' : 'Loading…');
+  const deps = S.tabs.deps;
+  if (deps?.error) return note(deps.error, true);
+  if (!FL.doc || !deps) return note(S.error ? '' : 'Loading…');
   // Drawn again only when what it shows changed, so scrolling and hovering
   // are not lost to every board update.
-  const key = JSON.stringify([S.route.name, S.board.tickets.map((t) => [t.id, t.status, t.title, t.phaseText, t.blockedBy])]);
+  const key = JSON.stringify([S.route.name, deps.tickets.map((t) => [t.id, t.status, t.title, t.phaseText, t.blockedBy])]);
   const old = $('.depspage', view);
   if (!force && old?.dataset.key === key) return;
   const keep = $('#d-canvas', view);
@@ -1271,7 +1296,7 @@ function depsPage(force = false) {
   if (css.textContent !== FL.doc.css) css.textContent = FL.doc.css;
 
   // In the order agt next takes them: its rank.
-  const all = [...S.board.tickets].sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || a.id.localeCompare(b.id));
+  const all = [...deps.tickets].sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || a.id.localeCompare(b.id));
   const byId = new Map(all.map((t) => [t.id, t]));
   const g = AgtDeps.layout(all);
   const waits = (n) => n.outside.map((id) => `${id} (${LABEL[byId.get(id).status]})`).join(', ');
@@ -1593,13 +1618,10 @@ function timeline(t) {
 // What waits for the owner, as agt questions groups it: the open items that
 // hold work (a ticket waits on each) and the labels to review.
 function ownerCounts() {
-  const rows = S.tabs.questions?.rows;
-  if (!rows) return null;
-  const open = rows.filter((r) => r.status === 'open');
+  const c = S.tabs.counts?.questions;
   // §126: a question waiting for an answer counts with what holds work;
   // answered and not yet a ticket is shown in the tab, not counted here.
-  const holds = open.filter((r) => r.group === 'holds' || r.group === 'waiting').length;
-  return { holds, review: open.length - holds };
+  return c ? { holds: c.holds + c.waiting, review: c.review } : null;
 }
 // The count on Control and Question: the items that hold work, loud; the
 // labels to review after it, quiet ("1 · 66").
@@ -1615,32 +1637,58 @@ function ownerCountEl() {
 // scrolls sideways on its own, a search box that keeps the rows holding
 // the text and counts "n of all", a file path that breaks only after a
 // slash, and "referred to n×" under a label.
-const DATA_OF = { tickets: 'tickets', question: 'questions', agents: 'agents', tests: 'tests', dashboard: 'dashboard' };
+const DATA_OF = { tickets: 'tickets', question: 'questions', agents: 'agents', tests: 'tests', dashboard: 'dashboard', deps: 'deps' };
 const dataOf = (tab) => DATA_OF[tab] || 'labels';
 function tabCount(t) {
   if (t.id === 'board' || t.id === 'dashboard' || t.id === 'flow' || t.id === 'deps') return null;
   if (t.id === 'control') return tabCount(SUB_TABS[0]); // what waits for the owner
-  if (t.id === 'tickets') return S.board ? S.board.tickets.length : null;
+  if (t.id === 'tickets') return S.board ? S.board.total : null;
   if (t.id === 'question') return ownerCounts()?.holds ?? null;
   // agents at work: an agent is at work exactly when a ticket has it as its working agent
-  if (t.id === 'agents') return S.board ? S.board.tickets.filter((x) => x.working).length || null : null;
+  if (t.id === 'agents') return S.board ? S.board.atWork || null : null;
   if (t.id === 'tests') return S.running.length || null; // runs going now
-  return S.tabs.labels?.rows ? S.tabs.labels.rows.filter((r) => r.kind === t.kind).length : null;
+  return S.tabs.counts?.labels ? S.tabs.counts.labels[t.kind] || 0 : null;
 }
+// What the page asks of a table: its page, filters, sort and search; the
+// server answers with those rows only.
+const ASKS = { tickets: ['st', 'rej', 'lb', 'q', 'page'], questions: ['q', 'page', 'rpage'], labels: ['q', 'page'], agents: ['role', 'hideidle', 'hideretired', 'asort', 'adir', 'q', 'page'] };
+function tabQuery(k) {
+  const q = new URLSearchParams();
+  if (k === 'labels') q.set('kind', SUB_TABS.find((t) => t.id === tabOf())?.kind || '');
+  for (const p of ASKS[k] || []) if (S.route.q.get(p)) q.set(p, S.route.q.get(p));
+  return q.toString();
+}
+// The data of the tab open, if it is a table, a chart or the graph.
+const openTab = () => (['board', 'flow'].includes(tabOf()) ? [] : [dataOf(tabOf())]);
+// Another page of the open table, or its filters changed (back to page 1).
+function refilter(changes, push = false) {
+  setParams({ page: null, rpage: null, ...changes }, push);
+  tabBody();
+  loadTabs(openTab());
+}
+// Each answer is drawn as it comes: a table does not wait for the counts.
 async function loadTabs(which) {
   const name = S.route.name;
   await Promise.all([...new Set(which)].map(async (k) => {
+    const query = tabQuery(k);
+    const tab = tabOf();
+    let d;
     try {
-      const d = await api(`/api/b/${encodeURIComponent(name)}/${k}`);
-      if (S.route.name === name) S.tabs[k] = d;
+      d = await api(`/api/b/${encodeURIComponent(name)}/${k}${query ? `?${query}` : ''}`);
     } catch (e) {
-      if (S.route.name === name) S.tabs[k] = { error: e.message };
+      d = { error: e.message };
+    }
+    // An answer to what is no longer asked is dropped; tab: the one it is for.
+    if (S.route.page !== 'board' || S.route.name !== name || tabQuery(k) !== query) return;
+    S.tabs[k] = { ...d, tab };
+    if (k === 'counts') {
+      topBar();
+      subTabs();
+    } else if (k === openTab()[0]) {
+      if (tabOf() === 'deps') depsPage();
+      else tabBody();
     }
   }));
-  if (S.route.page !== 'board' || S.route.name !== name) return;
-  topBar();
-  subTabs();
-  if (tabOf() !== 'board' && which.includes(dataOf(tabOf()))) tabBody();
 }
 
 function tabPage(tab) {
@@ -1648,12 +1696,11 @@ function tabPage(tab) {
   view.className = '';
   if ($('.tabpage', view)?.dataset.tab !== tab) {
     const status = h('span', { class: 'count', role: 'status' });
-    const search = h('input', { type: 'search', placeholder: `Search ${VIEWS.find((t) => t.id === tab).label}…`, 'aria-label': 'Search the rows', autocomplete: 'off', value: S.route.q.get('q') || '', oninput: (e) => { setParams({ q: e.target.value.trim() }); tabBody(); } });
+    const search = h('input', { type: 'search', placeholder: `Search ${VIEWS.find((t) => t.id === tab).label}…`, 'aria-label': 'Search the rows', autocomplete: 'off', value: S.route.q.get('q') || '', oninput: (e) => { setParams({ q: e.target.value.trim(), page: null, rpage: null }); if (ASKS[dataOf(tab)]) whenTyped(() => loadTabs(openTab())); else tabBody(); } });
     if (tab === 'dashboard') fill(view, h('div', { class: 'tabpage', 'data-tab': tab }, h('p', { class: 'lead', id: 'lead' }), h('div', { id: 'tabbody' })));
     else fill(view, h('div', { class: 'tabpage', 'data-tab': tab }, h('div', { class: 'toolbar' }, search, status, topOf() === 'control' ? h('nav', { class: 'subtabs segtabs', id: 'subtabs', 'aria-label': `${CONTROL_LABEL} views` }) : null, h('div', { class: 'toolslot', id: 'toolslot' })), h('p', { class: 'lead', id: 'lead' }), h('div', { id: 'tabbody' })));
   }
   const fresh = !$('#tabbody').childElementCount;
-  if (!S.tabs[dataOf(tab)]) loadTabs([dataOf(tab)]);
   tabBody();
   // On a narrow screen the open sub-tab is scrolled into sight once.
   const cur = fresh && $('#subtabs [aria-current]');
@@ -1679,7 +1726,9 @@ function tabBody() {
   const tab = tabOf();
   const def = VIEWS.find((t) => t.id === tab);
   subTabs();
-  const d = S.tabs[dataOf(tab)];
+  // Rows of another sub-tab are not this one's: it is loading.
+  const had = S.tabs[dataOf(tab)];
+  const d = had && had.tab === tab ? had : null;
   const lead = topOf() === 'control' ? null : LEADS[def.kind || tab];
   fill($('#lead'), lead);
   $('#lead').hidden = !lead;
@@ -1689,27 +1738,36 @@ function tabBody() {
   const keepX = $('.tablewrap', body)?.scrollLeft || 0;
   if (!d) return fill(body, h('p', { class: 'note' }, 'Loading…'));
   if (d.error) return fill(body, h('p', { class: 'note err' }, d.error));
-  const built = tab === 'tickets' ? ticketsTable(d.rows) : tab === 'question' ? questionTable(d.rows) : tab === 'agents' ? agentsTable(d.rows) : tab === 'tests' ? testsTables(d) : labelTable(def.kind, d.rows.filter((r) => r.kind === def.kind));
+  const built = tab === 'tickets' ? ticketsTable(d) : tab === 'question' ? questionTable(d) : tab === 'agents' ? agentsTable(d) : tab === 'tests' ? testsTables(d) : labelTable(def.kind, d);
   fill(body, built);
-  // The search: rows without the text are hidden; a day row stays while a row under it shows.
+  // The search: the server's for the tables it pages (ASKS); in Tests the rows without the text are hidden here.
   const q = (S.route.q.get('q') || '').trim().toLowerCase();
-  const rows = [...body.querySelectorAll('tbody tr:not(.day)')];
-  let found = 0;
-  for (const r of rows) {
-    r.hidden = !!q && !textOf(r).includes(q);
-    if (!r.hidden) found++;
-  }
-  for (const day of body.querySelectorAll('tbody tr.day')) {
-    let n = day.nextElementSibling;
-    let any = false;
-    while (n && !n.classList.contains('day')) { if (!n.hidden) any = true; n = n.nextElementSibling; }
-    day.hidden = !any;
+  let { total, found } = d;
+  if (!ASKS[dataOf(tab)]) {
+    const rows = [...body.querySelectorAll('tbody tr')];
+    for (const r of rows) r.hidden = !!q && !textOf(r).includes(q);
+    total = rows.length;
+    found = rows.filter((r) => !r.hidden).length;
   }
   const count = $('.tabpage .count');
-  if (count) count.textContent = rows.length ? (q ? `${found} of ${rows.length}` : `${rows.length} row${rows.length > 1 ? 's' : ''}`) : '';
-  if (q && rows.length && !found) add(body, h('p', { class: 'note' }, `No row matches "${q}".`));
+  if (count) count.textContent = total ? (q ? `${found} of ${total}` : `${total} row${total > 1 ? 's' : ''}`) : '';
+  if (q && total && !found) add(body, h('p', { class: 'note' }, `No row matches "${q}".`));
   const w = $('.tablewrap', body);
   if (w) w.scrollLeft = keepX;
+}
+
+// The pages of a table: d is the server's { page, pages, per, found }; key
+// is its address parameter. Nothing when one page holds every row.
+function pager(d, key = 'page') {
+  if (!d || d.pages < 2) return null;
+  const to = (n, label, title) => h('button', {
+    class: 'linkbtn', title, disabled: n < 1 || n > d.pages || n === d.page,
+    onclick: () => { refilter({ page: S.route.q.get('page'), rpage: S.route.q.get('rpage'), [key]: n > 1 ? String(n) : null }, true); scrollTo({ top: 0 }); },
+  }, label);
+  return h('nav', { class: 'pager', 'aria-label': 'Pages' },
+    to(1, '« First', 'First page'), to(d.page - 1, '‹ Previous', 'Previous page'),
+    h('span', { class: 'muted small' }, `${(d.page - 1) * d.per + 1}–${Math.min(d.page * d.per, d.found)} of ${d.found} · page ${d.page} of ${d.pages}`),
+    to(d.page + 1, 'Next ›', 'Next page'), to(d.pages, 'Last »', 'Last page'));
 }
 
 // The sub-tabs of Control, each with its count; the one open is in the address.
@@ -1778,18 +1836,17 @@ function took(t) {
 // The Tickets filters "Rejected at least once" (rej=1) and "Land-back at
 // least once" (lb=1) combine with the status sub-tabs and the search; the
 // sub-tab counts follow them.
-function ticketsTable(every) {
+function ticketsTable(d) {
   const st = tsubOf();
   const rej = S.route.q.get('rej') === '1';
   const lb = S.route.q.get('lb') === '1';
-  const all = every.filter((t) => (!rej || t.rejected > 0) && (!lb || t.landBacks > 0));
-  const box = (key, on, label) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: on ? '' : null, onchange: (e) => { setParams({ [key]: e.target.checked ? '1' : null }); tabBody(); } }), label);
+  const box = (key, on, label) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: on ? '' : null, onchange: (e) => { refilter({ [key]: e.target.checked ? '1' : null }); } }), label);
   const pick = h('div', { class: 'segmented', role: 'group', 'aria-label': 'Tickets by status' }, [null, ...STATUSES].map((s) => h('button', {
-    'aria-pressed': String(s === st), onclick: () => { setParams({ st: s }); tabBody(); },
-  }, s ? LABEL[s] : 'All', ' ', h('span', { class: 'muted' }, s ? all.filter((t) => t.status === s).length : all.length))));
+    'aria-pressed': String(s === st), onclick: () => refilter({ st: s }),
+  }, s ? LABEL[s] : 'All', ' ', h('span', { class: 'muted' }, s ? d.counts[s] : d.all))));
   fill($('#toolslot'), h('div', { class: 'agentfilters' }, box('rej', rej, 'Rejected at least once'), box('lb', lb, 'Land-back at least once'), pick));
-  const rows = st ? all.filter((t) => t.status === st) : all;
-  if (!rows.length) return none(rej || lb ? `No ticket${st ? ` in ${LABEL[st]}` : ''} matches the filters (untick ${[rej && 'Rejected', lb && 'Land-back'].filter(Boolean).join(' or ')}).` : st ? `No ticket in ${LABEL[st]}.` : 'No ticket on this board yet.');
+  const rows = d.rows;
+  if (!d.total) return none(rej || lb ? `No ticket${st ? ` in ${LABEL[st]}` : ''} matches the filters (untick ${[rej && 'Rejected', lb && 'Land-back'].filter(Boolean).join(' or ')}).` : st ? `No ticket in ${LABEL[st]}.` : 'No ticket on this board yet.');
   const heads = [['ID', 'c-id'], ['Title', 'c-text'], ['Type'], ['Light'], ['Milestone', 'c-id'], ['Situation'], ['At work'], ['Created'], ['Started'], ['Landed / cancelled'], ['Start to end', 'num'], ['Rejected', 'num'], ['Land-backs', 'num'], ['DoD returned', 'num']];
   const row = (t) => tr([
     [copyId(t.id), 'c-id'],
@@ -1801,14 +1858,14 @@ function ticketsTable(every) {
     [took(t), 'num'], [t.rejected || '–', `num${t.rejected ? ' bad' : ''}`], [t.landBacks || '–', `num${t.landBacks ? ' bad' : ''}`],
     [t.dodReturned ? (t.dodReturned > 1 ? `yes, ${t.dodReturned}×` : 'yes') : '–', `num${t.dodReturned ? ' warn' : ''}`],
   ], { class: `${S.route.q.get('t') === t.id ? 'sel' : ''}${t.ownerWait ? ' open' : ''}`.trim() || null });
+  if (!rows.length) return null;
   // In All the rows are grouped by status, in the Board's order.
-  return table(heads, st ? rows.map(row) : STATUSES.filter((s) => rows.some((t) => t.status === s)).map((s) => [
-    h('tr', { class: 'day' }, h('td', { colspan: heads.length }, LABEL[s], h('span', { class: 'muted' }, ` · ${rows.filter((t) => t.status === s).length}`))),
+  return [table(heads, st ? rows.map(row) : STATUSES.filter((s) => rows.some((t) => t.status === s)).map((s) => [
+    h('tr', { class: 'day' }, h('td', { colspan: heads.length }, LABEL[s], h('span', { class: 'muted' }, ` · ${d.counts[s]}`))),
     rows.filter((t) => t.status === s).map(row),
-  ]));
+  ])), pager(d)];
 }
 
-const Q_KIND = { question: 'ticket question', choice: 'your choice', label: 'code label', gate: 'milestone gate' };
 // The ID column: the one identifier of the row (copyId from the server,
 // 9JBJQT), copied on a click to name the item to Claude.
 const Q_COPY = { label: 'label id', choice: 'ticket id', gate: 'milestone id', question: 'question id' };
@@ -1819,8 +1876,6 @@ const qContext = (r) => {
   if (r.kind === 'gate' && r.title) return h('div', { class: 'qtitle' }, r.title);
   return '–';
 };
-// A code label says its kind (Assumption, Gap, ...); a ticket question about a Gap says so.
-const qKind = (r) => (r.file ? (r.gap ? 'question (Gap)' : 'question') : r.kind === 'label' && r.name && !r.name.startsWith('label ') ? `${r.name.split(' ')[0]} label` : r.gap ? 'ticket question (Gap)' : Q_KIND[r.kind] || r.kind);
 // The Item column shows one line, cut with an ellipsis; a click opens the
 // whole item in a dialog in the middle of the screen, easier to read.
 // Assumption 7QH3LC: in the dialog the options of a question ("(a) ...",
@@ -1830,9 +1885,9 @@ const optionLines = (text) => String(text ?? '').split(/(?<=[.:;?!])\s+(?=(?:Pil
 function openItem(r) {
   document.querySelector('dialog.qdialog')?.remove();
   const close = () => dlg.close();
-  const dlg = h('dialog', { class: 'qdialog', 'aria-label': `${qKind(r)} ${r.copyId || ''}`.trim(), onclick: (e) => { if (e.target === dlg) close(); }, onclose: () => dlg.remove() },
+  const dlg = h('dialog', { class: 'qdialog', 'aria-label': `${r.kindWords} ${r.copyId || ''}`.trim(), onclick: (e) => { if (e.target === dlg) close(); }, onclose: () => dlg.remove() },
     h('div', { class: 'qdhead' },
-      h('span', { class: `st st-${r.status}` }, STATUS_WORDS[r.status] || r.status), h('span', { class: 'muted' }, qKind(r)), qId(r),
+      h('span', { class: `st st-${r.status}` }, STATUS_WORDS[r.status] || r.status), h('span', { class: 'muted' }, r.kindWords), qId(r),
       h('button', { class: 'close', 'aria-label': 'Close', title: 'Close (Esc)', onclick: close }, '×')),
     r.title ? h('h3', {}, qContext(r)) : null,
     r.where ? h('p', { class: 'muted small' }, where(r.where)) : null,
@@ -1847,7 +1902,7 @@ function qTable(rows) {
   return table([['ID', 'c-id'], ['Status'], ['Kind'], ['Ticket', 'c-text'], ['Where', 'c-where'], ['Item', 'c-text'], ['Answer', 'c-text']], rows.map((r) => tr([
     [qId(r), 'c-id nowrap'],
     [h('span', { class: `st st-${r.status}` }, STATUS_WORDS[r.status] || r.status)],
-    [qKind(r), 'nowrap'],
+    [r.kindWords, 'nowrap'],
     [qContext(r), 'c-text'],
     [r.where ? where(r.where) : '–', 'c-where'],
     [qItemShort(r), 'c-text c-item'],
@@ -1859,8 +1914,9 @@ function qTable(rows) {
 // on top; "To review" (the open labels) below, folded while something holds
 // work unless opened (rev=1 in the address; rev=0 folds it otherwise, and a
 // search opens it); then what was answered.
-function questionTable(rows) {
-  if (!rows.length) return none('Nothing waits for the owner, and nothing was answered yet.');
+function questionTable(d) {
+  const { rows, counts } = d;
+  if (!d.total) return none('Nothing waits for the owner, and nothing was answered yet.');
   // §126: after what holds work come the questions no ticket waits on, then
   // what was answered and is not a ticket yet.
   const open = rows.filter((r) => r.status === 'open');
@@ -1882,15 +1938,16 @@ function questionTable(rows) {
       h('h3', {}, 'Answered, not yet a ticket', h('span', { class: 'qcount' }, toTicket.length), h('span', { class: 'qhint' }, 'tell Claude to make the ticket, or that none is needed')),
       qTable(toTicket)) : null,
     review.length ? h('details', { class: 'qgroup review', open: unfold, ontoggle: (e) => { if (e.target.open !== unfold) setParams({ rev: e.target.open ? '1' : '0' }); } },
-      h('summary', {}, h('h3', {}, 'To review (does not hold work)', h('span', { class: 'qcount' }, review.length), h('span', { class: 'qhint' }, 'labels in the code and milestone gates: answer when you can'))),
-      qTable(review)) : null,
-    done.length ? h('section', { class: 'qgroup done' }, h('h3', {}, 'Answered', h('span', { class: 'qcount' }, done.length)), qTable(done)) : null);
+      h('summary', {}, h('h3', {}, 'To review (does not hold work)', h('span', { class: 'qcount' }, counts.review), h('span', { class: 'qhint' }, 'labels in the code and milestone gates: answer when you can'))),
+      qTable(review), pager(d.review, 'rpage')) : null,
+    done.length ? h('section', { class: 'qgroup done' }, h('h3', {}, 'Answered', h('span', { class: 'qcount' }, counts.done)), qTable(done), pager(d.done)) : null);
 }
 
-function labelTable(kind, rows) {
-  if (!rows.length) return none(`No ${kind} label in the code.`);
-  const ORDER = { overdue: 0, due: 1, later: 2, planned: 3, accepted: 4, queue: 0, answered: 1, decided: 2 };
-  const sorted = [...rows].sort((a, b) => (ORDER[a.status] ?? 9) - (ORDER[b.status] ?? 9) || a.at.localeCompare(b.at, undefined, { numeric: true }));
+function labelTable(kind, d) {
+  if (!d.total) return none(`No ${kind} label in the code.`);
+  return d.found ? [labelRowsTable(kind, d.rows), pager(d)] : null;
+}
+function labelRowsTable(kind, sorted) {
   const whereCell = (l) => [h('div', {}, where(l.at)), referrers(l)];
   if (kind === 'TechDebt') {
     // LBL-4: a TechDebt has no id; its location (file:line) is what the owner copies.
@@ -1934,23 +1991,21 @@ const servedLinks = (a) => (a.served || []).map((s) => h('div', { class: `served
   h('button', { class: 'idlink', title: `Open ticket ${s.id}${s.title ? `: ${s.title}` : ''}`, onclick: (e) => { e.stopPropagation(); openTicket(s.id); } }, s.id),
   s.id === a.ticket ? h('span', { class: 'nowtag' }, 'now') : null,
   s.title ? h('span', { class: 'muted small' }, ` ${s.title}`) : null));
-function agentsTable(all) {
+function agentsTable(d) {
   const role = roleOf();
   const hideIdle = S.route.q.get('hideidle') === '1';
   const hideRetired = S.route.q.get('hideretired') === '1';
   const sort = agentSort();
-  // "Retired" for this filter: replaced already, or idle and marked RETIRE
-  // (over its limit or cold and large: it is never resumed, AGT-45).
-  const goneAgent = (a) => a.status === 'retired' || (a.status === 'idle' && !!(a.context && a.context.retire));
-  const rows = sortAgents(all.filter((a) => (!role || a.role === role) && !(hideIdle && agentState(a) === 'idle') && !(hideRetired && goneAgent(a))), sort);
+  const rows = d.rows;
   const filter = h('div', { class: 'segmented', role: 'group', 'aria-label': 'Filter agents by role' }, ROLES.map((r) => h('button', {
-    'aria-pressed': String(r.id === role), onclick: () => { setParams({ role: r.id }); tabBody(); },
-  }, r.id ? h('i', { class: `roledot r-${r.id}`, 'aria-hidden': 'true' }) : null, r.label, ' ', h('span', { class: 'muted' }, r.id ? all.filter((a) => a.role === r.id).length : all.length))));
-  if (!all.length) return none('No agent recorded on this board yet (agt agent records every dispatch).');
+    'aria-pressed': String(r.id === role), onclick: () => refilter({ role: r.id }),
+  }, r.id ? h('i', { class: `roledot r-${r.id}`, 'aria-hidden': 'true' }) : null, r.label, ' ', h('span', { class: 'muted' }, d.counts[r.id || 'all']))));
+  if (!d.counts.all) return none('No agent recorded on this board yet (agt agent records every dispatch).');
   const open = S.route.q.get('agent');
-  const box = (key, on, label) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: on ? '' : null, onchange: (e) => { setParams({ [key]: e.target.checked ? '1' : null }); tabBody(); } }), label);
+  const box = (key, on, label) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: on ? '' : null, onchange: (e) => { refilter({ [key]: e.target.checked ? '1' : null }); } }), label);
   fill($('#toolslot'), h('div', { class: 'agentfilters' }, box('hideidle', hideIdle, 'Hide idle'), box('hideretired', hideRetired, 'Hide retired'), filter));
-  const sorter = { ...sort, on: (k) => { setParams(k === sort.key ? { adir: sort.dir === 'asc' ? 'desc' : 'asc' } : { asort: k, adir: AGENT_SORTS[k].dir === 'asc' ? null : 'desc' }); tabBody(); } };
+  const sorter = { ...sort, on: (k) => refilter(k === sort.key ? { adir: sort.dir === 'asc' ? 'desc' : 'asc' } : { asort: k, adir: AGENT_SORTS[k] === 'asc' ? null : 'desc' }) };
+  if (d.total && !rows.length) return null; // the search finds none
   return [rows.length ? table([['Role', null, 'role'], ['Agent', 'c-id', 'agent'], ['Model', null, 'model'], ['Tickets served', 'c-text', 'served'], ['Status', null, 'status'], ['Doing now', 'c-doing'], ['Since', null, 'since'], ['Context', 'num', 'context']], rows.map((a) => {
     const step = a.status === 'working' ? (S.steps[a.ticket] || a.step) : a.step;
     return tr([
@@ -1963,38 +2018,19 @@ function agentsTable(all) {
       [a.since ? (a.status === 'working' ? since(a.since) : ago(a.since)) : '–', 'nowrap'],
       [ctxEl(a.context, a.worked), 'num'],
     ], { class: `clickable${a.status === 'retired' ? ' dim' : ''}${a.agent === open ? ' sel' : ''}`, 'data-agent': a.agent, onclick: () => openAgent(a.agent) });
-  }), sorter) : none(role && !all.some((a) => a.role === role) ? `No ${role} recorded on this board.` : 'No agent to show: the filters hide them all (untick Hide idle or Hide retired).')];
+  }), sorter) : none(role && !d.counts[role] ? `No ${role} recorded on this board.` : 'No agent to show: the filters hide them all (untick Hide idle or Hide retired).'), pager(d)];
 }
 // The Agents table sorts by a column (address parameters asort and adir):
-// without asort it keeps the order the server gives. Each column has the
+// the server sorts every agent, then cuts the page; without asort it keeps
+// its own order. Each column has the
 // direction of its first click (numbers and times high first, words A to
 // Z); a second click turns it. Rows without a value (no model, no context
 // reading) stay at the bottom either way; ties keep the server's order.
-const toTime = (v) => (typeof v === 'number' ? v : v ? new Date(String(v).replace(' ', 'T')).getTime() : null);
-const AGENT_SORTS = {
-  role: { dir: 'asc', of: (a) => a.role || null },
-  agent: { dir: 'asc', of: (a) => a.agent || null },
-  model: { dir: 'asc', of: (a) => a.model || null },
-  served: { dir: 'desc', of: (a) => (a.served ? a.served.length : 0) },
-  status: { dir: 'asc', of: (a) => ({ working: 0, idle: 1, toretire: 2, retired: 3 })[agentState(a)] ?? 4 },
-  since: { dir: 'desc', of: (a) => toTime(a.since) },
-  context: { dir: 'desc', of: (a) => (a.context ? a.context.pct : null) },
-};
+const AGENT_SORTS = { role: 'asc', agent: 'asc', model: 'asc', served: 'desc', status: 'asc', since: 'desc', context: 'desc' };
 function agentSort() {
   const key = AGENT_SORTS[S.route.q.get('asort')] ? S.route.q.get('asort') : null;
   const d = S.route.q.get('adir');
-  return { key, dir: d === 'asc' || d === 'desc' ? d : key ? AGENT_SORTS[key].dir : null };
-}
-function sortAgents(rows, { key, dir }) {
-  if (!key) return rows;
-  const of = AGENT_SORTS[key].of;
-  const sign = dir === 'asc' ? 1 : -1;
-  const blank = (v) => v === null || v === undefined || Number.isNaN(v);
-  return rows.map((a, i) => ({ a, i, v: of(a) })).sort((x, y) => {
-    if (blank(x.v) || blank(y.v)) return blank(x.v) - blank(y.v) || x.i - y.i;
-    const c = typeof x.v === 'number' && typeof y.v === 'number' ? x.v - y.v : String(x.v).localeCompare(String(y.v), undefined, { numeric: true });
-    return sign * c || x.i - y.i;
-  }).map((x) => x.a);
+  return { key, dir: d === 'asc' || d === 'desc' ? d : key ? AGENT_SORTS[key] : null };
 }
 // A step in the Agents table: without its leading export and cd, and short; the
 // whole is the tooltip. A step comes with its newlines as spaces, so a prefix is
@@ -2153,24 +2189,27 @@ const fig = (value, sub) => h('div', { class: 'fig' }, h('b', {}, value), h('spa
 const kgroup = (label, ...figs) => h('div', { class: 'kpi kgroup' }, h('span', { class: 'kl' }, label), h('div', { class: 'kfigs' }, figs));
 // The last DAYS days as small columns, today on the right.
 function miniDays(days) {
-  const max = Math.max(1, ...days.map((d) => d.ids.length));
+  const max = Math.max(1, ...days.map((d) => d.n));
   return h('div', { class: 'minidays', title: `Landed per day, the last ${days.length} days` }, days.map((d, i) => h('i', {
-    style: `height:${d.ids.length ? Math.max(8, (100 * d.ids.length) / max) : 0}%`,
-    ...tip(`${d.ids.length} landed`, i === days.length - 1 ? 'today' : dayWords(d.t)),
+    style: `height:${d.n ? Math.max(8, (100 * d.n) / max) : 0}%`,
+    ...tip(`${d.n} landed`, i === days.length - 1 ? 'today' : dayWords(d.t)),
   })));
 }
 
 // Landed per day: the last 14 days, today on the right.
 const DAYS = 14;
-function landedDays(landed, now) {
+function landedDays(times, now) {
   const days = [];
   for (let i = DAYS - 1; i >= 0; i--) {
     const d = new Date(now);
     d.setHours(12, 0, 0, 0);
     d.setDate(d.getDate() - i);
-    days.push({ t: d.getTime(), key: dayKey(d.getTime()), ids: [] });
+    days.push({ t: d.getTime(), key: dayKey(d.getTime()), n: 0 });
   }
-  for (const x of landed) days.find((d) => d.key === dayKey(x.at))?.ids.push(x.id);
+  for (const t of times) {
+    const day = days.find((d) => d.key === dayKey(t));
+    if (day) day.n++;
+  }
   return days;
 }
 
@@ -2284,16 +2323,14 @@ function milestoneRows(ms) {
   }));
 }
 
-// The workers using the most context; the rest are counted.
-const CTX_SHOWN = 8;
 // What a worker is doing, in words a glance reads: at work on a ticket for
 // how long, or idle (retired) since when; the ticket it served last is the tooltip.
 const workerState = (x) => (x.status === 'working'
   ? h('span', { class: 'small wk-on', title: `at work on ${x.ticket}` }, 'at work · ', x.ticket ? `…${x.ticket.slice(-4)}` : '', x.since ? [' · ', since(x.since)] : null)
   : h('span', { class: 'muted small', title: x.ticket ? `last ticket ${x.ticket}` : null }, AGENT_WORDS[x.status] || x.status, x.since ? [' · ', ago(x.since)] : null));
-function contextRows(ctx) {
-  if (!ctx.length) return h('p', { class: 'muted small' }, 'No worker that is not retired has a context reading.');
-  const shown = ctx.slice(0, CTX_SHOWN);
+// The workers using the most context (the server's first); the rest are counted.
+function contextRows(shown, count) {
+  if (!count) return h('p', { class: 'muted small' }, 'No worker that is not retired has a context reading.');
   return h('div', {}, h('div', { class: 'meters' }, shown.map((c) => {
     const over = !!c.retire;
     const limit = c.limit;
@@ -2303,7 +2340,7 @@ function contextRows(ctx) {
         h('span', { class: `mf${over ? ' over' : ''}`, style: `width:${Math.min(100, c.pct)}%` }),
         limit !== null ? h('span', { class: 'mlim', style: `left:${limit}%` }) : null),
       h('span', { class: 'mv' }, `${kTok(c.tokens)} · ${c.idle}m`, c.cold ? h('span', { class: 'cold' }, ' cold') : null, over ? h('span', { class: 'overw' }, c.over ? ' over limit' : ' retire') : null));
-  })), ctx.length > shown.length ? h('p', { class: 'muted small' }, `… and ${ctx.length - shown.length} more with less context (Agents tab).`) : null);
+  })), count > shown.length ? h('p', { class: 'muted small' }, `… and ${count - shown.length} more with less context (Agents tab).`) : null);
 }
 
 // The Workers card in three views (address parameter wtab): context
@@ -2340,7 +2377,7 @@ function workersBody(a) {
       h('span', { class: 'mv' }, words(x)))));
   };
   switch (on) {
-    case 'context': return [pick, contextRows(a.context)];
+    case 'context': return [pick, contextRows(a.context, a.contextCount)];
     case 'reused':
       return a.reused.length ? [pick, bars(a.reused, (x) => x.n, (x) => s_(x.n, 'ticket'), (x) => x.tickets.join(' '))] : none_('No worker has served more than one ticket yet.');
     case 'latest':
@@ -2361,15 +2398,16 @@ function dashboardView(body, d) {
   const s = d.summary;
   const now = Date.now();
   const landed = d.landed || [];
-  const day24 = landed.filter((x) => x.at > now - 86400000).length;
-  const day48 = landed.filter((x) => x.at > now - 2 * 86400000 && x.at <= now - 86400000).length;
+  const times_ = d.landedAt || []; // the landings of the last days
+  const day24 = times_.filter((t) => t > now - 86400000).length;
+  const day48 = times_.filter((t) => t > now - 2 * 86400000 && t <= now - 86400000).length;
   dashDraws = [];
   const chart = (label, fn) => {
     const el = h('div', { class: 'chart', role: 'img', 'aria-label': label });
     dashDraws.push([el, fn]);
     return el;
   };
-  const days = landedDays(landed, now);
+  const days = landedDays(times_, now);
   // the top row: what waits for you first, then throughput, speed, quality
   const kpis = h('div', { class: 'kpis' },
     waitingTile(s, d.waiting || []),
@@ -2740,13 +2778,13 @@ function connect(name) {
       replayPaint(false);
     }
     await loadBoard();
-    loadTabs(['questions', ...(tabOf() === 'tickets' || S.tabs.tickets ? ['tickets'] : []), ...(tabOf() === 'agents' ? ['agents'] : []), ...(tabOf() === 'tests' ? ['tests'] : []), ...(tabOf() === 'dashboard' ? ['dashboard'] : [])]);
+    loadTabs([...openTab(), 'counts']);
     if (S.route.q.get('t')) loadTicket();
     if (tabOf() === 'flow') loadFlow();
     refreshAgent();
   });
   es.addEventListener('labels', () => {
-    loadTabs(['labels', 'questions']);
+    loadTabs([...(topOf() === 'control' ? openTab() : []), 'counts']);
     if (S.route.q.get('t')) loadTicket();
   });
   es.addEventListener('agents', () => { if (tabOf() === 'agents') loadTabs(['agents']); refreshAgent(); });
@@ -2782,7 +2820,11 @@ async function checkDown() {
 
 async function loadBoard() {
   try {
-    const b = await api(`/api/b/${encodeURIComponent(S.route.name)}/board`);
+    const query = boardQuery();
+    const name = S.route.name;
+    const b = await api(`/api/b/${encodeURIComponent(name)}/board${query ? `?${query}` : ''}`);
+    if (S.route.name !== name || boardQuery() !== query) return; // asked again since
+    b.query = query;
     S.down = false;
     S.error = b.error || null;
     S.board = b.error ? null : b;
@@ -2805,6 +2847,7 @@ async function route() {
   if (S.route.page === 'board' && S.route.q.get('tab') === 'history') setParams({ tab: 'tickets' });
   S.pickerOpen = false;
   clearInterval(timer);
+  clearTimeout(typing); // a search not sent yet belongs to the page left
   if (S.route.page === 'board') {
     const same = prev?.page === 'board' && prev.name === S.route.name;
     if (!same) {
@@ -2820,10 +2863,10 @@ async function route() {
     // the picker's badges stay fresh
     timer = setInterval(() => loadBoards().then((c) => c && topBar()), 5000);
     topBar();
-    if (!same) await loadBoard();
-    else boardPage();
+    if (same) boardPage();
+    if (!same || S.board?.query !== boardQuery()) await loadBoard();
     // The label tabs and Question show their counts on every tab.
-    loadTabs(['labels', 'questions', ...(tabOf() === 'tickets' ? ['tickets'] : []), ...(tabOf() === 'agents' ? ['agents'] : []), ...(tabOf() === 'tests' ? ['tests'] : []), ...(tabOf() === 'dashboard' ? ['dashboard'] : [])]);
+    loadTabs([...openTab(), 'counts']);
     loadTicket();
     loadAgent();
     if (runKey() !== (S.run?.key || null)) loadRun();
@@ -2898,8 +2941,7 @@ async function demoChanged() {
   if (S.route.page === 'board') {
     connect(S.route.name);
     await loadBoard();
-    const tab = tabOf();
-    loadTabs(['labels', 'questions', ...(tab === 'tickets' || S.tabs.tickets ? ['tickets'] : []), ...(tab === 'agents' ? ['agents'] : []), ...(tab === 'tests' ? ['tests'] : []), ...(tab === 'dashboard' ? ['dashboard'] : [])]);
+    loadTabs([...openTab(), 'counts']);
     loadTicket();
     loadAgent();
   }

@@ -691,3 +691,5 @@ dialog.qdialog::backdrop { background: rgba(0,0,0,.45) }
 .flowdoc.deps svg.focus .snode:not(.on), .flowdoc.deps svg.focus .e:not(.on) { opacity: .2 }
 .flowdoc.deps svg.focus .e.on { opacity: 1 }
 .flowdoc.deps .e.on .wire { stroke-width: 3.5 }
+/* the pages of a table, cut by the server */
+.pager { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; padding: 12px 0 }

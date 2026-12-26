@@ -42,23 +42,34 @@ export function scanOf(p) {
 export const hasScan = (p) => scans.has(p.dir);
 const scanStamp = (p) => scans.get(p.dir)?.at || 0;
 
+// What is computed from the board files and the kept label scan is kept
+// too, and computed again only when a board file changed or the scan was
+// made again: every page asks for it, a page of rows at a time.
+export const keptCount = { n: 0 }; // computed (for the tests)
+function kept(make) {
+  const all = new Map(); // dir -> { key, value }
+  return (p) => {
+    scanOf(p);
+    const key = `${scanStamp(p)}\n${boardSignature(p)}`;
+    const hit = all.get(p.dir);
+    if (hit && hit.key === key) return hit.value;
+    keptCount.n++;
+    const value = make(p);
+    all.set(p.dir, { key, value });
+    return value;
+  };
+}
+
 // Home's "need you" of a board: the open items of the list agt questions
 // shows (ownerItems), in its two groups (ownerGroups): { holds, review },
-// from the kept label scan; computed again only when a board file changed
-// or the scan was made again.
-const owed = new Map(); // dir -> { key, n }
-export function ownerCount(p) {
+// from the kept label scan.
+export const ownerCount = kept((p) => {
   const board = openProject(p);
   const scanned = scanOf(p);
-  const key = `${boardSignature(p)}\n${scanStamp(p)}`;
-  const hit = owed.get(p.dir);
-  if (hit && hit.key === key) return hit.n;
   const g = ownerGroups(ownerItems(board, L.check(p.dir, { answered: labelAnswers(board), scanned })));
   // §126: a question waiting for an answer needs the owner, whether a ticket waits on it or not.
-  const n = { holds: g.holds.length + g.waiting.length, review: g.review.length };
-  owed.set(p.dir, { key, n });
-  return n;
-}
+  return { holds: g.holds.length + g.waiting.length, review: g.review.length };
+});
 
 const bodyOf = (l) => {
   const i = l.text.indexOf(': ');
@@ -72,7 +83,7 @@ const bodyOf = (l) => {
 // owner queue" until the owner answers, "answered" once agt answer
 // recorded the owner's words, "decided" once a Decision with its id is in
 // the code.
-export function labelRows(p) {
+export const labelRows = kept((p) => {
   const board = openProject(p);
   const blog = B.readBoardLog(board);
   const c = L.check(p.dir, { answered: labelAnswers(board), scanned: scanOf(p) });
@@ -108,7 +119,7 @@ export function labelRows(p) {
     }
     return row;
   });
-}
+});
 
 // ----- Question -----
 
@@ -125,7 +136,7 @@ export function labelRows(p) {
 // "<ticket> Q<n>" for a ticket question without a label, the ticket id for
 // an owner's choice, and the milestone id for a gate.
 export const qCopyId = (r) => r.file || r.gap || r.label || (r.kind === 'gate' ? r.milestone : r.kind === 'choice' ? r.ticket : r.kind === 'question' ? `${r.ticket} Q${r.q}` : null);
-export function questionRows(p) {
+export const questionRows = kept((p) => {
   const board = openProject(p);
   const blog = B.readBoardLog(board);
   const c = L.check(p.dir, { answered: labelAnswers(board), scanned: scanOf(p) });
@@ -143,7 +154,8 @@ export function questionRows(p) {
     if (it.choice) return { ...row, on: it.on, name: row.ticket, where: null, item: it.words, cmd: it.text.slice(row.ticket.length + 1) };
     return { ...row, q: it.q, gap: it.gap || null, name: `${it.ticket} Q${it.q}`, where: it.at || null, item: it.ask };
   });
-  for (const t of B.loadAll(board)) {
+  const all = B.loadAll(board);
+  for (const t of all) {
     const tlog = B.readLog(board, t.id);
     const answeredAt = new Map(tlog.filter((e) => e.event === 'answer').map((e) => [e.n, ms(e.t)]));
     for (const q of T.questions(t).filter((x) => x.status !== 'open' && !QF.refOf(x))) {
@@ -169,7 +181,7 @@ export function questionRows(p) {
     const state = QF.stateWord(f);
     if (state !== 'ticketed' && state !== 'no-ticket') continue;
     if (!f.answered || rows.some((r) => r.file === f.id && r.status !== 'answered')) continue;
-    const t = f.tickets.length ? B.loadAll(board).find((x) => x.id === f.tickets[0]) : null;
+    const t = f.tickets.length ? all.find((x) => x.id === f.tickets[0]) : null;
     rows.push({ ref: `N:${f.id}`, kind: 'question', file: f.id, ticket: t ? t.id : null, title: t ? t.title : null, label: null, at: answeredOn.get(f.id) ?? null, text: `${f.id} ${f.text}`, status: 'answered', answer: `${f.answer}${state === 'no-ticket' ? ' · no ticket needed' : ''}`, gap: f.gap ? f.id : null, name: f.id, where: f.gap && labels.get(f.id) && labels.get(f.id).kind !== 'Decision' ? labels.get(f.id).at : null, item: f.text, detail: f.detail });
   }
   const open = new Set(c.queue.map((l) => l.id));
@@ -185,7 +197,7 @@ export function questionRows(p) {
     });
   }
   // A gate the owner passed: answered, with the owner's words.
-  const msTitle = new Map(B.milestones(board).map((m) => [m.id, m.title]));
+  const msTitle = new Map(B.milestones(board, all).map((m) => [m.id, m.title]));
   for (const e of blog.filter((x) => x.event === 'gate-passed')) {
     const name = msTitle.get(e.id) ? `${msTitle.get(e.id)} (${e.id})` : e.id;
     rows.push({
@@ -202,7 +214,7 @@ export function questionRows(p) {
   const isOpen = (r) => r.status === 'open' || r.status === 'to-ticket';
   const done = rows.filter((r) => !isOpen(r)).map((r, i) => [r, i]).sort((x, y) => when(y[0]) - when(x[0]) || x[1] - y[1]).map(([r]) => r);
   return [...rows.filter(isOpen), ...done];
-}
+});
 
 // ----- Agents -----
 
@@ -254,21 +266,23 @@ export function contextOf(board, role, tokens, wrote, now = Date.now(), working 
 const asKept = (board, role, kept) => ({ settings: { ...board.settings, ...(kept.window ? { context_window: kept.window } : {}), ...(kept.max ? { [MAX_OF[role] || MAX_OF.worker]: kept.max } : {}) } });
 // A retired agent is looked at for its model and its last context size (its
 // transcript no longer grows, so that is one read of its tail for the life of
-// the server); it has no step.
-function lookAt(board, agent, session, since, retired = false) {
+// the server); it has no step. worked: its time at work too, which reads the
+// whole transcript.
+function lookAt(board, agent, session, since, retired = false, worked = true) {
   const file = transcriptOf(agent, session);
   const key = `${file}|${file ? statKey(file) : ''}|${since}|${retired}|${board.settings.context_window}`;
   const hit = measured.get(agent);
-  if (hit && hit.key === key) return hit;
+  if (hit && hit.key === key) {
+    if (worked && hit.worked === undefined) hit.worked = workedMs(file);
+    return hit;
+  }
   measureCount.n++;
   const turn = file ? lastTurn(file) : { tokens: null, model: null };
   let wrote = 0;
   try {
     wrote = file ? fs.statSync(file).mtimeMs : 0;
   } catch {}
-  const v = retired
-    ? { key, tokens: turn.tokens, wrote, step: null, model: turn.model, worked: workedMs(file) }
-    : { key, tokens: turn.tokens, wrote, step: lastStep(file, since), model: turn.model, worked: workedMs(file) };
+  const v = { key, tokens: turn.tokens, wrote, step: retired ? null : lastStep(file, since), model: turn.model, worked: worked ? workedMs(file) : undefined };
   measured.set(agent, v);
   return v;
 }
@@ -307,34 +321,44 @@ function collect(board, status) {
   return { byId, retired };
 }
 
-// The rows of the Agents tab; `role` keeps only the agents of that role.
-export const rowsCount = { n: 0 }; // agentRows computed (for the tests)
-export function agentRows(p, state, role = null) {
+// The agents of the board: rows as the board records them, and measure(row,
+// worked), which adds what is read from an agent's transcript (step, context,
+// model, and with worked its time at work). A board has hundreds of agents,
+// so only those a page shows are measured (paging.mjs agentsPage).
+export const rowsCount = { n: 0 }; // agentsOf computed (for the tests)
+export function agentsOf(p, state) {
   rowsCount.n++;
   const board = openProject(p);
   const status = new Map(B.listTickets(board).map((t) => [t.id, t.status]));
   const { byId, retired } = collect(board, status);
-  const titleOf = (id) => (state.tickets.find((t) => t.id === id) || {}).title || null;
+  const titles = new Map(state.tickets.map((t) => [t.id, t.title]));
+  const titleOf = (id) => titles.get(id) || null;
   const working = new Map(state.tickets.filter((t) => t.working).map((t) => [t.working.agent, t]));
   const usage = readUsage(board);
   const analysts = [...byId.values()].filter((a) => a.role === 'analyst').sort((a, b) => b.last - a.last);
-  return [...byId.values()].filter((a) => !role || a.role === role).map((a) => {
+  const rows = [...byId.values()].map((a) => {
     const w = working.get(a.agent);
     const closed = a.tickets.length && a.tickets.every((id) => B.CLOSED.includes(status.get(id)));
     const st = w ? 'working' : retired.has(a.agent) || (a.role === 'reviewer' && closed) || (a.role === 'analyst' && analysts[0] !== a) ? 'retired' : 'idle';
     const since = w ? w.working.since : a.last;
-    const look = lookAt(board, a.agent, a.session, w ? w.working.since || 0 : 0, st === 'retired');
     const ticket = w ? w.id : a.ticket;
-    // 7QX4MB: with the transcript gone, what was kept on the board
-    const kept = look.tokens === null && Number.isFinite(usage.get(a.agent)?.tokens) ? usage.get(a.agent) : null;
     return {
       agent: a.agent, role: a.role, ticket, ticketTitle: titleOf(ticket),
       tickets: a.tickets, served: a.tickets.map((id) => ({ id, title: titleOf(id), status: status.get(id) || null, first: a.firstAt[id] })),
-      status: st, since, first: a.first, dispatches: a.dispatches, step: look.step, context: contextOf(kept ? asKept(board, a.role, kept) : board, a.role, kept ? kept.tokens : look.tokens, kept ? kept.at : look.wrote, Date.now(), st === 'working', st === 'retired' || !!kept, a.role === 'reviewer' || (a.role === 'worker' && !B.CLOSED.includes(status.get(ticket)))), session: a.session,
-      worked: look.worked ?? usage.get(a.agent)?.worked ?? null,
-      model: modelName(look.model || kept?.model), modelId: look.model || kept?.model || null,
+      status: st, since, first: a.first, dispatches: a.dispatches, session: a.session,
     };
   }).sort((a, b) => ({ working: 0, idle: 1, retired: 2 }[a.status] - { working: 0, idle: 1, retired: 2 }[b.status]) || b.since - a.since);
+  const measure = (a, worked = true) => {
+    const look = lookAt(board, a.agent, a.session, a.status === 'working' ? a.since || 0 : 0, a.status === 'retired', worked);
+    // 7QX4MB: with the transcript gone, what was kept on the board
+    const kept = look.tokens === null && Number.isFinite(usage.get(a.agent)?.tokens) ? usage.get(a.agent) : null;
+    return {
+      ...a, step: look.step, context: contextOf(kept ? asKept(board, a.role, kept) : board, a.role, kept ? kept.tokens : look.tokens, kept ? kept.at : look.wrote, Date.now(), a.status === 'working', a.status === 'retired' || !!kept, a.role === 'reviewer' || (a.role === 'worker' && !B.CLOSED.includes(status.get(a.ticket)))),
+      ...(worked ? { worked: look.worked ?? usage.get(a.agent)?.worked ?? null } : {}),
+      model: modelName(look.model || kept?.model), modelId: look.model || kept?.model || null,
+    };
+  };
+  return { rows, measure };
 }
 
 // ----- one agent's detail -----
@@ -427,8 +451,10 @@ function filesOf(board, tickets, status) {
 // told. null for an agent the board never recorded.
 export function agentDetail(p, state, agentId) {
   const board = openProject(p);
-  const row = agentRows(p, state).find((a) => a.agent === agentId);
-  if (!row) return null;
+  const { rows, measure } = agentsOf(p, state);
+  const base = rows.find((a) => a.agent === agentId);
+  if (!base) return null;
+  const row = measure(base);
   const status = new Map(B.listTickets(board).map((t) => [t.id, t.status]));
   const a = collect(board, status).byId.get(agentId);
   const file = transcriptOf(agentId, a.session);

@@ -12,6 +12,10 @@ const H = 3600000;
 export const STAGES = ['dod', 'ready', 'work', 'review', 'land'];
 // The latest fast runs the trend shows.
 export const FAST_MAX = 60;
+// The landed tickets the page is given whole (its chart shows as many), and
+// the days whose landings it is given by time only (landed per day).
+export const LANDED_MAX = 40;
+const LANDED_DAYS = 15;
 
 export function median(xs) {
   const v = xs.filter((x) => Number.isFinite(x)).sort((a, b) => a - b);
@@ -111,7 +115,7 @@ const spread = (xs, top) => Array.from({ length: top + 1 }, (_, k) => ({ label: 
 // in: { now, cards (board state tickets), milestones (board state),
 // logs (Map id -> ticket log), agents (Agents tab rows), settings,
 // owner (the Question tab's rows) }.
-export function dashboardOf({ now, cards, milestones, logs, agents = [], settings = {}, owner = [], boardLog = [] }) {
+export function dashboardOf({ now, cards, milestones, logs, agents = [], measure, settings = {}, owner = [], boardLog = [] }) {
   const logOf = (id) => logs.get(id) || [];
   const wins = pauseWins(boardLog);
   const stats = agentStatsOf(cards.map((c) => logOf(c.id)));
@@ -173,13 +177,13 @@ export function dashboardOf({ now, cards, milestones, logs, agents = [], setting
       ...ownerPart(owner).summary,
     },
     waiting: ownerPart(owner).waiting,
-    landed: landed.map(({ reviewed: _, ...x }) => x),
+    landed: landed.slice(-LANDED_MAX).map(({ reviewed: _, ...x }) => x),
+    landedAt: landed.filter((x) => x.at > now - LANDED_DAYS * 24 * H).map((x) => x.at),
     stages,
     rejections: spread(reviewed.map((x) => x.rejected), 3),
     dodReturns: spread(dodReturns, 2),
     milestones: ms_,
-    agentStats: stats,
-    agents: agentsPart(agents, stats),
+    agents: agentsPart(agents, stats, measure),
     fast: fast.slice(-FAST_MAX),
   };
 }
@@ -212,6 +216,8 @@ export function ownerPart(rows) {
 // reviewers by the time they were last sent, newest first, with the rounds
 // they judged (DoD verdicts and verdicts).
 export const WORKERS_MAX = 10;
+// The workers of the Context list the page shows; the rest are counted.
+export const CONTEXT_MAX = 8;
 
 // Per agent, from the ticket logs: rejections and land-backs of the work of
 // a worker, rounds judged by a reviewer.
@@ -231,19 +237,26 @@ export function agentStatsOf(logs) {
   return out;
 }
 
-export function agentsPart(agents, stats = {}) {
+// agents: as the board records them; measure adds an agent's context (tabs.mjs
+// agentsOf), asked only for the agents a list names.
+export function agentsPart(agents, stats = {}, measure = (a) => a) {
   const workers = agents.filter((a) => a.role === 'worker');
   const workedOn = new Set(workers.flatMap((a) => a.tickets || []));
   const row = (a) => ({
     agent: a.agent, role: a.role, ticket: a.ticket || null, status: a.status, since: a.since || null, n: (a.tickets || []).length, tickets: a.tickets || [],
-    pct: a.context ? a.context.pct : null, ctx: a.context ? { pct: a.context.pct, limit: a.context.limit, max: a.context.max, tokens: a.context.tokens, window: a.context.window, idle: a.context.idle, cold: !!a.context.cold, over: !!a.context.over, retire: !!a.context.retire, past: !!a.context.past } : null,
     rejected: stats[a.agent]?.rejected || 0, landBacks: stats[a.agent]?.landBacks || 0, rounds: stats[a.agent]?.rounds || 0,
   });
   const bySince = (a, b) => (b.since || 0) - (a.since || 0);
-  const top = (xs) => xs.slice(0, WORKERS_MAX);
+  const byId = new Map(agents.map((a) => [a.agent, a]));
+  const top = (xs) => xs.slice(0, WORKERS_MAX).map((x) => {
+    const c = measure(byId.get(x.agent), false).context;
+    return { ...x, pct: c ? c.pct : null, ctx: c ? { pct: c.pct, limit: c.limit, max: c.max, tokens: c.tokens, window: c.window, idle: c.idle, cold: !!c.cold, over: !!c.over, retire: !!c.retire, past: !!c.past } : null };
+  });
+  const context = workers.filter((a) => a.status !== 'retired').map((a) => measure(a, false)).filter((a) => a.context && !a.context.past).sort((a, b) => b.context.pct - a.context.pct);
   return {
     workers: workers.length, tickets: workedOn.size, perWorker: workers.length ? Math.round((workedOn.size / workers.length) * 10) / 10 : null,
-    context: workers.filter((a) => a.status !== 'retired' && a.context && !a.context.past).map((a) => ({ agent: a.agent, ticket: a.ticket || null, status: a.status, since: a.since || null, pct: a.context.pct, limit: a.context.limit, max: a.context.max, tokens: a.context.tokens, idle: a.context.idle, cold: !!a.context.cold, over: !!a.context.over, retire: !!a.context.retire })).sort((a, b) => b.pct - a.pct),
+    contextCount: context.length,
+    context: context.slice(0, CONTEXT_MAX).map((a) => ({ agent: a.agent, ticket: a.ticket || null, status: a.status, since: a.since || null, pct: a.context.pct, limit: a.context.limit, max: a.context.max, tokens: a.context.tokens, idle: a.context.idle, cold: !!a.context.cold, over: !!a.context.over, retire: !!a.context.retire })),
     reused: top(workers.map(row).filter((x) => x.n > 1).sort((a, b) => b.n - a.n || bySince(a, b))),
     latest: top(workers.map(row).sort(bySince)),
     busy: top(agents.filter((a) => (a.role === 'worker' || a.role === 'reviewer') && a.status === 'working').map(row).sort((a, b) => (a.since || 0) - (b.since || 0))),
@@ -254,11 +267,12 @@ export function agentsPart(agents, stats = {}) {
   };
 }
 
-// The real board's dashboard: the board-derived part is the caller's to
-// cache by board signature; agents are passed in fresh (their context
-// grows without the board changing).
-export function dashboard(p, state, agents) {
+// The real board's dashboard, without its agents: this board-derived part is
+// the caller's to cache by board signature, with agentStats for agentsPart,
+// which is computed fresh (a context grows without the board changing).
+export function dashboard(p, state) {
   const board = openProject(p);
   const logs = new Map(state.tickets.map((c) => [c.id, B.readLog(board, c.id)]));
-  return dashboardOf({ now: Date.now(), cards: state.tickets, milestones: state.milestones, logs, agents, settings: board.settings, boardLog: B.readLog(board, 'board') });
+  const data = dashboardOf({ now: Date.now(), cards: state.tickets, milestones: state.milestones, logs, settings: board.settings, boardLog: B.readLog(board, 'board') });
+  return { data, agentStats: agentStatsOf([...logs.values()]) };
 }
