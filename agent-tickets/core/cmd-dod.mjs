@@ -535,7 +535,8 @@ export function propose(argv) {
       return say(`SEALED ${t.id} ${print}`, amended ? `CONTINUE ${t.id}: light ticket, no reviewer; the work goes on under the amended DoD` : `READY ${t.id}: light ticket, no reviewer; the foreman starts it`);
     }
     B.save(board, t);
-    B.log(board, t.id, 'propose', { amended: amended || undefined });
+    // MODE-2: what was answered is kept, to see how often a ticket is called risky.
+    B.log(board, t.id, 'propose', { amended: amended || undefined, risk: opt.risk || undefined });
     say(`PROPOSED ${t.id}: its reviewer judges the ${amended ? 'amended ' : ''}DoD against the Request${amended ? '; the work waits for that agreement (DOD-21, DOD-23)' : ''}`);
   });
 }

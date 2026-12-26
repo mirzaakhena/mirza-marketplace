@@ -1102,6 +1102,7 @@ test('MODE: fast seals without reviewer, balanced reviews the result only, risk 
   assert.doesNotMatch(b, /Strictness: safe|Sabotage check\*\*/);
   x = dod('fast', '--risk', 'money,login');
   assert.match(x.propose(), /PROPOSED/);
+  assert.match(fs.readFileSync(path.join(x.r.dir, '.agent-tickets', 'log', `${x.id}.jsonl`), 'utf8'), /"risk":"money,login"/);
   x = dod('safe');
   assert.match(x.propose(), /PROPOSED/);
   assert.doesNotMatch(x.r.k('brief', x.id, '--role', 'worker', W).out, /fast mode|balanced mode/);

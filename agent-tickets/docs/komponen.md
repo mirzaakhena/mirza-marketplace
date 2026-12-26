@@ -984,6 +984,10 @@ diperiksa.
   apa yang disentuh tiket: uang, login, izin, data pribadi, penghapusan data
   yang tidak bisa dikembalikan, atau tidak satu pun. Yang menyentuh salah
   satunya diperlakukan seperti `safe`.
+  Query berisiko hanya bila menentukan siapa boleh melihat; command (termasuk
+  perpindahan state atau flow) berisiko bila akibatnya salah satu dari lima
+  itu. Menampilkan angka atau data yang sudah tampil bukan risiko. Jawabannya
+  dicatat di ticket log.
 - **MODE-3.** Mode dan risiko itu melekat pada tiket sejak DoD-nya diajukan.
 - **MODE-4.** Tiket tanpa risiko: DoD-nya sah begitu ditulis. Di `fast` tanpa
   reviewer, tes yang menentukan. Di `balanced` hasilnya direview sekali:
