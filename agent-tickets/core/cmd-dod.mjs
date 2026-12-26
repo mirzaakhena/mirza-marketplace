@@ -202,7 +202,7 @@ export function ownerItems(board, c = L.check(board.root, { answered: labelAnswe
     if (s.owner === 'dod') choice(`O:${t.id}:dod:${s.need}`, `${t.id} DoD not agreed after two round trips (DOD-32): agt owner ${t.id} agree|retry --words "..." (or agt amend)`);
     if (s.owner === 'rejections') choice(`O:${t.id}:rejections:${s.need}`, `${t.id} rejected twice (REV-4): agt owner ${t.id} retry-same|retry-new|accept --words "..."`);
     if (s.owner === 'stopped') choice(`O:${t.id}:stopped:${s.stopped.at}`, `${t.id} stopped [${stageOf(t)}]: ${s.stopped.why}: agt owner ${t.id} retry-same|retry-new --words "..." (or agt amend)`);
-    if (s.owner === 'raised-dod') choice(`O:${t.id}:raised-dod:${s.need}`, `${t.id} the reviewer of this raised light ticket finds its DoD wrong: agt owner ${t.id} keep --words "..." or agt amend`);
+    if (s.owner === 'raised-dod') choice(`O:${t.id}:raised-dod:${s.need}`, `${t.id} the reviewer of this ticket raised at land finds its DoD wrong: agt owner ${t.id} keep --words "..." or agt amend`);
   }
   const labelAt = new Map(c.labels.filter((l) => l.kind === 'Gap').map((l) => [l.id, l.at]));
   // Assumption C8WY5E: §126, OWN-25. A question a ticket waits on holds
@@ -265,7 +265,7 @@ export function choiceWords(on, { id, title, stage = 'work stage', why = '' }) {
   if (on === 'dod') return `${who}: the worker and the reviewer did not agree on what "done" means after two round trips. Choose: agree to the DoD as it stands, or let the worker write it again with your words (or change the ticket).`;
   if (on === 'rejections') return `${who}: rejected twice. Choose: try again with the same worker, try again with a new worker, or accept as is (the unmet lines become debt).`;
   if (on === 'stopped') return `${who}: stopped in the ${stage}: ${why}. Choose: try again with the same agent, try again with a new one, or change the ticket.`;
-  if (on === 'raised-dod') return `${who}: this light ticket was raised to a full review, and its reviewer finds its DoD wrong. Choose: keep the DoD as it is, or change the ticket.`;
+  if (on === 'raised-dod') return `${who}: this ticket was raised to a full review, and its reviewer finds its DoD wrong. Choose: keep the DoD as it is, or change the ticket.`;
   return who;
 }
 
@@ -486,8 +486,11 @@ function stopWork(board, id, opt) {
 
 // ----- propose (LIFE-T7, LIFE-T11) -----
 
+// MODE-2: what keeps a ticket under full review in any mode.
+export const RISKS = ['money', 'login', 'permission', 'personal-data', 'deletion'];
+
 export function propose(argv) {
-  const { pos, opt, all } = parseArgs(argv, { values: ['done-when', 'out-of-scope'] });
+  const { pos, opt, all } = parseArgs(argv, { values: ['done-when', 'out-of-scope', 'risk'] });
   const board = B.openBoard();
   B.withLock(board, 'board', () => {
     const t = B.get(board, pos[0]);
@@ -507,6 +510,23 @@ export function propose(argv) {
     if (!/^\s*[-*] \[[ xX]\] \S/m.test(T.section(t, 'Done when'))) die('Done when needs lines to tick: "- [ ] <condition, with its depth of proof>" (TKT-5, DOD-15)');
     if (!T.section(t, 'Out of scope')) die('Out of scope is empty: write what is deliberately not done (PRN-1)');
     delete t.sections['Pause note']; // the job it spoke of is done (AGT-56)
+    // MODE-2, MODE-3: outside safe mode the worker says what the ticket risks;
+    // with none, the DoD holds as written.
+    const mode = board.settings.mode;
+    let quick = null;
+    if (mode !== 'safe' && !t.fm.light && !s.everRaised && !s.full) {
+      const risk = String(opt.risk || '').split(',').map((x) => x.trim()).filter(Boolean);
+      const bad = risk.filter((x) => x !== 'none' && !RISKS.includes(x));
+      if (!risk.length || bad.length || (risk.includes('none') && risk.length > 1)) die(`this board is in ${mode} mode: say what the ticket touches, --risk ${RISKS.join(',')} (those that apply) or --risk none (MODE-2)`);
+      if (risk[0] === 'none') quick = mode;
+    }
+    if (quick) {
+      B.log(board, t.id, 'propose', { quick });
+      const print = seal(board, t, 'mode');
+      B.save(board, t);
+      const then = quick === 'fast' ? 'no reviewer, its tests decide' : 'its reviewer checks the result only';
+      return say(`SEALED ${t.id} ${print}`, amended ? `CONTINUE ${t.id}: ${quick} mode, ${then}; the work goes on under the amended DoD` : `READY ${t.id}: ${quick} mode, ${then}; the foreman starts it`);
+    }
     if (!s.reviewed) {
       // DOD-27: a light ticket's DoD holds as soon as it is written.
       B.log(board, t.id, 'propose', { light: true });
@@ -594,8 +614,8 @@ export function amend(argv) {
     }
     B.save(board, t, to);
     B.log(board, t.id, 'amend', { words: said, from, milestone: from === 'done' ? t.fm.milestone : undefined });
-    const resealed = to === 'todo' ? (s.reviewed ? 'when its reviewer agrees the DoD' : 'when its worker proposes the DoD')
-      : s.reviewed ? 'when its reviewer agrees the amended DoD (agt propose, then agt dod-verdict); the work waits for it' : 'when its worker proposes the DoD again, or at submit';
+    const resealed = to === 'todo' ? (s.dodReviewed ? 'when its reviewer agrees the DoD' : 'when its worker proposes the DoD')
+      : s.dodReviewed ? 'when its reviewer agrees the amended DoD (agt propose, then agt dod-verdict); the work waits for it' : 'when its worker proposes the DoD again, or at submit';
     say(`AMENDED ${t.id}: the sealed sections may be edited now (agt write ${t.id} "<section>" ...): Request and How to reproduce by the analyst, Done when and Out of scope by the worker`,
       ...out,
       from === 'done' ? `REOPENED ${t.id} todo: its earlier work stays in main; the DoD stage runs again, then the change is built on top of main in a new worktree (agt start)` : null,

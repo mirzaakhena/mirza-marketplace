@@ -15,7 +15,7 @@ export function stateOf(board, t, log = B.readLog(board, t.id)) {
   const s = {
     need: -1, pausedAt: -1, agentAt: { worker: -1, reviewer: -1 }, agentSession: { worker: null, reviewer: null }, worker: null, reviewer: null,
     dodReturns: 0, proposed: false, rejections: 0, owner: null, stop: null,
-    seal: null, sealAt: -1, amendAt: -1, raised: false, everRaised: false, removed: false,
+    seal: null, sealAt: -1, amendAt: -1, raised: false, everRaised: false, removed: false, quick: null, full: false,
     passedAt: null, judged: null, submitted: null, redproofAt: -1, startAt: -1,
     specific: null, accepted: null, landBack: null, afterLandBack: false, backKind: null, backSince: null, fails: [], rounds: 0, lastReject: null,
     timeouts: 0, stopped: null,
@@ -42,7 +42,10 @@ export function stateOf(board, t, log = B.readLog(board, t.id)) {
         Object.assign(s, { stop: null, need: i, dodReturns: 0, proposed: false });
         break;
       case 'propose':
-        Object.assign(s, { proposed: true, need: i });
+        // MODE-3: the mode and the risk of this DoD stay with the ticket.
+        Object.assign(s, { proposed: true, need: i, quick: e.quick || null });
+        // MODE-7: once proposed for full review, it stays under it.
+        if (!e.quick && !e.light) s.full = true;
         break;
       case 'dod-verdict':
         Object.assign(s, { proposed: false, need: i });
@@ -53,7 +56,8 @@ export function stateOf(board, t, log = B.readLog(board, t.id)) {
         Object.assign(s, { seal: e.print, sealAt: i });
         break;
       case 'amend':
-        Object.assign(s, { amendAt: i, need: i, owner: null, passedAt: null, dodReturns: 0, proposed: false, rejections: 0, afterLandBack: false, accepted: null, timeouts: 0, stopped: null });
+        // MODE-7: the amended contract is weighed again at the next propose.
+        Object.assign(s, { quick: null, amendAt: i, need: i, owner: null, passedAt: null, dodReturns: 0, proposed: false, rejections: 0, afterLandBack: false, accepted: null, timeouts: 0, stopped: null });
         // A landed ticket reopened starts its review rounds again.
         if (e.from === 'done') Object.assign(s, { rounds: 0, judged: null, lastReject: null });
         break;
@@ -137,7 +141,7 @@ export function stateOf(board, t, log = B.readLog(board, t.id)) {
         }
         break;
       case 'raise':
-        Object.assign(s, { raised: true, everRaised: true, passedAt: null, need: i });
+        Object.assign(s, { raised: true, everRaised: true, passedAt: null, need: i, quick: null });
         break;
       case 'land-back':
         // Why land sent it back (conflict, red, changed, changed-after-accept;
@@ -158,6 +162,8 @@ export function stateOf(board, t, log = B.readLog(board, t.id)) {
   s.openQuestions = T.questions(t).filter((q) => q.status === 'open');
   s.ownerWait = s.owner || (s.openQuestions.length ? 'question' : null);
   s.reviewed = reviewed(t, s);
+  // MODE-4: a balanced ticket with no risk has its result reviewed, not its DoD.
+  s.dodReviewed = s.reviewed && !s.quick;
   s.amendOpen = s.amendAt > s.sealAt;
   s.sealOk = !s.seal || s.seal === T.sealPrint(t);
   s.actor = actor(board, t, s);
@@ -176,7 +182,7 @@ export function stateOf(board, t, log = B.readLog(board, t.id)) {
 
 // DOD-26..30: a light ticket has no reviewer unless the tool raised it at
 // land; only the owner removes a reviewer.
-export const reviewed = (t, s) => (s.removed ? false : t.fm.light ? s.everRaised : true);
+export const reviewed = (t, s) => (s.removed ? false : t.fm.light || s.quick === 'fast' ? s.everRaised : true);
 
 // What failed in a submit run, to tell the same failure from another; null
 // when no failing test is named (two such failures are not known the same).
@@ -263,7 +269,7 @@ function actor(board, t, s) {
       // DOD-21, DOD-23: an amended DoD is agreed by the reviewer again
       // before the work goes on.
       if (s.ownerWait) return 'owner';
-      return s.amendOpen && s.proposed && s.reviewed ? 'reviewer' : 'worker';
+      return s.amendOpen && s.proposed && s.dodReviewed ? 'reviewer' : 'worker';
     case 'review':
       if (t.fm.passed) return 'land';
       return s.ownerWait ? 'owner' : 'reviewer';
@@ -321,7 +327,7 @@ export function workMode(board, t, s) {
   const changed = e?.event === 'land-back' && /^changed/.test(s.backKind);
   if (changed) why = s.backKind === 'changed-after-accept' ? 'land sent it back: after the owner\'s accept its branch changed more than label lines' : 'land sent it back: its branch changed after it passed';
   if (e?.event === 'dod-verdict' && e.result === 'return') why = 'amended DoD returned';
-  if (s.amendOpen && s.reviewed) why += ': revise the DoD and propose it (agt propose); its reviewer agrees it before the work goes on';
+  if (s.amendOpen && s.dodReviewed) why += ': revise the DoD and propose it (agt propose); its reviewer agrees it before the work goes on';
   return { mode: changed ? 'changed' : mode, why: why.trim() };
 }
 

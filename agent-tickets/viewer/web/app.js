@@ -1537,7 +1537,7 @@ function eventWords(e, seen) {
       seen.add(`${e.role}:${e.agent}`);
       return { title: `${e.role[0].toUpperCase()}${e.role.slice(1)} ${again ? 'resumed' : 'sent'}`, d: [`agent ${e.agent}`, e.retired ? `replaces ${e.retired}` : null] };
     }
-    case 'propose': return { title: e.amended ? 'Amended DoD proposed' : e.light ? 'DoD proposed (light: sealed at once)' : 'DoD proposed' };
+    case 'propose': return { title: e.amended ? 'Amended DoD proposed' : e.quick ? `DoD written and sealed (${e.quick} mode)` : e.light ? 'DoD proposed (light: sealed at once)' : 'DoD proposed' };
     case 'dod-verdict': return e.result === 'agree' ? { title: 'DoD agreed', tone: 'good', d: notes } : { title: 'DoD returned', tone: 'bad', d: notes };
     case 'seal': return { title: 'Contract sealed', tone: 'good', d: [`fingerprint ${e.print}${e.via ? ` · by the ${e.via}` : ''}`] };
     case 'start': return { title: 'Work started', d: [`branch ${e.branch}${e.base ? ` from ${e.base}` : ''}`] };

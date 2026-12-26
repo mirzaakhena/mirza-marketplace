@@ -786,7 +786,7 @@ test('AY3JED: each owner\'s choice reads in plain words with the ticket title', 
   assert.equal(w('rejections'), `${head}rejected twice. Choose: try again with the same worker, try again with a new worker, or accept as is (the unmet lines become debt).`);
   assert.equal(w('dod'), `${head}the worker and the reviewer did not agree on what "done" means after two round trips. Choose: agree to the DoD as it stands, or let the worker write it again with your words (or change the ticket).`);
   assert.equal(w('stopped'), `${head}stopped in the work stage: its tests reached the time limit twice. Choose: try again with the same agent, try again with a new one, or change the ticket.`);
-  assert.equal(w('raised-dod'), `${head}this light ticket was raised to a full review, and its reviewer finds its DoD wrong. Choose: keep the DoD as it is, or change the ticket.`);
+  assert.equal(w('raised-dod'), `${head}this ticket was raised to a full review, and its reviewer finds its DoD wrong. Choose: keep the DoD as it is, or change the ticket.`);
   for (const on of ['dod', 'rejections', 'stopped', 'raised-dod']) assert.doesNotMatch(w(on), /agt |REV-|DOD-|\|/, on);
 });
 
@@ -1069,6 +1069,79 @@ test('REV-13: an unclosed block comment is not a label line', async () => {
   const wt = submitted(r, id, { file: 'code.js', text: 'const a = 1;\n' });
   commit(wt, 'code.js', 'const a = 1;\n/* TechDebt Planned cache: x\n');
   assert.match(r.k('verdict', id, 'pass', '--note', 'ok', R).out, /NO VERDICT/);
+});
+
+test('MODE: fast seals without reviewer, balanced reviews the result only, risk keeps the full path', () => {
+  const lines = ['--done-when', '- [ ] app.txt punya baris four', '--out-of-scope', 'Tidak mengubah check.js'];
+  const work = (r, id) => {
+    assert.equal(r.k('start', id).code, 0);
+    const wt = path.join(r.dir, '.agent-tickets', 'worktrees', id);
+    commit(wt, 'app.txt', 'one\ntwo\nthree\nfour\n');
+    r.k('write', id, 'Handoff', 'Baris empat.', W);
+    return r.k('submit', id, '--tests', 'node --test t.test.mjs', W).out;
+  };
+  const dod = (mode, ...risk) => {
+    const r = repo({ mode });
+    const id = todo(r);
+    r.k('agent', id, 'worker', 'w1');
+    return { r, id, propose: () => r.k('propose', id, ...lines, ...risk, W).out };
+  };
+  let x = dod('fast');
+  assert.match(x.propose(), /say what the ticket touches/);
+  assert.match(x.r.k('brief', x.id, '--role', 'worker', W).out, /fast mode: get it working/);
+  x = dod('fast', '--risk', 'none');
+  assert.match(x.propose(), /READY \S+: fast mode, no reviewer/);
+  assert.match(work(x.r, x.id), /PASSED \S+: no reviewer/);
+  assert.match(x.r.k('land').out, /LANDED/);
+  x = dod('balanced', '--risk', 'none');
+  assert.match(x.propose(), /balanced mode, its reviewer checks the result only/);
+  assert.match(work(x.r, x.id), /REVIEW \S+: waits for its reviewer/);
+  x.r.k('agent', x.id, 'reviewer', 'r1');
+  const b = x.r.k('brief', x.id, '--role', 'reviewer', R).out;
+  assert.match(b, /Strictness: balanced/);
+  assert.doesNotMatch(b, /Strictness: safe|Sabotage check\*\*/);
+  x = dod('fast', '--risk', 'money,login');
+  assert.match(x.propose(), /PROPOSED/);
+  x = dod('safe');
+  assert.match(x.propose(), /PROPOSED/);
+  assert.doesNotMatch(x.r.k('brief', x.id, '--role', 'worker', W).out, /fast mode|balanced mode/);
+  assert.match(repo({ mode: 'ngebut' }).k('next').out, /mode must be one of fast, balanced, safe/);
+});
+
+test('MODE-7/8: an amend asks the risk again, a named risk stays, and fast needs a test', () => {
+  const lines = ['--done-when', '- [ ] app.txt punya baris four', '--out-of-scope', 'Tidak mengubah check.js'];
+  const make = (settings) => {
+    const r = repo({ mode: 'fast', ...settings });
+    const id = todo(r);
+    r.k('agent', id, 'worker', 'w1');
+    return { r, id, propose: (risk) => r.k('propose', id, ...lines, '--risk', risk, W).out };
+  };
+  // a named risk cannot be taken back
+  let x = make();
+  assert.match(x.propose('money'), /PROPOSED/);
+  x.r.k('agent', x.id, 'reviewer', 'r1');
+  x.r.k('dod-verdict', x.id, 'return', '--note', 'kurang', R);
+  assert.match(x.propose('none'), /PROPOSED/);
+  // an amend clears "no risk"
+  x = make();
+  assert.match(x.propose('none'), /READY/);
+  x.r.k('start', x.id);
+  const wt = path.join(x.r.dir, '.agent-tickets', 'worktrees', x.id);
+  commit(wt, 'app.txt', 'one\ntwo\nthree\nfour\n');
+  x.r.k('write', x.id, 'Handoff', 'Baris empat.', W);
+  assert.match(x.r.k('amend', x.id, '--words', 'tambah pembayaran').out, /AMENDED/);
+  x.r.k('agent', x.id, 'worker', 'w1');
+  assert.match(x.r.k('submit', x.id, '--tests', 'node --test t.test.mjs', W).out, /propose the amended DoD first/);
+  assert.match(x.propose('money'), /PROPOSED/);
+  // fast, no reviewer, no test at all
+  x = make({ fast_test_command: '' });
+  assert.match(x.r.k('next').out, /NOTE .*sensitive_paths is empty/);
+  x.propose('none');
+  x.r.k('start', x.id);
+  const wt2 = path.join(x.r.dir, '.agent-tickets', 'worktrees', x.id);
+  commit(wt2, 'app.txt', 'one\ntwo\nthree\nfour\n');
+  x.r.k('write', x.id, 'Handoff', 'Baris empat.', W);
+  assert.match(x.r.k('submit', x.id, '--tests', 'none', W).out, /its tests decide: name one/);
 });
 
 test('LIFE-T17/T19: pass then land; the board goes into the land commit; land follows the queue', () => {
@@ -2475,6 +2548,15 @@ test('AGT-22, LIFE-T6: the owner has a ticket split before work starts; one take
   r.k('dod-verdict', other, 'agree', '--note', 'pas', R);
   assert.match(phase(r, other), /ready/);
   assert.equal(splitBrief(other).code, 6, 'sealed');
+});
+
+test('MODE-6: every tag in modes/*.md is one a brief selects', async () => {
+  const { briefCombos } = await import('../core/cmd-brief.mjs');
+  const selectable = new Set(briefCombos().flatMap(([role, stage]) => [role, `${role}:${stage}`]));
+  const modes = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'modes');
+  for (const f of fs.readdirSync(modes))
+    for (const m of fs.readFileSync(path.join(modes, f), 'utf8').matchAll(/^@@ (.+)$/gm))
+      for (const tag of m[1].split(',').map((x) => x.trim())) assert.ok(selectable.has(tag), `${f}: ${tag}`);
 });
 
 test('brief: every tag in roles/*.md is selectable, and every brief agt can print has text', async () => {

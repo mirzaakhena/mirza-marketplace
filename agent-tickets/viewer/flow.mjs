@@ -224,6 +224,7 @@ export function flowSteps({ log, status, light = false, phase: ph = null, blocke
         break;
       case 'propose':
         if (from === 'in_progress') say(e, e.light ? 'Amended DoD proposed and sealed (light)' : 'Amended DoD proposed');
+        else if (e.quick) go(e, 'ready', `DoD written and sealed (${e.quick} mode): ready`);
         else if (e.light || light) go(e, 'ready', 'DoD written and sealed (light): ready');
         else go(e, 'dod-proposed', 'DoD proposed');
         break;
@@ -279,7 +280,7 @@ export function flowSteps({ log, status, light = false, phase: ph = null, blocke
         go(e, col === 'review' ? 'stopped-review' : 'stopped-work', 'The worker could not go on: stopped, the owner chooses');
         break;
       case 'submit':
-        if (e.passed) go(e, 'passed', e.docsConflict ? 'Handed over; passed again (documentation conflict only)' : e.note ? 'Handed over; passed on its tests (reviewer removed)' : 'Handed over; passed on its tests (light)', node === 'working' ? 'working->reviewing' : undefined);
+        if (e.passed) go(e, 'passed', e.docsConflict ? 'Handed over; passed again (documentation conflict only)' : e.note ? 'Handed over; passed on its tests (reviewer removed)' : 'Handed over; passed on its tests (no reviewer)', node === 'working' ? 'working->reviewing' : undefined);
         else go(e, 'reviewing', 'Handed over for review');
         break;
       case 'verdict':

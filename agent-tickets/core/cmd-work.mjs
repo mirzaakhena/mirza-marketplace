@@ -57,11 +57,11 @@ export function contentPrint(dir) {
 
 const dirt = (wt) => gitTry(wt, 'status', '--porcelain').out;
 
-function changedFiles(board, rev) {
+export function changedFiles(board, rev) {
   return gitTry(board.root, 'diff', '--name-only', '--no-renames', `${board.settings.main_branch}...${rev}`, '--', '.', EXCLUDE_BOARD).out.split('\n').filter(Boolean);
 }
 
-const sensitive = (board, files) => files.filter((f) => board.settings.sensitive_paths.some((g) => globHit(g, f)));
+export const sensitive = (board, files) => files.filter((f) => board.settings.sensitive_paths.some((g) => globHit(g, f)));
 
 // A worktree that leaves the board out: the board lives in the main tree only.
 function addWorktree(board, dir, args, ticketId) {
@@ -305,7 +305,7 @@ export function submit(argv) {
   if (!s.seal) die(`${t.id} has no seal on record; its DoD was never agreed`);
   if (print !== s.seal && !s.amendOpen) die(`REFUSED ${t.id}: the ticket contract changed after the seal (${s.seal} → ${print}) without the owner's amend. Restore it, or the foreman brings the change to the owner (agt amend) (DOD-25)`);
   // 333KEH: an amended DoD is agreed by the reviewer before the work goes on.
-  if (s.amendOpen && s.reviewed) die(`${t.id} was amended by the owner: propose the amended DoD first (agt propose ${t.id}); its reviewer agrees it before the work is handed over (DOD-21, DOD-23)`);
+  if (s.amendOpen && s.dodReviewed) die(`${t.id} was amended by the owner: propose the amended DoD first (agt propose ${t.id}); where it has a reviewer, the reviewer agrees it before the work is handed over (DOD-21, DOD-23)`);
   if (!T.section(t, 'Handoff')) die(`no Handoff: agt write ${t.id} Handoff "<what changed, and what must not break>" (TKT-11)`);
   // Assumption R2JQ0V: the worker names the ticket's specific tests at submit
   // (--tests "<command>", or none); the command is kept in the ticket log and
@@ -317,6 +317,8 @@ export function submit(argv) {
   const hot = sensitive(board, files);
   if (hot.length && s.redproofAt < s.startAt) die(`${t.id} touches sensitive paths (${hot.slice(0, 5).join(', ')}): prove each guard can go red first, then agt redproof ${t.id} "<guards broken, tests red>" (REV-18)`);
   const parts = partsOf(board, specific);
+  // MODE-8: with no reviewer the tests decide, so there is a test to run.
+  if (!parts.length && s.quick === 'fast' && !s.reviewed) die(`${t.id} has no reviewer (fast mode), so its tests decide: name one with --tests "<command>" (MODE-8)`);
   const results = parts.length ? runParts(board, t, wt, parts, 'submit') : [];
   const fp = fingerprint(wt);
   logRun(board, t, 'submit', true, results, fp);
@@ -335,7 +337,7 @@ export function submit(argv) {
     if (!s.reviewed) {
       // LIFE-T18, DOD-28: without a reviewer the tests decide, and the ticket is passed at once.
       t.fm.passed = true;
-      review(t, `Passed on its tests, no reviewer, at ${head.slice(0, 7)}`, results.map((r) => `${r.kind}: \`${r.command}\` green`));
+      review(t, `Passed on its tests, no reviewer${s.quick ? ` (${s.quick} mode)` : ''}, at ${head.slice(0, 7)}`, results.map((r) => `${r.kind}: \`${r.command}\` green`));
       B.save(board, t, 'review');
       B.log(board, t.id, 'submit', { commit: head, files: files.length, passed: true });
       return say(...out, `SUBMITTED ${t.id} at ${head.slice(0, 7)}`, `PASSED ${t.id}: no reviewer, its tests decide (DOD-28); the foreman lands it`);
@@ -375,7 +377,7 @@ export function verdict(argv) {
       if (!grounds.length || grounds.some((g) => !GROUNDS.test(g))) die('a rejection cites the DoD (REV-1): --grounds with one or more of done-when:<n>, out-of-scope, regression, claude-md (and dod, for a raised light ticket)');
       const n = (T.section(t, 'Done when').match(/^\s*[-*] \[[ xX]\]/gm) || []).length;
       for (const g of grounds) if (/^done-when:/.test(g) && (Number(g.split(':')[1]) < 1 || Number(g.split(':')[1]) > n)) die(`Done when has ${n} lines; ${g} is not one of them`);
-      if (grounds.includes('dod') && !s.raised) die('dod is grounds only for a light ticket raised at land (its DoD was never agreed by a reviewer)');
+      if (grounds.includes('dod') && !s.raised) die('dod is grounds only for a ticket raised at land (its DoD was never agreed by a reviewer)');
     }
     const wt = B.worktreeOf(board, t.id) || die(`${t.id} has no worktree`);
     // REV-12: the review changes nothing; REV-13: its own commits add labels only.
@@ -410,7 +412,7 @@ export function verdict(argv) {
     if (after.ownerWait) {
       B.save(board, t);
       return say(note, after.owner === 'raised-dod'
-        ? `OWNER ${t.id} raised-dod: the DoD of this raised light ticket is disputed; the owner keeps it or amends it`
+        ? `OWNER ${t.id} raised-dod: the DoD of this ticket raised at land is disputed; the owner keeps it or amends it`
         : `OWNER ${t.id} rejections: rejected twice; the owner chooses retry-same, retry-new or accept (REV-4, REV-21)`);
     }
     B.save(board, t, 'in_progress');
@@ -481,7 +483,9 @@ export function land(argv) {
     // DOD-29, LIFE-T21: the files really changed decide whether a light ticket gets a reviewer.
     const files = changedFiles(board, tip);
     const hot = sensitive(board, files);
-    if (t.fm.light && !s.everRaised && !s.removed && (files.length > board.settings.light_max_files || hot.length)) {
+    // MODE-5: without a reviewer, sensitive paths raise any ticket; the number
+    // of files raises a light one only.
+    if (!s.reviewed && !s.everRaised && !s.removed && (hot.length || (t.fm.light && files.length > board.settings.light_max_files))) {
       const why = hot.length ? `it touches sensitive paths (${hot.slice(0, 3).join(', ')})` : `it changes ${files.length} files, over light_max_files ${board.settings.light_max_files}`;
       B.withLock(board, 'board', () => {
         const fresh = B.get(board, t.id);

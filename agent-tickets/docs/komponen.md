@@ -975,6 +975,29 @@ ukurannya, sehingga keduanya terkunci bersama.
 melihat apa yang benar-benar berubah, dan kesalahan tanda selalu jatuh ke arah
 yang aman.
 
+**Mode proyek** (project setting `mode`): owner memilih seberapa banyak yang
+diperiksa.
+
+- **MODE-1.** Nilainya `fast`, `balanced`, atau `safe` (bawaan). Ganti kapan
+  saja; berlaku untuk tiket yang DoD-nya belum di-seal.
+- **MODE-2.** Di `fast` dan `balanced`, worker menyebut saat mengajukan DoD
+  apa yang disentuh tiket: uang, login, izin, data pribadi, penghapusan data
+  yang tidak bisa dikembalikan, atau tidak satu pun. Yang menyentuh salah
+  satunya diperlakukan seperti `safe`.
+- **MODE-3.** Mode dan risiko itu melekat pada tiket sejak DoD-nya diajukan.
+- **MODE-4.** Tiket tanpa risiko: DoD-nya sah begitu ditulis. Di `fast` tanpa
+  reviewer, tes yang menentukan. Di `balanced` hasilnya direview sekali:
+  apakah tiap butir jalan; tanpa sabotage check, tes lemah tidak menolak.
+- **MODE-5.** Tiket tanpa reviewer yang menyentuh sensitive paths mendapat
+  reviewer saat land (LIFE-T21); di `balanced`, perubahan seperti itu dinilai
+  dengan aturan `safe`.
+- **MODE-6.** Brief hanya memuat teks mode yang berlaku untuk tiket itu.
+- **MODE-7.** Amend menghapus jawaban "tanpa risiko": DoD diajukan lagi dan
+  risikonya dijawab ulang. Tiket yang pernah diajukan untuk review penuh
+  tetap di review penuh.
+- **MODE-8.** Tiket `fast` tanpa reviewer harus punya tes untuk dijalankan
+  saat diserahkan.
+
 ### 5.9 Grounds for rejection
 
 - **REV-1.** Reviewer hanya boleh mengembalikan pekerjaan dengan merujuk DoD:
@@ -1425,6 +1448,7 @@ nilai itu disebut di aturannya.
 | SET-3 | Bahasa proyek (isi tiket, ticket record, code labels) | belum ditetapkan | OWN-17 | "ditetapkan sebagai project settings" |
 | SET-4 | Sensitive paths | belum ditetapkan; contoh jenisnya: uang, login, hak akses, data yang tidak bisa dipulihkan | REV-17, REV-18, DOD-29 | Disebut "ditetapkan proyek", tidak disebut "project settings" |
 | SET-5 | Ambang waktu fast tests | belum ditetapkan | TEST-1 | Disebut "ambang waktu proyek", tidak disebut "project settings" |
+| SET-7 | Mode pemeriksaan (`mode`: `fast`, `balanced`, `safe`) | `safe` | MODE-1 sampai MODE-6 | Keputusan owner, 2026-12-26 |
 | SET-6 | Model per peran (`models`; hanya alias `sonnet`, `opus`, `haiku`, `fable`) | foreman `sonnet`, worker `sonnet`, worker_escalated `opus`, reviewer `opus`, analyst `opus` | AGT-48a | Keputusan owner, token economy 2026-12-16 |
 
 ## 11. Open items

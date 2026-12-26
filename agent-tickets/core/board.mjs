@@ -43,6 +43,8 @@ export const PLUGIN_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.u
 // first (e.g. `npm ci`), and the limit after which a test run is stopped.
 export const DEFAULTS = {
   language: 'Bahasa Indonesia',
+  // MODE-1: how much is checked, fast to safe.
+  mode: 'safe',
   main_branch: 'main',
   context_window: 1000000,
   foreman_context_soft: 150000,
@@ -80,6 +82,7 @@ export function openBoard({ mustExist = true, cwd } = {}) {
   return board;
 }
 
+export const MODES = ['fast', 'balanced', 'safe'];
 const MODEL_ALIASES = ['sonnet', 'opus', 'haiku', 'fable'];
 const MODEL_ROLES = Object.keys(DEFAULTS.models);
 const TOKEN_KEYS = ['context_window', 'foreman_context_soft', 'foreman_context_hard', 'worker_context_max', 'reviewer_context_max', 'analyst_context_max', 'cold_retire_min_tokens'];
@@ -115,6 +118,7 @@ export function readSettings(board) {
     else if (typeof v !== typeof DEFAULTS[k] || Array.isArray(v) !== Array.isArray(DEFAULTS[k])) bad.push(`${k} must be ${Array.isArray(DEFAULTS[k]) ? 'a list' : typeof DEFAULTS[k]}`);
     else s[k] = v;
   }
+  if (!MODES.includes(s.mode)) bad.push(`mode must be one of ${MODES.join(', ')}, not ${JSON.stringify(s.mode)}`);
   if (s.max_parallel < 1) bad.push('max_parallel must be at least 1');
   for (const k of TOKEN_KEYS) if (!Number.isInteger(s[k]) || s[k] < 1) bad.push(`${k} must be a whole number of tokens, at least 1`);
   if (!Number.isFinite(s.cache_safe_idle_minutes) || s.cache_safe_idle_minutes <= 0) bad.push('cache_safe_idle_minutes must be above 0');
@@ -123,6 +127,8 @@ export function readSettings(board) {
   // Assumption SYD7AK: a fresh session after /clear already measures about 56k tokens
   // (system prompt, tools, skills), so a soft limit under 80000 keeps handing off.
   if (s.foreman_context_soft < FOREMAN_SOFT_NOTE_BELOW) notes.push(`settings.json: foreman_context_soft is ${s.foreman_context_soft}, below ${FOREMAN_SOFT_NOTE_BELOW}. A fresh session after /clear already measures about 56k tokens, so a lower soft limit makes the foreman hand off again and again until the circuit breaker stops it. The value is kept; ${FOREMAN_SOFT_NOTE_BELOW} or more is advised.`);
+  // MODE-5: sensitive_paths is what catches a ticket wrongly called riskless.
+  if (s.mode !== 'safe' && !s.sensitive_paths.length) notes.push(`settings.json: mode is ${s.mode} and sensitive_paths is empty: nothing checks a worker that says a ticket carries no risk. Name the code for money, login, permissions, personal data and deletion there.`);
   Object.defineProperty(s, 'notes', { value: notes, enumerable: false });
   // The viewer still shows one percentage (until it learns the roles): the worker's.
   Object.defineProperty(s, 'context_limit', { value: Math.round((s.worker_context_max * 1000) / s.context_window) / 10, enumerable: false });

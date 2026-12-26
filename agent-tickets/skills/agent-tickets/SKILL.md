@@ -52,6 +52,14 @@ to the threshold. For refactors of shared code, a narrower fast set is not
 "the tests of the files changed" (they miss breakage in other areas): it is
 the tests of the layer being moved plus the regression nets that guard the
 behaviour.
+`mode` in `.agent-tickets/settings.json` says how much is checked; the owner
+chooses it and may change it any time (you edit the line on their word). It
+holds for tickets whose DoD is not sealed yet. `fast`: a ticket with no risk
+(money, login, permission, personal data, deletion) has no reviewer.
+`balanced`: such a ticket has its result reviewed once, its DoD not.
+`safe` (default): every ticket is reviewed, DoD and result. The briefs carry
+the mode's text to the agents; you need none of it.
+
 Then fill in `.agent-tickets/settings.json`: `sensitive_paths` (globs for
 code that handles money, login, permissions or unrecoverable data; in an
 empty repo, name the paths the first tickets will create for such code, and

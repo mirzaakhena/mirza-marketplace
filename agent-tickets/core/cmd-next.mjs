@@ -148,7 +148,7 @@ export function nextLines(board, who = {}) {
       question: `${s.openQuestions.length} open question(s): ${s.openQuestions.map((q) => `Q${q.n}${refOf(q) ? ` (question ${refOf(q)})` : ''}`).join(' ')}`,
       dod: 'DoD not agreed after two round trips (DOD-32): agree | retry, or amend',
       rejections: `rejected twice (REV-4): retry-same | retry-new | accept; a retry-new worker runs on ${board.settings.models.worker} unless you send it with model=${board.settings.models.worker_escalated} (models.worker_escalated), which is for a logic mistake the reviewers reported, not a mechanical rule`,
-      'raised-dod': 'reviewer disputes the DoD of this raised light ticket: keep, or amend',
+      'raised-dod': 'reviewer disputes the DoD of this ticket raised at land: keep, or amend',
       stopped: `stopped (${s.stopped?.why}): retry-same | retry-new, or amend (TEST-15, LIFE-T26)`,
     }[s.ownerWait];
     lines.push(`OWNER ${t.id} ${s.ownerWait}: ${what} (agt questions)`);

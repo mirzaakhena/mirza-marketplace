@@ -3,6 +3,7 @@
 // board, never from the foreman's words: a subagent reads only what applies.
 import fs from 'node:fs';
 import path from 'node:path';
+import { sensitive, changedFiles } from './cmd-work.mjs';
 import * as B from './board.mjs';
 import * as T from './ticket.mjs';
 import { ofTicket as questionsOf } from './questions.mjs';
@@ -69,6 +70,15 @@ const ticketPart = (board, t, role) => {
   return `\n## The ticket — ${t.id} ${t.title}\n\n${n.length ? `${n.join('\n')}\n(the ticket's Background points to these notes: read them before the ticket)\n\n` : ''}${h.length ? `READ THE HANDOFF OF ${h.join(' ')} before you start (agt show <id>; related tickets)\n\n` : ''}${withoutPauseNote(body(t))}${q ? `\n\n## The questions this ticket points at (from .agent-tickets/questions/)\n\n${q}` : ''}`;
 };
 const nothing = (t, s, role, why = '') => die(`${t.id} is in ${t.status} (${phase(t, s)})${why}; there is nothing for a ${role} to do on it now. Change nothing, report that, and end.`, 6);
+
+// The DoD stage follows the board; from the seal on, the ticket keeps what it
+// was sealed with, and a change that touches sensitive paths is judged safe.
+function modeFor(board, s, role, stage, wt) {
+  if (stage === 'dod' && role === 'worker') return board.settings.mode;
+  if (!s.quick) return 'safe';
+  if (role === 'reviewer' && wt && sensitive(board, changedFiles(board, gitTry(wt, 'rev-parse', 'HEAD').out)).length) return 'safe';
+  return s.quick;
+}
 
 export function brief(argv) {
   const { pos, opt } = parseArgs(argv, { values: ['role', 'job'] });
@@ -153,5 +163,8 @@ export function brief(argv) {
   }
   const vars = { id: t.id, language: st.language, root: board.root, wt: wt || board.root, milestone: t.fm.milestone || '<milestone>', since: since || st.main_branch };
   console.log('\n' + roleText(role, briefTags(role, stage, mode), vars));
+  // MODE-6: only the text of the mode that holds for this ticket is printed.
+  const level = roleText(`../modes/${modeFor(board, s, role, stage, wt)}`, [role, `${role}:${stage}`], vars);
+  if (level) console.log(`\n${level}`);
   console.log(ticketPart(board, t, role));
 }

@@ -200,7 +200,7 @@ export function stateLines(board, t, s = stateOf(board, t)) {
   const lastRun = B.readLog(board, t.id).filter((e) => e.event === 'test' && e.counts).at(-1);
   return [
     `STATUS ${t.status} ${phase(t, s)}${s.actor ? ` next:${s.actor}${s.working ? '(working)' : ''}` : ''}`,
-    `MILESTONE ${t.fm.milestone || '-'}  LIGHT ${t.fm.light}  REVIEWER ${s.reviewed ? 'yes' : 'no'}`,
+    `MILESTONE ${t.fm.milestone || '-'}  LIGHT ${t.fm.light}  REVIEWER ${s.reviewed ? 'yes' : 'no'}${s.quick ? `  MODE ${s.quick}` : ''}`,
     s.worker || s.reviewer ? `AGENTS worker ${s.worker || '-'} reviewer ${s.reviewer || '-'}` : null,
     s.seal ? `SEAL ${s.seal} ${s.sealOk ? 'intact' : s.amendOpen ? 'amend open' : 'CHANGED without amend'}` : null,
     t.fm.blocked_by.length ? `BLOCKED_BY ${t.fm.blocked_by.join(' ')}${blockers(board, t).length ? ` (waiting: ${blockers(board, t).join(' ')})` : ' (all done)'}` : null,
@@ -270,7 +270,7 @@ export function status() {
   if (noMs) lines.push(`NO-MILESTONE ${noMs} (backlog)`);
   const owner = all.filter((t) => !B.CLOSED.includes(t.status) && stateOf(board, t).ownerWait).length;
   const g = ownerGroups(ownerItems(board));
-  lines.push(`ACTIVE ${active(board).length}/${board.settings.max_parallel}`, `OWNER ${g.holds.length} item(s) hold work (${owner} ticket(s) wait for the owner)${g.waiting.length ? `, ${g.waiting.length} more waiting for an answer` : ''}${g.toTicket.length ? `, ${g.toTicket.length} answered and not yet a ticket` : ''}, ${g.review.length} to review (agt questions)`);
+  lines.push(`MODE ${board.settings.mode}`, `ACTIVE ${active(board).length}/${board.settings.max_parallel}`, `OWNER ${g.holds.length} item(s) hold work (${owner} ticket(s) wait for the owner)${g.waiting.length ? `, ${g.waiting.length} more waiting for an answer` : ''}${g.toTicket.length ? `, ${g.toTicket.length} answered and not yet a ticket` : ''}, ${g.review.length} to review (agt questions)`);
   const q = landQueue(board);
   if (q.length) lines.push(`LAND-QUEUE ${q.map((x) => x.t.id).join(' ')}`);
   lines.push(`SINCE-GREEN-FULLTESTS ${sinceGreen(board).length} ticket(s) landed since the last green full run`);

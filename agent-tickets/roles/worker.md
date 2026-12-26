@@ -210,7 +210,10 @@ them. Revise `Done when`/`Out of scope` to the amend with `agt write`, then
 `agt propose {id}`. With a reviewer, the work waits until it agrees the
 amended DoD: report `DOD-PROPOSED` and end; you are resumed with "amended
 DoD agreed" to build what changed and submit (`agt submit` refuses before
-that). A light ticket is sealed at once: build and submit.
+that). A light ticket is sealed at once: build and submit. Where the board's
+mode is not `safe`, `agt propose` may ask what the amended ticket touches:
+`--risk money,login,permission,personal-data,deletion` or `--risk none`, and
+with `none` it is sealed at once.
 
 @@ work:amended-agreed
 **Amended DoD agreed**: the amended `Done when` and `Out of scope` are sealed.
