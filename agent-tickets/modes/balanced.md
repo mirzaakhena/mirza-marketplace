@@ -5,7 +5,12 @@ Hand the DoD over with `--risk`: what the ticket touches of `money`, `login`,
 `permission`, `personal-data`, `deletion` (data that cannot be recovered), or
 `none`. Read the code before you answer; in doubt, name it. With `none` the
 DoD is sealed at once (report `DOD-SEALED`) and a reviewer checks the result
-only. Keep the DoD short: the lines the Request needs, main path first.
+only.
+
+**A ticket with no risk gets a short DoD**, in place of the depth of proof
+asked above: at most about five `Done when` lines, one sentence each, the main
+path only, no list of the wrong inputs or edge cases. A ticket with a risk
+keeps the full DoD above, depth of proof and all.
 
 @@ worker:work
 ## Balanced mode

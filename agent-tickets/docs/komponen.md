@@ -991,6 +991,9 @@ diperiksa.
   utama sebuah butir tidak jalan, uang, login, izin, data pribadi, atau
   penghapusan data salah, atau yang tadinya jalan rusak. Selain itu lolos
   dengan `TechDebt` (mempersempit REV-1).
+  Di kedua mode itu DoD-nya pendek, menggantikan depth of proof (DOD-15):
+  paling banyak sekitar lima butir, satu kalimat per butir, jalur utama saja,
+  tanpa daftar kasus salah. Tiket berisiko tetap rinci.
 - **MODE-5.** Tiket tanpa reviewer yang menyentuh sensitive paths mendapat
   reviewer saat land (LIFE-T21); di `balanced`, perubahan seperti itu dinilai
   dengan aturan `safe`.

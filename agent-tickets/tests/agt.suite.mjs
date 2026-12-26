@@ -1088,7 +1088,7 @@ test('MODE: fast seals without reviewer, balanced reviews the result only, risk 
   };
   let x = dod('fast');
   assert.match(x.propose(), /say what the ticket touches/);
-  assert.match(x.r.k('brief', x.id, '--role', 'worker', W).out, /fast mode: get it working/);
+  assert.match(x.r.k('brief', x.id, '--role', 'worker', W).out, /fast mode: get it working[\s\S]*at most about five/);
   x = dod('fast', '--risk', 'none');
   assert.match(x.propose(), /READY \S+: fast mode, no reviewer/);
   assert.match(work(x.r, x.id), /PASSED \S+: no reviewer/);
