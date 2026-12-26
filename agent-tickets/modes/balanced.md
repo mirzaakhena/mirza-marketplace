@@ -17,7 +17,16 @@ out goes into a `TechDebt` label.
 @@ reviewer:work, reviewer:changed-after-pass, reviewer:changed-after-accept
 ## Strictness: balanced
 
-One quick pass: does each `Done when` line work? Reject only for a line that
-does not work or is missing, `Out of scope` broken, something that worked
-before and now does not, or a `CLAUDE.md` rule broken. No sabotage check. A
-weak test never rejects. Note what else you see in one label at most.
+One quick pass. This narrows the grounds for rejection above. Reject only
+when:
+
+- the main thing a `Done when` line asks for does not work, or is not there;
+- money, login, permissions, personal data or deleting data that cannot be
+  recovered is wrong;
+- something that worked before is broken.
+
+Everything else passes with a note: an edge case, a rare error path, a
+missing or weak test, a proof that is thin, something built beyond `Out of
+scope`, a project rule of `CLAUDE.md` not followed. Write it as one
+`TechDebt Planned <layer>: <what is wrong, and when it shows>` label, so the
+owner sees it at the milestone gate. No sabotage check.

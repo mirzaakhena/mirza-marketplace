@@ -987,7 +987,10 @@ diperiksa.
 - **MODE-3.** Mode dan risiko itu melekat pada tiket sejak DoD-nya diajukan.
 - **MODE-4.** Tiket tanpa risiko: DoD-nya sah begitu ditulis. Di `fast` tanpa
   reviewer, tes yang menentukan. Di `balanced` hasilnya direview sekali:
-  apakah tiap butir jalan; tanpa sabotage check, tes lemah tidak menolak.
+  apakah tiap butir jalan; tanpa sabotage check. Penolakan hanya bila hal
+  utama sebuah butir tidak jalan, uang, login, izin, data pribadi, atau
+  penghapusan data salah, atau yang tadinya jalan rusak. Selain itu lolos
+  dengan `TechDebt` (mempersempit REV-1).
 - **MODE-5.** Tiket tanpa reviewer yang menyentuh sensitive paths mendapat
   reviewer saat land (LIFE-T21); di `balanced`, perubahan seperti itu dinilai
   dengan aturan `safe`.

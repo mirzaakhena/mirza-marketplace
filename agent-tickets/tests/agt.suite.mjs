@@ -1098,7 +1098,7 @@ test('MODE: fast seals without reviewer, balanced reviews the result only, risk 
   assert.match(work(x.r, x.id), /REVIEW \S+: waits for its reviewer/);
   x.r.k('agent', x.id, 'reviewer', 'r1');
   const b = x.r.k('brief', x.id, '--role', 'reviewer', R).out;
-  assert.match(b, /Strictness: balanced/);
+  assert.match(b, /Strictness: balanced[\s\S]*Everything else passes with a note/);
   assert.doesNotMatch(b, /Strictness: safe|Sabotage check\*\*/);
   x = dod('fast', '--risk', 'money,login');
   assert.match(x.propose(), /PROPOSED/);
