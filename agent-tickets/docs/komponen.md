@@ -755,6 +755,15 @@ Questions: OPEN-19.
   semuanya ada di milestone terakhir. Foreman meminta analyst memecah milestone
   yang tumbuh melewati ukuran itu (§116).
 
+- **MIL-19.** Owner boleh menetapkan satu kalimat tentang apa yang harus jalan
+  lebih dulu dari awal sampai akhir (project setting `current_stage`). Analyst
+  menanyakannya pada setiap tiket yang ditulis: yang tidak dibutuhkan kalimat
+  itu lahir di `backlog` tanpa milestone dan dilaporkan sebagai `LATER` (foreman
+  menyebutnya satu baris, tanpa menawarkan milestone; pengecualian MIL-8), kecuali owner sendiri
+  memasukkannya. Prerequisite dan bug dari tiket di tahap itu ikut tahapnya
+  (MIL-18). Foreman menyebutkannya saat permintaan owner di luar tahap; hanya
+  owner yang mengubah kalimatnya.
+
 #### Milestone gate
 
 - **MIL-12.** Milestone tercapai saat semua tiketnya `done`; tiket `cancel`
@@ -1007,6 +1016,20 @@ diperiksa.
   tetap di review penuh.
 - **MODE-8.** Tiket `fast` tanpa reviewer harus punya tes untuk dijalankan
   saat diserahkan.
+- **MODE-9.** Selama backend proyek masih mock (project setting `prototype`),
+  di `fast` dan `balanced` yang dihitung risiko hanya dua: perubahan siapa
+  boleh melihat atau menerima apa, di berkas mana pun, dan aturan bisnis yang
+  memutuskan salah satu dari lima hal MODE-2. Uang, login, dan data pribadi
+  yang hanya data contoh bukan risiko. Aturan bisnis selalu mendapat satu butir
+  Done when, juga di DoD pendek. Kelemahan yang hanya ada di mock bukan alasan
+  menolak dan bukan `TechDebt`, juga untuk tiket berisiko dan yang menyentuh
+  sensitive paths. Dua alasan menolak ditambahkan ke REV-1: `visibility`
+  (perubahan itu membuat orang melihat atau melakukan yang tidak boleh ia
+  lakukan, juga bila hanya lewat mock) dan `rule-in-mock` (perubahan itu
+  menaruh atau mengubah aturan bisnis di mock, padahal proyek menaruhnya di
+  berkas sendiri). Kode backend sungguhan bukan prototype: sebelum tiket
+  backend pertama, setting ini dimatikan dan sensitive paths dilebarkan. MODE-5 tetap berlaku, jadi sensitive paths juga disempitkan
+  ke yang tetap hidup sesudah mock dibuang. Di `safe` setting ini tidak mengubah apa pun.
 
 ### 5.9 Grounds for rejection
 
@@ -1459,6 +1482,8 @@ nilai itu disebut di aturannya.
 | SET-4 | Sensitive paths | belum ditetapkan; contoh jenisnya: uang, login, hak akses, data yang tidak bisa dipulihkan | REV-17, REV-18, DOD-29 | Disebut "ditetapkan proyek", tidak disebut "project settings" |
 | SET-5 | Ambang waktu fast tests | belum ditetapkan | TEST-1 | Disebut "ambang waktu proyek", tidak disebut "project settings" |
 | SET-7 | Mode pemeriksaan (`mode`: `fast`, `balanced`, `safe`) | `safe` | MODE-1 sampai MODE-6 | Keputusan owner, 2026-12-26 |
+| SET-8 | Backend masih mock (`prototype`) | `false` | MODE-9 | Keputusan owner, 2026-12-26 |
+| SET-9 | Tahap yang sedang berjalan (`current_stage`), satu kalimat | kosong | MIL-19 | Keputusan owner, 2026-12-26 |
 | SET-6 | Model per peran (`models`; hanya alias `sonnet`, `opus`, `haiku`, `fable`) | foreman `sonnet`, worker `sonnet`, worker_escalated `opus`, reviewer `opus`, analyst `opus` | AGT-48a | Keputusan owner, token economy 2026-12-16 |
 
 ## 11. Open items

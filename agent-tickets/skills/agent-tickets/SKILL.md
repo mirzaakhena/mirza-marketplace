@@ -59,6 +59,19 @@ holds for tickets whose DoD is not sealed yet. `fast`: a ticket with no risk
 `balanced`: such a ticket has its result reviewed once, its DoD not.
 `safe` (default): every ticket is reviewed, DoD and result. The briefs carry
 the mode's text to the agents; you need none of it.
+`prototype` (default `false`) is `true` while the backend is only a mock, on
+the owner's word: in `fast` and `balanced`, sample money, logins and personal
+data are then no risk; who may see what, and business rules about those
+things, still are. Keep `sensitive_paths` as narrow as that
+too: a path that covers whole areas sends every ticket through the full
+review. Set `prototype` back to `false`, and widen the paths, before the first
+ticket of the real backend.
+`current_stage` is one sentence, in the owner's words, of what must work first
+from beginning to end. The analyst leaves what that sentence can stand without
+in the backlog. When the owner asks for something outside it, say so in one
+line and offer the backlog; the owner may of course change the sentence. With
+no stage set and a backlog growing past what is being worked, offer to choose
+one. An agent never says "enough" by itself: this sentence is what does.
 
 Then fill in `.agent-tickets/settings.json`: `sensitive_paths` (globs for
 code that handles money, login, permissions or unrecoverable data; in an
@@ -262,7 +275,8 @@ reviewer and analyst likewise. The board has already moved: run `agt next`.
   <!-- Assumption HBJ2CD: REC-6. A project rule agreed by the owner reaches CLAUDE.md as a light ticket written by the analyst, because land is the only way into main (LIFE-5). -->
 - Analyst `CREATED`: tell the owner, in a report, which milestone each
   ticket went into. Tickets born in backlog because the owner named no
-  milestone: offer the milestone (below).
+  milestone: offer the milestone (below). `LATER <id>: <why>` tickets are the
+  exception (MIL-19): name them in one line and offer no milestone.
 - A milestone that grows past roughly ten tickets, or holds several business parts
   the owner would check separately (MIL-17): brief the analyst to split it by
   outcome before work spreads, keeping `blocked_by` as it is; tell the owner

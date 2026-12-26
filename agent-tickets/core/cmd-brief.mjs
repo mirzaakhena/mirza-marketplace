@@ -80,6 +80,16 @@ function modeFor(board, s, role, stage, wt) {
   return s.quick;
 }
 
+// The part of modes/*.md that says what is a risk, printed alone after an amend.
+export const RISK_TAG = 'worker:risk';
+
+// MODE-9: the text for a project whose backend is still a mock. It follows the
+// board's mode, not the ticket's: a named risk deepens the work on what
+// outlives the mock, never on the mock itself.
+const prototypeText = (board, role, stage, vars) => (board.settings.prototype && board.settings.mode !== 'safe' ? roleText('../modes/prototype', [role, `${role}:${stage}`], vars) : '');
+// MIL-19: the current stage, for the analyst, who decides what is a ticket now.
+const stageLine = (board) => (board.settings.current_stage ? `The product's current stage: ${T.oneLine(board.settings.current_stage)}` : null);
+
 export function brief(argv) {
   const { pos, opt } = parseArgs(argv, { values: ['role', 'job'] });
   const board = B.openBoard();
@@ -105,6 +115,7 @@ export function brief(argv) {
     }
     console.log(`# agt brief — analyst — job: ${job}${t ? ` — ${t.id} "${t.title}"` : ''}`);
     console.log(`Board: ${board.dir} · project language: ${st.language}`);
+    if (stageLine(board)) console.log(stageLine(board));
     console.log('\n' + roleText('analyst', briefTags('analyst', job), { language: st.language, root: board.root }));
     if (t) console.log(ticketPart(board, t));
     if (t && job === 'reexamine') for (const c of cancelledBlockers(board, t)) console.log(`\n## Cancelled blocker — ${c.id}: the owner said "${c.words}"`);
@@ -164,7 +175,13 @@ export function brief(argv) {
   const vars = { id: t.id, language: st.language, root: board.root, wt: wt || board.root, milestone: t.fm.milestone || '<milestone>', since: since || st.main_branch };
   console.log('\n' + roleText(role, briefTags(role, stage, mode), vars));
   // MODE-6: only the text of the mode that holds for this ticket is printed.
-  const level = roleText(`../modes/${modeFor(board, s, role, stage, wt)}`, [role, `${role}:${stage}`], vars);
+  const checked = modeFor(board, s, role, stage, wt);
+  const level = roleText(`../modes/${checked}`, [role, `${role}:${stage}`], vars);
   if (level) console.log(`\n${level}`);
+  const proto = prototypeText(board, role, stage, vars);
+  if (proto) console.log(`\n${proto}`);
+  // MODE-7: an amend asks for the risk again, so its worker gets the list of risks too.
+  if (role === 'worker' && stage === 'work' && s.amendOpen && st.mode !== 'safe' && !t.fm.light && !s.full && !s.everRaised)
+    for (const m of [st.mode, ...(st.prototype ? ['prototype'] : [])]) console.log(`\n${roleText(`../modes/${m}`, [RISK_TAG], vars)}`);
   console.log(ticketPart(board, t, role));
 }

@@ -1109,6 +1109,61 @@ test('MODE: fast seals without reviewer, balanced reviews the result only, risk 
   assert.match(repo({ mode: 'ngebut' }).k('next').out, /mode must be one of fast, balanced, safe/);
 });
 
+test('MODE-9, MIL-19: a prototype narrows what is a risk, and the current stage reaches the analyst', () => {
+  const make = (settings) => {
+    const r = repo(settings);
+    const id = todo(r);
+    r.k('agent', id, 'worker', 'w1');
+    return { r, id, worker: () => r.k('brief', id, '--role', 'worker', W).out };
+  };
+  const lines = ['--done-when', '- [ ] app.txt punya baris four', '--out-of-scope', 'Tidak mengubah check.js', '--risk', 'none'];
+  // balanced: the narrower list comes after the mode's own
+  let x = make({ mode: 'balanced', prototype: true, current_stage: 'Pemilik diingatkan bot di Telegram' });
+  assert.match(x.worker(), /balanced mode: speed and care[\s\S]*still a mock/);
+  assert.doesNotMatch(x.worker(), /current stage/);
+  assert.match(x.r.k('brief', '--role', 'analyst', '--job', 'tickets', { role: 'analyst' }).out, /current stage: Pemilik diingatkan bot di Telegram[\s\S]*LATER/);
+  const review = (y, file) => {
+    y.r.k('propose', y.id, ...lines, W);
+    assert.equal(y.r.k('start', y.id).code, 0);
+    commit(path.join(y.r.dir, '.agent-tickets', 'worktrees', y.id), file, 'one\ntwo\nthree\nfour\n');
+    y.r.k('write', y.id, 'Handoff', 'Baris empat.', W);
+    y.r.k('redproof', y.id, 'penjaga dirusak, tes merah', W);
+    y.r.k('submit', y.id, '--tests', 'node --test t.test.mjs', W);
+    y.r.k('agent', y.id, 'reviewer', 'r1');
+    return y.r.k('brief', y.id, '--role', 'reviewer', R).out;
+  };
+  assert.match(review(x, 'app.txt'), /Strictness: balanced[\s\S]*A prototype: judge what stays/);
+  // the two grounds of a prototype, refused elsewhere
+  assert.match(x.r.k('verdict', x.id, 'reject', '--grounds', 'visibility,rule-in-mock', '--note', 'tamu melihat nomor orang lain', R).out, /REJECTED/);
+  const plain = make({ mode: 'balanced' });
+  review(plain, 'app.txt');
+  assert.match(plain.r.k('verdict', plain.id, 'reject', '--grounds', 'visibility', '--note', 'x', R).out, /a rejection cites the DoD \(REV-1\)(?!.*visibility)/);
+  // a change on a sensitive path is judged safe, prototype or not (MODE-5)
+  x = make({ mode: 'balanced', prototype: true, sensitive_paths: ['app.txt'] });
+  assert.match(review(x, 'app.txt'), /Strictness: safe[\s\S]*A prototype: judge what stays/);
+  // a named risk keeps the full review, still aimed at what outlives the mock
+  x = make({ mode: 'fast', prototype: true });
+  assert.match(x.r.k('propose', x.id, ...lines.slice(0, -1), 'permission', W).out, /PROPOSED/);
+  x.r.k('agent', x.id, 'reviewer', 'r1');
+  assert.match(x.r.k('brief', x.id, '--role', 'reviewer', R).out, /A prototype: how deep the DoD goes/);
+  // an amend asks the risk again, so the worker gets the list again (MODE-7)
+  x = make({ mode: 'balanced', prototype: true });
+  x.r.k('propose', x.id, ...lines, W);
+  x.r.k('start', x.id);
+  assert.doesNotMatch(x.worker(), /When is it a risk\?/);
+  assert.match(x.r.k('amend', x.id, '--words', 'tambah baris').out, /AMENDED/);
+  x.r.k('agent', x.id, 'worker', 'w1');
+  assert.match(x.worker(), /When is it a risk\?[\s\S]*still a mock/);
+  assert.doesNotMatch(x.worker(), /DOD-SEALED`\)|short DoD/);
+  // safe mode ignores it, and says so
+  x = make({ mode: 'safe', prototype: true });
+  assert.doesNotMatch(x.worker(), /still a mock/);
+  assert.match(x.r.k('next').out, /NOTE .*prototype is true and mode is safe/);
+  // unset: nothing is printed
+  x = make({ mode: 'balanced' });
+  assert.doesNotMatch(x.worker(), /still a mock/);
+});
+
 test('MODE-7/8: an amend asks the risk again, a named risk stays, and fast needs a test', () => {
   const lines = ['--done-when', '- [ ] app.txt punya baris four', '--out-of-scope', 'Tidak mengubah check.js'];
   const make = (settings) => {
@@ -2552,8 +2607,8 @@ test('AGT-22, LIFE-T6: the owner has a ticket split before work starts; one take
 });
 
 test('MODE-6: every tag in modes/*.md is one a brief selects', async () => {
-  const { briefCombos } = await import('../core/cmd-brief.mjs');
-  const selectable = new Set(briefCombos().flatMap(([role, stage]) => [role, `${role}:${stage}`]));
+  const { briefCombos, RISK_TAG } = await import('../core/cmd-brief.mjs');
+  const selectable = new Set([RISK_TAG, ...briefCombos().flatMap(([role, stage]) => [role, `${role}:${stage}`])]);
   const modes = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'modes');
   for (const f of fs.readdirSync(modes))
     for (const m of fs.readFileSync(path.join(modes, f), 'utf8').matchAll(/^@@ (.+)$/gm))

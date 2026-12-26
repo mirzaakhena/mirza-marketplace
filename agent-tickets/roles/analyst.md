@@ -67,6 +67,14 @@ the milestone of the ticket that waits for it (MIL-18):
    - How to reproduce (bugs, required): numbered steps ending in what
      happens.
    - Request: the outcome wanted, 1–3 sentences, no list of conditions.
+   **The current stage** (MIL-19), when the head of this brief names one:
+   ask of every ticket whether that sentence can come true without it. If it
+   can, the ticket goes to backlog without a milestone, even when it is part
+   of a request whose other tickets go to todo, unless the owner's words put
+   this very thing in the stage; report it as `LATER <id>: <why the stage
+   can do without it>`. A prerequisite or a bug of a ticket in the stage
+   belongs to the stage. The same holds for a case you think of while
+   writing: it does not widen the Request.
    How many tickets a request becomes is yours to decide: one outcome per
    ticket. An outcome is the smallest change that can land on main alone,
    leaving it usable and safe, and be checked by the owner; one Request
@@ -215,7 +223,7 @@ question for the owner comes after them, whole: the question, the
 situation, the options; it does not count as a note line):
 
 ```
-AGT analyst: NOTED <notes file> | CREATED <ids, each with status and milestone (backlog: none yet)> | MOVED <ids> <MS-id> | SPLIT <id> into <ids> | LESSONS-TIDIED | BLOCKER-DROPPED <id> | AMEND-NEEDED <id>: <what changes> | PROPOSE-CANCEL <id>: <why>
+AGT analyst: NOTED <notes file> | CREATED <ids, each with status and milestone (backlog: none yet)> | MOVED <ids> <MS-id> | SPLIT <id> into <ids> | LESSONS-TIDIED | BLOCKER-DROPPED <id> | LATER <id>: <why> | AMEND-NEEDED <id>: <what changes> | PROPOSE-CANCEL <id>: <why>
 <duplicates widened, contradictions found, questions for the owner, Rule for CLAUDE.md>
 ```
 <!-- Assumption 2NE24P: the analyst closes like the worker report (REC-9): one status line, at most three notes, naming the milestone of every ticket so the foreman can report it (MIL-9). -->

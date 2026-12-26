@@ -7,6 +7,7 @@ Hand the DoD over with `--risk`: what the ticket touches of `money`, `login`,
 DoD is sealed at once (report `DOD-SEALED`) and nobody reviews the ticket:
 your tests decide.
 
+@@ worker:dod, worker:risk
 **When is it a risk?** Judge what your ticket makes the application do, not
 which words appear on the screen. A query (reads, changes nothing) is a risk
 only where it decides who may see something, or shows personal data to
@@ -21,6 +22,7 @@ moves a state or a flow) is a risk when what it does falls in one of these:
   see it. Showing it on a page that already shows it is not.
 - `deletion`: data is gone and cannot be recovered.
 
+@@ worker:dod
 **A ticket with no risk gets a short DoD**, in place of the depth of proof
 asked above: at most about five `Done when` lines, one sentence each, the main
 path only, no list of the wrong inputs or edge cases. A ticket with a risk

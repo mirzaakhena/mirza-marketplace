@@ -358,6 +358,8 @@ export function submit(argv) {
 // ----- verdict (LIFE-T15, LIFE-T16, LIFE-T17, REV-1, REV-13) -----
 
 const GROUNDS = /^(done-when:\d+|out-of-scope|regression|claude-md|dod)$/;
+// MODE-9: two more, only while the backend is a mock.
+const PROTOTYPE_GROUNDS = /^(visibility|rule-in-mock)$/;
 
 export function verdict(argv) {
   const { pos, all, opt } = parseArgs(argv, { values: ['note', 'grounds'] });
@@ -374,7 +376,8 @@ export function verdict(argv) {
     if (t.status !== 'review' || t.fm.passed || s.ownerWait) die(`${t.id} waits for no verdict (${t.status}${t.fm.passed ? ', passed' : ''}${s.ownerWait ? `, owner:${s.ownerWait}` : ''})`);
     if (result === 'reject') {
       // REV-1: only the DoD is grounds for rejection.
-      if (!grounds.length || grounds.some((g) => !GROUNDS.test(g))) die('a rejection cites the DoD (REV-1): --grounds with one or more of done-when:<n>, out-of-scope, regression, claude-md (and dod, for a raised light ticket)');
+      const prototype = board.settings.prototype && board.settings.mode !== 'safe';
+      if (!grounds.length || grounds.some((g) => !GROUNDS.test(g) && !(prototype && PROTOTYPE_GROUNDS.test(g)))) die(`a rejection cites the DoD (REV-1): --grounds with one or more of done-when:<n>, out-of-scope, regression, claude-md (and dod, for a raised light ticket)${prototype ? '; visibility, rule-in-mock (a prototype, MODE-9)' : ''}`);
       const n = (T.section(t, 'Done when').match(/^\s*[-*] \[[ xX]\]/gm) || []).length;
       for (const g of grounds) if (/^done-when:/.test(g) && (Number(g.split(':')[1]) < 1 || Number(g.split(':')[1]) > n)) die(`Done when has ${n} lines; ${g} is not one of them`);
       if (grounds.includes('dod') && !s.raised) die('dod is grounds only for a ticket raised at land (its DoD was never agreed by a reviewer)');

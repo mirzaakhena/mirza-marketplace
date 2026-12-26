@@ -45,6 +45,10 @@ export const DEFAULTS = {
   language: 'Bahasa Indonesia',
   // MODE-1: how much is checked, fast to safe.
   mode: 'safe',
+  // MODE-9: the backend is still a mock; what counts as a risk is narrower.
+  prototype: false,
+  // MIL-19: what the owner wants working first, in one sentence.
+  current_stage: '',
   main_branch: 'main',
   context_window: 1000000,
   foreman_context_soft: 150000,
@@ -127,8 +131,9 @@ export function readSettings(board) {
   // Assumption SYD7AK: a fresh session after /clear already measures about 56k tokens
   // (system prompt, tools, skills), so a soft limit under 80000 keeps handing off.
   if (s.foreman_context_soft < FOREMAN_SOFT_NOTE_BELOW) notes.push(`settings.json: foreman_context_soft is ${s.foreman_context_soft}, below ${FOREMAN_SOFT_NOTE_BELOW}. A fresh session after /clear already measures about 56k tokens, so a lower soft limit makes the foreman hand off again and again until the circuit breaker stops it. The value is kept; ${FOREMAN_SOFT_NOTE_BELOW} or more is advised.`);
+  if (s.prototype && s.mode === 'safe') notes.push('settings.json: prototype is true and mode is safe: safe reviews every ticket in full, so prototype changes nothing. Choose balanced or fast with the owner, or take prototype out.');
   // MODE-5: sensitive_paths is what catches a ticket wrongly called riskless.
-  if (s.mode !== 'safe' && !s.sensitive_paths.length) notes.push(`settings.json: mode is ${s.mode} and sensitive_paths is empty: nothing checks a worker that says a ticket carries no risk. Name the code for money, login, permissions, personal data and deletion there.`);
+  if (s.mode !== 'safe' && !s.sensitive_paths.length) notes.push(`settings.json: mode is ${s.mode} and sensitive_paths is empty: nothing checks a worker that says a ticket carries no risk. ${s.prototype ? 'Name the business rules, and the contracts of roles that must not see some data, there.' : 'Name the code for money, login, permissions, personal data and deletion there.'}`);
   Object.defineProperty(s, 'notes', { value: notes, enumerable: false });
   // The viewer still shows one percentage (until it learns the roles): the worker's.
   Object.defineProperty(s, 'context_limit', { value: Math.round((s.worker_context_max * 1000) / s.context_window) / 10, enumerable: false });
