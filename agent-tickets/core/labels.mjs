@@ -1,6 +1,7 @@
 // Code labels (chapter 7): found in comments, checked for form (LBL-4),
 // duplicate ids (LBL-6), dangling references (LBL-7, LBL-14), the open owner
-// queue (LBL-17) and TechDebt Shortcut debts due at a milestone (LBL-5).
+// queue (LBL-17), TechDebt Shortcut debts due at a milestone (LBL-5), and
+// those due before release (LBL-26).
 import fs from 'node:fs';
 import path from 'node:path';
 import { gitTry, randomLabelId, ID_CHARS } from './util.mjs';
@@ -16,7 +17,7 @@ const FORMS = {
   Assumption: new RegExp(`^ (${ID}): \\S`),
   Recommendation: new RegExp(`^ (${ID}): \\S`),
   Decision: new RegExp(`^ (${ID}) \\((Gap|Assumption|Recommendation)\\): .+ => .+`),
-  TechDebt: /^ (?:Planned ([^:]+?)|Shortcut (MS-\d{12})): \S/,
+  TechDebt: /^ (?:Planned ([^:]+?)|Shortcut (MS-\d{12}|release)): \S/,
 };
 const REF = new RegExp(`\\(:(${ID})\\)`, 'g');
 const SKIP = [/(^|\/)\.git\//, /(^|\/)node_modules\//, new RegExp(`(^|/)${BOARD_DIR.replace('.', '\\.')}/`)];
@@ -46,6 +47,9 @@ export function parseLine(line, file) {
 // The label of a debt accepted as is (TNRCT4): a well-formed
 // `TechDebt Shortcut <milestone>: ... (<ticket>)` due at that milestone.
 export const namesDebt = (l, ticket, milestone) => !l.malformed && l.kind === 'TechDebt' && l.debt === 'Shortcut' && l.milestone === milestone && l.text.includes(`(${ticket})`);
+
+// LBL-26: due before release, at no milestone.
+export const isReleaseDebt = (l) => !l.malformed && l.kind === 'TechDebt' && l.milestone === 'release';
 
 export function scan(root, files = projectFiles(root)) {
   const labels = [];
@@ -89,7 +93,8 @@ export function check(root, { answered = new Map(), scanned = scan(root) } = {})
     dangling: refs.filter((r) => !byId.has(r.id)),
     queue: queue.filter((l) => !answered.has(l.id)),
     answered: queue.filter((l) => answered.has(l.id)).map((l) => ({ ...l, words: answered.get(l.id) })),
-    debts: ok.filter((l) => l.kind === 'TechDebt' && l.debt === 'Shortcut'),
+    debts: ok.filter((l) => l.kind === 'TechDebt' && l.debt === 'Shortcut' && l.milestone !== 'release'),
+    release: ok.filter(isReleaseDebt),
   };
 }
 

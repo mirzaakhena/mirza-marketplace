@@ -43,7 +43,7 @@ export const AFTER_READY_MS = 500;
 export const JOB_START_WAIT_MS = 3000;
 // Assumption GN3JED: the fixed line typed into the new session. It carries no
 // handoff content: what a fresh session needs is the skill and the command.
-export const NEW_SESSION_LINE = 'You are the foreman of this agent-tickets board, continuing after a context reset. Load the agent-tickets skill, then run `agt handoff read` and follow it.';
+export const NEW_SESSION_LINE = 'You are the foreman of this agent-tickets board, continuing after a context reset. Load the agent-tickets skill, then run `agt brief --role foreman` and `agt handoff read`, and follow both.';
 
 export const NOT_OPTED_IN = 'REFUSED agt handoff works only in a session the owner started with AGT_HANDOFF=1 (it clears the session, so it is never done by surprise). Nothing was changed. Hand the message to the owner instead.';
 
@@ -258,7 +258,7 @@ function read(board) {
   fs.renameSync(p.pending, path.join(p.done, `${id}.md`));
   rm(p.ready);
   rm(p.waiting);
-  console.log(`HANDOFF ${id} (written ${Number.isFinite(age) ? `${ageText(age)} ago` : 'at an unknown time'}${h.fm.transcript ? `; transcript: ${h.fm.transcript}` : ''}). It is acknowledged now and will not be shown again; follow it, then continue the work (agt status, agt next).\n\n${h.body.trim()}`);
+  console.log(`HANDOFF ${id} (written ${Number.isFinite(age) ? `${ageText(age)} ago` : 'at an unknown time'}${h.fm.transcript ? `; transcript: ${h.fm.transcript}` : ''}). It is acknowledged now and will not be shown again; follow it, then continue the work (agt brief --role foreman if you have not read it in this session, agt status, agt next).\n\n${h.body.trim()}`);
 }
 
 function discard(board) {

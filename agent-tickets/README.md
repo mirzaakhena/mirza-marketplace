@@ -31,6 +31,27 @@ parallel work), and commits it on the main branch. After that each land
 commits the board with its merge, and Claude runs `agt commit-board` once per
 batch for the rest. Then talk to Claude about what you want built.
 
+## How much is checked (`mode` in `settings.json`)
+
+- `safe` (default): a reviewer agrees every ticket's Definition of Done and
+  judges its result.
+- `balanced`: the worker says what the ticket risks (money, login, permission,
+  personal data, deletion). With no risk, the reviewer only looks at the
+  result; with one, the ticket goes as in `safe`.
+- `fast`: as many main paths working as possible, soon. Every ticket gets the
+  same two `Done when` lines and is ready at once; no reviewer, no question of
+  risk, `sensitive_paths` has no effect. Workers do not ask: they choose and
+  leave an `Assumption` label. Work goes in waves (a milestone each; 5 tickets
+  first, then up to 10). When a wave is in main, the analyst looks for
+  functions that mean the same (one ticket merges them), the full tests run
+  once, and one agent tries the main flows from the screen. You get a short
+  report; the next wave does not wait for you. `fast_done_when` (a list) and
+  `fast_out_of_scope` replace the built-in lines, which are Indonesian or
+  English after `language`.
+
+You may change it any time. A ticket keeps the mode its contract was sealed
+under.
+
 ## Run the foreman in tmux (`agt foreman`)
 
 The foreman's context grows as it works. Over `foreman_context_soft` (150,000
@@ -127,7 +148,9 @@ ticket, agent command and test output.
 - **Foreman** (your Claude session, skill `agent-tickets`): the only one who
   talks to you. It passes your words to the analyst, drives the board with
   `agt next`, dispatches and resumes the other agents, triggers land, and
-  brings you questions one at a time.
+  brings you questions one at a time. The skill holds only what is the same in
+  every mode; the rest it reads with `agt brief --role foreman`, for the mode
+  of the board.
 - **Analyst** (`agent-tickets:analyst`): takes notes of decisions and writes
   every ticket (Title, Background, How to reproduce for bugs, Request),
   checking duplicates and contradictions, setting order, milestone and the
@@ -136,9 +159,9 @@ ticket, agent command and test output.
   Out of scope; in the work stage builds the ticket in its own worktree,
   leaves code labels (`Assumption`, `Gap`, `TechDebt`, `Decision`) and
   hands it over with `agt submit`, which runs the tests.
-- **Reviewer** (`agent-tickets:reviewer`): one per ticket. Agrees the DoD
-  against the Request, then proves each Done when line by running things,
-  and passes or rejects citing the DoD only.
+- **Reviewer** (`agent-tickets:reviewer`): one per ticket (none in `fast`).
+  Agrees the DoD against the Request, then proves each Done when line by
+  running things, and passes or rejects citing the DoD only.
 
 Four hooks hold it together: a PreToolUse guard (`agt guard`) that tells
 `agt` which agent is calling and refuses what is not that agent's to do

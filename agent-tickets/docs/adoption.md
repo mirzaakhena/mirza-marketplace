@@ -73,7 +73,7 @@ Ringkasan per 13 Desember 2026, sesudah langkah 1–3 (§111), Viewer fase 1, da
 | `k2 learn`, audit lessons | `agt lessons`, batas jumlah, dirapikan analyst (§92) |
 | Worker report 6 baris | Satu baris + ≤3 catatan (§83) |
 | `k2 manual` | Manual checks ditinjau di milestone gate (§79) |
-| SKILL foreman, `k2 next` | SKILL agent-tickets, `agt next` |
+| SKILL foreman, `k2 next` | SKILL agent-tickets (yang sama di semua mode) dan `agt brief --role foreman` (menurut mode papan), `agt next` |
 | `k2-guard` (role prefix tanpa allow) | Awalan di setiap Bash agent seperti kerjaan2, juga bila sesi dibuka di folder tanpa papan (§115); `agt guard` juga memeriksa tulisan file di repo berpapan |
 | Hook SessionStart | `agt session-start`: baris `agt next` yang hidup (tanpa START dan OWNER), jumlah `agt questions`, ajakan `agt status`, dan satu baris `Viewer:` (viewer dijalankan di latar bila belum ada, F91) |
 | Hook SubagentStop | `agt subagent-stop`, hanya worker: worker yang berhenti padahal papan belum bergerak sejak ia diutus ditahan sekali (`stop_hook_active` lalu dilepas). Tanpa tanda `ended` di papan dan tanpa pengecualian run latar (agent-tickets tidak punya run latar); planner tidak ada |

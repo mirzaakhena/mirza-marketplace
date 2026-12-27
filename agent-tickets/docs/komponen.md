@@ -143,7 +143,7 @@ ticket log, pemeriksaan label).
 - **AGT-9.** Tiket di `todo` punya tiga sifat: semuanya berurutan; sebagian
   diputuskan berjalan paralel; dan semuanya terkelompok dalam milestone.
 - **AGT-10.** Foreman mengatur urutan lewat ketergantungan yang dicatat
-  analyst.
+  analyst. Alat menolak `blocked_by` yang melingkar.
 - **AGT-11.** Foreman membatasi jumlah pekerjaan yang berjalan bersamaan.
   Alasannya: setiap pekerjaan yang berjalan memakai agent; batasnya menjaga
   biaya dan beban review manusia.
@@ -809,14 +809,14 @@ yang diputuskan; mesin keadaannya OPEN-2.
 | LIFE-T8 | `todo`, DoD diajukan | `todo`, DoD stage | reviewer | DoD terlalu kosong atau terlalu penuh terhadap Request: dikembalikan ke worker yang sama |
 | LIFE-T9 | `todo`, DoD diajukan | owner | foreman | DoD belum disepakati setelah dua kali bolak-balik |
 | LIFE-T10 | `todo`, DoD diajukan | ready | reviewer | DoD sudah tepat: reviewer menyepakatinya, ticket contract di-seal |
-| LIFE-T11 | `todo`, DoD stage (light ticket) | ready | worker, alat | DoD sah begitu ditulis: alat memastikan Done when dan Out of scope terisi, lalu memasang seal |
+| LIFE-T11 | `todo`, DoD stage (light ticket; di mode `fast` setiap tiket, begitu masuk `todo`, MODE-2) | ready | worker, alat | DoD sah begitu ditulis: alat memastikan Done when dan Out of scope terisi, lalu memasang seal |
 | LIFE-T12 | ready | `in_progress` | foreman | Sesuai urutan dan ketergantungan, di dalam batas jumlah pekerjaan bersamaan |
 | LIFE-T13 | `in_progress` | `in_progress`, menunggu owner | worker, lalu foreman | Kasus di luar Done when yang menyangkut uang, data, atau akses: worker menulis `Gap`, foreman membawanya ke owner, tiket menunggu jawabannya |
 | LIFE-T14 | `in_progress` | `review` | worker, alat | Worker menyerahkan; alat menjalankan specific tests dan fast tests secara lengkap. Tiket yang menyentuh sensitive paths butuh red-proof lebih dulu. Alat menolak penyerahan bila ticket contract berubah tanpa catatan amend dari owner |
 | LIFE-T15 | `review` | kembali ke worker | reviewer | Penolakan dengan merujuk DoD: tiket kembali ke worker, dan mengantre di belakang pekerjaan yang sedang berjalan, tanpa menyela |
 | LIFE-T16 | `review` | owner | foreman | Setelah dua penolakan: foreman membawa tiket ke owner dengan tiga pilihan (REV-4, REV-21) |
 | LIFE-T17 | `review` | `review`, bertanda lolos | reviewer | Reviewer yang sama dengan DoD stage meloloskan hasilnya |
-| LIFE-T18 | `review` (light ticket) | `review`, bertanda lolos | alat | Tanpa reviewer: specific tests dan fast tests yang menentukan lolosnya, dan tiket langsung bertanda lolos |
+| LIFE-T18 | `review` (light ticket, tiket `fast`) | `review`, bertanda lolos | alat | Tanpa reviewer: specific tests dan fast tests yang menentukan lolosnya, dan tiket langsung bertanda lolos |
 | LIFE-T19 | `review`, bertanda lolos | `done` | foreman, alat | Land: foreman memicu, alat menggabungkan ke main sesuai urutan antrean, dengan specific tests dan fast tests pada isi gabungan yang persis akan masuk; land tiket terakhir sebuah milestone juga menunggu full tests milestone itu sebelum `done` (TEST-8, §123) |
 | LIFE-T20 | `review`, bertanda lolos | kembali ke worker yang sama | foreman | Saat land, gabungannya bentrok atau tesnya merah: foreman mengembalikan tiket ke worker yang sama |
 | LIFE-T21 | `review`, bertanda lolos (light ticket) | `review`, dengan reviewer | alat | Saat land, berkas yang benar-benar diubah melebihi batas jumlah berkas atau menyentuh sensitive paths: tiket otomatis mendapat reviewer, tetap di `review`, dan reviewer itu menilai DoD dan hasilnya sekaligus |
@@ -976,7 +976,7 @@ ukurannya, sehingga keduanya terkunci bersama.
   melebihi batas jumlah berkas atau menyentuh sensitive paths yang ditetapkan
   proyek, tiket otomatis mendapat reviewer, yang menilai DoD dan hasilnya
   sekaligus. Tiket tetap di `review`.
-- **DOD-30.** Mesin hanya bisa menambah reviewer; hanya owner yang bisa
+- **DOD-30.** Di luar mode `fast` (MODE-5), mesin hanya bisa menambah reviewer; hanya owner yang bisa
   menghapusnya dari tiket yang tidak ditandai light ticket, sebelum DoD-nya
   di-seal (`agt set light=true --words`).
 
@@ -988,8 +988,16 @@ yang aman.
 diperiksa.
 
 - **MODE-1.** Nilainya `fast`, `balanced`, atau `safe` (bawaan). Ganti kapan
-  saja; berlaku untuk tiket yang DoD-nya belum di-seal.
-- **MODE-2.** Di `fast` dan `balanced`, worker menyebut saat mengajukan DoD
+  saja; berlaku untuk tiket yang DoD-nya belum di-seal. `fast` mengejar
+  sebanyak mungkin alur utama jalan secepat mungkin, dan bekerja dalam
+  gelombang (MODE-10 sampai MODE-14).
+- **MODE-2.** Di `fast` tidak ada DoD stage dan tidak ada pertanyaan risiko:
+  setiap tiket mendapat dua butir Done when yang sama (alur utamanya jalan dan
+  satu tesnya hijau; pemeriksaan proyek lolos) dan Out of scope yang tetap,
+  ditulis alat, dan di-seal begitu masuk `todo`. Bunyinya bisa diganti proyek
+  (SET-10). Tiket di `todo` yang belum di-seal (dari mode lain, atau karena
+  amend) di-seal foreman dengan `agt propose`.
+  Di `balanced`, worker menyebut saat mengajukan DoD
   apa yang disentuh tiket: uang, login, izin, data pribadi, penghapusan data
   yang tidak bisa dikembalikan, atau tidak satu pun. Yang menyentuh salah
   satunya diperlakukan seperti `safe`.
@@ -998,26 +1006,64 @@ diperiksa.
   itu. Menampilkan angka atau data yang sudah tampil bukan risiko. Jawabannya
   dicatat di ticket log.
 - **MODE-3.** Mode dan risiko itu melekat pada tiket sejak DoD-nya diajukan.
-- **MODE-4.** Tiket tanpa risiko: DoD-nya sah begitu ditulis. Di `fast` tanpa
-  reviewer, tes yang menentukan. Di `balanced` hasilnya direview sekali:
+  Pergantian mode tidak mengubahnya: tiket yang di-seal di `balanced` tetap
+  direview di papan `fast`, tiket `fast` tetap tanpa reviewer di papan lain,
+  dan milestone yang seluruhnya dikerjakan di mode lain tetap punya gate.
+  Tiket selesai dengan cara ia dimulai: tiket yang di-seal di `fast` dan baru
+  land sesudah papan pindah ke mode lain tidak dinaikkan karena sensitive
+  paths (disetujui owner).
+  Sebaliknya, milestone yang sudah ada saat papan pindah ke `fast` menjadi
+  gelombang apa adanya, berapa pun tiketnya, begitu satu tiketnya di-seal di
+  sana.
+- **MODE-4.** Di `fast` tidak ada reviewer per tiket; tes yang menentukan, dan
+  uang, login, izin, data pribadi, dan penghapusan tidak diperlakukan khusus.
+  Di `balanced`, tiket tanpa risiko: DoD-nya sah begitu ditulis, dan
+  hasilnya direview sekali:
   apakah tiap butir jalan; tanpa sabotage check. Penolakan hanya bila hal
   utama sebuah butir tidak jalan, uang, login, izin, data pribadi, atau
   penghapusan data salah, atau yang tadinya jalan rusak. Selain itu lolos
   dengan `TechDebt` (mempersempit REV-1).
-  Di kedua mode itu DoD-nya pendek, menggantikan depth of proof (DOD-15):
+  DoD tiket tanpa risiko itu pendek, menggantikan depth of proof (DOD-15):
   paling banyak sekitar lima butir, satu kalimat per butir, jalur utama saja,
   tanpa daftar kasus salah. Tiket berisiko tetap rinci.
 - **MODE-5.** Tiket tanpa reviewer yang menyentuh sensitive paths mendapat
   reviewer saat land (LIFE-T21); di `balanced`, perubahan seperti itu dinilai
-  dengan aturan `safe`.
-- **MODE-6.** Brief hanya memuat teks mode yang berlaku untuk tiket itu.
+  dengan aturan `safe`. Tiket `fast` dikecualikan: sensitive paths tidak
+  berlaku baginya (tanpa red-proof, tidak pernah dinaikkan saat land), dan
+  light ticket pun tidak dinaikkan karena jumlah berkas.
+- **MODE-6.** Setiap agent hanya membaca teks mode yang berlaku baginya, juga
+  foreman. Worker dan reviewer mengikuti mode tiketnya, analyst dan foreman
+  mode papannya. Skill hanya memuat yang berlaku di semua mode (menyiapkan
+  papan, memilih mode); selebihnya datang dari `agt brief --role foreman`, yang
+  dibaca saat sesi mulai, sesudah ringkasan atau handoff, dan saat mode
+  berganti. `agt next` mengingatkannya: `MODE-CHANGED` bila mode berbeda dari
+  brief terakhir, dan di papan `fast` juga `BRIEF` bila sesi itu belum
+  membacanya. Di papan `fast`, bagian untuk tiket atau milestone dari mode
+  lain hanya dicetak selama masih ada. Yang tidak ada di `fast` (reviewer,
+  pemecahan tiket, prerequisite, pertanyaan pada tiket) ditolak dengan
+  kata-kata mode itu sendiri.
 - **MODE-7.** Amend menghapus jawaban "tanpa risiko": DoD diajukan lagi dan
   risikonya dijawab ulang. Tiket yang pernah diajukan untuk review penuh
-  tetap di review penuh.
-- **MODE-8.** Tiket `fast` tanpa reviewer harus punya tes untuk dijalankan
-  saat diserahkan.
+  tetap di review penuh, juga bila mode papan menjadi `fast`. Tiket `fast`
+  yang di-amend di-seal lagi saat diserahkan, atau oleh foreman bila di
+  `todo` (MODE-2).
+- **MODE-8.** Worker tiket `fast` mengerjakan alur utama dan satu tesnya, lalu
+  berhenti; harus ada tes untuk dijalankan saat diserahkan. Ia tidak pernah
+  bertanya: yang belum diputuskan bisnis, termasuk uang, data, dan akses,
+  menjadi satu baris `Assumption` (menggantikan DOD-18). Yang belum ada dibuat
+  secukupnya di tiket itu (menggantikan DOD-19). Saat land bentrok, maksud
+  kedua sisi dipertahankan; bila main sudah punya yang maknanya sama, itu yang
+  dipakai. `TechDebt` tidak dikerjakan kecuali Request memintanya. Kegagalan
+  yang sama tiga kali, atau enam penyerahan gagal berturut-turut apa pun
+  sebabnya: berhenti dan melapor `NOT-DONE`. Tiket yang tiga kali
+  merah di land, atau enam kali dikembalikan land (merah atau bentrok), sejak
+  keputusan owner terakhir juga berhenti (`STUCK`); bentrok saja bukan
+  kesalahan tiket itu, jadi batasnya lebih longgar. Dari tiket yang bentrok di berkas yang sama, yang lebih
+  dulu dikembalikan land lebih dulu; yang lain ditahan (`HELD`) sampai ia
+  masuk main atau berhenti. Aplikasi dijalankan dengan data sendiri, bukan
+  data bersama.
 - **MODE-9.** Selama backend proyek masih mock (project setting `prototype`),
-  di `fast` dan `balanced` yang dihitung risiko hanya dua: perubahan siapa
+  di `balanced` yang dihitung risiko hanya dua: perubahan siapa
   boleh melihat atau menerima apa, di berkas mana pun, dan aturan bisnis yang
   memutuskan salah satu dari lima hal MODE-2. Uang, login, dan data pribadi
   yang hanya data contoh bukan risiko. Aturan bisnis selalu mendapat satu butir
@@ -1029,7 +1075,44 @@ diperiksa.
   menaruh atau mengubah aturan bisnis di mock, padahal proyek menaruhnya di
   berkas sendiri). Kode backend sungguhan bukan prototype: sebelum tiket
   backend pertama, setting ini dimatikan dan sensitive paths dilebarkan. MODE-5 tetap berlaku, jadi sensitive paths juga disempitkan
-  ke yang tetap hidup sesudah mock dibuang. Di `safe` setting ini tidak mengubah apa pun.
+  ke yang tetap hidup sesudah mock dibuang. Di `safe` dan `fast` setting ini tidak mengubah apa pun.
+
+**Gelombang** (hanya di `fast`)
+
+- **MODE-10.** Gelombang adalah milestone yang tiketnya dikerjakan berdampingan
+  lalu ditutup satu kali. Satu tiket satu worker baru (AGT-40 sampai AGT-43
+  tidak berlaku); worker yang sama hanya dilanjutkan untuk tiketnya sendiri.
+  Hanya gelombang tertua yang belum ditutup yang dimulai tiketnya, beserta
+  tiket yang ditunggunya.
+- **MODE-11.** Isi gelombang dipilih analyst, bukan owner (pengecualian MIL-8):
+  paling banyak 5 tiket di gelombang pertama papan, lalu paling banyak 10,
+  tersebar ke bagian yang berbeda; tiket yang akan mengubah berkas atau aturan
+  bisnis yang sama masuk gelombang berbeda selama tiket lain bisa mengisi.
+  `agt next` memintanya (`NEXT-WAVE`) selama
+  gelombang berikutnya belum dimulai dan `backlog` berisi; analyst menutupnya
+  dengan `agt milestone wave <MS> planned`. Pilihan itu berlaku selama salah
+  satu tiket yang dipilihnya masih ada di gelombang.
+- **MODE-12.** Sesudah semua tiketnya di main dan tidak ada worker yang
+  bekerja, berurutan: (a) analyst menyisir fungsi yang maknanya sama
+  (`SWEEP`). Ada: satu tiket penggabungan di gelombang itu, untuk worker baru;
+  yang mirip tetapi aturannya berbeda tetap terpisah. Tidak ada: dicatat,
+  tanpa tiket dan tanpa commit. Pilihan bisnis tanpa label yang ditemukan
+  analyst dilaporkan sebagai asumsi, bukan pertanyaan. (b) Full tests sekali (menggantikan waktu di
+  TEST-8). (c) Satu agent mencoba alur utama gelombang dari layar (`TRY`).
+  Yang rusak, juga error full tests, menjadi tiket bug di gelombang
+  berikutnya (pengecualian MIL-10 dan TEST-11).
+- **MODE-13.** Tiket yang berakhir `NOT-DONE` dicatat foreman dengan
+  `agt stop --stopped` (LIFE-T26), tanpa worker pengganti (pengecualian
+  AGT-44). Tiket yang menunggu owner, dan yang menunggu tiket seperti itu atau
+  tiket di `backlog`, tidak menahan tiket lain, gelombangnya, atau gelombang
+  berikutnya. Owner boleh menghidupkannya lagi kapan saja; bila gelombangnya
+  sudah ditutup, tiket itu, dan yang menunggunya, masuk gelombang
+  berikutnya supaya ikut disisir, dites, dicoba, dan dilaporkan. Gelombang yang
+  tidak satu pun tiketnya masuk main langsung dilaporkan.
+- **MODE-14.** Penutupnya laporan singkat ke owner: yang jalan, yang gagal,
+  jumlah utang rilis dan yang baru (LBL-26), dan daftar `Assumption` (`REPORT`, `agt milestone wave <MS> closed`). Laporan itu
+  tidak menahan apa pun: tidak ada milestone gate di `fast` (MIL-12 sampai
+  MIL-16 tidak berlaku), dan full tests tidak ditawarkan (TEST-9).
 
 ### 5.9 Grounds for rejection
 
@@ -1221,6 +1304,12 @@ dicari dan dihitung.
   `TechDebt Planned <lapis>: <alasan>`, `TechDebt Shortcut <milestone>: <alasan>`.
 - **LBL-5.** Pada `TechDebt Shortcut`, milestone adalah tenggatnya, misalnya
   `TechDebt Shortcut MS-261203212101: <alasan>`.
+- **LBL-26.** `TechDebt Shortcut release: <alasan>` adalah utang yang harus lunas
+  sebelum rilis. `release` kata tetap, diterima di semua mode. Ia tidak
+  bertenggat di milestone mana pun; `agt labels` mendaftarnya terpisah
+  (`RELEASE-DEBT`), dan laporan gelombang menyebut jumlahnya dan yang baru. Di
+  mode `fast` worker memakainya untuk masalah di luar tiketnya dan untuk utang
+  uang atau login; `Planned` tetap berarti bagian yang belum dibangun.
 - **LBL-6.** Id terdiri dari 6 karakter acak, dibuat alat, unik di seluruh
   kode.
 - **LBL-7.** Label lain merujuk sebuah id dengan `(:<id>)`.
@@ -1325,7 +1414,7 @@ tertulis di dua tempat, dan berkas lessons tetap kecil sehingga dibaca utuh.
 | Tahap | Status |
 |---|---|
 | DoD stage | DoD diajukan, ada pertanyaan, berhenti karena prerequisite, atau minta dipecah |
-| Work stage | Diserahkan, atau berhenti karena `Gap` uang, data, atau akses |
+| Work stage | Diserahkan, atau berhenti karena `Gap` uang, data, atau akses; tiket `fast`: diserahkan atau `NOT-DONE` (MODE-8) |
 | Tahap mana pun, saat board dijeda | Berhenti karena jeda (`PAUSED`), dengan tempat ia berhenti (AGT-56) |
 
 - **REC-11.** Worker report memberi tahu foreman langkah berikutnya.
@@ -1481,9 +1570,10 @@ nilai itu disebut di aturannya.
 | SET-3 | Bahasa proyek (isi tiket, ticket record, code labels) | belum ditetapkan | OWN-17 | "ditetapkan sebagai project settings" |
 | SET-4 | Sensitive paths | belum ditetapkan; contoh jenisnya: uang, login, hak akses, data yang tidak bisa dipulihkan | REV-17, REV-18, DOD-29 | Disebut "ditetapkan proyek", tidak disebut "project settings" |
 | SET-5 | Ambang waktu fast tests | belum ditetapkan | TEST-1 | Disebut "ambang waktu proyek", tidak disebut "project settings" |
-| SET-7 | Mode pemeriksaan (`mode`: `fast`, `balanced`, `safe`) | `safe` | MODE-1 sampai MODE-6 | Keputusan owner, 2026-12-26 |
+| SET-7 | Mode pemeriksaan (`mode`: `fast`, `balanced`, `safe`) | `safe` | MODE-1 sampai MODE-14 | Keputusan owner, 2026-12-26; `fast` dirancang ulang 2026-12-27 |
 | SET-8 | Backend masih mock (`prototype`) | `false` | MODE-9 | Keputusan owner, 2026-12-26 |
 | SET-9 | Tahap yang sedang berjalan (`current_stage`), satu kalimat | kosong | MIL-19 | Keputusan owner, 2026-12-26 |
+| SET-10 | Butir tetap tiket `fast` (`fast_done_when`, daftar; `fast_out_of_scope`) | bawaan alat: Bahasa Indonesia bila `language` itu, selain itu Inggris; tidak ditulis `agt init` | MODE-2 | Kedua butirnya keputusan owner, 2026-12-27; setting ini dan bunyi Out of scope pilihan pembangun, belum ditinjau owner |
 | SET-6 | Model per peran (`models`; hanya alias `sonnet`, `opus`, `haiku`, `fable`) | foreman `sonnet`, worker `sonnet`, worker_escalated `opus`, reviewer `opus`, analyst `opus` | AGT-48a | Keputusan owner, token economy 2026-12-16 |
 
 ## 11. Open items

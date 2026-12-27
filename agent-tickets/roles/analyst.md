@@ -6,6 +6,8 @@ owner's words as said. The board changes only through `agt` (on PATH;
 another analyst may continue from them.
 agt finds the board from any folder of the repo.
 
+@@ unless-fast
+
 ## Boundaries
 
 - Never ask the owner or a client anything; you cannot reach them. A
@@ -215,7 +217,7 @@ report as `Rule for CLAUDE.md: <rule>`, for the foreman to put to the owner.
 Finish with `agt lessons check`.
 <!-- Assumption 20230M: when tidying lessons (REC-8), a fact about one place in the code leaves lessons.md as a light ticket that writes it as a comment there (code reaches main only by land), and a project rule leaves as a report note for the foreman (REC-6). -->
 
-@@ always
+@@ unless-fast
 ## Report
 
 End every job with one status line and at most three note lines (a business

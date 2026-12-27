@@ -17,7 +17,7 @@ export function stateOf(board, t, log = B.readLog(board, t.id)) {
     dodReturns: 0, proposed: false, rejections: 0, owner: null, stop: null,
     seal: null, sealAt: -1, amendAt: -1, raised: false, everRaised: false, removed: false, quick: null, full: false,
     passedAt: null, judged: null, submitted: null, redproofAt: -1, startAt: -1,
-    specific: null, accepted: null, landBack: null, afterLandBack: false, backKind: null, backSince: null, fails: [], rounds: 0, lastReject: null,
+    specific: null, accepted: null, landBack: null, afterLandBack: false, backKind: null, backSince: null, backFiles: [], backAt: '', landBacks: 0, landReds: 0, fails: [], rounds: 0, lastReject: null,
     timeouts: 0, stopped: null,
   };
   log.forEach((e, i) => {
@@ -57,13 +57,13 @@ export function stateOf(board, t, log = B.readLog(board, t.id)) {
         break;
       case 'amend':
         // MODE-7: the amended contract is weighed again at the next propose.
-        Object.assign(s, { quick: null, amendAt: i, need: i, owner: null, passedAt: null, dodReturns: 0, proposed: false, rejections: 0, afterLandBack: false, accepted: null, timeouts: 0, stopped: null });
+        Object.assign(s, { quick: null, amendAt: i, need: i, owner: null, passedAt: null, dodReturns: 0, proposed: false, rejections: 0, afterLandBack: false, accepted: null, timeouts: 0, stopped: null, landBacks: 0, landReds: 0 });
         // A landed ticket reopened starts its review rounds again.
         if (e.from === 'done') Object.assign(s, { rounds: 0, judged: null, lastReject: null });
         break;
       case 'owner':
         // TEST-15: the timeout count restarts after any decision of the owner.
-        Object.assign(s, { owner: null, need: i, timeouts: 0, stopped: null });
+        Object.assign(s, { owner: null, need: i, timeouts: 0, stopped: null, landBacks: 0, landReds: 0 });
         if (e.choice === 'retry') s.dodReturns = 0;
         if (e.on === 'stopped') {
           // LIFE-T26, TEST-15: a stopped ticket goes on where it stood;
@@ -146,6 +146,10 @@ export function stateOf(board, t, log = B.readLog(board, t.id)) {
       case 'land-back':
         // Why land sent it back (conflict, red, changed, changed-after-accept;
         // older logs: from the conflict mark) and the commit it had passed at.
+        // MODE-8: red or in conflict at land, since the owner last decided.
+        if (e.kind === 'red' || e.kind === 'conflict') s.landBacks++;
+        if (e.kind === 'red') s.landReds++;
+        Object.assign(s, { backFiles: e.kind === 'conflict' ? e.files || [] : [], backAt: e.t });
         Object.assign(s, { need: i, passedAt: null, landBack: e, afterLandBack: true, backKind: e.kind || (e.conflict ? 'conflict' : /changed/.test(e.why || '') ? 'changed' : 'red'), backSince: e.since || s.judged });
         break;
     }
@@ -159,6 +163,19 @@ export function stateOf(board, t, log = B.readLog(board, t.id)) {
   s.failedSubmits = s.fails.length;
   s.sameFailure = s.fails.length >= 2 && !!s.fails.at(-1) && s.fails.at(-1) === s.fails.at(-2);
   s.stuck = s.fails.length >= 3 || s.sameFailure;
+  // MODE-3: a ticket is fast from its fast seal on, or, while it has none, on
+  // a fast board, unless it was proposed for full review under another mode.
+  s.fast = s.quick === 'fast' || (board.settings?.mode === 'fast' && !s.full && !s.everRaised && (!s.seal || s.amendAt > s.sealAt));
+  // MODE-8: a stop from another mode's DoD stage means nothing to a fast ticket.
+  if (s.fast) s.stop = null;
+  // MODE-8: where a fast ticket stops: the same failure three times in a row,
+  // six failed hand-overs in a row whatever failed, red at land three
+  // times, or sent back by land six times (a conflict alone is no fault: others landed first).
+  if (s.fast) {
+    s.stuckWhy = s.fails.length >= 3 && new Set(s.fails.slice(-3)).size === 1 ? 'the same failure three times'
+      : s.fails.length >= 6 ? 'six failed hand-overs in a row' : s.landReds >= 3 ? 'red at land three times' : s.landBacks >= 6 ? 'sent back by land six times' : null;
+    s.stuck = !!s.stuckWhy;
+  }
   s.openQuestions = T.questions(t).filter((q) => q.status === 'open');
   s.ownerWait = s.owner || (s.openQuestions.length ? 'question' : null);
   s.reviewed = reviewed(t, s);
@@ -182,7 +199,7 @@ export function stateOf(board, t, log = B.readLog(board, t.id)) {
 
 // DOD-26..30: a light ticket has no reviewer unless the tool raised it at
 // land; only the owner removes a reviewer.
-export const reviewed = (t, s) => (s.removed ? false : t.fm.light || s.quick === 'fast' ? s.everRaised : true);
+export const reviewed = (t, s) => (s.removed ? false : t.fm.light || s.fast ? s.everRaised : true);
 
 // What failed in a submit run, to tell the same failure from another; null
 // when no failing test is named (two such failures are not known the same).
@@ -292,6 +309,10 @@ export function phase(t, s) {
   return t.status;
 }
 
+// The same for agt's own output: a fast ticket not sealed yet is in no DoD
+// stage (MODE-2); the viewer keeps phase()'s words.
+export const phaseWord = (t, s) => (s.fast && phase(t, s) === 'dod-stage' ? 'unsealed' : phase(t, s));
+
 // The review stage of a ticket whose next actor is its reviewer, the same
 // for agt next (REVIEW lines) and agt brief (the reviewer's blocks).
 // since: the commit the stage judges from (land-back, changed-after-*), or
@@ -327,6 +348,7 @@ export function workMode(board, t, s) {
   const changed = e?.event === 'land-back' && /^changed/.test(s.backKind);
   if (changed) why = s.backKind === 'changed-after-accept' ? 'land sent it back: after the owner\'s accept its branch changed more than label lines' : 'land sent it back: its branch changed after it passed';
   if (e?.event === 'dod-verdict' && e.result === 'return') why = 'amended DoD returned';
+  if (s.fast && e?.event === 'propose') why = 'amended by the owner, sealed again';
   if (s.amendOpen && s.dodReviewed) why += ': revise the DoD and propose it (agt propose); its reviewer agrees it before the work goes on';
   return { mode: changed ? 'changed' : mode, why: why.trim() };
 }

@@ -7,8 +7,9 @@ import * as T from './ticket.mjs';
 import * as L from './labels.mjs';
 import { stateOf, blockers, active, landQueue, debtOwed } from './state.mjs';
 import { ownTicket } from './roles.mjs';
-import { review, seal, needReviewer, recordStop } from './cmd-dod.mjs';
+import { review, seal, sealFast, needReviewer, recordStop } from './cmd-dod.mjs';
 import { sinceGreen, fastNearing } from './cmd-board.mjs';
+import { isWave, labelsIn } from './wave.mjs';
 import { runCommand, failureText, failingTests, rerunCommand, testEnv, limitMs, landFullRun } from './testrun.mjs';
 import { die, git, gitTry, run, parseArgs, tail, globHit, shellQuote } from './util.mjs';
 
@@ -90,7 +91,7 @@ export function start(argv) {
   const main = board.settings.main_branch;
   B.withLock(board, 'board', () => {
     const t = B.get(board, pos[0]);
-    if (t.status !== 'todo' || !t.fm.ready) die(`${t.id} is ${t.status === 'todo' ? 'not ready: its DoD is not agreed yet' : `in ${t.status}`}; only a ready ticket starts (LIFE-T12)`);
+    if (t.status !== 'todo' || !t.fm.ready) die(`${t.id} is ${t.status === 'todo' ? (stateOf(board, t).fast ? `not sealed yet: agt propose ${t.id}` : 'not ready: its DoD is not agreed yet') : `in ${t.status}`}; only a ready ticket starts (LIFE-T12)`);
     if (stateOf(board, t).ownerWait) die(`${t.id} waits for the owner (agt questions)`);
     const waits = blockers(board, t);
     if (waits.length) die(`${t.id} waits for ${waits.join(', ')} to land first (blocked_by, AGT-10)`);
@@ -106,9 +107,10 @@ export function start(argv) {
       if (!exists) gitTry(board.root, 'branch', '-D', branch);
       die(`${failed}. The worktree was removed; ${t.id} stays ready in todo.`);
     }
+    const moved = B.intoNextWave(board, t);
     B.save(board, t, 'in_progress');
     B.log(board, t.id, 'start', { branch, base: git(board.root, 'rev-parse', '--short', main) });
-    say(`STARTED ${t.id}`, `WORKTREE ${wt}`, `BRANCH ${branch}`);
+    say(`STARTED ${t.id}`, `WORKTREE ${wt}`, `BRANCH ${branch}`, moved);
   });
 }
 
@@ -229,6 +231,7 @@ export function redproof(argv) {
   B.withLock(board, 'board', () => {
     const t = B.get(board, pos[0]);
     ownTicket(board, t);
+    if (stateOf(board, t).fast) die(`${t.id} is a fast ticket and needs none: agt submit ${t.id} (MODE-5)`);
     if (t.status !== 'in_progress') die(`${t.id} is in ${t.status}; red-proof is given before submit`);
     B.log(board, t.id, 'redproof', { text });
     say(`REDPROOF ${t.id} recorded`);
@@ -293,7 +296,7 @@ export function submit(argv) {
   ownTicket(board, t);
   let s = stateOf(board, t);
   if (t.status !== 'in_progress') die(`${t.id} is in ${t.status}; submit hands over a ticket in in_progress`);
-  if (s.ownerWait) die(`${t.id} waits for the owner (${s.ownerWait}); it is handed over after the answer (DOD-18)`);
+  if (s.ownerWait) die(`${t.id} waits for the owner (${s.ownerWait}); it is handed over after the answer${s.fast ? '' : ' (DOD-18)'}`);
   const wt = B.worktreeOf(board, t.id) || die(`${t.id} has no worktree`);
   const d = dirt(wt);
   if (d) die(`the worktree holds uncommitted or untracked files; commit them on the branch, or add run output to .gitignore:\n${tail(d, 12)}`);
@@ -312,35 +315,37 @@ export function submit(argv) {
   // used again at later submits and at land.
   const specific = opt.tests || s.specific || die('name the specific tests of this ticket: --tests "<command>" (or --tests none) (TEST-1)');
   if (opt.tests && opt.tests !== s.specific) B.log(board, t.id, 'tests', { command: opt.tests });
-  // REV-18, REV-20: the change itself decides whether red-proof is due.
+  // REV-18, REV-20: the change itself decides whether red-proof is due; never
+  // on a fast ticket (MODE-5).
   const files = changedFiles(board, head);
   const hot = sensitive(board, files);
-  if (hot.length && s.redproofAt < s.startAt) die(`${t.id} touches sensitive paths (${hot.slice(0, 5).join(', ')}): prove each guard can go red first, then agt redproof ${t.id} "<guards broken, tests red>" (REV-18)`);
+  if (hot.length && !s.fast && s.redproofAt < s.startAt) die(`${t.id} touches sensitive paths (${hot.slice(0, 5).join(', ')}): prove each guard can go red first, then agt redproof ${t.id} "<guards broken, tests red>" (REV-18)`);
   const parts = partsOf(board, specific);
   // MODE-8: with no reviewer the tests decide, so there is a test to run.
-  if (!parts.length && s.quick === 'fast' && !s.reviewed) die(`${t.id} has no reviewer (fast mode), so its tests decide: name one with --tests "<command>" (MODE-8)`);
+  if (!parts.length && s.fast) die(`${t.id} names no test, and its test decides: name one with --tests "<command>" (MODE-8)`);
   const results = parts.length ? runParts(board, t, wt, parts, 'submit') : [];
   const fp = fingerprint(wt);
   logRun(board, t, 'submit', true, results, fp);
   const out = report(board, results);
   if (results.some((r) => r.exit !== 0)) {
     const late = noteTimeouts(board, t, results, 'submit');
-    say(...out, `NOT SUBMITTED ${t.id}: ${late.length ? 'nothing was handed over' : `fix, commit, and submit again; rerun only the failing tests meanwhile (agt test ${t.id} --failed)`}`, ...late);
+    say(...out, `NOT SUBMITTED ${t.id}: ${late.length ? 'nothing was handed over' : `fix, commit, and submit again; rerun only the failing tests meanwhile (agt test ${t.id} --failed)`}`, ...late,
+      late.length ? null : fastStuck(board, t));
     process.exitCode = 1;
     return;
   }
   B.withLock(board, 'board', () => {
     t = B.get(board, t.id);
     s = stateOf(board, t);
-    if (s.amendOpen) seal(board, t, 'amend');
+    if (s.amendOpen) s.fast ? sealFast(board, t) : seal(board, t, 'amend');
     delete t.sections['Pause note']; // the job it spoke of is handed over (AGT-56)
     if (!s.reviewed) {
       // LIFE-T18, DOD-28: without a reviewer the tests decide, and the ticket is passed at once.
       t.fm.passed = true;
-      review(t, `Passed on its tests, no reviewer${s.quick ? ` (${s.quick} mode)` : ''}, at ${head.slice(0, 7)}`, results.map((r) => `${r.kind}: \`${r.command}\` green`));
+      review(t, `Passed on its tests${s.fast ? ' (fast mode)' : `, no reviewer${s.quick ? ` (${s.quick} mode)` : ''}`}, at ${head.slice(0, 7)}`, results.map((r) => `${r.kind}: \`${r.command}\` green`));
       B.save(board, t, 'review');
       B.log(board, t.id, 'submit', { commit: head, files: files.length, passed: true });
-      return say(...out, `SUBMITTED ${t.id} at ${head.slice(0, 7)}`, `PASSED ${t.id}: no reviewer, its tests decide (DOD-28); the foreman lands it`);
+      return say(...out, `SUBMITTED ${t.id} at ${head.slice(0, 7)}`, s.fast ? `PASSED ${t.id}: its tests are green; the foreman lands it` : `PASSED ${t.id}: no reviewer, its tests decide (DOD-28); the foreman lands it`);
     }
     if (!s.amendOpen && s.afterLandBack && s.backKind === 'conflict' && docsOnlyMerge(board, wt, s, head)) {
       t.fm.passed = true;
@@ -353,6 +358,12 @@ export function submit(argv) {
     B.log(board, t.id, 'submit', { commit: head, files: files.length });
     say(...out, `SUBMITTED ${t.id} at ${head.slice(0, 7)}`, 'Commit nothing more on the branch: what is not handed over is never passed (REV-22)', `REVIEW ${t.id}: waits for its reviewer${hot.length ? ` (sensitive paths: sabotage check, REV-19)` : ''}`);
   });
+}
+
+// MODE-8: said to the worker itself, the moment it is true.
+function fastStuck(board, t) {
+  const s = stateOf(board, t);
+  return s.fast && s.stuck ? `${s.stuckWhy === 'the same failure three times' ? 'SAME FAILURE THREE TIMES' : 'SIX FAILED HAND-OVERS'} on ${t.id}: stop here. Commit what you have, report NOT-DONE with what fails, and end (MODE-8)` : null;
 }
 
 // ----- verdict (LIFE-T15, LIFE-T16, LIFE-T17, REV-1, REV-13) -----
@@ -487,8 +498,8 @@ export function land(argv) {
     const files = changedFiles(board, tip);
     const hot = sensitive(board, files);
     // MODE-5: without a reviewer, sensitive paths raise any ticket; the number
-    // of files raises a light one only.
-    if (!s.reviewed && !s.everRaised && !s.removed && (hot.length || (t.fm.light && files.length > board.settings.light_max_files))) {
+    // of files raises a light one only. Nothing raises a fast ticket.
+    if (!s.reviewed && !s.fast && !s.everRaised && !s.removed && (hot.length || (t.fm.light && files.length > board.settings.light_max_files))) {
       const why = hot.length ? `it touches sensitive paths (${hot.slice(0, 3).join(', ')})` : `it changes ${files.length} files, over light_max_files ${board.settings.light_max_files}`;
       B.withLock(board, 'board', () => {
         const fresh = B.get(board, t.id);
@@ -552,12 +563,15 @@ export function land(argv) {
       // says FULLTESTS as when no run happened.
       const ms = B.milestones(board).find((x) => x.id === t.fm.milestone);
       const completes = ms && ms.tickets.every((x) => x.id === t.id || x.status === 'done');
-      if (completes && board.settings.full_test_command) {
+      // MODE-12: a wave runs them once, after its sweep.
+      if (completes && board.settings.full_test_command && !isWave(board, ms)) {
         full = runCommand(board, { cmd: board.settings.full_test_command, cwd: tmp, name: landFullRun(t.id), meta: { milestone: ms.id, kind: 'fulltest', landing: t.id } });
       }
     } finally {
       removeWorktree(board, tmp);
     }
+    // MODE-14: a wave's report names the assumptions and release debts its tickets brought in.
+    const added = board.settings.mode === 'fast' ? labelsIn(board, `${main}...${tip}`) : { assumptions: [], debts: [] };
     // AQ1K08: the merge into main and its commit run under the board lock,
     // so no board commit runs in the main tree meanwhile.
     let before;
@@ -577,7 +591,7 @@ export function land(argv) {
         const fresh = B.get(board, t.id);
         B.save(board, fresh, 'done');
         B.log(board, t.id, 'land', { files, ...(full ? { fulltests: { exit: full.timedOut ? 'timeout' : full.exit, seconds: full.seconds } } : {}) });
-        B.boardLog(board, 'land', { id: t.id, milestone: fresh.fm.milestone, files });
+        B.boardLog(board, 'land', { id: t.id, milestone: fresh.fm.milestone, files, ...(added.assumptions.length ? { assumptions: added.assumptions } : {}), ...(added.debts.length ? { debts: added.debts } : {}) });
         git(board.root, 'add', '-A', '--', B.BOARD_DIR);
         const c = gitTry(board.root, 'commit', '-q', '-m', `agt land ${t.id}: ${t.title}`);
         if (c.code !== 0) throw new Error(c.err || c.out);
@@ -598,16 +612,12 @@ export function land(argv) {
     gitTry(board.root, 'branch', '-D', branch);
     const out = [`LANDED ${t.id} at ${hash} (${files.length} files${ran ? `; ${ran}` : ''})`];
     // LBL-23, AGT-F11: business assumptions that entered main are reported.
-    let file = '';
-    for (const line of gitTry(board.root, 'diff', '--unified=0', before, 'HEAD', '--', '.', EXCLUDE_BOARD).out.split('\n')) {
-      if (line.startsWith('+++ ')) file = line.slice(6);
-      else if (line.startsWith('+') && !line.startsWith('+++')) {
-        const l = L.parseLine(line.slice(1), file);
-        if (l?.kind === 'Assumption') out.push(`ASSUMPTION ${l.id} ${file}: ${l.text} — report it to the owner (LBL-23)`);
-      }
-    }
     const ms = B.milestones(board).find((x) => x.id === t.fm.milestone);
-    if (ms?.reached) {
+    const wave = ms && isWave(board, ms);
+    // A ticket that landed in a closed wave is in no report any more.
+    for (const a of labelsIn(board, before, 'HEAD').assumptions) out.push(`ASSUMPTION ${a.id} ${a.file}: ${a.text} — ${wave && !ms.passed ? 'it goes into the report of the wave (MODE-14)' : 'report it to the owner (LBL-23)'}`);
+    if (ms?.reached && wave) out.push(ms.passed ? null : `WAVE-LANDED ${ms.id}: every ticket of the wave is in main; agt next says what closes it`);
+    else if (ms?.reached) {
       reached = ms.id;
       out.push(`MILESTONE-REACHED ${ms.id}: every ticket is done; ${full ? 'its full tests ran on the merged content before it landed' : 'full tests run now'}, then the milestone gate (MIL-12, TEST-8, §123)`);
       if (full?.timedOut) out.push(failureText(full), `FULLTESTS ${ms.id}: the full run was cut short; run agt fulltest ${ms.id}`);
@@ -657,15 +667,18 @@ export function runFull(board, ms) {
     removeWorktree(board, tmp);
   }
   B.boardLog(board, 'fulltest', { milestone: ms || undefined, commit: head.slice(0, 12), exit: r.exit, seconds: r.seconds, log: r.log });
-  return { lines: fullLines(r, head, ms, ms ? null : B.currentMilestone(board)?.id), exit: r.exit };
+  return { lines: fullLines(r, head, ms, { cur: ms ? null : B.currentMilestone(board)?.id, fast: board.settings.mode === 'fast', wave: B.milestones(board).some((m) => m.id === ms && isWave(board, m)) }), exit: r.exit };
 }
 
 // MIL-18 (§124): the bug tickets of a run at a gate go into that
 // milestone; of a run between gates, into the milestone in progress (where
 // the tickets that landed belong); with none in progress, into backlog, and
 // the foreman offers the owner a milestone.
-function fullLines(r, head, ms, cur = null) {
+function fullLines(r, head, ms, { cur = null, wave = false, fast = false } = {}) {
   const out = [`FULLTESTS ${r.exit === 0 ? 'PASS' : 'FAIL'} at ${head.slice(0, 7)} ${r.seconds}s${ms ? ` milestone ${ms}` : ''}`];
+  // MODE-12: the errors of a wave go, with what is broken on the screen, to the agent that tries it.
+  if (wave) return [...out, r.exit === 0 ? null : failureText(r, 30), `NEXT agt next: the wave is tried from the screen${r.exit === 0 ? '' : '; that agent writes one bug ticket per error, in the next wave'}`];
+  if (fast && !ms) return [...out, r.exit === 0 ? null : failureText(r, 30), r.exit === 0 ? null : 'BUGS the analyst writes one bug ticket per error (job bugs), in the next wave (--milestone next)'];
   const where = ms ? `, in milestone ${ms}` : cur ? `, in milestone ${cur} (the milestone in progress)` : ', into backlog: no milestone is in progress, so the foreman offers the owner one (MIL-8)';
   if (r.exit !== 0) out.push(failureText(r, 30), `BUGS the analyst writes one bug ticket per error, with the failing command and its output as How to reproduce${where} (TEST-10, MIL-10, MIL-18)`);
   else if (ms) out.push(`GATE ${ms}: the foreman opens the milestone gate with the owner (agt milestone show ${ms})`);

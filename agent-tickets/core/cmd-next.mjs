@@ -8,6 +8,7 @@ import { stateOf, pausedBoard, active, landQueue, blockers, cancelledBlockers, d
 import { measure, measureForeman, growthText, ctxText, tok } from './context.mjs';
 import { workerIndex, ticketTag, ctxOf, isFree, foreignSession, currentSession } from './cmd-workers.mjs';
 import { lessonLines, sinceGreen } from './cmd-board.mjs';
+import { waveState, waveLines, isWave, briefDue } from './wave.mjs';
 
 export function next() {
   console.log(nextLines(B.openBoard()).join('\n'));
@@ -75,9 +76,13 @@ export function nextLines(board, who = {}) {
   // counts as suggested: a related ticket then says new, naming where that
   // worker goes. An over-limit related worker gets no RETIRE line: it is
   // simply not chosen.
+  const fastBoard = board.settings.mode === 'fast';
+  const wave = fastBoard ? waveState(board) : null;
   let index = null;
   const related = (t) => new Set(B.loadAll(board).filter((o) => o.id !== t.id && (t.fm.related.includes(o.id) || o.fm.related.includes(t.id))).map((o) => o.id));
   const newWorker = (t, how) => {
+    // MODE-10: one fast ticket, one new worker.
+    if (fastBoard || st.get(t.id).fast) return { how, idle: null };
     if (!index) index = workerIndex(board, measureOf, session);
     const rel = related(t);
     const others = index.filter((w) => !w.tickets.some((x) => x.id === t.id));
@@ -134,6 +139,21 @@ export function nextLines(board, who = {}) {
     // A new one is written against main: not beside work that is not in it yet.
     return awaited && ![...related(t)].some((id) => unlanded.has(id));
   };
+  // MODE-8: of the fast tickets in conflict over the same file, the one sent
+  // back first goes first; the others merge main once it is in. The order is
+  // by time and id, and a ticket that stopped or is stuck is left out, so one
+  // of them can always go on.
+  const landsFirst = (t, s) => {
+    if (!s.backFiles.length) return null;
+    const key = (x, y) => `${y.backAt} ${x.id}`;
+    for (const o of sorted) {
+      const os = st.get(o.id);
+      if (o.id === t.id || o.status === 'todo' || !os.afterLandBack || os.ownerWait || os.stuck || key(o, os) > key(t, s)) continue;
+      const file = os.backFiles.find((f) => s.backFiles.includes(f));
+      if (file) return { id: o.id, file };
+    }
+    return null;
+  };
   const landBackGoesOn = (on) => !over || (over === 'soft' && on);
 
   // AGT-F7..F10: owner items first; the blocking ones lead (OWN-8). A
@@ -149,7 +169,7 @@ export function nextLines(board, who = {}) {
       dod: 'DoD not agreed after two round trips (DOD-32): agree | retry, or amend',
       rejections: `rejected twice (REV-4): retry-same | retry-new | accept; a retry-new worker runs on ${board.settings.models.worker} unless you send it with model=${board.settings.models.worker_escalated} (models.worker_escalated), which is for a logic mistake the reviewers reported, not a mechanical rule`,
       'raised-dod': 'reviewer disputes the DoD of this ticket raised at land: keep, or amend',
-      stopped: `stopped (${s.stopped?.why}): retry-same | retry-new, or amend (TEST-15, LIFE-T26)`,
+      stopped: `stopped (${s.stopped?.why}): retry-same | retry-new, or amend (TEST-15, LIFE-T26)${s.fast ? '; the other tickets and the wave go on without it (MODE-13)' : ''}`,
     }[s.ownerWait];
     lines.push(`OWNER ${t.id} ${s.ownerWait}: ${what} (agt questions)`);
   }
@@ -170,6 +190,10 @@ export function nextLines(board, who = {}) {
     if (t.status === 'in_progress' && s.stuck && !s.ownerWait) {
       if (over) {
         if (s.working) waits.push(`WAIT ${t.id} worker ${s.worker} (stuck: ${s.failedSubmits} failed submits in a row; stop it or let it report, a new worker is the next session's)`);
+        continue;
+      }
+      if (s.fast) {
+        lines.push(`STUCK ${t.id} worker ${s.worker || '-'}: ${s.stuckWhy}; ${s.working ? 'when it reports NOT-DONE (or stop it)' : 'do not resume it'}: agt stop ${t.id} --stopped "<what fails>"; no new worker, the other tickets go on (MODE-13)`);
         continue;
       }
       lines.push(`STUCK ${t.id} worker ${s.worker || '-'}: ${s.failedSubmits} failed submits in a row${s.sameFailure ? ' on the same failing tests' : ''}; when it reports (or stop it), dispatch a new worker and record it (AGT-44)`);
@@ -195,6 +219,11 @@ export function nextLines(board, who = {}) {
       lines.push(`REVIEW ${t.id} ${stage} ${assign(s.reviewer, 'reviewer')}${endedAgain(board, t, s, s.reviewer)}`);
     } else if (s.actor === 'worker' && t.status === 'in_progress') {
       const { mode } = workMode(board, t, s);
+      const first = fastBoard && mode === 'land-back' ? landsFirst(t, s) : null;
+      if (first) {
+        waits.push(`HELD ${t.id}: ${first.id} was sent back over the same file (${first.file}) and lands first (MODE-8)`);
+        continue;
+      }
       if (!landBackGoesOn(mode === 'land-back' || (mode === 'resubmit' && s.afterLandBack))) continue;
       const taken = suggested.has(s.worker) && suggested.get(s.worker) !== t.id;
       const elsewhere = s.worker && (taken ? suggested.get(s.worker) : busyOn(s.worker));
@@ -219,14 +248,21 @@ export function nextLines(board, who = {}) {
       else if (c.answer !== null) lines.push(`REEXAMINE ${t.id}: its blocker ${c.id} was cancelled and the owner answered question ${c.asked} ("${c.answer}"); record it: ${cancelledHow(t.id)} (AGT-F21)`);
     }
   }
+  // MODE-2: a ticket on a fast board with no seal (it was in todo before the
+  // mode changed, or the owner amended it) is sealed by the foreman.
+  if (!over) for (const t of sorted.filter((x) => x.status === 'todo' && st.get(x.id).fast && st.get(x.id).actor === 'worker' && !st.get(x.id).working)) {
+    lines.push(`SEAL ${t.id}: ${st.get(t.id).amendOpen ? 'amended by the owner: once the analyst has rewritten what the amend changes, ' : ''}agt propose ${t.id} (MODE-2)`);
+  }
+  // MODE-11: only the open wave is worked.
+  const inWave = (t) => !wave?.mayStart || wave.mayStart(t);
   // AGT-F4, AGT-F3 within max_parallel (AGT-11, LIFE-2).
   let cap = lim - active(board, tickets).length;
-  for (const t of sorted.filter((x) => st.get(x.id).actor === 'start' && !blockers(board, x).length)) {
+  for (const t of sorted.filter((x) => st.get(x.id).actor === 'start' && !blockers(board, x).length && inWave(x))) {
     if (cap <= 0 || over) break;
     lines.push(`START ${t.id}`);
     cap--;
   }
-  for (const t of sorted.filter((x) => x.status === 'todo' && st.get(x.id).actor === 'worker' && !st.get(x.id).working)) {
+  for (const t of sorted.filter((x) => x.status === 'todo' && st.get(x.id).actor === 'worker' && !st.get(x.id).working && !st.get(x.id).fast && inWave(x))) {
     if (cap <= 0) break;
     const s = st.get(t.id);
     if (!dodGoesOn(t, s)) continue;
@@ -244,7 +280,7 @@ export function nextLines(board, who = {}) {
   // full_test_command yet, a run cut short), next says FULLTESTS; then GATE
   // (green) or BUGS (red).
   let gateLine = false;
-  for (const m of B.milestones(board).filter((x) => x.reached && !x.passed)) {
+  for (const m of B.milestones(board).filter((x) => x.reached && !x.passed && !isWave(board, x))) {
     const blog = B.readBoardLog(board);
     const lastLand = blog.filter((e) => e.event === 'land' && e.milestone === m.id).at(-1);
     const full = blog.filter((e) => e.event === 'fulltest' && e.milestone === m.id && (!lastLand || e.t >= lastLand.t)).at(-1);
@@ -253,8 +289,9 @@ export function nextLines(board, who = {}) {
     else if (full.exit === 0) lines.push(`GATE ${m.id}: full tests passed; open the milestone gate with the owner (agt milestone show ${m.id}) (MIL-12, MIL-14)`);
     else lines.push(`BUGS ${m.id}: full tests failed (${full.log}); ask the analyst for one bug ticket per error in ${m.id} (TEST-10)`);
   }
+  if (wave && !over) lines.push(...waveLines(board, wave));
   const since = sinceGreen(board).length;
-  if (!gateLine && since && board.settings.full_test_command) lines.push(`OFFER-FULLTESTS ${since} ticket(s) landed since the last green full run (TEST-9)`);
+  if (!fastBoard && !gateLine && since && board.settings.full_test_command) lines.push(`OFFER-FULLTESTS ${since} ticket(s) landed since the last green full run (TEST-9)`);
   const nLessons = lessonLines(board).length;
   if (nLessons > board.settings.lessons_limit) lines.push(`LESSONS-FULL ${nLessons}/${board.settings.lessons_limit}: ask the analyst to tidy lessons.md (AGT-A5)`);
   // AGT-54: a paused board dispatches, resumes and lands nothing: only the
@@ -271,7 +308,7 @@ export function nextLines(board, who = {}) {
     const send = opted
       ? 'write the handoff message (what you know, what is in flight, what to do next; never name agent ids as reusable: agents of this session cannot be resumed after the clear, the new session dispatches fresh ones from the board; `agt status` and `agt next` are on disk for the new session) and run `agt handoff` with it (a heredoc), then end your turn at once: a job clears this session and the new one reads the message'
       : 'write the handoff message (what you know, what is in flight, what to do next; never name agent ids as reusable: agents of this session cannot be resumed in a fresh one, it dispatches new ones from the board) and hand it to the owner for a fresh session: agt handoff is not available here (it needs AGT_HANDOFF=1 and a tmux pane)';
-    const what = over === 'soft'
+    const what = fastBoard ? (over === 'soft' ? 'start nothing new but the lines below (no START; a land sent back is finished)' : 'start nothing new') : over === 'soft'
       ? 'start nothing new but the lines below (no START; the DoD of next todo tickets, a split, a land sent back; work reviews and rejected work are the next session\'s, and so is a land-back fix that turns out to need complex logic)'
       : 'start nothing new (no START, DOD, WORK or REVIEW dispatch)';
     const how = `${what}; let the agents at work finish and handle their reports; when no WAIT line is left and the analyst, if briefed, has reported, ${send}`;
@@ -289,10 +326,12 @@ export function nextLines(board, who = {}) {
   const said = new Set();
   for (const m of measured.values()) if (m?.mismatch && !said.has(m.agentId) && named(m.agentId) && said.add(m.agentId)) head.push(`MODEL-MISMATCH ${m.role} ${m.agentId}: it ran on ${m.model}, ${m.wanted} was meant; dispatch new agents with the model= on the line, and do not resume this one for work that needs the other model`);
   for (const n of board.settings.notes || []) head.push(`NOTE ${n}`);
+  const due = process.env.AGT_ROLE ? null : briefDue(board, session);
+  if (due) head.unshift(due);
   const p = pausedBoard(board);
   if (p) {
     const paused = [...st.values()].filter((s) => s.paused).length;
-    return [`PAUSED since ${p.t} ("${p.words}"): dispatch, resume and land nothing; ${paused} ticket(s) paused, ${waits.filter((w) => !/ landing:/.test(w)).length} agent(s) still finishing their step; agt resume when the owner says so`,
+    return [`PAUSED since ${p.t} ("${p.words}"): dispatch, resume and land nothing; ${paused} ticket(s) paused, ${waits.filter((w) => !/ landing:|^HELD /.test(w)).length} agent(s) still finishing their step; agt resume when the owner says so`,
       ...head, ...lines.filter((l) => l.startsWith('OWNER ')), ...waits];
   }
   const acting = lines.filter((l) => !/^(OFFER-FULLTESTS|LESSONS-FULL)/.test(l));
@@ -302,6 +341,7 @@ export function nextLines(board, who = {}) {
 // AGT-58: the same agent ending again and again is not just resumed.
 function endedAgain(board, t, s, agent) {
   const n = B.readLog(board, t.id).filter((e, i) => i > s.need && e.event === 'ended' && e.agent === agent).length;
+  if (n >= 2 && s.fast) return ` (it ended ${n} times without its step: do not resume it; agt stop ${t.id} --stopped "<why>")`;
   return n < 2 ? '' : ` (it ended ${n} times without its step: do not just resume it; fix what stops it, or ask the owner with agt question new --ticket ${t.id})`;
 }
 

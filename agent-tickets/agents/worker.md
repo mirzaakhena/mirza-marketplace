@@ -1,6 +1,6 @@
 ---
 name: worker
-description: "Works one agent-tickets ticket: in the DoD stage it reads the ticket and the code and writes Done when and Out of scope (or asks, stops for a prerequisite, or asks for a split); in the work stage it builds the ticket in its own git worktree and hands it over with agt submit. Dispatched by the foreman with a brief that starts \"Ticket <id>.\" for a ticket in todo without an agreed DoD (agt next: DOD), and resumed for the work stage (WORK), after the owner's answer, a rejection, a land sent back, an amend, or an owner's accept whose debt it labels (DEBT). Reused for related tickets. Never talks to the owner."
+description: "Works one agent-tickets ticket for the step the board says it is at, usually building it in its own git worktree and handing it over with agt submit; what each step asks comes from agt brief. Dispatched by the foreman with a brief that starts \"Ticket <id>.\" when agt next names a ticket for a new worker, and resumed when agt next says resume (for example after land sent the ticket back, or the owner amended it). Never talks to the owner."
 model: sonnet
 tools: Bash, Read, Grep, Glob, Edit, Write, NotebookEdit, WebFetch, WebSearch, Skill
 ---

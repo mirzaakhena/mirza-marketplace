@@ -69,6 +69,9 @@ export const DEFAULTS = {
   light_max_files: 8,
   max_parallel: 3,
   worktree_setup: '',
+  // MODE-2: the contract every fast ticket gets; empty: the built-in lines (cmd-dod.mjs).
+  fast_done_when: [],
+  fast_out_of_scope: '',
 };
 
 export function findRoot(cwd = process.cwd()) {
@@ -133,7 +136,7 @@ export function readSettings(board) {
   if (s.foreman_context_soft < FOREMAN_SOFT_NOTE_BELOW) notes.push(`settings.json: foreman_context_soft is ${s.foreman_context_soft}, below ${FOREMAN_SOFT_NOTE_BELOW}. A fresh session after /clear already measures about 56k tokens, so a lower soft limit makes the foreman hand off again and again until the circuit breaker stops it. The value is kept; ${FOREMAN_SOFT_NOTE_BELOW} or more is advised.`);
   if (s.prototype && s.mode === 'safe') notes.push('settings.json: prototype is true and mode is safe: safe reviews every ticket in full, so prototype changes nothing. Choose balanced or fast with the owner, or take prototype out.');
   // MODE-5: sensitive_paths is what catches a ticket wrongly called riskless.
-  if (s.mode !== 'safe' && !s.sensitive_paths.length) notes.push(`settings.json: mode is ${s.mode} and sensitive_paths is empty: nothing checks a worker that says a ticket carries no risk. ${s.prototype ? 'Name the business rules, and the contracts of roles that must not see some data, there.' : 'Name the code for money, login, permissions, personal data and deletion there.'}`);
+  if (s.mode === 'balanced' && !s.sensitive_paths.length) notes.push(`settings.json: mode is ${s.mode} and sensitive_paths is empty: nothing checks a worker that says a ticket carries no risk. ${s.prototype ? 'Name the business rules, and the contracts of roles that must not see some data, there.' : 'Name the code for money, login, permissions, personal data and deletion there.'}`);
   Object.defineProperty(s, 'notes', { value: notes, enumerable: false });
   // The viewer still shows one percentage (until it learns the roles): the worker's.
   Object.defineProperty(s, 'context_limit', { value: Math.round((s.worker_context_max * 1000) / s.context_window) / 10, enumerable: false });
@@ -320,7 +323,7 @@ export function milestones(board, tickets = loadAll(board)) {
   const map = new Map();
   for (const e of readBoardLog(board)) {
     if (e.event === 'milestone') map.set(e.id, { id: e.id, title: e.title || '', passed: false, made: !!(e.made || e.title) });
-    if (e.event === 'gate-passed' && map.has(e.id)) map.get(e.id).passed = true;
+    if (e.event === 'gate-passed' && map.has(e.id)) Object.assign(map.get(e.id), { passed: true, closed: !!e.wave });
   }
   for (const t of tickets) if (t.fm.milestone && !map.has(t.fm.milestone)) map.set(t.fm.milestone, { id: t.fm.milestone, title: '', passed: false, made: false });
   // Assumption EP8WTG: §112, MIL-12. A cancelled ticket leaves its
@@ -349,7 +352,35 @@ export function milestones(board, tickets = loadAll(board)) {
 // request join it only by name: the analyst passes the id the first got
 // (--milestone <MS-id>, or --same-as <first ticket>).
 export function currentMilestone(board, all = milestones(board)) {
-  return all.find((m) => m.tickets.some((t) => t.status !== 'done')) || null;
+  // MODE-13: a closed wave may still hold a ticket that ended NOT-DONE.
+  return all.find((m) => !m.closed && m.tickets.some((t) => t.status !== 'done')) || null;
+}
+
+// MODE-13: a wave has begun once a ticket of its own is worked; one that only
+// came in from a closed wave (intoNextWave) does not begin it.
+export const begun = (board, m) => m.tickets.some((t) => ['in_progress', 'review', 'done'].includes(t.status) && !readLog(board, t.id).some((e) => e.event === 'next-wave' && e.milestone === m.id));
+
+// MODE-13: a ticket that goes on after its wave was closed goes into the
+// next one, with the tickets of that wave that wait for it, so that they are
+// swept, tested, tried and reported there. The line to say, or null. The
+// caller holds the board lock and saves the ticket.
+export function intoNextWave(board, t) {
+  const from = t.fm.milestone;
+  if (board.settings.mode !== 'fast' || !milestones(board).find((m) => m.id === from)?.closed) return null;
+  t.fm.milestone = resolveMilestone(board, 'next');
+  const to = t.fm.milestone;
+  const moved = [t.id];
+  log(board, t.id, 'next-wave', { from, milestone: to });
+  const waiting = loadAll(board, ['todo']).filter((o) => o.id !== t.id && o.fm.milestone === from);
+  for (const id of moved) {
+    for (const o of waiting.filter((x) => x.fm.blocked_by.includes(id) && !moved.includes(x.id))) {
+      moved.push(o.id);
+      o.fm.milestone = to;
+      save(board, o);
+      log(board, o.id, 'next-wave', { from, milestone: to });
+    }
+  }
+  return `NEXT-WAVE-TICKET ${moved.join(' ')} ${to}: ${moved.length > 1 ? 'their wave is closed, so they go' : 'its wave is closed, so it goes'} into the next one (MODE-13)`;
 }
 
 export function resolveMilestone(board, want) {
@@ -363,6 +394,11 @@ export function resolveMilestone(board, want) {
   if (want === 'current') {
     if (cur) return cur.id;
     if (all.length) return all.at(-1).id;
+  } else if (board.settings.mode === 'fast') {
+    // MODE-11: the next wave is the first one after the last that began.
+    const from = all.findLast((m) => begun(board, m))?.id;
+    const wave = all.find((m) => !m.passed && !begun(board, m) && (!from || msCompare(m.id, from) > 0));
+    if (wave) return wave.id;
   } else {
     // Assumption 4FNASZ: MIL-8, MIL-17 (§120). A milestone made with `agt
     // milestone new` (the analyst's split of a big request, or one the owner

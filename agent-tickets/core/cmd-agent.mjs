@@ -26,6 +26,7 @@ export function agent(argv) {
     const t = B.get(board, ref);
     if (['done', 'cancel', 'backlog'].includes(t.status)) die(`${t.id} is in ${t.status}; agents work tickets in todo, in_progress and review`);
     const s = stateOf(board, t);
+    if (role === 'reviewer' && s.fast) die(`${t.id} is a fast ticket: nobody reviews it. Nothing was recorded.`);
     if (opt.ended) {
       // AGT-58
       if (s[role] !== id || !s.sent(role)) die(`${role} ${id} is not at work on ${t.id}`);

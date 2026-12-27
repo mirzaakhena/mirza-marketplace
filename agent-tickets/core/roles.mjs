@@ -312,7 +312,11 @@ export function guardDecision(inp) {
   // the board's notes/ folder (:031MDD).
   if (r === 'analyst' && (p === path.join(boardDir, 'lessons.md') || inside(path.join(boardDir, 'notes'), p))) return null;
   if (inside(boardDir, p) && !inside(wtRoot, p)) {
-    return { deny: `agent-tickets: the board changes only through agt (AGT-28). Use agt write / agt question new / agt propose and the like.` };
+    let fast = false;
+    try {
+      fast = B.openBoard({ cwd: root }).settings.mode === 'fast';
+    } catch {}
+    return { deny: `agent-tickets: the board changes only through agt (AGT-28). Use ${fast ? 'agt write' : 'agt write / agt question new / agt propose and the like'}.` };
   }
   if (r === 'analyst') return { deny: 'agent-tickets: the analyst changes no code; it writes only .agent-tickets/notes/ and .agent-tickets/lessons.md (AGT-28).' };
   // Assumption 9YP51N: OPEN-11. In the DoD stage the worker reads the code in

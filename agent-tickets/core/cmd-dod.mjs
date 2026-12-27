@@ -8,6 +8,7 @@ import * as QF from './questions.mjs';
 import { stateOf, blockers, cancelledBlockers, cancelledHow, pausedBoard } from './state.mjs';
 import { role, ownTicket } from './roles.mjs';
 import { labelAnswers, textArg, gateConditions } from './cmd-board.mjs';
+import { isWave } from './wave.mjs';
 import { die, today, minute, parseArgs, gitTry } from './util.mjs';
 
 const say = (...lines) => console.log(lines.filter((l) => l !== null && l !== undefined && l !== '').join('\n'));
@@ -44,6 +45,27 @@ export function seal(board, t, by) {
   return print;
 }
 
+// MODE-2: a fast ticket's contract is the Request and two fixed lines, the
+// same for every ticket, so it is sealed the moment the ticket is in todo.
+// Assumption F4STDW: the fixed lines are in the project language when that is
+// Indonesian, else in English; settings.json fast_done_when (a list) and
+// fast_out_of_scope replace them, for another language or other lines.
+const FIXED = {
+  id: { done: ['Alur utamanya jalan dan satu tesnya hijau.', 'Pemeriksaan proyek lolos.'], out: 'Selain alur utama itu: kasus pinggir, perapian, dan masalah lain yang ditemukan di jalan.' },
+  en: { done: ['The main path works and its one test is green.', 'The project\'s checks pass.'], out: 'Everything beside that main path: edge cases, polish, and other problems met on the way.' },
+};
+export function sealFast(board, t) {
+  const st = board.settings;
+  const fixed = FIXED[/indonesia/i.test(st.language) ? 'id' : 'en'];
+  t.sections['Done when'] ||= (st.fast_done_when.length ? st.fast_done_when : fixed.done).map((l) => `- [ ] ${l}`).join('\n');
+  t.sections['Out of scope'] ||= st.fast_out_of_scope || fixed.out;
+  delete t.sections['Pause note'];
+  B.log(board, t.id, 'propose', { quick: 'fast' });
+  const print = seal(board, t, 'mode');
+  B.save(board, t);
+  return [`SEALED ${t.id} ${print}`, t.status === 'todo' ? `READY ${t.id}: the foreman starts it` : `CONTINUE ${t.id}: the work goes on under the amended contract`];
+}
+
 // ----- a question on a ticket, which then waits for the answer (LIFE-T4, LIFE-T13) -----
 
 // agt question new --ticket <id>: its worker's, or the foreman's for what
@@ -53,8 +75,12 @@ function askOnTicket(board, id, { text, detail, opt }) {
   B.withLock(board, 'board', () => {
     const t = B.get(board, id);
     ownTicket(board, t);
+    const fast = stateOf(board, t).fast;
+    if (role() === 'worker' && fast) die(`${t.id} is a fast ticket: nothing in it waits for the owner. Take the sensible choice, write it as one Assumption line in the code, and go on (MODE-8)`);
     if (!role() && !B.CLOSED.includes(t.status) && cancelledBlockers(board, t).length) {
       // CSSG8T: allowed in any open status
+    } else if (fast) {
+      die(`${t.id} is a fast ticket: it waits for no answer (MODE-8). A question worth keeping stands alone: agt question new "<question>" --detail ...`);
     } else if (t.status === 'todo') {
       if (t.fm.ready) die(`${t.id} is ready: its DoD stage is over`);
     } else if (t.status === 'in_progress') {
@@ -182,12 +208,12 @@ export function ownerItems(board, c = L.check(board.root, { answered: labelAnswe
     for (const q of s.openQuestions) {
       const fid = QF.refOf(q);
       if (fid && fileIds.has(fid)) {
-        (waiters.get(fid) || waiters.set(fid, []).get(fid)).push({ t, n: q.n });
+        (waiters.get(fid) || waiters.set(fid, []).get(fid)).push({ t, n: q.n, fast: s.fast });
         continue;
       }
       const ref = `Q:${t.id}:${q.n}`;
       const gone = fid ? ` (its file is MISSING in .agent-tickets/questions/: restore it, or answer ${t.id} Q${q.n} and the words close the entry)` : '';
-      const head = `${t.id} Q${q.n} [${t.status === 'todo' ? 'DoD stage' : 'work stage'}] ${q.text}${gone}`;
+      const head = `${t.id} Q${q.n} [${stageOf(t, s.fast)}] ${q.text}${gone}`;
       const g = gapOf(q);
       const l = g && !merged.has(g) ? queued.get(g) : null;
       if (!l) {
@@ -222,7 +248,7 @@ export function ownerItems(board, c = L.check(board.root, { answered: labelAnswe
     if (state === 'waiting' && !w.length && f.tickets.length && !f.live.length && !bornFree.has(f.id) && !(f.gap && queued.has(f.id))) continue;
     const first = w[0];
     const at = f.gap ? labelAt.get(f.id) || null : null;
-    const on = w.map((x) => `${x.t.id} Q${x.n} [${x.t.status === 'todo' ? 'DoD stage' : 'work stage'}]`).join(', ');
+    const on = w.map((x) => `${x.t.id} Q${x.n} [${questionStage(x.t, x.fast)}]`).join(', ');
     items.push({
       id: f.id, ref: `N:${f.id}`, file: f, state, holds: state === 'waiting' && w.length > 0,
       ticket: first ? first.t.id : null, title: first ? first.t.title : null, q: first ? first.n : null,
@@ -232,7 +258,7 @@ export function ownerItems(board, c = L.check(board.root, { answered: labelAnswe
   }
   for (const l of c.queue) if (!merged.has(l.id) && !fileIds.has(l.id)) items.push({ id: l.id, ref: `L:${l.id}`, holds: false, label: l, text: `${l.kind} ${l.id} ${l.at} ${l.text}` });
   const blog = B.readBoardLog(board);
-  for (const m of B.milestones(board).filter((x) => x.reached && !x.passed)) {
+  for (const m of B.milestones(board).filter((x) => x.reached && !x.passed && !isWave(board, x))) {
     const cond = gateConditions(board, m, c, blog);
     const words = gateWords(m, cond);
     items.push({ id: m.id, ref: `G:${m.id}`, holds: false, gate: m.id, title: m.title || '', cond, words, cmd: gateCmd(m.id, cond), text: `${words} ${gateCmd(m.id, cond)}` });
@@ -252,7 +278,8 @@ export const gateCmd = (id, { tests, debts, manual }) => [
   `agt milestone pass ${id} --words "..."${debts ? ' --accept-debts <debt>,...' : ''}`,
 ].filter(Boolean).join(', then ');
 
-const stageOf = (t) => (t.status === 'todo' ? 'DoD stage' : t.status === 'review' ? 'review' : 'work stage');
+const stageOf = (t, fast = false) => (t.status === 'todo' ? (fast ? 'not started' : 'DoD stage') : t.status === 'review' ? 'review' : 'work stage');
+const questionStage = (t, fast) => (t.status === 'todo' ? stageOf(t, fast) : 'work stage');
 const choiceFacts = (t, s) => ({ id: t.id, title: t.title, stage: stageOf(t), why: s.stopped?.why || '' });
 
 // Assumption AY3JED: what the owner reads for each owner's choice (the
@@ -305,7 +332,7 @@ export function questions() {
     ...(holds.length ? [`HOLDS WORK ${holds.length}: a ticket waits on each; put these to the owner first`, ...holds.map(itemLine)] : []),
     ...(waiting.length ? [`WAITING FOR YOUR ANSWER ${waiting.length}: questions no ticket waits on`, ...waiting.map(itemLine)] : []),
     ...(toTicket.length ? [`ANSWERED, NOT YET A TICKET ${toTicket.length}: record the owner's choice with agt question ticket <id> <ticket...>|none`, ...toTicket.map(itemLine)] : []),
-    ...(review.length ? [`TO REVIEW ${review.length}: labels in the code and milestone gates; they hold no work`, ...review.map(itemLine)] : []),
+    ...(review.length ? [`TO REVIEW ${review.length}: labels in the code${review.some((it) => it.gate) || board.settings.mode !== 'fast' ? ' and milestone gates' : ''}; they hold no work`, ...review.map(itemLine)] : []),
     `TOTAL ${items.length}`,
     'Name each item by its id, as given here; agt answer <id> "<owner\'s words>"; the whole text of a question: agt question show <id>',
   );
@@ -453,6 +480,7 @@ export function stop(argv) {
   B.withLock(board, 'board', () => {
     const t = B.get(board, pos[0]);
     ownTicket(board, t);
+    if (stateOf(board, t).fast) die(`${t.id} is a fast ticket: build what is missing inside it, just enough, and leave the rest out (MODE-8)`);
     if (t.status !== 'todo' || t.fm.ready) die(`${t.id} is not in its DoD stage; a stop is made before the DoD is proposed (DOD-19)`);
     let data;
     if (opt.prerequisite) {
@@ -498,11 +526,19 @@ export function propose(argv) {
     const s = stateOf(board, t);
     // 333KEH: after an amend, a ticket in work proposes its DoD again.
     const amended = t.status === 'in_progress' && s.amendOpen;
+    if (s.fast && (t.fm.ready || !['todo', 'in_progress'].includes(t.status) || (t.status === 'in_progress' && !s.amendOpen))) die(`${t.id} is ${t.fm.ready ? 'sealed already: agt start' : `in ${t.status}, and its contract is sealed`}`);
     if (!amended && (t.status !== 'todo' || t.fm.ready)) die(`${t.id} is ${t.fm.ready ? 'already ready' : `in ${t.status}`}; a DoD is proposed in the DoD stage, or in work after the owner's amend`);
+    if (s.fast && s.ownerWait) die(`${t.id} waits for the owner (${s.ownerWait}); it is sealed after the answer`);
     if (s.ownerWait) die(`${t.id} waits for the owner (${s.ownerWait}); the DoD is written after the answer (LIFE-T4)`);
     if (s.stop) die(`${t.id} is stopped (${s.stop.kind})`);
     if (blockers(board, t).length) die(`${t.id} waits for ${blockers(board, t).join(', ')} to land first`);
     if (s.proposed) die(`${t.id}: a DoD is already proposed and waits for its reviewer`);
+    // MODE-2: no DoD round in fast mode.
+    if (s.fast) {
+      if (opt['done-when'] !== undefined) t.sections['Done when'] = all['done-when'].map((v) => textArg(v)).join('\n');
+      if (opt['out-of-scope'] !== undefined) t.sections['Out of scope'] = textArg(opt['out-of-scope']);
+      return say(...sealFast(board, t));
+    }
     // Several --done-when flags are several lines, in order (a real board lost all but the last).
     if (opt['done-when'] !== undefined) t.sections['Done when'] = all['done-when'].map((v) => textArg(v)).join('\n');
     if (opt['out-of-scope'] !== undefined) t.sections['Out of scope'] = textArg(opt['out-of-scope']);
@@ -510,11 +546,11 @@ export function propose(argv) {
     if (!/^\s*[-*] \[[ xX]\] \S/m.test(T.section(t, 'Done when'))) die('Done when needs lines to tick: "- [ ] <condition, with its depth of proof>" (TKT-5, DOD-15)');
     if (!T.section(t, 'Out of scope')) die('Out of scope is empty: write what is deliberately not done (PRN-1)');
     delete t.sections['Pause note']; // the job it spoke of is done (AGT-56)
-    // MODE-2, MODE-3: outside safe mode the worker says what the ticket risks;
+    // MODE-2, MODE-3: in balanced mode the worker says what the ticket risks;
     // with none, the DoD holds as written.
     const mode = board.settings.mode;
     let quick = null;
-    if (mode !== 'safe' && !t.fm.light && !s.everRaised && !s.full) {
+    if (mode === 'balanced' && !t.fm.light && !s.everRaised && !s.full) {
       const risk = String(opt.risk || '').split(',').map((x) => x.trim()).filter(Boolean);
       const bad = risk.filter((x) => x !== 'none' && !RISKS.includes(x));
       if (!risk.length || bad.length || (risk.includes('none') && risk.length > 1)) die(`this board is in ${mode} mode: say what the ticket touches, --risk ${RISKS.join(',')} (those that apply) or --risk none (MODE-2)`);
@@ -524,7 +560,7 @@ export function propose(argv) {
       B.log(board, t.id, 'propose', { quick });
       const print = seal(board, t, 'mode');
       B.save(board, t);
-      const then = quick === 'fast' ? 'no reviewer, its tests decide' : 'its reviewer checks the result only';
+      const then = 'its reviewer checks the result only';
       return say(`SEALED ${t.id} ${print}`, amended ? `CONTINUE ${t.id}: ${quick} mode, ${then}; the work goes on under the amended DoD` : `READY ${t.id}: ${quick} mode, ${then}; the foreman starts it`);
     }
     if (!s.reviewed) {
@@ -544,6 +580,7 @@ export function propose(argv) {
 // ----- dod-verdict (LIFE-T8, LIFE-T9, LIFE-T10) -----
 
 export function needReviewer(board, t, s) {
+  if (s.fast) die(`${t.id} is a fast ticket: nobody reviews it, its test decides. Nothing was changed.`, 6);
   if (!s.reviewer) die(`no reviewer is recorded for ${t.id}; the foreman records it first: agt agent ${t.id} reviewer <agentId> (AGT-38)`);
   ownTicket(board, t);
 }
@@ -606,20 +643,23 @@ export function amend(argv) {
     const from = t.status;
     const to = from === 'review' ? 'in_progress' : from === 'done' ? 'todo' : from;
     const out = [];
-    if (from === 'done') {
+    if (from !== 'done') out.push(B.intoNextWave(board, t));
+    else {
       const ms = B.milestones(board).find((m) => m.id === t.fm.milestone);
       if (ms?.passed) {
         t.fm.milestone = B.resolveMilestone(board, 'next');
-        out.push(`MILESTONE ${t.id} ${t.fm.milestone}: its milestone's gate had passed, so it goes to the next one (MIL-11)`);
+        out.push(`MILESTONE ${t.id} ${t.fm.milestone}: ${ms.closed ? 'its wave is closed' : 'its milestone\'s gate had passed'}, so it goes to the next one (MIL-11)`);
       }
     }
     B.save(board, t, to);
     B.log(board, t.id, 'amend', { words: said, from, milestone: from === 'done' ? t.fm.milestone : undefined });
-    const resealed = to === 'todo' ? (s.dodReviewed ? 'when its reviewer agrees the DoD' : 'when its worker proposes the DoD')
+    const fast = stateOf(board, t).fast;
+    const resealed = fast ? (to === 'todo' ? `by the foreman, agt propose ${t.id}, once the analyst has rewritten what the amend changes (agt next: SEAL)` : 'at submit') : to === 'todo' ? (s.dodReviewed ? 'when its reviewer agrees the DoD' : 'when its worker proposes the DoD')
       : s.dodReviewed ? 'when its reviewer agrees the amended DoD (agt propose, then agt dod-verdict); the work waits for it' : 'when its worker proposes the DoD again, or at submit';
-    say(`AMENDED ${t.id}: the sealed sections may be edited now (agt write ${t.id} "<section>" ...): Request and How to reproduce by the analyst, Done when and Out of scope by the worker`,
+    say(`AMENDED ${t.id}: the sealed sections may be edited now (agt write ${t.id} "<section>" ...): Request and How to reproduce by the analyst${fast ? '' : ', Done when and Out of scope by the worker'}`,
+      board.settings.mode === 'fast' && !fast ? `OLD-WAY ${t.id}: it was agreed with a reviewer and is again; run agt brief --role foreman for how (MODE-3)` : null,
       ...out,
-      from === 'done' ? `REOPENED ${t.id} todo: its earlier work stays in main; the DoD stage runs again, then the change is built on top of main in a new worktree (agt start)` : null,
+      from === 'done' ? `REOPENED ${t.id} todo: its earlier work stays in main; ${fast ? 'once it is sealed again' : 'the DoD stage runs again, then'} the change is built on top of main in a new worktree (agt start)` : null,
       `BACK ${t.id} ${to} to its worker ${s.worker || '(none recorded)'}; the seal is taken again ${resealed}`);
   });
 }
@@ -661,6 +701,7 @@ export function owner(argv) {
     let to = t.status;
     const out = [];
     if (s.owner === 'stopped') {
+      out.push(B.intoNextWave(board, t));
       const role = t.status === 'review' ? 'reviewer' : 'worker';
       const qs = T.questions(t);
       qs.filter((q) => q.status === 'stopped').at(-1)?.sub.push(`→ owner chose ${choice}: "${said}" (owner, ${today()})`);
@@ -747,7 +788,7 @@ export function cancel(argv) {
     B.log(board, t.id, 'cancelled', { words: said, from });
     B.boardLog(board, 'cancelled', { ticket: t.id, from, milestone: t.fm.milestone || undefined, words: said });
     const ms = t.fm.milestone && B.milestones(board).find((m) => m.id === t.fm.milestone);
-    if (ms?.reached && !ms.passed) out.push(`REACHED ${ms.id}: every ticket left in it is done; its full tests and gate follow (agt next)`);
+    if (ms?.reached && !ms.passed) out.push(`REACHED ${ms.id}: every ticket left in it is done; ${isWave(board, ms) ? 'the closing of the wave follows' : 'its full tests and gate follow'} (agt next)`);
     if (s.working) out.push(`STOP-AGENT ${s.actor} ${s[s.actor]} is still at work on ${t.id}; stop it, its work is no longer wanted`);
     const waiting = B.loadAll(board, ['backlog', 'todo', 'in_progress', 'review']).filter((o) => o.fm.blocked_by.includes(t.id)).map((o) => o.id);
     if (waiting.length) out.push(`WAITING-ON-CANCELLED ${waiting.join(' ')}: ${t.id} in their blocked_by still holds them; the analyst re-examines each (agt next: REEXAMINE, §112)`);

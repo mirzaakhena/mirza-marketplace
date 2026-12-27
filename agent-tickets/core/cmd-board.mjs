@@ -6,9 +6,10 @@ import * as B from './board.mjs';
 import * as T from './ticket.mjs';
 import * as L from './labels.mjs';
 import { ofTicket as questionsOf } from './questions.mjs';
-import { stateOf, phase, active, landQueue, blockers } from './state.mjs';
+import { stateOf, phaseWord, active, landQueue, blockers } from './state.mjs';
 import { role, WRITES } from './roles.mjs';
-import { seal, ownerItems, ownerGroups } from './cmd-dod.mjs';
+import { seal, sealFast, ownerItems, ownerGroups } from './cmd-dod.mjs';
+import { waveCommand, isWave } from './wave.mjs';
 import { createHash } from 'node:crypto';
 import { die, gitTry, now, minute, parseArgs, listArg } from './util.mjs';
 
@@ -32,6 +33,7 @@ export function init(argv) {
   if (fresh) {
     const cur = gitTry(board.root, 'symbolic-ref', '--short', 'HEAD').out;
     const s = { ...B.DEFAULTS, main_branch: opt.main || cur || 'main' };
+    for (const key of ['fast_done_when', 'fast_out_of_scope']) delete s[key]; // written only by who wants other lines
     if (opt.language) s.language = opt.language;
     if (opt.fast) s.fast_test_command = opt.fast;
     if (opt.full) s.full_test_command = opt.full;
@@ -82,7 +84,7 @@ export function create(argv) {
     // chosen (by the owner, or its origin's for a split, a prerequisite, a
     // bug from full tests: MIL-18); without one it is born in backlog, and a
     // backlog ticket has no milestone.
-    if (status === 'todo' && !opt.milestone && !opt['same-as']) die('not created: a ticket goes to todo only into a milestone already chosen (MIL-8, §124): give --milestone <MS-id|current|next> (the owner\'s choice, or the origin ticket\'s for a split, prerequisite or full-tests bug) or --same-as <ticket>; without a chosen milestone leave out --todo, so it is born in backlog');
+    if (status === 'todo' && !opt.milestone && !opt['same-as']) die(board.settings.mode === 'fast' ? 'not created: a ticket goes to todo only into a wave: give --milestone <MS-id|next> or --same-as <ticket>; without --todo it is born in backlog (MODE-11)' : 'not created: a ticket goes to todo only into a milestone already chosen (MIL-8, §124): give --milestone <MS-id|current|next> (the owner\'s choice, or the origin ticket\'s for a split, prerequisite or full-tests bug) or --same-as <ticket>; without a chosen milestone leave out --todo, so it is born in backlog');
     if (status === 'backlog' && (opt.milestone || opt['same-as'])) die('not created: a backlog ticket has no milestone (MIL-5, §124): add --todo to put it in that milestone, or leave the milestone out');
     if (status === 'todo') {
       const gaps = todoGaps(t);
@@ -99,9 +101,22 @@ export function create(argv) {
     B.save(board, t, status);
     B.log(board, t.id, 'created', { status, milestone: t.fm.milestone || undefined });
     if (status === 'todo') B.log(board, t.id, 'moved', { from: null, to: 'todo' });
-    say(`CREATED ${t.id} ${status}${t.fm.milestone ? ` ${t.fm.milestone}` : ''}`, `FILE ${t.file}`);
+    say(`CREATED ${t.id} ${status}${t.fm.milestone ? ` ${t.fm.milestone}` : ''}`, `FILE ${t.file}`, ...(status === 'todo' ? sealIfFast(board, t) : []));
     return t;
   });
+}
+
+// MODE-2: a ticket that enters todo on a fast board is sealed there.
+const sealIfFast = (board, t) => (stateOf(board, t).fast ? sealFast(board, t) : []);
+
+// AGT-10: tickets that wait for each other in a circle never start.
+function noCircle(board, t) {
+  const open = new Map(B.loadAll(board).filter((o) => o.status !== 'done').map((o) => [o.id, o.fm.blocked_by]));
+  const walk = (id, way) => {
+    if (id === t.id) die(`not set: ${[t.id, ...way].join(' waits for ')} waits for ${t.id}: tickets that wait for each other never start (AGT-10)`);
+    if (!way.includes(id)) for (const next of open.get(id) || []) walk(next, [...way, id]);
+  };
+  for (const ref of t.fm.blocked_by) walk(B.findTicket(board, ref).id, []);
 }
 
 // ----- set -----
@@ -125,6 +140,7 @@ export function set(argv) {
         // DOD-26 is the analyst's mark at writing time; once sealed, only
         // the owner takes a reviewer away (DOD-30).
         if (!['true', 'false'].includes(v)) die('light is true or false');
+        if (s.fast) die('light means nothing on a fast ticket: every ticket goes the same way (MODE-4)');
         if (s.seal || !['backlog', 'todo'].includes(t.status)) die('light is set before the DoD is sealed; a sealed ticket keeps its reviewer (DOD-30)');
         // DOD-30: once a reviewer is recorded or a DoD proposed, making the
         // ticket light takes its reviewer away: the owner's alone.
@@ -137,10 +153,11 @@ export function set(argv) {
       } else if (k === 'blocked_by' || k === 'related') {
         t.fm[k] = listArg(v);
         for (const id of t.fm[k]) if (B.findTicket(board, id).id === t.id) die('a ticket cannot name itself');
+        if (k === 'blocked_by') noCircle(board, t);
       } else if (k === 'milestone') {
         // MIL-5 (§124): a backlog ticket has no milestone; it gets one by
         // going to todo in the milestone the owner chose.
-        if (t.status === 'backlog') die(`${t.id} is in backlog, which has no milestone (MIL-5, §124): once the owner chose one, agt move ${t.id} todo --milestone <MS-id>`);
+        if (t.status === 'backlog') die(`${t.id} is in backlog, which has no milestone (MIL-5, §124): ${board.settings.mode === 'fast' ? 'to put it in a wave' : 'once the owner chose one'}, agt move ${t.id} todo --milestone <MS-id>`);
         t.fm.milestone = B.resolveMilestone(board, v);
       } else die(`unknown key "${k}"; keys: title, type, light, blocked_by, related, milestone`);
       keys[k] = k === 'milestone' ? t.fm.milestone : v;
@@ -185,7 +202,7 @@ export function write(argv) {
     // TKT-5, AGT-19: the analyst writes Request and How to reproduce; after
     // the owner's amend also in work, until the ticket lands.
     if (r === 'analyst' && !['backlog', 'todo'].includes(t.status) && !s.amendOpen) die(`the analyst writes tickets in backlog and todo, or a ticket the owner amended; ${t.id} is in ${t.status}`);
-    if (r === 'worker' && ['Done when', 'Out of scope'].includes(name) && t.status === 'todo' && t.fm.ready) die(`${t.id} is ready: its DoD is sealed`);
+    if (r === 'worker' && ['Done when', 'Out of scope'].includes(name) && t.status === 'todo' && t.fm.ready) die(`${t.id} is ready: its ${s.fast ? 'contract' : 'DoD'} is sealed`);
     if (name === 'Title') t.title = B.cleanTitle(text);
     else t.sections[name] = text;
     B.save(board, t);
@@ -199,9 +216,9 @@ export function write(argv) {
 export function stateLines(board, t, s = stateOf(board, t)) {
   const lastRun = B.readLog(board, t.id).filter((e) => e.event === 'test' && e.counts).at(-1);
   return [
-    `STATUS ${t.status} ${phase(t, s)}${s.actor ? ` next:${s.actor}${s.working ? '(working)' : ''}` : ''}`,
-    `MILESTONE ${t.fm.milestone || '-'}  LIGHT ${t.fm.light}  REVIEWER ${s.reviewed ? 'yes' : 'no'}${s.quick ? `  MODE ${s.quick}` : ''}`,
-    s.worker || s.reviewer ? `AGENTS worker ${s.worker || '-'} reviewer ${s.reviewer || '-'}` : null,
+    `STATUS ${t.status} ${phaseWord(t, s)}${s.actor ? ` next:${s.actor}${s.working ? '(working)' : ''}` : ''}`,
+    s.fast ? `MILESTONE ${t.fm.milestone || '-'}  MODE fast` : `MILESTONE ${t.fm.milestone || '-'}  LIGHT ${t.fm.light}  REVIEWER ${s.reviewed ? 'yes' : 'no'}${s.quick ? `  MODE ${s.quick}` : ''}`,
+    s.fast && s.worker ? `AGENTS worker ${s.worker}` : s.worker || s.reviewer ? `AGENTS worker ${s.worker || '-'} reviewer ${s.reviewer || '-'}` : null,
     s.seal ? `SEAL ${s.seal} ${s.sealOk ? 'intact' : s.amendOpen ? 'amend open' : 'CHANGED without amend'}` : null,
     t.fm.blocked_by.length ? `BLOCKED_BY ${t.fm.blocked_by.join(' ')}${blockers(board, t).length ? ` (waiting: ${blockers(board, t).join(' ')})` : ' (all done)'}` : null,
     s.stop ? `STOPPED ${s.stop.kind}: ${s.stop.why}${s.stop.at ? ` at ${s.stop.at}` : ''}` : null,
@@ -227,7 +244,7 @@ export function show(argv) {
   say(`FILE ${t.file}`, ...stateLines(board, t));
 }
 
-export const lsLine = (board, t, s = stateOf(board, t)) => `${t.id} ${t.status} ${phase(t, s)} ${t.fm.milestone || '-'}${t.fm.light ? ' light' : ''} ${t.title}`;
+export const lsLine = (board, t, s = stateOf(board, t)) => `${t.id} ${t.status} ${phaseWord(t, s)} ${t.fm.milestone || '-'}${t.fm.light && !s.fast ? ' light' : ''} ${t.title}`;
 
 export function ls(argv) {
   const { pos, opt } = parseArgs(argv, { values: ['milestone'], bools: ['all'] });
@@ -264,7 +281,7 @@ export function status() {
   const lines = [];
   for (const m of ms) {
     const n = (st) => (st === 'cancel' ? m.cancelled : m.tickets).filter((t) => t.status === st).length;
-    lines.push(`MILESTONE ${m.id}${m.id === cur?.id ? ' current' : ''}${m.reached ? ' reached' : ''}${m.passed ? ' gate-passed' : ''} ${B.STATUSES.map((st) => `${st}:${n(st)}`).join(' ')}${m.title ? ` "${m.title}"` : ''}`);
+    lines.push(`MILESTONE ${m.id}${m.id === cur?.id ? ' current' : ''}${m.reached ? ' reached' : ''}${m.closed ? ' wave-closed' : m.passed ? ' gate-passed' : ''} ${B.STATUSES.map((st) => `${st}:${n(st)}`).join(' ')}${m.title ? ` "${m.title}"` : ''}`);
   }
   const noMs = all.filter((t) => !t.fm.milestone).length;
   if (noMs) lines.push(`NO-MILESTONE ${noMs} (backlog)`);
@@ -295,15 +312,16 @@ export function move(argv) {
       const gaps = todoGaps(t);
       if (gaps.length) die(`not moved: ${gaps.join('; ')} (TKT-8). Write it with agt write ${t.id} Request "<1-3 sentences>"`);
       // §124, MIL-8: the owner chose its milestone; the tool picks none.
+      if (!opt.milestone && board.settings.mode === 'fast') die(`not moved: name the wave: agt move ${t.id} todo --milestone <MS-id|next> (MODE-11)`);
       if (!opt.milestone) die(`not moved: name the milestone the owner chose: agt move ${t.id} todo --milestone <MS-id|current|next> (MIL-8, §124). Until the owner chooses, it stays in backlog`);
       t.fm.milestone = B.resolveMilestone(board, opt.milestone);
     } else {
-      if (t.status !== 'todo' || t.fm.ready || stateOf(board, t).seal) die(`${t.id} cannot go back to backlog: only a todo ticket whose DoD is not sealed can`);
+      if (t.status !== 'todo' || t.fm.ready || stateOf(board, t).seal) die(`${t.id} cannot go back to backlog: only a todo ticket whose ${stateOf(board, t).fast ? 'contract' : 'DoD'} is not sealed can`);
       t.fm.milestone = ''; // MIL-5: a backlog ticket has no milestone
     }
     B.save(board, t, to);
     B.log(board, t.id, 'moved', { from, to, milestone: t.fm.milestone || undefined });
-    say(`MOVED ${t.id} ${to}${to === 'todo' ? ` ${t.fm.milestone}` : ''}`);
+    say(`MOVED ${t.id} ${to}${to === 'todo' ? ` ${t.fm.milestone}` : ''}`, ...(to === 'todo' ? sealIfFast(board, t) : []));
   });
 }
 
@@ -318,6 +336,7 @@ export function milestone(argv) {
     B.boardLog(board, 'milestone', { id, title: opt.title || undefined, made: true });
     return say(`MILESTONE-CREATED ${id}`);
   }
+  if (sub === 'wave') return say(...waveCommand(board, pos.slice(1)));
   if (sub === 'ls') return status();
   if (sub === 'set') {
     // MIL-11: a milestone is a recommendation; it can move any time.
@@ -325,6 +344,11 @@ export function milestone(argv) {
   }
   const m = B.milestones(board).find((x) => x.id === pos[1]) || die(`no milestone ${pos[1] || ''}; agt milestone ls`);
   const full = B.readBoardLog(board).filter((e) => e.event === 'fulltest' && e.milestone === m.id).at(-1);
+  // MODE-14: a wave has no gate.
+  if (isWave(board, m)) {
+    if (sub !== 'show') die(`${m.id} is a wave: nothing in it waits for the owner; agt milestone wave ${m.id} closed ends it (MODE-14)`);
+    return say(`WAVE ${m.id}${m.passed ? ' closed' : ''} (${m.tickets.length} tickets)`, ...m.tickets.map((t) => lsLine(board, t)), `FULLTESTS ${full ? `${full.exit === 0 ? 'PASS' : 'FAIL'} ${full.t} at ${full.commit}` : 'not run'}`);
+  }
   const gate = gateState(board, m);
   if (sub === 'show') {
     // MIL-14: the gate's three conditions, for the owner.
@@ -449,6 +473,7 @@ export function split(argv) {
   const parts = pos.slice(1);
   if (!parts.length || parts.length % 2) die('usage: agt split <id> "<title>" "<request>" ["<title>" "<request>" ...]');
   const orig = B.get(board, pos[0]);
+  if (stateOf(board, orig).fast) die(`${orig.id} is a fast ticket and is not split: write the other part as a ticket of its own (agt new) (MODE-8)`);
   if (orig.status !== 'todo' || orig.fm.ready) die(`${orig.id} is in ${orig.status}${orig.fm.ready ? ' and ready' : ''}: only a ticket in its DoD stage is split`);
   // A blocked ticket split up front: its parts wait for the same tickets until the analyst says otherwise.
   const waits = orig.fm.blocked_by.filter((id) => B.get(board, id).status !== 'done');
@@ -488,6 +513,8 @@ export function labels(argv) {
   for (const l of c.queue) lines.push(`QUEUE ${l.kind} ${l.id} ${l.at} ${l.text}`);
   for (const l of c.answered) lines.push(`ANSWERED ${l.kind} ${l.id} ${l.at}: owner said "${l.words}"; a Decision label replaces it in code (LBL-8)`);
   for (const d of c.debts.filter((x) => !opt.due || x.milestone === opt.due)) lines.push(`DUE ${d.milestone} ${d.at} ${d.text}`);
+  // LBL-26: apart from what is due at a milestone.
+  if (!opt.due || opt.due === 'release') for (const d of c.release) lines.push(`RELEASE-DEBT ${d.at} ${d.text}`);
   // OPEN-24/25: debts the owner accepted, until a TechDebt label names the ticket (LBL-13 allows ticket numbers).
   for (const d of acceptedDebts(board)) {
     if (!c.labels.some((l) => L.namesDebt(l, d.ticket, d.milestone))) lines.push(`DEBT-UNLABELLED ${d.ticket} Done when ${d.unmet.join(',')} accepted as is (${d.milestone}); a TechDebt Shortcut label naming ${d.ticket} goes where the gap is`);

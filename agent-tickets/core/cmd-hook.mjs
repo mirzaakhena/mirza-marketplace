@@ -119,9 +119,9 @@ export const sessionStart = () => quietly(async (inp) => {
     return;
   }
   hookReady(board, inp);
-  const live = nextLines(board, { session: inp.session_id, transcript: inp.transcript_path }).filter((l) => !/^(START|OWNER|BUSY|IDLE|OFFER-FULLTESTS|LESSONS-FULL)\b/.test(l));
+  const live = nextLines(board, { session: inp.session_id, transcript: inp.transcript_path }).filter((l) => !/^(START|OWNER|BUSY|IDLE|OFFER-FULLTESTS|LESSONS-FULL|BRIEF)\b/.test(l));
   // NOTE, MODEL-MISMATCH and HANDOFF lines are warnings, not work in flight: alone they do not make the hook speak.
-  const inFlight = live.filter((l) => !/^(NOTE|MODEL-MISMATCH|HANDOFF-SOON|HANDOFF-NOW)\b/.test(l));
+  const inFlight = live.filter((l) => !/^(NOTE|MODE-CHANGED|MODEL-MISMATCH|HANDOFF-SOON|HANDOFF-NOW)\b/.test(l));
   let owner = 0;
   let split = '';
   try {
@@ -142,6 +142,7 @@ export const sessionStart = () => quietly(async (inp) => {
   } catch {}
   say([
     `agent-tickets board at ${board.dir}: work is in flight or waits for the owner. You are the foreman (skill agent-tickets).`,
+    'First run `agt brief --role foreman`: your instructions for this board\'s mode. Read them again after every summary.',
     ...(live.length ? ['What to do next, from the board itself (agt next):', ...live] : []),
     ...(owner ? [`${owner} item(s) wait for the owner: run \`agt questions\` and put them to the owner by the ids it gives, those that hold work first${split}.`] : []),
     ...(pendingLine(board) ? [pendingLine(board)] : []),
@@ -218,6 +219,10 @@ export const subagentStop = () => quietly((inp) => {
   const owed = owedBy(board, agent);
   if (!owed) return;
   const { t, stage } = owed;
+  // The mode changed while it wrote a DoD: the foreman seals the ticket now.
+  if (stage === 'dod' && stateOf(board, t).fast) return noteEnded(board, role, agent);
+  // MODE-8: a fast worker hands over or reports NOT-DONE; it asks nothing.
+  if (stage === 'work' && stateOf(board, t).fast) return console.log(JSON.stringify({ decision: 'block', reason: `Ticket ${t.id} is still yours and you have not ended your job: the board has not moved since you were sent. Finish it with \`agt submit ${t.id}\` (SUBMITTED). If the same failure came back three times, or agt refuses what you cannot fix, commit what you have, report \`AGT ${t.id} worker: NOT-DONE — <reason>\` in one line, and end.` }));
   console.log(JSON.stringify({
     decision: 'block',
     reason: `Ticket ${t.id} is still yours and you have not ended your job: the board has not moved since you were sent. Finish it with one of your statuses: ${ENDS[stage](t.id)}, then report \`AGT ${t.id} worker: <status>\`. If you truly cannot go on for a reason outside your ticket, commit what you have and report \`STOPPED — <reason>\`; if agt refuses what you cannot fix, report \`NOT-DONE — <reason>\`; in one line, and end.`,
