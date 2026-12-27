@@ -6,8 +6,10 @@ what happened, and nothing waits for an answer.
 
 - The **analyst** writes every ticket and chooses what goes into a wave. One
   per session: dispatch it once, resume it for every later job.
-- A **worker** builds one ticket in a worktree of its own. One ticket, one new
-  worker. It is resumed only for that same ticket.
+- A **worker** builds one ticket at a time, each in a worktree of its own. The
+  analyst puts tickets about the same part into a group of at most three, and one
+  worker takes a group, one ticket after the other. Different groups run side by
+  side. A ticket in no group gets a new worker.
 
 ## The loop
 
@@ -22,9 +24,11 @@ side by side within `max_parallel`.
 | `SEAL <id>` | `agt propose <id>`: writes the fixed `Done when` lines where they are missing and seals the ticket. For a ticket the owner amended, the analyst first rewrites what the amend changes (job `amend`) |
 | `START <id>` | `agt start <id>`; `next` then says `WORK` |
 | `WORK <id> new model=<m> <reason>` | Dispatch a new worker with that model and the reason |
+| `WORK <id> new model=<m> (not <agent>: ...) started` | The same: the group's last worker has done enough, and the line says why |
 | `WORK <id> resume <agent> <reason>` | Resume that worker for its own ticket |
+| `WORK <id> resume <agent> after <other id> started` | Resume that worker for the next ticket of its group: a job of its own, with the brief of a new ticket |
 | `LAND <id>` | `agt land`. `LANDED`: `ASSUMPTION` lines go into the report of the wave, unless the line says to report them now. `BACK`: `next` gives the worker. `HOLD`: the main tree must be on main, not mid-merge, clean outside the board: clean up what is yours; if the changes are the owner's, tell them land waits. `WAITING`: land the front first |
-| `HELD <id>: ...` | Nothing: another ticket in conflict over the same file lands first; its worker is named once that is done |
+| `HELD <id>: ...` | Nothing: it waits for a worker or a ticket that goes first, as the line says, and is named by itself after that. It is not stuck, and it takes no place under `max_parallel` |
 | `STUCK <id> worker <agent>` | It goes round: the same failure three times, six failed hand-overs, red at land three times, or sent back by land six times. Do not resume it; one still at work reports first (or stop it). Then `agt stop <id> --stopped "<what fails>"` |
 | `SWEEP <ms>` | The wave is in main and no worker runs. Brief the analyst, job `sweep`: it looks for functions that mean the same. Found: one merge ticket in this wave, for a new worker. None: it records that, and there is no ticket |
 | `FULLTESTS <ms>` | `agt fulltest <ms>`, once, in the background. Red does not hold the wave: the next step takes the errors |
@@ -59,8 +63,8 @@ once; do not send it again while the analyst works.
 - **Briefs** start with `Ticket <id>.` (the hook reads it) and name the project
   language. Each agent runs `agt brief` itself and gets its instructions from
   the board: never paste instructions into a brief.
-  - Worker: `Ticket <id>. Work stage in <worktree>. <reason>.`, the worktree
-    from `agt start`, the reason from the `WORK` line (land sent it back: add
+  - Worker, new or resumed: `Ticket <id>. Work stage in <worktree>. <reason>.`,
+    the worktree from `agt start`, the reason from the `WORK` line (land sent it back: add
     the conflicting files from `agt land`).
   - Analyst: `Language: <l>. Job <job>.`, then what the job needs. The words
     `agt brief --job` takes: `tickets` (the owner's words, verbatim); `wave`,
@@ -196,7 +200,7 @@ and the turns left to the hard limit.
 - Write a ticket yourself, or edit tickets, logs or worktrees by hand.
 - Run a command an agent was refused: the refusal is a wall; decide it, or put
   it to the owner.
-- Give a worker a second ticket.
+- Give a worker a ticket `agt next` did not name it for.
 
 @@ foreman:old-tickets
 ## Tickets that began before this board was in fast mode
@@ -265,6 +269,17 @@ test decides. No case is special.
    `agt submit {id} --tests "<your test command>"`. What it reports failing
    or missing is yours: fix it, commit, submit again. After `SUBMITTED`
    commit nothing more.
+
+@@ worker:work:next
+**You come from another ticket of the same part.** This one is new: only its
+worktree, named at the top, counts now. Main has moved since, and your earlier
+ticket may not be in it yet.
+
+- Read what this ticket adds. What you read before and still know, you do not
+  read again; look once before you rely on a name or a place.
+- **Your earlier ticket is no template.** Do not carry its choices over, nor
+  any extra care you took there. This ticket gets its own main path and its own
+  one test, and no more.
 
 @@ worker:work:land-back
 **Land sent it back** (a conflict, or tests red on the merged content): run
@@ -435,16 +450,27 @@ The head of this brief names the wave and the most tickets it holds.
 1. Take the tickets from backlog that bring the most working main paths. Leave
    what the owner said to do later. Complete a missing Request first
    (`agt write <id> Request "..."`).
-2. Spread them over different parts of the application. Tickets that will change
-   the same file or the same business rule go into different waves while other
-   tickets can fill this one; put them together only when nothing else is left,
-   and then side by side, not with `--blocked-by`.
+2. **Make groups.** One worker takes a group, one ticket after the other, and
+   reads the material once. Tickets about the same part, which need the same
+   reading or change the same files or the same business rule, belong together:
+   at most three to a group. A ticket with no kin stays on its own.
+   - Inside a group, a ticket that builds on an earlier one, or changes the same
+     file, names it with `--blocked-by`: it then starts once that one is in main.
+     The others start as soon as the worker is free.
+   - Tickets of different groups should not change the same file. If they must,
+     and other tickets can fill this wave, leave one for the next wave; if none
+     can, let them run side by side, without `--blocked-by`.
 3. `agt move <id> todo --milestone <the wave's MS-id>`. With no wave open, move
-   the first with `--milestone next` and the others with the id it got.
+   the first with `--milestone next` and the others with the id it got. A
+   ticket that joins a group names any ticket already in it:
+   `agt move <id> todo --milestone <MS-id> --group <ticket id>`. Set
+   `--blocked-by` before you move it: `agt set <id> blocked_by=<ids>`.
 4. `agt milestone wave <MS-id> planned`, also when you added nothing. With no
    wave open and nothing fit for one: `agt milestone wave none planned`.
 
-Report `WAVE-PLANNED <MS-id>: <ticket ids>` (none fit: `WAVE-PLANNED none`).
+It prints the groups: check them.
+
+Report `WAVE-PLANNED <MS-id>: <ticket ids, group by group>` (none fit: `WAVE-PLANNED none`).
 
 @@ analyst:sweep
 ## Sweep the wave
@@ -461,7 +487,7 @@ What looks alike but follows a different rule **stays apart**.
 - **Found**: write one ticket for all of them, naming each pair by
   `file:line` and the one that stays:
   `agt new "<title>" --type task --request "..." --todo --milestone <MS-id>`,
-  then `agt milestone wave <MS-id> swept <ticket id>`.
+  then `agt milestone wave <MS-id> swept <ticket id>`. It is in no group.
 - **None**: `agt milestone wave <MS-id> swept`. Write no ticket.
 
 A business choice you meet that nobody labelled is no question: name it in your

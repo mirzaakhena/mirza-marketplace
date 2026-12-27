@@ -42,12 +42,15 @@ batch for the rest. Then talk to Claude about what you want built.
   same two `Done when` lines and is ready at once; no reviewer, no question of
   risk, `sensitive_paths` has no effect. Workers do not ask: they choose and
   leave an `Assumption` label. Work goes in waves (a milestone each; 5 tickets
-  first, then up to 10). When a wave is in main, the analyst looks for
+  first, then up to 10). Tickets about the same part form a group of at most
+  three, which one worker takes one after the other; groups run side by side.
+  When a wave is in main, the analyst looks for
   functions that mean the same (one ticket merges them), the full tests run
   once, and one agent tries the main flows from the screen. You get a short
   report; the next wave does not wait for you. `fast_done_when` (a list) and
   `fast_out_of_scope` replace the built-in lines, which are Indonesian or
-  English after `language`.
+  English after `language`; `fast_worker_context_max` (90,000 tokens) is the
+  size over which a worker gets no further ticket of its group.
 
 You may change it any time. A ticket keeps the mode its contract was sealed
 under.

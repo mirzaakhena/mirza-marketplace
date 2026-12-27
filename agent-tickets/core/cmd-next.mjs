@@ -4,7 +4,7 @@ import { gitTry } from './util.mjs';
 import { nonLabelChanges } from './labels.mjs';
 import * as B from './board.mjs';
 import { refOf } from './questions.mjs';
-import { stateOf, pausedBoard, active, landQueue, blockers, cancelledBlockers, debtOwed, reviewStage, workMode, nextOrder, dodMode, cancelledHow } from './state.mjs';
+import { stateOf, pausedBoard, active, landQueue, blockers, cancelledBlockers, debtOwed, reviewStage, workMode, nextOrder, dodMode, cancelledHow, sameGroup, groupBusy, GROUP_MAX } from './state.mjs';
 import { measure, measureForeman, growthText, ctxText, tok } from './context.mjs';
 import { workerIndex, ticketTag, ctxOf, isFree, foreignSession, currentSession } from './cmd-workers.mjs';
 import { lessonLines, sinceGreen } from './cmd-board.mjs';
@@ -80,9 +80,33 @@ export function nextLines(board, who = {}) {
   const wave = fastBoard ? waveState(board) : null;
   let index = null;
   const related = (t) => new Set(B.loadAll(board).filter((o) => o.id !== t.id && (t.fm.related.includes(o.id) || o.fm.related.includes(t.id))).map((o) => o.id));
+  // MODE-15: the last worker of the ticket's group goes on with this ticket,
+  // unless something speaks for a new one. held: it is not free yet.
+  const groupWorker = (t, how) => {
+    const mates = new Set(B.loadAll(board).filter((o) => sameGroup(t, o)).map((o) => o.id));
+    // A ticket that has had a worker of its own, and needs another, gets a new one.
+    if (!mates.size || B.readLog(board, t.id).some((e) => e.event === 'agent' && e.role === 'worker')) return { how, idle: null };
+    if (!index) index = workerIndex(board, measureOf, session);
+    const w = index.find((x) => x.tickets.some((o) => mates.has(o.id)));
+    if (!w) return { how, idle: null };
+    const from = w.tickets.find((o) => mates.has(o.id));
+    const served = w.tickets.filter((o) => o.fm.milestone === t.fm.milestone);
+    const stoppedAt = served.find((o) => (o.status !== 'done' && stateOf(board, o).owner === 'stopped' && stateOf(board, o).worker === w.agent)
+      || B.readLog(board, o.id).some((e) => ['released', 'ended'].includes(e.event) && e.agent === w.agent));
+    const why = stoppedAt ? `it stopped on ${stoppedAt.id}`
+      : served.length >= GROUP_MAX ? `it has had ${GROUP_MAX} tickets of the wave`
+        : w.foreign ? 'it is from an earlier foreman session'
+          : w.m && w.m.tokens > board.settings.fast_worker_context_max ? `its context, ${tok(w.m.tokens)}, is over fast_worker_context_max ${tok(board.settings.fast_worker_context_max)}`
+            : w.retired ? w.m?.why || 'it is retired' : null;
+    if (why) return { how: `${how} (not ${w.agent}: ${why})`, idle: null };
+    const on = w.busyOn || suggested.get(w.agent);
+    if (on) return { held: `its worker ${w.agent} is on ${on} and goes on with this one after it` };
+    suggested.set(w.agent, t.id);
+    return { how: `resume ${w.agent} after ${from.id}${w.m ? ` (${ctxText(w.m)})` : ''}`, idle: null };
+  };
   const newWorker = (t, how) => {
-    // MODE-10: one fast ticket, one new worker.
-    if (fastBoard || st.get(t.id).fast) return { how, idle: null };
+    // MODE-15: a fast ticket takes the worker of its group, else a new one.
+    if (fastBoard || st.get(t.id).fast) return groupWorker(t, how);
     if (!index) index = workerIndex(board, measureOf, session);
     const rel = related(t);
     const others = index.filter((w) => !w.tickets.some((x) => x.id === t.id));
@@ -177,7 +201,9 @@ export function nextLines(board, who = {}) {
   const q = landQueue(board);
   if (q.length && q[0].s.landing) waits.push(`WAIT ${q[0].t.id} landing: full tests running before it is recorded done (§123)`);
   else if (q.length) lines.push(`LAND ${q[0].t.id}${q.length > 1 ? ` (then ${q.slice(1).map((x) => x.t.id).join(' ')})` : ''}`);
-  for (const t of sorted) {
+  // MODE-15: what land sent back comes before a worker's next ticket.
+  const back = (t) => fastBoard && t.status === 'in_progress' && !!st.get(t.id).landBack;
+  for (const t of [...sorted.filter(back), ...sorted.filter((x) => !back(x))]) {
     const s = st.get(t.id);
     // TNRCT4: accepted as is, its debt labels come before it lands.
     if (t.status === 'review' && t.fm.passed && s.accepted && debtOwed(board, t, s)) {
@@ -227,10 +253,19 @@ export function nextLines(board, who = {}) {
       if (!landBackGoesOn(mode === 'land-back' || (mode === 'resubmit' && s.afterLandBack))) continue;
       const taken = suggested.has(s.worker) && suggested.get(s.worker) !== t.id;
       const elsewhere = s.worker && (taken ? suggested.get(s.worker) : busyOn(s.worker));
+      if (elsewhere && s.fast) {
+        waits.push(`HELD ${t.id}: its worker ${s.worker} is on ${elsewhere} and comes back to this one after it (MODE-15)`);
+        continue;
+      }
       let how = elsewhere ? null : assign(s.worker, 'worker', t.id);
       if (elsewhere) how = `resume ${s.worker} (${taken ? `goes to ${elsewhere} now` : `busy on ${elsewhere}`}; wait for it, or new — AGT-43)`;
       let idle = null;
-      if (how.startsWith('new')) ({ how, idle } = newWorker(t, how));
+      let held = null;
+      if (how.startsWith('new')) ({ how, idle, held } = newWorker(t, how));
+      if (held) {
+        waits.push(`HELD ${t.id}: ${held} (MODE-15)`);
+        continue;
+      }
       lines.push(withIdle(`WORK ${t.id} ${how} ${workMode(board, t, s).why}`.trim() + endedAgain(board, t, s, s.worker), idle));
     } else if (s.actor === 'foreman' && s.stop) {
       lines.push(s.stop.kind === 'prerequisite'
@@ -257,8 +292,22 @@ export function nextLines(board, who = {}) {
   const inWave = (t) => !wave?.mayStart || wave.mayStart(t);
   // AGT-F4, AGT-F3 within max_parallel (AGT-11, LIFE-2).
   let cap = lim - active(board, tickets).length;
-  for (const t of sorted.filter((x) => st.get(x.id).actor === 'start' && !blockers(board, x).length && inWave(x))) {
-    if (cap <= 0 || over) break;
+  const ready = sorted.filter((x) => st.get(x.id).actor === 'start' && inWave(x));
+  const free = ready.filter((x) => !blockers(board, x).length);
+  // MODE-15: one ticket of a group at a time, in the order they were written.
+  const goesFirst = (t) => free.filter((o) => o.id === t.id || sameGroup(t, o)).sort((a, b) => a.id.localeCompare(b.id))[0];
+  for (const t of ready) {
+    const mate = fastBoard ? groupBusy(board, t, tickets) || goesFirst(t) : null;
+    if (mate && mate.id !== t.id) {
+      const on = st.get(mate.id).worker;
+      waits.push(`HELD ${t.id}: ${on ? `worker ${on} of its group is on ${mate.id}` : `${mate.id} of its group goes first`}; this one comes after it (MODE-15)`);
+      continue;
+    }
+    if (!free.includes(t)) continue;
+    if (cap <= 0 || over) {
+      if (fastBoard) continue;
+      break;
+    }
     lines.push(`START ${t.id}`);
     cap--;
   }

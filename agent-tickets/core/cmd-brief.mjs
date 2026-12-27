@@ -22,7 +22,7 @@ export const STAGES = {
 export const JOBS = ['tickets', 'notes', 'amend', 'split', 'prerequisite', 'bugs', 'lessons', 'reexamine'];
 // MODE-10: the analyst's jobs in a wave; and the jobs whose whole text is modes/fast.md's there.
 export const WAVE_JOBS = ['wave', 'sweep', 'try'];
-const FAST_WORK = ['started', 'land-back', 'changed', 'amended', 'amended-agreed', 'answered', 'stopped'];
+const FAST_WORK = ['started', 'next', 'land-back', 'changed', 'amended', 'amended-agreed', 'answered', 'stopped'];
 // What a fast foreman reads beside its own text, only while there is such work (MODE-3).
 const FAST_OLD = ['old-tickets', 'old-milestones'];
 
@@ -224,9 +224,12 @@ export function brief(argv) {
   }
   const vars = { id: t.id, language: st.language, root: board.root, wt: wt || board.root, milestone: t.fm.milestone || '<milestone>', since: since || st.main_branch };
   console.log('\n' + roleText(role, briefTags(role, stage, mode, s.fast), vars));
+  // MODE-15: a worker that comes from another ticket is told what that means.
+  const me = process.env.AGT_AGENT || s.worker;
+  const goesOn = role === 'worker' && s.fast && mode === 'started' && !!me && B.loadAll(board, ['in_progress', 'review', 'done']).some((o) => o.id !== t.id && stateOf(board, o).worker === me);
   // MODE-6: only the text of the mode that holds for this ticket is printed.
   const checked = modeFor(board, s, role, stage, wt);
-  const level = roleText(`../modes/${checked}`, s.fast ? fastTags(role, stage, mode) : [role, `${role}:${stage}`], vars);
+  const level = roleText(`../modes/${checked}`, s.fast ? fastTags(role, stage, goesOn ? 'next' : mode) : [role, `${role}:${stage}`], vars);
   if (level) console.log(`\n${level}`);
   const proto = prototypeText(board, role, stage, vars, s.fast);
   if (proto) console.log(`\n${proto}`);

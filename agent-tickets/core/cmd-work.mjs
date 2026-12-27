@@ -5,7 +5,7 @@ import path from 'node:path';
 import * as B from './board.mjs';
 import * as T from './ticket.mjs';
 import * as L from './labels.mjs';
-import { stateOf, blockers, active, landQueue, debtOwed } from './state.mjs';
+import { stateOf, blockers, active, groupBusy, landQueue, debtOwed } from './state.mjs';
 import { ownTicket } from './roles.mjs';
 import { review, seal, sealFast, needReviewer, recordStop } from './cmd-dod.mjs';
 import { sinceGreen, fastNearing } from './cmd-board.mjs';
@@ -95,6 +95,8 @@ export function start(argv) {
     if (stateOf(board, t).ownerWait) die(`${t.id} waits for the owner (agt questions)`);
     const waits = blockers(board, t);
     if (waits.length) die(`${t.id} waits for ${waits.join(', ')} to land first (blocked_by, AGT-10)`);
+    const mate = board.settings.mode === 'fast' ? groupBusy(board, t) : null;
+    if (mate) die(`${t.id} waits for the worker of its group, which is on ${mate.id}: agt next names it when that one is handed over (MODE-15)`);
     const busy = active(board).filter((x) => x.id !== t.id).length;
     if (busy >= board.settings.max_parallel) die(`${busy} pieces of work are running and max_parallel is ${board.settings.max_parallel} (AGT-11); start it when one ends`);
     if (!B.mainHead(board)) die(`the main branch "${main}" does not exist; set main_branch in settings.json`);

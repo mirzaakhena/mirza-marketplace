@@ -163,8 +163,9 @@ export const ROLE_OF_TYPE = /^agent-tickets:(worker|reviewer|analyst)$/;
 // The agent's ticket in work: the in_progress or review ticket whose
 // recorded agent for this role is this agent.
 function ticketOfAgent(board, r, agent) {
-  for (const t of B.loadAll(board, ['in_progress', 'review'])) if (stateOf(board, t)[r] === agent) return t;
-  return null;
+  const own = B.loadAll(board, ['in_progress', 'review']).map((t) => ({ t, s: stateOf(board, t) })).filter(({ s }) => s[r] === agent);
+  // MODE-15: of two tickets of one fast worker, the one it is at work on.
+  return (own.find(({ s }) => s.fast && s.working) || own[0])?.t || null;
 }
 
 // The work tree a git directory belongs to: <common>/worktrees/<name> is

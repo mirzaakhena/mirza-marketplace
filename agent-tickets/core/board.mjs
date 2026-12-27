@@ -71,6 +71,8 @@ export const DEFAULTS = {
   worktree_setup: '',
   // MODE-2: the contract every fast ticket gets; empty: the built-in lines (cmd-dod.mjs).
   fast_done_when: [],
+  // MODE-15: over this many tokens a worker gets no further ticket of its group.
+  fast_worker_context_max: 90000,
   fast_out_of_scope: '',
 };
 
@@ -92,7 +94,7 @@ export function openBoard({ mustExist = true, cwd } = {}) {
 export const MODES = ['fast', 'balanced', 'safe'];
 const MODEL_ALIASES = ['sonnet', 'opus', 'haiku', 'fable'];
 const MODEL_ROLES = Object.keys(DEFAULTS.models);
-const TOKEN_KEYS = ['context_window', 'foreman_context_soft', 'foreman_context_hard', 'worker_context_max', 'reviewer_context_max', 'analyst_context_max', 'cold_retire_min_tokens'];
+const TOKEN_KEYS = ['context_window', 'foreman_context_soft', 'foreman_context_hard', 'worker_context_max', 'reviewer_context_max', 'analyst_context_max', 'cold_retire_min_tokens', 'fast_worker_context_max'];
 
 export const FOREMAN_SOFT_NOTE_BELOW = 80000;
 

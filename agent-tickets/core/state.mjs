@@ -209,12 +209,27 @@ const failSign = (e) => {
   return bad.map((p) => `${p.kind}:${p.exit}:${[...(p.failed || [])].sort().join('|')}`).join(';');
 };
 
+// MODE-15: up to three tickets of one wave that one worker takes one after the
+// other. A ticket's group is the ticket it names, or itself.
+export const GROUP_MAX = 3;
+export const groupKey = (t) => t.fm.group || t.id;
+export const sameGroup = (a, b) => a.id !== b.id && a.fm.milestone === b.fm.milestone && a.status !== 'cancel' && b.status !== 'cancel' && groupKey(a) === groupKey(b);
+// The other ticket of the group its worker is on, or comes back to, now.
+export const groupBusy = (board, t, tickets = B.loadAll(board, ['in_progress'])) => tickets.find((o) => o.status === 'in_progress' && sameGroup(t, o) && !stateOf(board, o).ownerWait) || null;
+
 // The tickets in blocked_by that are not done. A cancelled one keeps
 // blocking (§112): the waiting ticket is held until the analyst drops it
 // from blocked_by, or the owner cancels the waiting ticket too.
+// Within a group (MODE-15) a stopped ticket blocks nothing: the next one goes
+// on with a new worker, which builds what it misses itself (MODE-8).
 export const blockers = (board, t) => t.fm.blocked_by.filter((id) => {
   try {
-    return B.findTicket(board, id).status !== 'done';
+    const o = B.findTicket(board, id);
+    if (['in_progress', 'review'].includes(o.status) && board.settings?.mode === 'fast') {
+      const x = B.load(o);
+      if (sameGroup(t, x) && stateOf(board, x).owner === 'stopped') return false;
+    }
+    return o.status !== 'done';
   } catch {
     return false; // a ticket that is gone blocks nothing
   }
@@ -381,7 +396,11 @@ export function dodMode(board, t, s) {
 // counts again at once, even when that puts the work over max_parallel
 // (nothing is started meanwhile; as kerjaan2).
 export function active(board, tickets = B.loadAll(board, ['todo', 'in_progress', 'review'])) {
+  // MODE-15: a ticket that waits for a worker at work on another holds no agent.
+  const busy = board.settings?.mode === 'fast' ? tickets.filter((t) => t.status === 'in_progress' && stateOf(board, t).working) : [];
+  const waits = (t, s) => s.fast && !s.working && busy.some((o) => (s.worker ? stateOf(board, o).worker === s.worker : sameGroup(t, o)));
   return tickets.filter((t) => {
+    if (busy.length && t.status === 'in_progress' && waits(t, stateOf(board, t))) return false;
     if (t.status === 'in_progress' || (t.status === 'review' && !t.fm.passed)) return stateOf(board, t).owner !== 'stopped';
     if (t.status === 'review') return false;
     if (t.status === 'todo' && !t.fm.ready) return stateOf(board, t).working;

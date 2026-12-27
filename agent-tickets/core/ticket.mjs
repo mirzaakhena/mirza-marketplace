@@ -9,7 +9,8 @@ import { die } from './util.mjs';
 // in review (TKT-16). Everything else about a ticket's progress is read
 // from its ticket log (REC-4), never stored twice (OPEN-1).
 // TKT-19 (§122): no id field; the id is in the file name only.
-export const FM_KEYS = ['type', 'milestone', 'light', 'ready', 'passed', 'blocked_by', 'related', 'created'];
+// `group` (MODE-15) names the ticket whose group this one is in; written only when set.
+export const FM_KEYS = ['type', 'milestone', 'light', 'ready', 'passed', 'blocked_by', 'related', 'group', 'created'];
 export const LIST_KEYS = ['blocked_by', 'related'];
 export const TYPES = ['feature', 'bug', 'task'];
 
@@ -62,7 +63,7 @@ export function serialize(t) {
   const lines = ['---'];
   for (const k of FM_KEYS) {
     const v = t.fm[k];
-    if ((k === 'ready' || k === 'passed') && !v) continue; // a mark is written only while set
+    if (['ready', 'passed', 'group'].includes(k) && !v) continue; // a mark is written only while set
     lines.push(LIST_KEYS.includes(k) ? `${k}: [${(v || []).join(', ')}]` : `${k}: ${v ?? ''}`.trimEnd());
   }
   lines.push('---', '', `# ${t.title}`, '');

@@ -1224,6 +1224,9 @@ const fastLand = (r, id, w, o) => {
 const msOf = (r, id) => fs.readFileSync(ticketFile(r, id), 'utf8').match(/MS-\d+/)[0];
 const wave = (r, ...a) => r.k('milestone', 'wave', ...a, typeof a.at(-1) === 'object' ? {} : AN);
 
+// Closes the open wave of a board without full tests.
+const closeWave = (r, m) => { wave(r, m, 'swept'); wave(r, m, 'tried', 'jalan'); return r.k('milestone', 'wave', m, 'closed').out; };
+
 test('MODE-2/4/5/8 fast: money on a sensitive path goes todo to done with fixed lines, no risk, no reviewer, no red-proof', () => {
   const r = pure(repo({ mode: 'fast', sensitive_paths: ['**'], light_max_files: 1, prototype: true }));
   assert.doesNotMatch(r.k('next').out, /NOTE/);
@@ -1291,6 +1294,148 @@ test('MODE-10 fast: one ticket, one new worker; land sends a conflict back to th
   const br = r.k('brief', b, '--role', 'worker', { role: 'worker', agent: 'w2' }).out;
   assert.match(br, /keep what both sides meant[\s\S]*use main's and\s+delete your own/);
   assert.doesNotMatch(br, STALE);
+});
+
+// A fast wave of tickets, each in the group of an earlier one or on its own:
+// groups([null, 0, 0]) is three tickets, the last two in the group of the first.
+function groups(r, shape, blocked = {}) {
+  const ids = [];
+  for (const [i, g] of shape.entries()) {
+    const o = r.k('new', `T${i + 1}`, '--request', 'Jalan.', '--todo', ...(i ? ['--same-as', ids[0]] : ['--milestone', 'next']), ...(g === null ? [] : ['--group', ids[g]]), ...(blocked[i] === undefined ? [] : ['--blocked-by', ids[blocked[i]]]), AN);
+    assert.equal(o.code, 0, o.out);
+    ids.push(idOf(o.out));
+  }
+  return ids;
+}
+const has = (out, line) => assert.match(out, new RegExp(`^${line}`, 'm'));
+const hasNot = (out, line) => assert.doesNotMatch(out, new RegExp(`^${line}`, 'm'));
+
+test('MODE-15 fast: one worker takes a group of three in order while another group runs beside it; what waits takes no place', () => {
+  const r = pure(repo({ mode: 'fast', full_test_command: '', max_parallel: 2 }));
+  const [a1, a2, a3, b1, b2] = groups(r, [null, 0, 0, null, 3], { 2: 1 }); // a3 builds on a2
+  assert.match(wave(r, msOf(r, a1), 'planned').out, new RegExp(`GROUPS ${a1} ${a2} ${a3} \\| ${b1} ${b2};`));
+  let n = r.k('next').out;
+  has(n, `START ${a1}`); has(n, `START ${b1}`);
+  has(n, `HELD ${a2}: ${a1} of its group goes first`);
+  hasNot(n, `START ${a2}`); hasNot(n, `START ${b2}`);
+  r.k('start', a1); r.k('agent', a1, 'worker', 'w1');
+  r.k('start', b1); r.k('agent', b1, 'worker', 'w2');
+  n = r.k('next').out;
+  has(n, `HELD ${a2}: worker w1 of its group is on ${a1}; this one comes after it`);
+  has(n, 'BUSY');
+  assert.match(r.k('start', a2).out, /waits for the worker of its group/);
+  assert.match(r.k('status').out, /ACTIVE 2\/2/);
+  // handed over: the next one starts without waiting for land
+  assert.match(fastWork(r, a1, 'w1'), /PASSED/);
+  n = r.k('next').out;
+  has(n, `LAND ${a1}`); has(n, `START ${a2}`);
+  r.k('start', a2);
+  has(r.k('next').out, `WORK ${a2} resume w1 after ${a1} started$`);
+  // the hook records the worker sent on, before it reads its brief
+  const hook = { tool_name: 'SendMessage', cwd: r.dir, tool_input: { to: 'w1', message: `Ticket ${a2}. Work stage in ${wtOf(r, a2)}. started.` } };
+  r.k('agent', '--hook', { input: JSON.stringify(hook) });
+  has(r.k('next').out, `WAIT ${a2} worker w1`);
+  const b = r.k('brief', a2, '--role', 'worker', { role: 'worker', agent: 'w1' }).out;
+  assert.match(b, /You come from another ticket[\s\S]*no template/);
+  assert.doesNotMatch(r.k('brief', b1, '--role', 'worker', { role: 'worker', agent: 'w2' }).out, /You come from another ticket/);
+  assert.match(fastWork(r, a2, 'w1'), /PASSED/);
+  // a3 builds on a2: not before that one is in main
+  hasNot(r.k('next').out, `(START|HELD) ${a3}`);
+  r.k('land'); r.k('land');
+  n = r.k('next').out;
+  has(n, `START ${a3}`); has(n, `HELD ${b2}: worker w2`);
+  r.k('start', a3);
+  has(r.k('next').out, `WORK ${a3} resume w1 after ${a2} started$`);
+});
+
+test('MODE-15 fast: a fourth ticket is refused in a group, a worker with three tickets or over its limit is not named again', () => {
+  const r = pure(repo({ mode: 'fast', full_test_command: '' }));
+  const [a, b, d] = groups(r, [null, 0, 0]);
+  const o = r.k('new', 'Keempat', '--request', 'x', '--todo', '--same-as', a, '--group', b, AN);
+  assert.equal(o.code, 1);
+  assert.match(o.out, /a group holds at most 3/);
+  const e = todo(r, 'Keempat', ['--same-as', a]);
+  assert.equal(r.k('set', e, `group=${a}`, AN).code, 1);
+  fastLand(r, a, 'wm15');
+  // over the limit
+  const dir = path.join(CLAUDE, 'projects', '-x-mode15', 's', 'subagents');
+  fs.mkdirSync(dir, { recursive: true });
+  const size = (n) => fs.writeFileSync(path.join(dir, 'agent-wm15.jsonl'), JSON.stringify({ type: 'assistant', message: { role: 'assistant', model: 'claude-sonnet-5-5', usage: { input_tokens: 10, cache_read_input_tokens: n, output_tokens: 1 } } }) + '\n');
+  size(95000);
+  r.k('start', b);
+  has(r.k('next').out, `WORK ${b} new model=sonnet \\(not wm15: its context, 95k, is over fast_worker_context_max 90k\\) started`);
+  size(80000);
+  has(r.k('next').out, `WORK ${b} resume wm15 after ${a} \\(.*80k`);
+  // three tickets, one of them cancelled since: the group has room, the worker has not
+  fastLand(r, b, 'wm15');
+  r.k('start', d); r.k('agent', d, 'worker', 'wm15');
+  r.k('cancel', d, '--words', 'batal');
+  assert.equal(r.k('set', e, `group=${a}`, AN).code, 0);
+  r.k('start', e);
+  has(r.k('next').out, `WORK ${e} new model=sonnet \\(not wm15: it has had 3 tickets of the wave\\) started`);
+  assert.doesNotMatch(fs.readFileSync(path.join(repo().dir, '.agent-tickets', 'settings.json'), 'utf8'), /fast_worker_context_max/);
+});
+
+test('MODE-15 fast: a ticket that stops in the middle holds nothing of its group: the rest goes to a new worker', () => {
+  const r = pure(repo({ mode: 'fast', full_test_command: '' }));
+  const [a, b, d] = groups(r, [null, 0, 0], { 2: 1 });
+  fastLand(r, a, 'w1');
+  r.k('start', b); r.k('agent', b, 'worker', 'w1');
+  r.k('stop', b, '--stopped', 'buntu');
+  has(r.k('next').out, `START ${d}`); // though it builds on b
+  assert.equal(r.k('start', d).code, 0);
+  has(r.k('next').out, `WORK ${d} new model=sonnet \\(not w1: it stopped on ${b}\\) started`);
+  fastLand(r, d, 'w2');
+  has(r.k('next').out, `SWEEP ${msOf(r, a)}`);
+});
+
+test('MODE-15 fast: land sends the first ticket back while its worker is on the second: it finishes that one, then this, then the third', () => {
+  const r = pure(repo({ mode: 'fast', full_test_command: '', max_parallel: 2 }));
+  const [a, b, d, x, y] = groups(r, [null, 0, 0, null, null]);
+  assert.match(fastWork(r, x, 'w9', { file: 'app.txt', text: 'x\ntwo\nthree\n' }), /PASSED/);
+  assert.match(fastWork(r, a, 'w1', { file: 'app.txt', text: 'a\ntwo\nthree\n' }), /PASSED/);
+  r.k('start', b); r.k('agent', b, 'worker', 'w1');
+  assert.match(r.k('land').out, /LANDED/);
+  assert.match(r.k('land').out, new RegExp(`BACK ${a} conflict`));
+  let n = r.k('next').out;
+  has(n, `WAIT ${b} worker w1`);
+  has(n, `HELD ${a}: its worker w1 is on ${b} and comes back to this one after it`);
+  has(n, `HELD ${d}: worker w1`);
+  has(n, `START ${y}`); // one worker, one place
+  // the guard lets the worker write where it is at work, not in the older ticket
+  const edit = (id) => sh(r.dir, AGT, ['guard'], { input: JSON.stringify({ cwd: r.dir, agent_id: 'w1', agent_type: 'agent-tickets:worker', tool_name: 'Edit', tool_input: { file_path: path.join(wtOf(r, id), 'app.txt') } }) }).out;
+  assert.equal(edit(b).trim(), '');
+  assert.match(edit(a), /deny/);
+  assert.match(fastWork(r, b, 'w1'), /PASSED/);
+  n = r.k('next').out;
+  has(n, `WORK ${a} resume w1 land sent it back`);
+  has(n, `HELD ${d}`);
+  hasNot(n, `START ${d}`);
+  r.k('agent', a, 'worker', 'w1');
+  assert.equal(edit(a).trim(), '');
+  sh(wtOf(r, a), 'git', ['merge', '-q', 'main']);
+  assert.match(fastWork(r, a, 'w1', { file: 'app.txt', text: 'x a\ntwo\nthree\n' }), /PASSED/);
+  has(r.k('next').out, `START ${d}`);
+  r.k('start', d);
+  has(r.k('next').out, `WORK ${d} resume w1 after`);
+});
+
+test('MODE-15 fast: groups are of one wave: the next wave and a merge ticket get new workers; elsewhere there are none', () => {
+  const r = pure(repo({ mode: 'fast', full_test_command: '' }));
+  const [a] = groups(r, [null]);
+  const m1 = msOf(r, a);
+  fastLand(r, a, 'w1');
+  const merge = todo(r, 'Satukan', ['--milestone', m1]);
+  r.k('start', merge);
+  has(r.k('next').out, `WORK ${merge} new model=sonnet started`);
+  fastLand(r, merge, 'w2');
+  closeWave(r, m1);
+  const later = idOf(r.k('new', 'Lanjutan', '--request', 'x', '--todo', '--milestone', 'next', '--group', a, AN).out);
+  r.k('start', later);
+  has(r.k('next').out, `WORK ${later} new model=sonnet started`);
+  const s = repo({ mode: 'balanced' });
+  assert.match(s.k('new', 'B', '--request', 'x', '--group', todo(s, 'A'), AN).out, /only in fast mode/);
+  assert.match(s.k('set', todo(s, 'C'), 'group=none', AN).out, /unknown key "group"; keys: title, type, light,/);
 });
 
 test('MODE-11/12/14 fast: a wave with no duplicates closes with no ticket, and the next starts without the owner', () => {
@@ -1520,8 +1665,6 @@ test('MODE-7 fast: an amend opens the seal; submit takes it again in work, the f
   assert.match(r.k('next').out, new RegExp(`^START ${id}$`, 'm'));
 });
 
-// Closes the open wave of a board without full tests.
-const closeWave = (r, m) => { wave(r, m, 'swept'); wave(r, m, 'tried', 'jalan'); return r.k('milestone', 'wave', m, 'closed').out; };
 
 test('MODE-8 fast: land sending a ticket back three times stops it; the wave goes on, and the owner\'s choice counts anew', () => {
   const r = pure(repo({ mode: 'fast', full_test_command: '', fast_test_command: 'test -f .env', worktree_setup: '' }));

@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as B from './board.mjs';
 import * as T from './ticket.mjs';
-import { stateOf, blockers } from './state.mjs';
+import { stateOf, blockers, groupKey, sameGroup } from './state.mjs';
 import { role } from './roles.mjs';
 import { die, gitTry } from './util.mjs';
 import { parseLine, scan, isReleaseDebt } from './labels.mjs';
@@ -141,6 +141,12 @@ export function waveHead(board) {
     w.step === 'try' ? nextWaveText(board, w.wave) : null].filter(Boolean).join('\n');
 }
 
+// MODE-15: the groups the analyst made, to check them by.
+function groupsText(tickets) {
+  const keys = [...new Set(tickets.filter((t) => tickets.some((o) => sameGroup(t, o))).map(groupKey))];
+  return `GROUPS ${keys.length ? keys.map((k) => tickets.filter((t) => groupKey(t) === k).map((t) => t.id).join(' ')).join(' | ') : 'none'}; every other ticket is on its own`;
+}
+
 const USAGE = 'usage (fast mode): agt milestone wave <MS-id>|none planned  |  <MS-id> swept [<merge ticket>]  |  <MS-id> tried "<what works, what is broken>"  |  <MS-id> closed';
 
 // `agt milestone wave`: records the step just done.
@@ -154,7 +160,7 @@ export function waveCommand(board, [ref, step, ...rest]) {
     const need = (s) => { if (w.step !== s) die(`${ref} is at step ${w.step}, not ${s}: agt next says what comes first`); };
     if (step === 'planned') {
       put({ left: w.backlog, tickets: w.wave ? w.wave.tickets.map((t) => t.id) : [] });
-      return [`PLANNED ${ref}: ${w.wave ? `${w.wave.tickets.length} ticket(s)` : 'no ticket is fit for a wave now'}, ${w.backlog.length} left in backlog`];
+      return [`PLANNED ${ref}: ${w.wave ? `${w.wave.tickets.length} ticket(s)` : 'no ticket is fit for a wave now'}, ${w.backlog.length} left in backlog`, w.wave ? groupsText(w.wave.tickets) : null];
     }
     if (step === 'swept') {
       const merge = rest[0] ? B.get(board, rest[0]) : null;

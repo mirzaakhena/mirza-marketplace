@@ -2,7 +2,7 @@
 // pause and resume (AGT-53..57).
 import fs from 'node:fs';
 import * as B from './board.mjs';
-import { stateOf, pausedBoard, pauseTicket, atWork } from './state.mjs';
+import { stateOf, pausedBoard, pauseTicket, atWork, sameGroup } from './state.mjs';
 import { measure, measureForeman, growthText, findTranscript, recordUsage, readUsage, tok } from './context.mjs';
 import { guardDecision, ROLE_OF_TYPE } from './roles.mjs';
 import { die, parseArgs } from './util.mjs';
@@ -69,9 +69,11 @@ function fromHook() {
       id = String(ti.to || ti.recipient || '');
       const found = B.loadAll(board, ['todo', 'in_progress', 'review']).map((t) => ({ t, s: stateOf(board, t) }))
         .find(({ t, s }) => (!ticket || t.id === ticket) && (s.worker === id || s.reviewer === id));
-      if (!found) return;
-      ticket = found.t.id;
-      role = found.s.worker === id ? 'worker' : 'reviewer';
+      // MODE-15: a worker sent on to the next ticket of its group.
+      const next = !found && ticket ? B.get(board, ticket) : null;
+      if (!found && !(next?.status === 'in_progress' && stateOf(board, next).fast && !stateOf(board, next).worker && B.loadAll(board).some((o) => sameGroup(next, o) && stateOf(board, o).worker === id))) return;
+      ticket = found ? found.t.id : next.id;
+      role = !found || found.s.worker === id ? 'worker' : 'reviewer';
     } else {
       role = String(ti.subagent_type || '').match(ROLE_OF_TYPE)?.[1];
       id = (resp && typeof resp === 'object' ? resp.agentId || resp.agent_id : null) || String(resp ?? '').match(/\bagentId: ([A-Za-z0-9_-]{6,})/)?.[1];

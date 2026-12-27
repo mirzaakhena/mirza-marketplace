@@ -1080,14 +1080,16 @@ diperiksa.
 **Gelombang** (hanya di `fast`)
 
 - **MODE-10.** Gelombang adalah milestone yang tiketnya dikerjakan berdampingan
-  lalu ditutup satu kali. Satu tiket satu worker baru (AGT-40 sampai AGT-43
-  tidak berlaku); worker yang sama hanya dilanjutkan untuk tiketnya sendiri.
+  lalu ditutup satu kali. Worker dibagi menurut MODE-15, bukan AGT-40 sampai
+  AGT-43.
   Hanya gelombang tertua yang belum ditutup yang dimulai tiketnya, beserta
   tiket yang ditunggunya.
 - **MODE-11.** Isi gelombang dipilih analyst, bukan owner (pengecualian MIL-8):
   paling banyak 5 tiket di gelombang pertama papan, lalu paling banyak 10,
-  tersebar ke bagian yang berbeda; tiket yang akan mengubah berkas atau aturan
-  bisnis yang sama masuk gelombang berbeda selama tiket lain bisa mengisi.
+  dibagi ke dalam kelompok (MODE-15). Tiket yang akan mengubah berkas atau
+  aturan bisnis yang sama masuk kelompok yang sama; tiket dari kelompok berbeda
+  sebaiknya tidak mengubah berkas yang sama, dan bila terpaksa salah satunya
+  menunggu gelombang berikutnya selama tiket lain bisa mengisi.
   `agt next` memintanya (`NEXT-WAVE`) selama
   gelombang berikutnya belum dimulai dan `backlog` berisi; analyst menutupnya
   dengan `agt milestone wave <MS> planned`. Pilihan itu berlaku selama salah
@@ -1113,6 +1115,29 @@ diperiksa.
   jumlah utang rilis dan yang baru (LBL-26), dan daftar `Assumption` (`REPORT`, `agt milestone wave <MS> closed`). Laporan itu
   tidak menahan apa pun: tidak ada milestone gate di `fast` (MIL-12 sampai
   MIL-16 tidak berlaku), dan full tests tidak ditawarkan (TEST-9).
+
+- **MODE-15.** Satu worker mengerjakan sampai tiga tiket sekelompok dari
+  gelombang yang sama, satu per satu menurut urutan ditulis; kelompok yang berbeda berjalan
+  berdampingan. Analyst membuat kelompoknya saat memilih isi gelombang
+  (`--group <tiket>`, field `group`): tiket tentang bagian yang sama, yang
+  membaca bahan atau mengubah berkas yang sama. Tiket tanpa kerabat sendirian
+  dan mendapat worker baru; begitu juga tiket penggabungan dan tiket bug.
+  - Selama satu tiket kelompok dikerjakan, tiket berikutnya tidak dimulai
+    (`HELD`), tidak memakai tempat di `max_parallel`, dan `agt start`
+    menolaknya. Begitu diserahkan, tiket berikutnya dimulai dari main dan
+    worker yang sama dilanjutkan, tanpa menunggu land. Yang membangun di atas
+    tiket sebelumnya, atau mengubah berkas yang sama, menyebutnya di
+    `blocked_by`, sehingga dimulai sesudah tiket itu di main.
+  - Worker baru dipakai bila worker terakhir kelompok itu sudah memegang tiga
+    tiket gelombang ini, konteksnya di atas SET-11, retire atau dingin dan
+    besar (AGT-45, AGT-45b), berasal dari sesi foreman sebelumnya, atau pernah
+    berhenti (`agt stop`, atau berakhir tanpa langkahnya). `agt next` menyebut
+    alasannya.
+  - Tiket kelompok yang berhenti tidak menahan sisanya, juga yang menyebutnya
+    di `blocked_by`: sisanya dimulai dengan worker baru, yang membuat sendiri
+    yang belum ada (MODE-8).
+  - Tiket yang dikembalikan land menunggu workernya selesai dengan tiket yang
+    sedang dikerjakan, lalu didahulukan dari tiket kelompok berikutnya.
 
 ### 5.9 Grounds for rejection
 
@@ -1574,6 +1599,7 @@ nilai itu disebut di aturannya.
 | SET-8 | Backend masih mock (`prototype`) | `false` | MODE-9 | Keputusan owner, 2026-12-26 |
 | SET-9 | Tahap yang sedang berjalan (`current_stage`), satu kalimat | kosong | MIL-19 | Keputusan owner, 2026-12-26 |
 | SET-10 | Butir tetap tiket `fast` (`fast_done_when`, daftar; `fast_out_of_scope`) | bawaan alat: Bahasa Indonesia bila `language` itu, selain itu Inggris; tidak ditulis `agt init` | MODE-2 | Kedua butirnya keputusan owner, 2026-12-27; setting ini dan bunyi Out of scope pilihan pembangun, belum ditinjau owner |
+| SET-11 | Batas konteks worker `fast` untuk mendapat tiket berikutnya di kelompoknya, dalam token (`fast_worker_context_max`) | 90.000; tidak ditulis `agt init` | MODE-15 | Sekitar 90 ribu, keputusan owner |
 | SET-6 | Model per peran (`models`; hanya alias `sonnet`, `opus`, `haiku`, `fable`) | foreman `sonnet`, worker `sonnet`, worker_escalated `opus`, reviewer `opus`, analyst `opus` | AGT-48a | Keputusan owner, token economy 2026-12-16 |
 
 ## 11. Open items

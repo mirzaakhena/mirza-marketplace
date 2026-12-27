@@ -6,7 +6,7 @@ import * as B from './board.mjs';
 import * as T from './ticket.mjs';
 import * as L from './labels.mjs';
 import { ofTicket as questionsOf } from './questions.mjs';
-import { stateOf, phaseWord, active, landQueue, blockers } from './state.mjs';
+import { stateOf, phaseWord, sameGroup, groupKey, GROUP_MAX, active, landQueue, blockers } from './state.mjs';
 import { role, WRITES } from './roles.mjs';
 import { seal, sealFast, ownerItems, ownerGroups } from './cmd-dod.mjs';
 import { waveCommand, isWave } from './wave.mjs';
@@ -33,7 +33,7 @@ export function init(argv) {
   if (fresh) {
     const cur = gitTry(board.root, 'symbolic-ref', '--short', 'HEAD').out;
     const s = { ...B.DEFAULTS, main_branch: opt.main || cur || 'main' };
-    for (const key of ['fast_done_when', 'fast_out_of_scope']) delete s[key]; // written only by who wants other lines
+    for (const key of ['fast_done_when', 'fast_out_of_scope', 'fast_worker_context_max']) delete s[key]; // written only by who wants others
     if (opt.language) s.language = opt.language;
     if (opt.fast) s.fast_test_command = opt.fast;
     if (opt.full) s.full_test_command = opt.full;
@@ -56,7 +56,7 @@ export function commitBoardCmd(argv) {
 
 // ----- new (LIFE-T1; LIFE-T28 when its milestone is already chosen) -----
 
-const NEW_OPTS = { values: ['type', 'background', 'request', 'repro', 'milestone', 'same-as', 'blocked-by', 'related'], bools: ['todo', 'light'] };
+const NEW_OPTS = { values: ['type', 'background', 'request', 'repro', 'milestone', 'same-as', 'blocked-by', 'related', 'group'], bools: ['todo', 'light'] };
 
 // TKT-8, MIL-5: a ticket in todo has a Request, How to reproduce for a bug,
 // and a milestone.
@@ -79,6 +79,7 @@ export function create(argv) {
       sections: { ...T.template(type), Background: textArg(opt.background), Request: textArg(opt.request), ...(opt.repro ? { 'How to reproduce': textArg(opt.repro) } : {}) },
     };
     for (const id of [...t.fm.blocked_by, ...t.fm.related]) B.findTicket(board, id);
+    if (opt.group) t.fm.group = groupOf(board, t, opt.group);
     const status = opt.todo ? 'todo' : 'backlog';
     // §124, MIL-5, MIL-8: a ticket goes to todo when its milestone is
     // chosen (by the owner, or its origin's for a split, a prerequisite, a
@@ -98,6 +99,7 @@ export function create(argv) {
       if (first.status === 'backlog') die(`${first.id} is in backlog, which has no milestone (MIL-5, §124): give --milestone <MS-id>`);
       t.fm.milestone = first.fm.milestone || die(`${first.id} has no milestone to share`);
     } else if (opt.milestone) t.fm.milestone = B.resolveMilestone(board, opt.milestone);
+    checkGroup(board, t, status);
     B.save(board, t, status);
     B.log(board, t.id, 'created', { status, milestone: t.fm.milestone || undefined });
     if (status === 'todo') B.log(board, t.id, 'moved', { from: null, to: 'todo' });
@@ -108,6 +110,20 @@ export function create(argv) {
 
 // MODE-2: a ticket that enters todo on a fast board is sealed there.
 const sealIfFast = (board, t) => (stateOf(board, t).fast ? sealFast(board, t) : []);
+
+
+// MODE-15: the group a ticket joins, named by any ticket in it; '' for none.
+function groupOf(board, t, ref) {
+  if (board.settings.mode !== 'fast') die('groups exist only in fast mode (MODE-15)');
+  if (ref === 'none') return '';
+  const o = B.get(board, ref);
+  return groupKey(o) === t.id ? '' : groupKey(o);
+}
+function checkGroup(board, t, status = t.status) {
+  if (status !== 'todo') return;
+  const mates = B.loadAll(board).filter((o) => sameGroup(t, o));
+  if (mates.length >= GROUP_MAX) die(`a group holds at most ${GROUP_MAX} tickets of a wave, and this one has ${mates.map((o) => o.id).join(' ')}: leave ${t.id} alone or start another group (MODE-15)`);
+}
 
 // AGT-10: tickets that wait for each other in a circle never start.
 function noCircle(board, t) {
@@ -159,13 +175,17 @@ export function set(argv) {
         // going to todo in the milestone the owner chose.
         if (t.status === 'backlog') die(`${t.id} is in backlog, which has no milestone (MIL-5, §124): ${board.settings.mode === 'fast' ? 'to put it in a wave' : 'once the owner chose one'}, agt move ${t.id} todo --milestone <MS-id>`);
         t.fm.milestone = B.resolveMilestone(board, v);
-      } else die(`unknown key "${k}"; keys: title, type, light, blocked_by, related, milestone`);
+      } else if (k === 'group' && board.settings.mode === 'fast') {
+        if (!['backlog', 'todo'].includes(t.status)) die(`${t.id} is in ${t.status}: a group is chosen before its ticket starts (MODE-15)`);
+        t.fm.group = groupOf(board, t, v || 'none');
+      } else die(`unknown key "${k}"; keys: title, type, ${board.settings.mode === 'fast' ? 'group' : 'light'}, blocked_by, related, milestone`);
       keys[k] = k === 'milestone' ? t.fm.milestone : v;
     }
     const said = keys.words;
     delete keys.words;
     if (!Object.keys(keys).length) die('usage: agt set <id> key=value...');
     if (said) T.appendTo(t, 'Review', `- ${minute()} Owner made it a light ticket, without its reviewer: "${said}"`);
+    if ('group' in keys || 'milestone' in keys) checkGroup(board, t);
     B.save(board, t);
     B.log(board, t.id, 'set', { keys, words: said });
     const out = [`SET ${t.id} ${Object.entries(keys).map(([k, v]) => `${k}=${v}`).join(' ')}`];
@@ -299,7 +319,7 @@ export function status() {
 // ----- move: backlog <-> todo (LIFE-T2, AGT-49) -----
 
 export function move(argv) {
-  const { pos, opt } = parseArgs(argv, { values: ['milestone'] });
+  const { pos, opt } = parseArgs(argv, { values: ['milestone', 'group'] });
   const board = B.openBoard();
   const to = pos[1];
   if (!['todo', 'backlog'].includes(to)) die('agt move moves a ticket between backlog and todo; every other step has its own command (agt help)');
@@ -315,6 +335,8 @@ export function move(argv) {
       if (!opt.milestone && board.settings.mode === 'fast') die(`not moved: name the wave: agt move ${t.id} todo --milestone <MS-id|next> (MODE-11)`);
       if (!opt.milestone) die(`not moved: name the milestone the owner chose: agt move ${t.id} todo --milestone <MS-id|current|next> (MIL-8, §124). Until the owner chooses, it stays in backlog`);
       t.fm.milestone = B.resolveMilestone(board, opt.milestone);
+      if (opt.group) t.fm.group = groupOf(board, t, opt.group);
+      checkGroup(board, t, 'todo');
     } else {
       if (t.status !== 'todo' || t.fm.ready || stateOf(board, t).seal) die(`${t.id} cannot go back to backlog: only a todo ticket whose ${stateOf(board, t).fast ? 'contract' : 'DoD'} is not sealed can`);
       t.fm.milestone = ''; // MIL-5: a backlog ticket has no milestone
