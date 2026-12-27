@@ -98,6 +98,8 @@ test("the summary names what was assumed and left out", () => {
   assert.match(out, /Taken as whole numbers[^\n]*\n {2}Order\.total\n {2}Order\.lines\[\]\.price\n/);
   assert.match(out, /May be fractions:\n {2}Order\.weight\n {2}User\.address\.point\.latitude\n {2}User\.address\.point\.longitude\n/);
   assert.match(out, /WalletMovement: orderId, kind \(does not guard a row without orderId/);
+  assert.match(out, /Full lists[^\n]*secrets[^\n]*\n {2}Order: FindAllOrders\n {2}User: FindAllUsers\n {2}WalletMovement: FindAllWalletMovements\n\n/);
+  assert.match(out, /FindAllCategories: --no-full-list/);
   assert.match(out, /Address: it has no `id`/);
   assert.doesNotMatch(out, /Still to write/);
   const bare = generated({ "src/entity/user.ts": entity("User", "  id: string;") }, "user");
@@ -106,12 +108,13 @@ test("the summary names what was assumed and left out", () => {
   assert.match(bare.out, /entity\/error\.ts: export class BusinessError/);
 });
 
-test("every gateway that finds many takes one required id, and no other list is generated", () => {
+test("every gateway that finds many takes one required id, except the one named after finding all", () => {
   const { contract, postgres } = generated(shopFiles(), "order", SHOP_OPTIONS);
-  assert.deepEqual([...contract.matchAll(/type (Find\w+) = ActionHandler<(.*?), /g)].map((match) => [match[1], match[2]]), [["FindOrder", "string"], ["FindOrdersByBuyer", "string"], ["FindOrdersBySeller", "string"], ["FindOrdersByApprover", "string"]]);
+  assert.deepEqual([...contract.matchAll(/type (Find\w+) = ActionHandler<(.*?), /g)].map((match) => [match[1], match[2]]), [["FindOrder", "string"], ["FindOrdersByBuyer", "string"], ["FindOrdersBySeller", "string"], ["FindOrdersByApprover", "string"], ["FindAllOrders", "void"]]);
   const selects = [...postgres.matchAll(/SELECT[^`"]*(?:"[^"`]*"[^"`]*)*/g)].map((match) => match[0]);
-  assert.equal(selects.length, 4);
-  for (const select of selects) assert.match(select, /WHERE \w+ = \$1/);
+  assert.equal(selects.length, 5);
+  assert.deepEqual(selects.filter((select) => !/WHERE \w+ = \$1/.test(select)), ['SELECT * FROM "order" ORDER BY id']);
+  assert.match(contract, /Finds all orders, ordered by id: everybody's data\. For an administrator or a scheduled job[^\n]*\nexport type FindAllOrders/);
 });
 
 test("an id and a @Ref cannot be stored empty, so an empty filter never has a row to find", () => {
@@ -156,6 +159,16 @@ test("names given to an option must exist", () => {
 test("wrong usage exits 2", () => {
   for (const args of [[], ["a", "b"], ["a", "--bogus"], ["a", "--only", "A", "--skip", "B"], ["a", "--unique"]]) assert.equal(run(["gateways", ...args]).code, 2, args.join(" "));
   assert.match(run([]).err, /gateways <dir>/);
+});
+
+test("an entity named in --no-full-list gets no full list, and the name must exist", () => {
+  const files = { "src/entity/user.ts": entity("User", "  id: string;") + entity("Session", "  id: string;") + "/** @Entity */\nexport type Part = { size: number };\n" };
+  const { contract, postgres } = generated(files, "session", ["--no-full-list", "Session"]);
+  assert.doesNotMatch(contract + postgres, /FindAll|everybody/);
+  assert.match(generated(files, "user", ["--no-full-list", "Session"]).contract, /FindAllUsers/);
+  refuses(files, ["--no-full-list", "Sesion,Part"], "--no-full-list Sesion: no entity of that name is being generated", "--no-full-list Part:");
+  refuses({ ...files, "src/gateway/admin.ts": "export type FindAllUsers = 1;\n" }, [], "User: the contract FindAllUsers (gateway/admin.ts:1)");
+  generated({ ...files, "src/gateway/admin.ts": "export type FindAllUsers = 1;\n" }, "user", ["--no-full-list", "User"]);
 });
 
 test("a second run on the same application is refused, name by name, and changes nothing", () => {

@@ -2,9 +2,9 @@ import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, 
 import { dirname, join } from "node:path";
 import { plural, relation } from "./name.js";
 import { readStored, type Source } from "./stored.js";
-import { contractsOf, contractText, implementationText, migrationText, type Plan } from "./text.js";
+import { contractsOf, contractText, fullList, implementationText, migrationText, type Plan } from "./text.js";
 
-export type Options = { only: string[]; skip: string[]; fractional: string[]; unique: string[] };
+export type Options = { only: string[]; skip: string[]; fractional: string[]; unique: string[]; noFullList: string[] };
 
 /**
  * Writes the table, the contracts and the Postgres gateways of every stored entity under `directory`, once, and returns the summary.
@@ -17,7 +17,7 @@ export function generateGateways(directory: string, options: Options, now: Date)
   const wanted = (entity: string): boolean => (options.only.length === 0 || options.only.includes(entity)) && !options.skip.includes(entity);
   const source = readStored(directory, { wanted, skipped: (entity) => options.skip.includes(entity), fractional: new Set(options.fractional) });
   const problems = [...source.problems];
-  const plans = readUniques(source, options.unique, problems);
+  const plans = planEach(source, options, problems);
   checkNames(source, options, plans, problems);
   if (problems.length > 0) throw new Error(`nothing was written:\n${problems.map((text) => `  ${text}`).join("\n")}`);
   if (plans.length === 0) throw new Error("nothing was written: no @Entity with an `id` was found to generate for");
@@ -39,10 +39,10 @@ export function generateGateways(directory: string, options: Options, now: Date)
   return summary(directory, source, plans, files, options);
 }
 
-/** The plans of the stored entities, with the `Entity:field,field` keys of the caller put on them. */
-function readUniques(source: Source, uniques: string[], problems: string[]): Plan[] {
-  const plans = source.stored.map((stored): Plan => ({ ...stored, uniques: [] }));
-  for (const text of uniques) {
+/** The plans of the stored entities, with what the caller asked for each: the `Entity:field,field` keys, and no full list. */
+function planEach(source: Source, options: Options, problems: string[]): Plan[] {
+  const plans = source.stored.map((stored): Plan => ({ ...stored, uniques: [], fullList: !options.noFullList.includes(stored.entity) }));
+  for (const text of options.unique) {
     const [entity = "", list = ""] = text.split(":");
     const fields = list.split(",").map((field) => field.trim());
     const plan = plans.find((item) => item.entity === entity);
@@ -63,6 +63,7 @@ function checkNames(source: Source, options: Options, plans: Plan[], problems: s
   const known = source.entities.map((entity) => entity.name);
   for (const flag of ["only", "skip"] as const) for (const name of options[flag]) if (!known.includes(name)) problems.push(`--${flag} ${name}: there is no such @Entity`);
   for (const name of options.only) if (source.withoutId.includes(name)) problems.push(`--only ${name}: it has no \`id\`, so it has no table of its own`);
+  for (const name of options.noFullList) if (!plans.some((plan) => plan.entity === name)) problems.push(`--no-full-list ${name}: no entity of that name is being generated`);
   for (const name of options.fractional) {
     const [entity, field] = name.split(".");
     const column = plans.find((plan) => plan.entity === entity)?.columns.find((item) => `${entity}.${item.field}` === name);
@@ -157,10 +158,12 @@ function summary(directory: string, source: Source, plans: Plan[], files: File[]
     })),
   );
   if (options.unique.length === 0) lines.push("", "No unique key was given. A table of money movements needs one on its source: --unique Entity:field,field");
+  section("Full lists, with everybody's data. Check them for secrets (credentials, sessions, reset or verification codes); an entity that holds one is named with --no-full-list Entity:", plans.filter((plan) => plan.fullList).map((plan) => `${plan.entity}: ${fullList(plan)}`));
   section("Left out:", [
     ...source.withoutId.map((entity) => `${entity}: it has no \`id\`, so it is not stored by itself`),
     ...options.skip.map((entity) => `${entity}: --skip`),
     ...(options.only.length === 0 ? [] : source.entities.filter((entity) => !options.only.includes(entity.name)).map((entity) => `${entity.name}: not in --only`)),
+    ...plans.filter((plan) => !plan.fullList).map((plan) => `${fullList(plan)}: --no-full-list`),
     ...plans.flatMap((plan) => plan.manyRefs.map((field) => `Find${plural(plan.entity)}By${relation(field)}: ${plan.entity}.${field} holds several ids`)),
   ]);
   section("Still to write, because the gateways import it:", [

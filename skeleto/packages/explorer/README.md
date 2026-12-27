@@ -12,6 +12,7 @@ skeleto-explorer affected <dir> <file>...  print the test files affected by the 
 skeleto-explorer snapshot [dir] [-o file]  write what is read, with the test results, into one JSON file (default: src, snapshot.json)
 skeleto-explorer query <question> [--dir dir | --from file]  answer a question about the application as text (see Snapshot and query below)
 skeleto-explorer gateways <dir> [options]  write the tables and the Postgres gateways of the stored entities into dir, once (see Generating gateways below)
+skeleto-explorer gateway-use <dir> [options]  list the gateways no use case asks for, and the use cases that ask for everybody's data without being allowed to (see Use of gateways below)
 ```
 
 The code labels (`TechDebt`, `Gap`, `Assumption`, `Recommendation`, `Decision`, their ids, `(:<id>)` references and the owner queue) belong to
@@ -104,6 +105,7 @@ skeleto-explorer gateways src --unique WalletMovement:orderId,kind --fractional 
 | `--skip A,B` | every stored entity but these; a skipped one may then be nested in another |
 | `--unique Entity:field,field` | a unique key; may be repeated. A table of money movements needs one on its source |
 | `--fractional Entity.field,...` | number fields that may hold a fraction |
+| `--no-full-list A,B` | entities that get no `FindAll<Entity>s`, because they hold secrets: credentials, sessions, reset or verification codes |
 
 For every stored entity it writes `migration/<yyyymmddhhmm>_<entity>.sql` (UTC, no BEGIN or COMMIT), the contracts in `gateway/<entity>.ts` and the implementations in `gateway/postgres/<entity>.ts`:
 
@@ -111,6 +113,7 @@ For every stored entity it writes `migration/<yyyymmddhhmm>_<entity>.sql` (UTC, 
 | --- | --- |
 | `Find<Entity>` | by id; `undefined` when there is none |
 | `Find<Entity>sBy<Relation>` | one for each `@Ref` field, ordered by id, not limited in number. The relation is the field name without `Id` (`fromAccountId` gives `FromAccount`) |
+| `FindAll<Entity>s` | every row, ordered by id, not limited in number: everybody's data, for an administrator, a scheduled job, or data open to all |
 | `Insert<Entity>` | `BusinessError` of kind `conflict` when the id or a unique key is taken; the transaction stays usable |
 | `Save<Entity>` | the whole row; `not_found` when it is not stored, so it never creates. `conflict` when another row has the same unique key, and the transaction stays usable; only when two transactions take that key at the same moment does the later one get the error of Postgres, which ends its transaction. The last one to save wins |
 | `Remove<Entity>` | by id; does nothing when there is none |
@@ -118,7 +121,7 @@ For every stored entity it writes `migration/<yyyymmddhhmm>_<entity>.sql` (UTC, 
 The files import `Database` from `src/config.ts`, `(ctx) => { query(text, values) }` as `pg` has it, and `BusinessError` from `src/entity/error.ts`. The summary says when one of them is still missing.
 
 - **Which entities.** An `@Entity` with an `id` is stored. One without is taken as part of another entity and is reported as left out.
-- **No list of everyone.** Every list has one required filter, compared with `=`, so an absent one finds nothing. An id and a `@Ref` cannot be stored empty (a check in the table), so an empty text finds nothing either. No unfiltered list is generated.
+- **Everybody's rows only by name.** `FindAll<Entity>s` is the one list without a filter. The summary names each, to be checked for secrets, and `gateway-use` watches who asks for one. Every other list has one required filter, compared with `=`, so an absent one finds nothing. An id and a `@Ref` cannot be stored empty (a check in the table), so an empty text finds nothing either.
 - **Nothing is overwritten.** The contracts, functions and tables it would make are compared with every top-level name, component and `.sql` file under `dir`, whatever the file is called. When a file cannot be written, the ones this run made are taken away again. On any clash it writes nothing, names every clash and the entities that have none, and exits 1. A table a later migration drops still counts. Migrations kept outside `dir` are not seen.
 - **Names.** Snake case, singular tables, quotes only for the words Postgres reserves. Plurals by spelling: a consonant and `y` gives `ies`; `s`, `x`, `z`, `ch`, `sh` give `es`; anything else `s`.
 - **Tables.** No foreign keys, so a test can insert one row without the rows it points at; an index on each `@Ref`. A unique key does not guard a row in which one of its fields is absent. So a movement that can come from several sources, each an optional field, gets one key per source: `--unique WalletMovement:orderId,kind --unique WalletMovement:payoutId,kind`.
@@ -141,6 +144,21 @@ The tests against a real Postgres are skipped unless `TEST_DATABASE_URL` names o
 docker run -d --rm --name skeleto-gateways-test -e POSTGRES_PASSWORD=test -p 127.0.0.1::5432 postgres:17-alpine
 TEST_DATABASE_URL=postgres://postgres:test@$(docker port skeleto-gateways-test 5432)/postgres npm test
 ```
+
+## Use of gateways
+
+`gateways` writes every standard gateway, needed or not. `gateway-use` shows at the end what to clear away, and all along who reads everybody's data. It only reads.
+
+```
+skeleto-explorer gateway-use src --full-list-actor Admin,Scheduler --open Region
+```
+
+1. **Gateways no built use case asks for** (takes as a parameter). While use cases are planned the list is not final, and the output says so; a gateway a planned one asks for is marked. When a controller, a test or a script of the project names the gateway, the file is shown with it: look there before removing it. The project is the folder above `src`; for a `dir` of another name it is `dir` itself. Folders `node_modules`, `dist`, `build`, hidden ones and other repositories are not read.
+2. **Use cases that ask for a full list while their actor is not allowed to.** Allowed are the actors in `--full-list-actor`, as `@UseCase` writes them, and the lists of which every entity is in `--open`; `--open` also takes the name of a gateway, for a list that holds no entity. Without options nobody is allowed. Planned use cases count too.
+
+A full list is known by its contract, not by its name: a gateway that is not a `write` or an `effect`, whose request may be left empty (`void`, or only optional fields), and whose answer is a list, or an object around a list of entities. When a type in the contract cannot be read, it is reported as one that may be a full list.
+
+The exit code is 1 when the second list is not empty, and 0 when only the first one is. `--json` prints the same as data. Not seen: a gateway that takes a filter and does not use it, or a limit and no owner; a use case that passes an id its caller does not own; a gateway reached by a name put together while running, or from outside the project.
 
 ## Transition tests (UC-19, UC-22)
 

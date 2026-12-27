@@ -32,6 +32,15 @@ export type Source = { entities: { name: string; file: string }[]; stored: Store
 /** Which entities to read, and the number fields (`Entity.field`) that may hold a fraction. */
 export type Reading = { wanted: (entity: string) => boolean; skipped: (entity: string) => boolean; fractional: Set<string> };
 
+function openFiles(directory: string): { path: string; file: SourceFile }[] {
+  const root = resolve(directory);
+  const project = new Project({
+    skipAddingFilesFromTsConfig: true,
+    compilerOptions: { strict: true, target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext, types: [] },
+  });
+  return listSourceFiles(root).map((path) => ({ path, file: project.addSourceFileAtPath(`${root}/${path}`) }));
+}
+
 /** Names the generated files use for something else. */
 const TAKEN = ["ActionHandler", "BusinessError", "Database", "Date", "JSON", "Number"];
 
@@ -40,12 +49,7 @@ const TAKEN = ["ActionHandler", "BusinessError", "Database", "Date", "JSON", "Nu
  * Whatever has no certain column is a problem naming the entity and the field.
  */
 export function readStored(directory: string, reading: Reading): Source {
-  const root = resolve(directory);
-  const project = new Project({
-    skipAddingFilesFromTsConfig: true,
-    compilerOptions: { strict: true, target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext, types: [] },
-  });
-  const files = listSourceFiles(root).map((path) => ({ path, file: project.addSourceFileAtPath(`${root}/${path}`) }));
+  const files = openFiles(directory);
   const source: Source = { entities: [], stored: [], withoutId: [], problems: [], names: new Map(), exported: (path, name) => files.find((item) => item.path === path)?.file.getExportedDeclarations().has(name) ?? false };
   const aliases: { alias: TypeAliasDeclaration; path: string }[] = [];
   for (const { path, file } of files) {
@@ -219,4 +223,62 @@ function first<T>(items: T[], find: (item: T) => string | undefined): string | u
     if (found !== undefined) return found;
   }
   return undefined;
+}
+
+/** Of a gateway contract: the file it is written in, the entities its answer holds, and whether it gives a list without being asked for anything in particular. */
+export type Answer = { file: string; entities: string[]; full: "yes" | "no" | "unknown" };
+
+/** Every `ActionHandler<Request, Response>` alias, by name, judged by its types and not by its name: `unknown` when a type it is written with cannot be read. */
+export function readAnswers(directory: string): Map<string, Answer> {
+  const files = openFiles(directory);
+  const entities = new Set(files.flatMap(({ file }) => file.getTypeAliases()).filter((alias) => marker(alias.getJsDocs(), "Entity").present).map((alias) => alias.getName()));
+  const answers = new Map<string, Answer>();
+  for (const { path, file } of files) {
+    for (const alias of file.getTypeAliases()) {
+      const node = alias.getTypeNode();
+      if (!Node.isTypeReference(node) || node.getTypeName().getText() !== "ActionHandler") continue;
+      const [request, response] = node.getTypeArguments().map((argument) => argument.getType());
+      if (request === undefined || response === undefined) continue;
+      const [nothing, list] = [asksNothing(request), isList(response, node, entities)];
+      const full = nothing === false || list === false ? "no" : nothing === true && list === true ? "yes" : "unknown";
+      answers.set(alias.getName(), { file: path, entities: [...entitiesIn(response, node, entities)], full });
+    }
+  }
+  return answers;
+}
+
+/** True for a request that may be left empty: `void`, or an object without a required field. Undefined when it cannot be read. */
+function asksNothing(request: Type): boolean | undefined {
+  if (request.isAny() || request.isUnknown()) return undefined;
+  return membersOf(request).some((member) => member.isVoid() || member.isUndefined() || member.isNull() || member.isNever() || (member.isObject() && member.getCallSignatures().length === 0 && member.getProperties().every((property) => property.isOptional())));
+}
+
+const COLLECTIONS = ["Set", "ReadonlySet", "Map", "ReadonlyMap", "Iterable", "AsyncIterable"];
+
+/** The types a list holds; undefined when it is no list. */
+function itemsOf(type: Type): Type[] | undefined {
+  if (type.isTuple()) return type.getTupleElements();
+  if (type.isArray() || type.isReadonlyArray()) return type.getTypeArguments();
+  return isLibrary(type) && COLLECTIONS.includes(type.getSymbol()?.getName() ?? "") ? type.getTypeArguments() : undefined;
+}
+
+/** True for a list, and for an object around a list of entities (`{ items: Loan[], total: number }`). One entity that has lists of its own is not a list. Undefined when it cannot be read. */
+function isList(response: Type, at: Node, entities: Set<string>): boolean | undefined {
+  if (response.isAny() || response.isUnknown()) return undefined;
+  return membersOf(response).some((member) => {
+    if (itemsOf(member) !== undefined) return true;
+    if (!member.isObject() || isLibrary(member) || entities.has(member.getAliasSymbol()?.getName() ?? "")) return false;
+    return member.getProperties().some((property) => membersOf(property.getTypeAtLocation(at)).some((held) => (itemsOf(held) ?? []).some((item) => entitiesIn(item, at, entities).size > 0)));
+  });
+}
+
+/** The entities a type holds, at any depth; an entity is not opened further. */
+function entitiesIn(type: Type, at: Node, entities: Set<string>, found = new Set<string>(), seen = new Set<ts.Type>()): Set<string> {
+  if (seen.has(type.compilerType)) return found;
+  seen.add(type.compilerType);
+  const name = type.getAliasSymbol()?.getName() ?? "";
+  if (entities.has(name)) return found.add(name);
+  const inside = type.isUnion() ? type.getUnionTypes() : itemsOf(type) ?? (type.isObject() && !isLibrary(type) ? type.getProperties().map((property) => property.getTypeAtLocation(at)) : []);
+  for (const part of inside) entitiesIn(part, at, entities, found, seen);
+  return found;
 }

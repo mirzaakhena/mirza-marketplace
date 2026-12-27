@@ -217,7 +217,7 @@ export function shopFiles(): Record<string, string> {
 export const SHOP_USE_CASE: Record<string, string> = { "src/usecase/sales/sales.ts": AREA, "src/usecase/sales/place_order.ts": PLACE_ORDER };
 
 /** The options the shop is generated with everywhere. */
-export const SHOP_OPTIONS = ["--unique", "WalletMovement:orderId,kind", "--fractional", "Order.weight,User.address"];
+export const SHOP_OPTIONS = ["--unique", "WalletMovement:orderId,kind", "--fractional", "Order.weight,User.address", "--no-full-list", "Category"];
 
 export function writeFiles(project: string, files: Record<string, string>): void {
   for (const [path, text] of Object.entries(files)) {

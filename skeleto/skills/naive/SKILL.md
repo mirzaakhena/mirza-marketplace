@@ -175,7 +175,8 @@ In the same file, `LoanRow` is the type of a table row and `loanOf` turns it int
 
 - `kind` is `read`, `write` (changes the database) or `effect` (reaches outside it). A use case with a `write` or an `effect` carries `@Transaction`; `check` refuses it otherwise. Use the `system` name the other gateways use.
 - The first line of a JSDoc block is a title: one line, at most 40 characters, no full stop, in the language of the other titles of its kind (a gateway follows the gateways). Markers come last, with nothing after them.
-- **A gateway that returns many always has a mandatory filter**, and its name says which: `FindLoansByMember`. Never an optional one: left empty, it returns everybody's data. The full list for an administrator is a gateway of its own, `FindAllLoans`.
+- **A gateway that returns many has a mandatory filter**, and its name says which: `FindLoansByMember`. Never an optional one: left empty, it returns everybody's data.
+- **A full list, `FindAllLoans`, returns everybody's data.** Take it only when the actor of your use case may see all of it (an administrator, a scheduled job) or it is open to all. Never filter the caller's rows out of it: use the `Find...By...` gateway, or write the one with the right filter.
 
 ### Something is missing in the database
 
@@ -330,7 +331,8 @@ For whoever prepares the application **before** the first use case. If you build
 
 2. `sh <this skill folder>/../skeleto/scripts/install.sh`, run from the root of the application, installs the packages (run it; the skill it belongs to stays closed). Then install `pg` and `@types/pg`.
 3. The planned use cases, the entities with their `@Ref` relations, and the business errors are in the code. Every `@State` has the function that computes it (like `loanStageOf`), and every rule that more than one use case names has its entity function; otherwise each use case writes its own.
-4. `npx skeleto-explorer gateways src` writes, once, a migration, the contracts and the Postgres implementations of the standard gateways of every stored entity: `Find<Entity>`, `Find<Entity>sBy<Relation>`, `Insert<Entity>`, `Save<Entity>`, `Remove<Entity>`.
+4. `npx skeleto-explorer gateways src` writes, once, a migration, the contracts and the Postgres implementations of the standard gateways of every stored entity: `Find<Entity>`, `Find<Entity>sBy<Relation>`, `FindAll<Entity>s`, `Insert<Entity>`, `Save<Entity>`, `Remove<Entity>`. An entity that holds secrets (credentials, sessions, reset or verification codes) gets no full list: `--no-full-list Session,ResetCode`.
 5. Every table that records movements of money gets its unique key (`--unique FineMovement:loanId,kind` on that command writes it), and one test with two transactions at once.
 6. The connection, `Database`, the transaction wrapper, `Now`, `NewId`, something that applies the migrations, the test helper `migratedDatabase`, and `main.test.ts`, the one test that starts the application, exist. Take what is missing from [example/](example/), the running application the code above comes from.
 7. The general debt (requests at the same moment are not kept apart) is written once, in `src/config.ts`.
+8. `npx skeleto-explorer gateway-use src --full-list-actor Librarian --open Book` is among the checks of the project, with its own actors that may see everybody's data and its own entities that are open to all. It fails when any other use case asks for a full list. It also lists the gateways that no use case asks for: once nothing is planned any more, remove those, except what a test needs.

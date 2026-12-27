@@ -108,6 +108,17 @@ test("a find by relation returns its own rows only, and nothing at all for an em
   for (const field of ["id", "buyerId", "sellerId", "approverId"]) await assert.rejects(insert(ctx, { ...BARE, id: "9", [field]: "" }), /check constraint/, field);
 });
 
+test("a full list returns every row, whole and ordered by id, and an empty list when there are none", { skip }, async (t) => {
+  const app = await shop(t);
+  const ctx = app.ctx();
+  for (const [entity, rows] of [["Order", [{ ...FULL, id: "2" }, { ...BARE, id: "3" }, { ...BARE, id: "1" }]], ["User", [USER]]] as const) {
+    const findAll = app.gateway(`FindAll${entity}s`);
+    assert.deepEqual(await findAll(ctx, undefined), []);
+    for (const row of rows) await app.gateway(`Insert${entity}`)(ctx, row);
+    assert.deepEqual(await findAll(ctx, undefined), [...rows].sort((a, b) => (a.id < b.id ? -1 : 1)));
+  }
+});
+
 test("a number that is not whole, or that JavaScript does not hold exactly, is refused and never rounded; so is a date Postgres cannot read", { skip }, async (t) => {
   const app = await shop(t);
   const [ctx, insert, save, find] = [app.ctx(), app.gateway("InsertOrder"), app.gateway("SaveOrder"), app.gateway("FindOrder")];

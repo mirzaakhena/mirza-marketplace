@@ -45,6 +45,14 @@ test("the commands the naive skill starts with answer on the example", () => {
   assert.match(answers[2]?.output ?? "", /FindLoan/);
 });
 
+test("the check on gateways that the naive skill puts into a project passes on the example", () => {
+  const command = /`npx skeleto-explorer (gateway-use [^`]+)`/.exec(text)?.[1] ?? "";
+  const { code, output } = run([`${repo}packages/explorer/src/cli.ts`, ...command.split(" ")]);
+  assert.equal(code, 0, output);
+  assert.match(output, /Gateways no built use case asks for/);
+  assert.doesNotMatch(output, /note:/, "the actor and the entity it names are those of the example");
+});
+
 test("the naive skill stands alone: no rule numbers, no rule documents, nothing about how work is handed out", () => {
   assert.doesNotMatch(text, /\b(ENT|UC|GW|CTL|KOM|ACT|WRP|CFG|DEV|UTG|FE|LBL)-\d/);
   assert.doesNotMatch(text, /\bdocs\/|REVIEW_CHECKLIST|cara-naif/);

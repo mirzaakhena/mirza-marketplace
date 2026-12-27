@@ -35,7 +35,7 @@ Isi asli setiap aturan ada di dokumennya; kolom kedua hanya menyebut bagian yang
 
 Dua hal kecil di contoh skill juga menyimpang, bukan karena caranya naif, melainkan mengikuti rancangan yang disetujui dan contoh explorer: parameter `getNow` untuk tipe `Now` (KOM-6), supaya hasilnya bisa dinamai `now`; dan nama use case kata kerja lebih dulu, seperti `ApproveLoan` (KOM-7). Agent memakai nama yang sudah ada di kerangka.
 
-GW-15 bersifat opsional: gateway standar di sini menangani satu entity per panggilan, dan gateway yang mengambil banyak tidak membatasi jumlah hasilnya. Penyaringnya yang wajib.
+GW-15 bersifat opsional: gateway standar di sini menangani satu entity per panggilan, dan gateway yang mengambil banyak tidak membatasi jumlah hasilnya. Penyaringnya yang wajib. Daftar penuh (`FindAll<Entity>s`) juga dibuat generator, kecuali untuk entity berisi rahasia. Use case hanya memakainya kalau aktornya boleh melihat data semua orang atau datanya terbuka untuk umum, dan tidak pernah untuk menyaring sendiri data milik pemanggil. `skeleto-explorer gateway-use` menjaganya, dan mendaftar gateway yang tidak dipakai use case mana pun supaya bisa dibersihkan di akhir.
 
 ## Yang tetap berlaku
 

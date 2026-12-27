@@ -4,7 +4,7 @@ import { plural, relation, snake, sql, words } from "./name.js";
 import type { Column, Stored } from "./stored.js";
 
 /** An entity to write, with the unique keys the caller gave, as fields. */
-export type Plan = Stored & { uniques: string[][] };
+export type Plan = Stored & { uniques: string[][]; /** Whether it gets the list of everybody's rows. */ fullList: boolean };
 
 /** A gateway that finds the rows of one relation. */
 type List = { name: string; column: Column };
@@ -13,9 +13,14 @@ function lists(plan: Plan): List[] {
   return plan.columns.filter((column) => column.ref).map((column) => ({ name: `Find${plural(plan.entity)}By${relation(column.field)}`, column }));
 }
 
+/** The gateway that finds every row. */
+export function fullList(plan: Stored): string {
+  return `FindAll${plural(plan.entity)}`;
+}
+
 /** The contracts written for an entity, in the order of the file. */
 export function contractsOf(plan: Plan): string[] {
-  return [`Find${plan.entity}`, ...lists(plan).map((list) => list.name), `Insert${plan.entity}`, `Save${plan.entity}`, `Remove${plan.entity}`];
+  return [`Find${plan.entity}`, ...lists(plan).map((list) => list.name), ...(plan.fullList ? [fullList(plan)] : []), `Insert${plan.entity}`, `Save${plan.entity}`, `Remove${plan.entity}`];
 }
 
 function importPath(from: string, file: string): string {
@@ -63,6 +68,10 @@ export type ${name} = ActionHandler<string, ${entity}[]>;
 
 `,
   );
+  if (plan.fullList) found.push(`/** Finds all ${many}, ordered by id: everybody's data. For an administrator or a scheduled job, or when these are open to all; for the rows of one owner, use or write a gateway with a filter. */
+export type ${fullList(plan)} = ActionHandler<void, ${entity}[]>;
+
+`);
   return `import type { ActionHandler } from "skeleto";
 import type { ${entity} } from "${importPath("gateway", plan.file)}";
 
@@ -131,7 +140,7 @@ function jsonOf(value: unknown, allowed: (item: number) => boolean): string | un
  * @Gateway {"system": "Postgres", "kind": "${kind}"}
  */
 export function impl${name}(database: Database): ${name} {
-  return async (ctx, ${kind === "read" || name.startsWith("Remove") ? "id" : "entity"}) => {
+  return async (ctx${name === fullList(plan) ? "" : kind === "read" || name.startsWith("Remove") ? ", id" : ", entity"}) => {
 ${body}
   };
 }
@@ -145,6 +154,17 @@ ${body}
     return rows.map(${toEntity});`,
     ),
   );
+  if (plan.fullList) {
+    finds.push(
+      gateway(
+        fullList(plan),
+        title(`Find all ${many}`, "Find all"),
+        "read",
+        `    const { rows } = await database(ctx).query<${row}>(${quoted(`SELECT * FROM ${table} ORDER BY id`)}, []);
+    return rows.map(${toEntity});`,
+      ),
+    );
+  }
   const refused = (kind: string, words_: string, code: string): string => `    if (rows.length === 0) throw new BusinessError("${kind}", \`${words_}\`, undefined, "${plan.table}_${code}");`;
   // Postgres ends the transaction on a broken unique key, and a caller that goes on after the `conflict` would lose all it wrote without a word. So the key is looked at in the same statement, before it breaks.
   const place = (field: string): number => columns.findIndex((column) => column.field === field) + 1;

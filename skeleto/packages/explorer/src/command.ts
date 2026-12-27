@@ -7,6 +7,7 @@ import { readApp } from "./read.js";
 import { writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { generateGateways } from "./gateways/generate.js";
+import { gatewayUse, printGatewayUse } from "./gateways/use.js";
 import { answer, QueryError } from "./query.js";
 import { loadSnapshot, staleness, takeSnapshot } from "./snapshot.js";
 
@@ -19,8 +20,10 @@ const USAGE = [
   "  build <dir> <out>     write the viewer pages (static HTML, read from the code of dir) into the folder out",
   "  affected <dir> <file>...  print the test files affected by the changed files (area tests plus tests reaching them by imports); the reason to run all goes to stderr",
   "  snapshot [dir] [-o file]  write everything read from the code of dir (default: src) into one JSON file (default: snapshot.json)",
-  "  gateways <dir> [--only A,B | --skip A,B] [--unique Entity:field,field]... [--fractional Entity.field,...]",
+  "  gateways <dir> [--only A,B | --skip A,B] [--unique Entity:field,field]... [--fractional Entity.field,...] [--no-full-list A,B]",
   "        write, once, the table, the gateway contracts and the Postgres gateways of every @Entity with an `id` into dir; never overwrites",
+  "  gateway-use <dir> [--full-list-actor A,B] [--open Entity,...] [--json]",
+  "        print the gateways no built use case asks for, and the use cases that ask for everybody's data while their actor is not allowed to; exit code 1 on the second",
   "  query <question> [--dir dir | --from file]  answer a question as text, from the code of dir (default: src) or from a snapshot file",
   "        overview | find <words...> | usecase <name> | entity <name> | impact <entity or state> | rejections [--actor name] [--usecase name]",
 ].join("\n");
@@ -34,6 +37,7 @@ export function run(args: string[], progress?: (line: string) => void): Outcome 
   if (command === "snapshot") return runSnapshot(rest);
   if (command === "query") return runQuery(rest);
   if (command === "gateways") return runGateways(rest);
+  if (command === "gateway-use") return runGatewayUse(rest);
   if (command !== "read") return { code: 2, out: "", err: `${USAGE}\n` };
   const json = rest.includes("--json");
   const rest2 = rest.filter((arg) => arg !== "--json");
@@ -113,14 +117,36 @@ function runSnapshot(args: string[]): Outcome {
 function runGateways(args: string[]): Outcome {
   const list = { type: "string", multiple: true, default: [] as string[] } as const;
   try {
-    const { positionals, values } = parseArgs({ args, allowPositionals: true, options: { only: list, skip: list, unique: list, fractional: list } });
+    const { positionals, values } = parseArgs({ args, allowPositionals: true, options: { only: list, skip: list, unique: list, fractional: list, "no-full-list": list } });
     if (positionals.length !== 1 || (values.only.length > 0 && values.skip.length > 0)) return { code: 2, out: "", err: `${USAGE}\n` };
-    const names = (given: string[]): string[] => given.flatMap((text) => text.split(",").map((name) => name.trim()));
-    return { code: 0, out: generateGateways(positionals[0] ?? "", { only: names(values.only), skip: names(values.skip), unique: values.unique, fractional: names(values.fractional) }, new Date()), err: "" };
+    return { code: 0, out: generateGateways(positionals[0] ?? "", { only: names(values.only), skip: names(values.skip), unique: values.unique, fractional: names(values.fractional), noFullList: names(values["no-full-list"]) }, new Date()), err: "" };
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    const misused = error instanceof TypeError && "code" in error && String(error.code).startsWith("ERR_PARSE_ARGS");
-    return { code: misused ? 2 : 1, out: "", err: `skeleto-explorer gateways: ${message}\n${misused ? `${USAGE}\n` : ""}` };
+    return failed("gateways", error);
+  }
+}
+
+/** The names of an option that may be repeated and may hold several, parted by commas. */
+function names(given: string[]): string[] {
+  return given.flatMap((text) => text.split(",").map((name) => name.trim()));
+}
+
+/** Exit 2 with the usage for wrong options, as `parseArgs` reports them; exit 1 for anything else. */
+function failed(command: string, error: unknown): Outcome {
+  const message = error instanceof Error ? error.message : String(error);
+  const misused = error instanceof TypeError && "code" in error && String(error.code).startsWith("ERR_PARSE_ARGS");
+  return { code: misused ? 2 : 1, out: "", err: `skeleto-explorer ${command}: ${message}\n${misused ? `${USAGE}\n` : ""}` };
+}
+
+/** `gateway-use <dir>`: exit 1 only when a use case asks for everybody's data without being allowed to; gateways nobody asks for are no error. */
+function runGatewayUse(args: string[]): Outcome {
+  const list = { type: "string", multiple: true, default: [] as string[] } as const;
+  try {
+    const { positionals, values } = parseArgs({ args, allowPositionals: true, options: { "full-list-actor": list, open: list, json: { type: "boolean" } } });
+    if (positionals.length !== 1) return { code: 2, out: "", err: `${USAGE}\n` };
+    const use = gatewayUse(positionals[0] ?? "", { actors: names(values["full-list-actor"]), open: names(values.open) });
+    return { code: use.fullLists.length > 0 ? 1 : 0, out: values.json === true ? `${JSON.stringify(use, null, 2)}\n` : printGatewayUse(use), err: "" };
+  } catch (error) {
+    return failed("gateway-use", error);
   }
 }
 
