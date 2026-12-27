@@ -1,6 +1,6 @@
 ---
 name: skeleto
-description: Build, change or review a TypeScript application on Skeleto, the binding framework that wires functions marked with the JSDoc markers @Config, @Wrapper, @UseCase and @Gateway. Use it when the user wants to start a new application with Skeleto from a story, is interviewing for or designing business areas, use cases, entities, gateways or a glossary for a Skeleto application, is writing or changing code in a repository that uses the `skeleto` package, or is reviewing a change in such a repository.
+description: Build, change or review a TypeScript application on Skeleto, the binding framework that wires functions marked with the JSDoc markers @Config, @Wrapper, @UseCase and @Gateway. Use it when the user wants to start a new application with Skeleto from a story, is interviewing for or designing business areas, use cases, entities, gateways or a glossary for a Skeleto application, is writing or changing code in a repository that uses the `skeleto` package, or is reviewing a change in such a repository. Not for a repository whose CLAUDE.md says that its backend is written the naive way; use the naive skill there.
 ---
 
 # Skeleto

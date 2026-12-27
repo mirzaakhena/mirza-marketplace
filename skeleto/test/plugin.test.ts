@@ -35,7 +35,7 @@ const skills = readdirSync(`${repo}skills`, { withFileTypes: true }).filter((e) 
 const agents = readdirSync(`${repo}agents`).filter((f) => f.endsWith(".md"));
 
 test("every skills/* folder has a SKILL.md with front matter, and every agents/*.md has front matter", () => {
-  assert.ok(skills.includes("skeleto") && skills.includes("discovery"));
+  assert.ok(skills.includes("skeleto") && skills.includes("discovery") && skills.includes("naive"));
   assert.ok(agents.includes("modeler.md"));
   for (const name of skills) {
     const text = readFileSync(`${repo}skills/${name}/SKILL.md`, "utf8");
@@ -94,7 +94,7 @@ test("the README says how to install the plugin and what outside users still lac
   assert.match(readme, /^## Claude Code plugin$/m);
   assert.ok(readme.includes("/plugin marketplace add mirzaakhena/mirza-marketplace"));
   assert.ok(readme.includes("/plugin install skeleto@mirza-marketplace"));
-  for (const full of ["skeleto:skeleto", "skeleto:discovery", "skeleto:modeler"]) assert.ok(readme.includes(full), `README does not name ${full}`);
+  for (const full of ["skeleto:skeleto", "skeleto:naive", "skeleto:discovery", "skeleto:modeler"]) assert.ok(readme.includes(full), `README does not name ${full}`);
   assert.match(readme, /skeleto-explorer.*private/is);
   assert.match(readme, /Indonesian/);
 });

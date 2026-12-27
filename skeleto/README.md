@@ -512,7 +512,7 @@ Node keeps a module that failed to load for as long as the process lives, so aft
 
 Skeleto is also a [Claude Code](https://claude.com/claude-code) plugin that carries the skills and the agent for building applications on Skeleto. It lives in the `skeleto/` folder of the [mirza-marketplace](https://github.com/mirzaakhena/mirza-marketplace) repository. Install it from GitHub, without copying any file, with two commands in Claude Code: `/plugin marketplace add mirzaakhena/mirza-marketplace`, then `/plugin install skeleto@mirza-marketplace`. The plugin is the whole `skeleto/` folder, so the practice documents in `docs/`, this README and `REVIEW_CHECKLIST.md` come with it, and the skills reach them through relative links.
 
-It adds the skills `skeleto:skeleto` (build and review an application) and `skeleto:discovery` (the front stage, before any code), and the agent `skeleto:modeler` (infers entities and use cases from prototype code). `skeleto` is a working name; if the project is renamed, the plugin name and these full names change with it.
+It adds the skills `skeleto:skeleto` (build and review an application), `skeleto:naive` (the same for an application whose `CLAUDE.md` says that its backend is written the naive way: the main flow only, in one self-contained text) and `skeleto:discovery` (the front stage, before any code), and the agent `skeleto:modeler` (infers entities and use cases from prototype code). `skeleto` is a working name; if the project is renamed, the plugin name and these full names change with it.
 
 What outside users do not have yet:
 

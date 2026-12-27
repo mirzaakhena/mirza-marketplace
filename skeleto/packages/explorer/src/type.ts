@@ -89,7 +89,7 @@ export type CommentMarker = {
   kind: "Gap" | "Planned" | "Shortcut" | "Decision" | "Assumption" | "Recommendation" | "Step" | "Malformed";
   id?: string;
   layer?: string;
-  /** Of a `Shortcut`: the milestone it is due at. */
+  /** Of a `Shortcut`: the milestone it is due at, `MS-<digits>` or `release`. */
   milestone?: string;
   /** Of a `Decision`: what it came from (`TechDebt`, `Assumption` or `Recommendation`, as written); `text` is then that question or statement. */
   origin?: string;

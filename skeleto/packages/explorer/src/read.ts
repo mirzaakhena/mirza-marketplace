@@ -28,10 +28,10 @@ function describe(docs: JSDoc[]): Titled {
   return splitDescription(lastDoc(docs)?.getDescription() ?? "");
 }
 
-type MarkerReading = { present: boolean; data: Record<string, unknown>; problems: string[] };
+export type MarkerReading = { present: boolean; data: Record<string, unknown>; problems: string[] };
 
 /** The data of the marker `name` in the block above a declaration, read by the core's own reader of markers (src/decorator.ts). */
-function marker(docs: JSDoc[], name: string): MarkerReading {
+export function marker(docs: JSDoc[], name: string): MarkerReading {
   const doc = lastDoc(docs);
   if (doc === undefined) return { present: false, data: {}, problems: [] };
   const reading = readDecorators(doc.getText());
@@ -238,7 +238,7 @@ const COMMENT = /^\s*\/\/\s*(?:(Assumption|Recommendation|Decision|Gap|TechDebt)
 
 /**
  * The comment markers: `// Gap <id>: question`, `// Assumption|Recommendation <id>: text`, `// Decision <id> (<origin>): question => decision`, `// Step: words`, and the debts
- * `// TechDebt Planned <layer>: reason`, `// TechDebt Shortcut <milestone>: reason`. The older `// TechDebt <id>: question` and `// TechDebt Shortcut: reason` are still read.
+ * `// TechDebt Planned <layer>: reason`, `// TechDebt Shortcut <milestone>: reason`, where the milestone is `MS-<digits>` or the fixed word `release`. The older `// TechDebt <id>: question` and `// TechDebt Shortcut: reason` are still read.
  * Only the first line of a comment is read; a marker is one line.
  */
 function readMarkers(file: SourceFile, path: string): CommentMarker[] {
@@ -257,7 +257,7 @@ function readMarkers(file: SourceFile, path: string): CommentMarker[] {
       markers.push({ kind: "Step", text: rest, ...where });
     } else if (kind === "TechDebt") {
       const planned = /^Planned\s+(\S+?):\s*(.*)$/.exec(rest);
-      const shortcut = /^Shortcut(?:\s+(MS-\d+))?:\s*(.*)$/.exec(rest);
+      const shortcut = /^Shortcut(?:\s+(MS-\d+|release))?:\s*(.*)$/.exec(rest);
       const gap = /^(\S+?):\s*(.*)$/.exec(rest);
       if (planned) markers.push({ kind: "Planned", layer: planned[1], text: planned[2] ?? "", ...where });
       else if (shortcut) markers.push({ kind: "Shortcut", ...(shortcut[1] === undefined ? {} : { milestone: shortcut[1] }), text: shortcut[2] ?? "", ...where });

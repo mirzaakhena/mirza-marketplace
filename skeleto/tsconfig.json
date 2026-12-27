@@ -11,7 +11,7 @@
     "noFallthroughCasesInSwitch": true,
     "forceConsistentCasingInFileNames": true,
     "skipLibCheck": true,
-    "paths": { "skeleto": ["./src/index.ts"], "skeleto-express": ["./packages/express/src/index.ts"] }
+    "paths": { "skeleto": ["./src/index.ts"], "skeleto-express": ["./packages/express/src/index.ts"], "skeleto-explorer/transition": ["./packages/explorer/src/transition.ts"] }
   },
-  "include": ["src", "test", "packages/explorer/src", "packages/explorer/test", "packages/express/src", "packages/express/test", "packages/express/example"]
+  "include": ["src", "test", "packages/explorer/src", "packages/explorer/test", "packages/express/src", "packages/express/test", "packages/express/example", "skills/naive/example"]
 }

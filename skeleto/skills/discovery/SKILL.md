@@ -1,6 +1,6 @@
 ---
 name: discovery
-description: The front stage before Skeleto. Use it when the user starts a new application, or a large new part, from a user story, shows screenshots as hints, or asks to be interviewed, to have the business areas classified (Core, Supporting, Generic), to have a draft and a prototype made, or to have an entity and use case proposal prepared for review. This skill works in conversation with the owner; once the proposal is approved, the work continues with the skeleto skill.
+description: The front stage before Skeleto. Use it when the user starts a new application, or a large new part, from a user story, shows screenshots as hints, or asks to be interviewed, to have the business areas classified (Core, Supporting, Generic), to have a draft and a prototype made, or to have an entity and use case proposal prepared for review. This skill works in conversation with the owner; once the proposal is approved, the work continues with the skeleto skill, or with the naive skill when the application's CLAUDE.md says that its backend is written the naive way.
 ---
 
 # Discovery (the front stage)

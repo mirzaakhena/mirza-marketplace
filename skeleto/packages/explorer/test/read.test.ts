@@ -157,7 +157,7 @@ test("a union of string literals is a value type unless it is a state", () => {
 
 test("only the reader modules import ts-morph", () => {
   const importing = readdirSync(join(here, "..", "src"), { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".ts") && /from "ts-morph"/.test(readFileSync(join(here, "..", "src", name), "utf8")));
-  assert.deepEqual(importing.sort(), ["affected.ts", "contract.ts", "flow.ts", "read.ts"]);
+  assert.deepEqual(importing.sort(), ["affected.ts", "contract.ts", "flow.ts", "gateways/stored.ts", "read.ts"]);
 });
 
 test("a Decision is read as id, origin, the question and the decision; a bare (<id>) is read as a reference without a colon", () => {
@@ -170,10 +170,21 @@ test("a Decision is read as id, origin, the question and the decision; a bare (<
 });
 
 test("the label forms of agent-tickets are read, and the older TechDebt forms still are", () => {
-  withFixture({ "u.ts": `// Gap QPFBCV: asked?\n// TechDebt K7M2QX: old form?\n// TechDebt Shortcut MS-261203212101: flat rate\n// TechDebt Shortcut: no deadline\nexport const x = 1;\n` }, (directory) => {
+  withFixture({ "u.ts": `// Gap QPFBCV: asked?\n// TechDebt K7M2QX: old form?\n// TechDebt Shortcut MS-261203212101: flat rate\n// TechDebt Shortcut: no deadline\n// TechDebt Shortcut release: before release\n// TechDebt Shortcut soon: no such milestone\nexport const x = 1;\n` }, (directory) => {
     assert.deepEqual(
       readApp(directory).markers.map((m) => [m.kind, m.id ?? m.milestone, m.text]),
-      [["Gap", "QPFBCV", "asked?"], ["Gap", "K7M2QX", "old form?"], ["Shortcut", "MS-261203212101", "flat rate"], ["Shortcut", undefined, "no deadline"]],
+      [["Gap", "QPFBCV", "asked?"], ["Gap", "K7M2QX", "old form?"], ["Shortcut", "MS-261203212101", "flat rate"], ["Shortcut", undefined, "no deadline"], ["Shortcut", "release", "before release"], ["Malformed", undefined, "TechDebt Shortcut soon: no such milestone"]],
     );
   });
+});
+
+test("a use case with a debt due at release is built, not planned", () => {
+  const useCase = (label: string): string => `/**\n * T\n *\n * @UseCase\n */\nexport function implA(): A {\n  return async () => {\n    // TechDebt ${label}: two at once\n    return 1;\n  };\n}\nexport type A = ActionHandler<void, number>;\n`;
+  for (const [label, planned] of [["Shortcut release", false], ["Planned payments", true]] as const) {
+    withFixture({ "usecase/a/a_do.ts": useCase(label) }, (directory) => {
+      const app = readApp(directory);
+      assert.equal(app.useCases[0]?.planned, planned);
+      assert.deepEqual(app.markers.map((m) => m.kind), [planned ? "Planned" : "Shortcut"]);
+    });
+  }
 });

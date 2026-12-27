@@ -8,6 +8,8 @@ Folder ini adalah **satu-satunya rangkaian aturan** untuk backend aplikasi yang 
 
 Aturan di sini untuk aplikasi yang Anda bangun, bukan aturan framework. Yang dijaga Skeleto sendiri saat startup (jenis komponen dan dependency-nya, urutan lapisan wrapper) ditandai **Mesin** di checklist; selebihnya Skeleto tidak memeriksanya, dan aplikasi yang tersusun lain tetap menyala.
 
+Satu pengecualian: aplikasi yang `CLAUDE.md`-nya menyatakan backendnya ditulis dengan **cara naif** mengikuti [skill `naive`](../skills/naive/SKILL.md), bukan folder ini. Aturan mana yang dikecualikan di sana, dan alasannya, ada di [cara-naif.md](cara-naif.md), untuk reviewer dan pemilik.
+
 ## Lingkup
 
 Skeleto dimulai dari **entity dan use case**. Cerita pengguna, klasifikasi area (Core, Supporting, Generic), dan prototipe mockup aplikasi berada di luar Skeleto; prototipe hanya dikenai batasan minimal supaya entity dan use case bisa disimpulkan darinya (DEV-16), kecuali kalau pemilik memutuskan kodenya diteruskan menjadi aplikasi: bentuknya lalu diperketat supaya data contohnya bisa dibuang utuh setelah integrasi (DEV-25 sampai DEV-31). Entity dan use case adalah hasil penyimpulan agent AI yang membaca kode prototipe: agent mengusulkan, pemilik memutuskan. Batas HTTP antara frontend dan backend ditulis agent sebagai kerangka controller di kode, satu berkas per area, bukan sebagai dokumen (DEV-17). Skeleto menangani **low level design**: struktur di dalam satu aplikasi (komponen, nama, berkas, dependency, transaksi). **High level design** (pembagian sistem, layanan, broker pesan, deployment) berada di luar dokumen ini.
@@ -79,6 +81,7 @@ Aturan dibaca **per lingkup**: reviewer yang sedang membaca use case cukup mener
 | [proses/tahap-depan.md](proses/tahap-depan.md) | tahap di luar Skeleto: wawancara, klasifikasi area, draft, prototipe, kerangka controller, titik jenuh, usulan yang diserahkan ke tahap berikutnya, dan bentuk prototipe yang kodenya diteruskan menjadi aplikasi (DEV-1 sampai DEV-6, DEV-16 sampai DEV-18, DEV-25 sampai DEV-31) |
 | [proses/pengembangan.md](proses/pengembangan.md) | batas dan urutan membangun dari entity dan use case: kerangka, arsip draft, Core lebih dulu, urutan use case, bentuk implementasi gateway, tempat aturan khusus satu aplikasi (DEV-7 sampai DEV-14, DEV-19, DEV-20, DEV-22 sampai DEV-24, DEV-32) |
 | [proses/utang-teknis.md](proses/utang-teknis.md) | celah, keputusan, asumsi, rekomendasi, id, stub, jalan pintas, dan kode usang |
+| [cara-naif.md](cara-naif.md) | aturan yang dikecualikan di aplikasi yang memilih cara naif; hanya untuk reviewer dan pemilik |
 
 ## Cara membaca aturan
 

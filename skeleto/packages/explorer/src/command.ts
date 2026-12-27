@@ -5,6 +5,8 @@ import { buildViewer } from "./build.js";
 import { printApp } from "./print.js";
 import { readApp } from "./read.js";
 import { writeFileSync } from "node:fs";
+import { parseArgs } from "node:util";
+import { generateGateways } from "./gateways/generate.js";
 import { answer, QueryError } from "./query.js";
 import { loadSnapshot, staleness, takeSnapshot } from "./snapshot.js";
 
@@ -17,6 +19,8 @@ const USAGE = [
   "  build <dir> <out>     write the viewer pages (static HTML, read from the code of dir) into the folder out",
   "  affected <dir> <file>...  print the test files affected by the changed files (area tests plus tests reaching them by imports); the reason to run all goes to stderr",
   "  snapshot [dir] [-o file]  write everything read from the code of dir (default: src) into one JSON file (default: snapshot.json)",
+  "  gateways <dir> [--only A,B | --skip A,B] [--unique Entity:field,field]... [--fractional Entity.field,...]",
+  "        write, once, the table, the gateway contracts and the Postgres gateways of every @Entity with an `id` into dir; never overwrites",
   "  query <question> [--dir dir | --from file]  answer a question as text, from the code of dir (default: src) or from a snapshot file",
   "        overview | find <words...> | usecase <name> | entity <name> | impact <entity or state> | rejections [--actor name] [--usecase name]",
 ].join("\n");
@@ -29,6 +33,7 @@ export function run(args: string[], progress?: (line: string) => void): Outcome 
   if (command === "affected") return runAffected(rest);
   if (command === "snapshot") return runSnapshot(rest);
   if (command === "query") return runQuery(rest);
+  if (command === "gateways") return runGateways(rest);
   if (command !== "read") return { code: 2, out: "", err: `${USAGE}\n` };
   const json = rest.includes("--json");
   const rest2 = rest.filter((arg) => arg !== "--json");
@@ -101,6 +106,21 @@ function runSnapshot(args: string[]): Outcome {
     return { code: 0, out: `${file} (${Math.ceil(Buffer.byteLength(text) / 1024)} KB)\n`, err: "" };
   } catch (error) {
     return { code: 1, out: "", err: `skeleto-explorer snapshot: ${error instanceof Error ? error.message : String(error)}\n` };
+  }
+}
+
+/** `gateways <dir>`: the one command that writes into the code of an application. Exit 1, with nothing written, on any problem or clash. */
+function runGateways(args: string[]): Outcome {
+  const list = { type: "string", multiple: true, default: [] as string[] } as const;
+  try {
+    const { positionals, values } = parseArgs({ args, allowPositionals: true, options: { only: list, skip: list, unique: list, fractional: list } });
+    if (positionals.length !== 1 || (values.only.length > 0 && values.skip.length > 0)) return { code: 2, out: "", err: `${USAGE}\n` };
+    const names = (given: string[]): string[] => given.flatMap((text) => text.split(",").map((name) => name.trim()));
+    return { code: 0, out: generateGateways(positionals[0] ?? "", { only: names(values.only), skip: names(values.skip), unique: values.unique, fractional: names(values.fractional) }, new Date()), err: "" };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const misused = error instanceof TypeError && "code" in error && String(error.code).startsWith("ERR_PARSE_ARGS");
+    return { code: misused ? 2 : 1, out: "", err: `skeleto-explorer gateways: ${message}\n${misused ? `${USAGE}\n` : ""}` };
   }
 }
 
