@@ -149,6 +149,9 @@ Diagram: https://claude.ai/artifact/7pbVsF3mVqtCfNvbsxkuEL
    didahulukan.
 4. Sesudah tiket revisit selesai, alat memperbarui `pass` tiket asalnya.
    Dihitung saat `done`, bukan saat masuk main. (R-01)
+5. Owner bisa menanyakan status jalur tepi kapan saja, juga sesudah tawaran
+   itu dijawab "nanti". Jawabannya per bagian; bertanya tidak memulai pekerjaan
+   apa pun. (R-01)
 
 ## 7. Berlaku di kedua mode
 
@@ -807,3 +810,14 @@ bersamaan dipakai kedua mode; `pass` diperbarui saat `done`; pengecualian
 `todo` tinggal satu tidak berlaku di atas batas keras.
 
 > "ya benar."
+
+### Jalur tepi bisa ditanyakan (2026-12-30)
+
+> "meskipun hanya ditawarkan sekali, tetapi saya juga bisa menanyakan tentang
+> jalur tepi."
+
+Penyesuaian Nukitu (tiket lama tanpa `pass`, antara lain) dikerjakan sesudah
+aturan selesai, sebagai pekerjaan tersendiri.
+
+> "Yang pasti project Nukitu adalah pengecualian. [...] Setelah itu baru kita
+> terapkan pada project nukitu."
